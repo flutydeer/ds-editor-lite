@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import QtQuick.Layouts
 import "qrc:/ui" as Ui
 
@@ -9,21 +10,20 @@ FocusScope {
     required property QtObject editor
     required property font controlFont
     property point rootOrigin: Qt.point(0, 0)
-    readonly property var colors: editor.colors
-    Rectangle { anchors.fill: parent; color: page.colors["surface.window"] }
+    Rectangle { anchors.fill: parent; color: Theme.surfaceWindow }
     component Section: Ui.RuleSection {
         originRoot: page; rootOrigin: page.rootOrigin
-        colors: page.colors; controlFont: page.controlFont
+        controlFont: page.controlFont
         Layout.fillWidth: true
     }
     component Action: Ui.ThemedTextButton {
-        font: page.controlFont; colors: page.colors
+        font: page.controlFont
         originRoot: page; rootOrigin: page.rootOrigin
-        underlyingColor: page.colors["surface.window"]
+        underlyingColor: Theme.surfaceWindow
     }
     component Area: Ui.RuleTextArea {
         originRoot: page; rootOrigin: page.rootOrigin
-        colors: page.colors; controlFont: page.controlFont
+        controlFont: page.controlFont
     }
     component Outputs: Section {
         id: result
@@ -39,15 +39,15 @@ FocusScope {
             anchors.left: parent.left; anchors.right: go.left; anchors.rightMargin: 6
             height: go.height
             font.family: page.controlFont.family; font.pointSize: 9
-            text: result.description; color: page.colors["status.info"]; wrap: true
-            originRoot: page; rootOrigin: page.rootOrigin; backgroundColor: page.colors["surface.window"]
+            text: result.description; color: Theme.statusInfo; wrap: true
+            originRoot: page; rootOrigin: page.rootOrigin; backgroundColor: Theme.surfaceWindow
         }
         Action {
             id: go
             objectName: result.buttonName
             anchors.right: parent.right
             text: result.buttonText
-            Ui.HoverToolTip { colors: page.colors; text: result.tip; pressed: go.down }
+            Ui.HoverToolTip { text: result.tip; pressed: go.down }
             onClicked: result.editRules()
         }
         Area {

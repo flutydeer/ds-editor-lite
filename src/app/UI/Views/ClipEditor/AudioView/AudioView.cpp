@@ -12,7 +12,6 @@
 #include "UI/Quick/ScreenControlRaster.h"
 #include "UI/Utils/EditorQmlEngine.h"
 
-#include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/AudioClip.h>
 
@@ -51,12 +50,9 @@ AudioView::AudioView(QObject *parent)
     connect(m_quickContent, &QQuickItem::windowChanged, this, [this] {
         m_canvas->setPresentationEnabled(m_quickContent->window() != nullptr);
     });
-    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
-            &AudioView::updateQuickAppearance);
-    connect(&engine, &EditorQmlEngine::languageChanged, this, &AudioView::updateQuickAppearance);
-    connect(&engine, &EditorQmlEngine::interfaceFontChanged, this,
-            &AudioView::updateQuickAppearance);
-    updateQuickAppearance();
+    const auto updateFont = [this] { m_axisView->setAxisFont(QGuiApplication::font()); };
+    connect(&engine, &EditorQmlEngine::interfaceFontChanged, this, updateFont);
+    updateFont();
 
     connect(m_timelineView, &TimelineItem::wheelHorScale, this, &AudioView::onWheelHorScale);
     // A decode finishing writes audioInfo without touching the clip's own signals, so the load
@@ -86,17 +82,6 @@ void AudioView::attachQuickPresentation(QQuickItem *slot) {
         fillQuickSlot(*m_axisView, *pane("axisSlot"));
         fillQuickSlot(*m_canvas, *pane("canvasSlot"));
     }
-}
-
-void AudioView::updateQuickAppearance() const {
-    const auto *theme = ThemeManager::instance();
-    m_quickContent->setProperty("panelColor",
-                                theme->semanticColor(QStringLiteral("surface.panel")));
-    m_quickContent->setProperty(
-        "hintColor", theme->semanticColor(QStringLiteral("control.foreground.disabled")));
-    m_quickContent->setProperty("hintText", tr("Select a clip to edit"));
-    m_quickContent->setProperty("hintFont", QGuiApplication::font());
-    m_axisView->setAxisFont(QGuiApplication::font());
 }
 
 void AudioView::connectCanvas() {

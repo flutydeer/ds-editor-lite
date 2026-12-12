@@ -8,9 +8,7 @@
 #include <lite/GUI/Theme/ThemeIds.h>
 #include <QCoreApplication>
 #include <QFontDatabase>
-#include <QFontMetrics>
 #include <QLocale>
-#include <algorithm>
 
 AppearancePage::AppearancePage(AppOptionsDialog *host)
     : OptionPageModel(host, AppOptionsGlobal::Appearance),
@@ -18,22 +16,22 @@ AppearancePage::AppearancePage(AppOptionsDialog *host)
     m_fontFamilies.removeAll(QStringLiteral("System"));
 }
 
-QVariantMap AppearancePage::values() const {
+OptionValues AppearancePage::values() const {
     const auto *value = appOptions->appearance();
     return {
-        {"theme",       value->themeId                                                                },
-        {"font",        m_fontFamilies.contains(value->uiFontFamily) ? value->uiFontFamily : QString()},
-        {"nativeFrame", value->useNativeFrame                                                         },
-        {"animation",   value->animationEnabled                                                       },
-        {"duration",    QLocale().toString(value->animationTimeScale)                                 },
-        {"ghost",       value->showGhostNotes                                                         },
-        {"time",        value->showTimeLane                                                           },
-        {"tempo",       value->showTempoLane                                                          },
-        {"meter",       value->showTimeSignatureLane                                                  }
+        {Key::Theme, value->themeId},
+        {Key::Font, m_fontFamilies.contains(value->uiFontFamily) ? value->uiFontFamily : QString()},
+        {Key::NativeFrame, value->useNativeFrame},
+        {Key::Animation, value->animationEnabled},
+        {Key::Duration, QLocale().toString(value->animationTimeScale)},
+        {Key::Ghost, value->showGhostNotes},
+        {Key::Time, value->showTimeLane},
+        {Key::Tempo, value->showTempoLane},
+        {Key::Meter, value->showTimeSignatureLane}
     };
 }
 
-QVariantMap AppearancePage::choices() const {
+OptionValues AppearancePage::choices() const {
     const QVariantList themes{choice(tr("System"), ThemeIds::systemThemePreferenceId()),
                               choice(tr("Light"), ThemeIds::lightThemePreferenceId()),
                               choice(tr("Dark"), ThemeIds::darkThemePreferenceId())};
@@ -42,23 +40,12 @@ QVariantMap AppearancePage::choices() const {
     for (const auto &family : m_fontFamilies)
         fonts.append(choice(family, family));
     return {
-        {"theme", themes},
-        {"font",  fonts }
+        {Key::Theme, themes},
+        {Key::Font, fonts}
     };
 }
 
-int AppearancePage::choiceWidth(const QString &key) const {
-    const auto entries = key == QStringLiteral("font")
-                             ? m_fontFamilies + QStringList{tr("Default")}
-                             : QStringList{tr("System"), tr("Light"), tr("Dark")};
-    const QFontMetrics metrics(m_host->controlFont());
-    int widest = 0;
-    for (const auto &entry : entries)
-        widest = std::max(widest, metrics.boundingRect(entry).width());
-    return widest + 48;
-}
-
-bool AppearancePage::commit(const QString &key, const QVariant &value) {
+bool AppearancePage::commit(Setting::Key key, const QVariant &value) {
     auto *runtime = AppContext::instance<Automation::CoreRuntime>();
     if (!runtime) {
         emit valuesChanged();
@@ -74,20 +61,20 @@ bool AppearancePage::commit(const QString &key, const QVariant &value) {
         return false;
     }
     auto settings = snapshot.get().appearance;
-    if (key == QStringLiteral("theme")) {
+    if (key == Key::Theme) {
         const auto result = runtime->settings().updateTheme({}, {.themeId = value.toString()});
         emit valuesChanged();
         if (!result)
             emit writeFailed(tr("Theme switch failed"), result.getError().message, true);
         return bool(result);
     }
-    if (key == QStringLiteral("font"))
+    if (key == Key::Font)
         settings.uiFontFamily = value.toString();
-    else if (key == QStringLiteral("nativeFrame"))
+    else if (key == Key::NativeFrame)
         settings.useNativeFrame = value.toBool();
-    else if (key == QStringLiteral("animation"))
+    else if (key == Key::Animation)
         settings.animationEnabled = value.toBool();
-    else if (key == QStringLiteral("duration")) {
+    else if (key == Key::Duration) {
         bool valid = false;
         settings.animationTimeScale = QLocale().toDouble(value.toString(), &valid);
         if (!valid) {
@@ -96,13 +83,13 @@ bool AppearancePage::commit(const QString &key, const QVariant &value) {
                              tr("Enter a valid duration scale."), false);
             return false;
         }
-    } else if (key == QStringLiteral("ghost"))
+    } else if (key == Key::Ghost)
         settings.showGhostNotes = value.toBool();
-    else if (key == QStringLiteral("time"))
+    else if (key == Key::Time)
         settings.showTimeLane = value.toBool();
-    else if (key == QStringLiteral("tempo"))
+    else if (key == Key::Tempo)
         settings.showTempoLane = value.toBool();
-    else if (key == QStringLiteral("meter"))
+    else if (key == Key::Meter)
         settings.showTimeSignatureLane = value.toBool();
     else
         return false;
@@ -113,7 +100,7 @@ bool AppearancePage::commit(const QString &key, const QVariant &value) {
                          result.getError().message, false);
         return false;
     }
-    if (key == QStringLiteral("nativeFrame") &&
+    if (key == Key::NativeFrame &&
         settings.useNativeFrame != snapshot.get().appearance.useNativeFrame) {
         RestartDialog::showPrompt(tr("The settings will take effect after restarting the "
                                      "app. Do you want to restart now?"), m_host);

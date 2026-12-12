@@ -43,7 +43,6 @@ private:
     void watchQuickPresentation(QQuickWindow *window);
     void updateStyle();
     void retranslate();
-    QVariantMap colors() const;
     TrackListModel *m_model;
     QQuickItem *m_root = nullptr;
     QPointer<QQuickWindow> m_presentationWindow;

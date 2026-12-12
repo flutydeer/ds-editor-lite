@@ -1,5 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "qrc:/ui/EditorIcons.js" as Icons
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import "qrc:/ui" as Ui
 
@@ -10,7 +12,7 @@ Item {
     objectName: setting.name
     implicitWidth: setting.width || 366
     implicitHeight: 192
-    readonly property var paths: form.settingValues[setting.key] || []
+    readonly property var paths: form.settingValues.get(setting.key) || []
     FontMetrics { id: metrics; font: control.form.panel.controlFont }
     // The path delegate includes its 28px grip allowance and 50px of styled text insets.
     readonly property real widestPath: paths.reduce((width, path) =>
@@ -132,7 +134,7 @@ Item {
         width: Math.max(0, control.width - buttons.width - 10)
         height: parent.height
         radius: 6
-        color: control.form.colors["control.fill.default"]
+        color: Theme.controlFillDefault
         ListView {
             id: list
             readonly property bool settingsTabStop: true
@@ -152,14 +154,12 @@ Item {
             Basic.ScrollBar.vertical: Ui.ScrollAreaBar {
                 id: verticalBar
                 viewport: list
-                colors: control.form.colors
                 needed: list.contentHeight > list.parent.height - 8
                         - (control.widestPath > list.parent.width - 8 ? horizontalBar.extent : 0)
             }
             Basic.ScrollBar.horizontal: Ui.ScrollAreaBar {
                 id: horizontalBar
                 viewport: list
-                colors: control.form.colors
                 needed: control.widestPath > list.width
             }
             Keys.onDeletePressed: control.removeSelection()
@@ -207,7 +207,7 @@ Item {
                     anchors.topMargin: 1
                     anchors.bottomMargin: 1
                     radius: 6
-                    color: row.selected ? control.form.colors["selection.fill"] : rowHover.hovered ? control.form.colors["control.fill.hover"] : "transparent"
+                    color: row.selected ? Theme.selectionFill : rowHover.hovered ? Theme.controlFillHover : "transparent"
                 }
                 HoverHandler { id: rowHover }
                 Accessible.role: Accessible.ListItem
@@ -221,7 +221,7 @@ Item {
                     width: parent.width - x - 6
                     text: control.paths[row.index] || ""
                     clip: true
-                    color: control.form.colors[row.selected ? "text.accent" : "text.primary"]
+                    color: row.selected ? Theme.textAccent : Theme.textPrimary
                     font: control.form.panel.controlFont
                     renderType: Text.NativeRendering
                 }
@@ -231,7 +231,7 @@ Item {
                     width: parent.width
                     height: 2
                     y: control.dragRow < row.index ? parent.height - 2 : 0
-                    color: control.form.colors["accent.default"]
+                    color: Theme.accentDefault
                 }
                 TapHandler {
                     id: tap
@@ -251,8 +251,9 @@ Item {
                         anchors.centerIn: parent
                         width: 16
                         height: 16
-                        source: "image://editor-icons/re_order_dots_vertical_16_regular/16/" +
-                                control.form.colors[row.selected ? "text.accent" : "text.primary"].toString().slice(1) + "/" + Screen.devicePixelRatio + "/svg"
+                        source: Icons.svg("re_order_dots_vertical_16_regular",
+                                row.selected ? Theme.textAccent : Theme.textPrimary,
+                                Screen.devicePixelRatio)
                         Accessible.ignored: true
                     }
                     DragHandler {

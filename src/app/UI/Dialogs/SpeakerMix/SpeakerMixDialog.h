@@ -6,7 +6,6 @@
 #include "UI/Dialogs/Base/OKCancelDialog.h"
 
 #include <QPointer>
-#include <QVariantMap>
 #include <functional>
 
 class SpeakerMixList;
@@ -14,7 +13,6 @@ using SpeakerMixModel::SpeakerMixData;
 
 class SpeakerMixDialog : public OKCancelDialog {
     Q_OBJECT
-    Q_PROPERTY(QVariantMap mixColors READ mixColors NOTIFY appearanceChanged)
     Q_PROPERTY(QStringList presetNames READ presetNames NOTIFY presetsChanged)
     Q_PROPERTY(int presetIndex READ presetIndex NOTIFY presetsChanged)
 
@@ -23,7 +21,6 @@ public:
                               WindowDialogs::Owner parent = nullptr);
     ~SpeakerMixDialog() override;
     SpeakerMixData speakerMixData() const;
-    QVariantMap mixColors() const;
 
     QStringList presetNames() const {
         return m_presetNames;
@@ -45,7 +42,6 @@ public slots:
     void accept() override;
 
 signals:
-    void appearanceChanged();
     void presetsChanged();
     void sourceDragCanceled();
 

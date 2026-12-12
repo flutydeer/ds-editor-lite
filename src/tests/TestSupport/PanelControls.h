@@ -5,11 +5,20 @@
 #include "QuickItems.h"
 
 #include <lite/GUI/Utils/QuickItemCoordinates.h>
+#include <QAccessible>
 #include <QDebug>
 #include <QQuickItem>
 #include <QTest>
 
 namespace TestSupport {
+    inline QQuickItem *panelTab(TabPanelTitleBar &tabs, const QString &name) {
+        return findQuickItem(tabs.quickContent(), [&name](QQuickItem *item) {
+            const auto *control = QAccessible::queryAccessibleInterface(item);
+            return control && control->role() == QAccessible::PageTab &&
+                   control->text(QAccessible::Name) == name;
+        });
+    }
+
     inline QQuickItem *panelButton(BottomPanelView &panel, const char *name) {
         return panel.titleBar()->quickContent()->findChild<QQuickItem *>(QLatin1String(name));
     }

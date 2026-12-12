@@ -1,18 +1,21 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import DsEditor.Canvas
 
 EditorScrollBarItem {
     id: bar
-    property var menuColors: ({})
     property Basic.Menu activeMenu: null
     readonly property bool horizontal: orientation === Qt.Horizontal
     Accessible.role: Accessible.ScrollBar
     Accessible.name: horizontal ? qsTr("Horizontal scroll bar") : qsTr("Vertical scroll bar")
-    onMenuColorsChanged: {
-        if (activeMenu && activeMenu.opened)
-            styleMenuWindow(activeMenu.contentItem)
+    Connections {
+        target: Theme
+        function onChanged() {
+            if (bar.activeMenu?.opened)
+                bar.styleMenuWindow(bar.activeMenu.contentItem)
+        }
     }
     onMenuRequested: (position) => {
         if (activeMenu && activeMenu.visible)
@@ -33,11 +36,11 @@ EditorScrollBarItem {
         rightPadding: 6
         contentItem: ScreenLabel {
             text: entry.text
-            color: bar.menuColors["text.primary"]
+            color: Theme.textPrimary
             font: entry.font
-            backgroundColor: entry.highlighted ? Qt.tint(bar.menuColors["surface.popup"],
-                                                         bar.menuColors["control.fill.hover"])
-                                               : bar.menuColors["surface.popup"]
+            backgroundColor: entry.highlighted ? Qt.tint(Theme.surfacePopup,
+                                                         Theme.controlFillHover)
+                                               : Theme.surfacePopup
             originRoot: entry.Window.contentItem || entry
             rootOrigin: Qt.point(0, 0)
         }
@@ -45,7 +48,7 @@ EditorScrollBarItem {
             originRoot: entry.Window.contentItem || entry
             rootOrigin: Qt.point(0, 0)
             radius: 4
-            fill: entry.highlighted ? bar.menuColors["control.fill.hover"] : "transparent"
+            fill: entry.highlighted ? Theme.controlFillHover : "transparent"
         }
     }
     component Divider: Basic.MenuSeparator {
@@ -55,7 +58,7 @@ EditorScrollBarItem {
         bottomPadding: 2
         contentItem: Rectangle {
             implicitHeight: 1
-            color: bar.menuColors["control.fill.disabled"]
+            color: Theme.controlFillDisabled
         }
     }
     Component {
@@ -76,8 +79,8 @@ EditorScrollBarItem {
             }
             onOpened: bar.styleMenuWindow(contentItem)
             background: Rectangle {
-                color: bar.menuColors["surface.popup"]
-                border.color: bar.menuColors["control.border.default"]
+                color: Theme.surfacePopup
+                border.color: Theme.controlBorderDefault
                 border.width: bar.nativeMenuFrame ? 0 : 1
             }
             Entry {

@@ -5,7 +5,6 @@
 #include <QDateTime>
 #include <QFileInfo>
 #include <QFontMetricsF>
-#include <QGuiApplication>
 #include <QStandardItemModel>
 
 #include <algorithm>
@@ -65,8 +64,7 @@ DocumentRecoveryDialog::DocumentRecoveryDialog(QList<AutoRecover::RecoveryCandid
 
     setFormSource(QUrl(QStringLiteral("qrc:/ui/RecoveryTable.qml")),
                   {{"dialog", QVariant::fromValue(this)},
-                   {"projects", QVariant::fromValue(m_projects)},
-                   {"controlFont", QGuiApplication::font()}});
+                   {"projects", QVariant::fromValue(m_projects)}});
     connect(this, &QuickFormDialog::commandTriggered, this, [this](int id) {
         switch (id) {
             case Recover:

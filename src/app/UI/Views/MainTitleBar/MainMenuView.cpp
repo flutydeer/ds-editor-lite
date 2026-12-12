@@ -51,8 +51,8 @@ MainMenuView::MainMenuView(MainWindow *mainWindow, QWindow *owner)
     ObjectContext::bind(this);
     ObjectContext::bind(d);
     auto *theme = ThemeManager::instance();
-    d->m_iconColor = theme->semanticColor(QStringLiteral("icon.primary"));
-    d->m_iconDisabledColor = theme->semanticColor(QStringLiteral("icon.disabled"));
+    d->m_iconColor = theme->semanticColor(ThemeToken::IconPrimary);
+    d->m_iconDisabledColor = theme->semanticColor(ThemeToken::IconDisabled);
     if (mainWindow) {
         connect(editorViewController, &EditorViewController::activeEditTargetChanged, this,
                 [d](const EditorInteraction::Target target) { d->onActiveEditTargetChanged(target); });
@@ -201,6 +201,7 @@ void MainMenuView::setInWindowMenu(bool shown) {
 void MainMenuView::setFont(const QFont &font) {
     if (m_font != font) {
         m_font = font;
+        emit menuFontChanged();
         updateQuickStrip();
     }
 }
@@ -245,11 +246,21 @@ QSize MainMenuView::minimumSizeHint() const {
     return {qMin(width, preferred.width()), preferred.height()};
 }
 
-void MainMenuView::bindQuickStrip(QQuickItem &strip) {
-    m_quickStrip = &strip;
+QObject *MainMenuView::presenter() {
     if (!m_popupPresenter)
         m_popupPresenter = new MainMenuPopupPresenter(*this);
-    strip.setProperty("presenter", QVariant::fromValue(m_popupPresenter));
+    return m_popupPresenter;
+}
+
+void MainMenuView::setWindowBlocked(bool blocked) {
+    if (m_windowBlocked == blocked)
+        return;
+    m_windowBlocked = blocked;
+    emit windowBlockedChanged();
+}
+
+void MainMenuView::bindQuickStrip(QQuickItem &strip) {
+    m_quickStrip = &strip;
     connect(&strip, &QQuickItem::widthChanged, this, &MainMenuView::updateQuickStrip);
     updateAppearance();
 }
@@ -264,7 +275,7 @@ void MainMenuView::setPresentationWindow(QWindow *surface) {
     m_presentationShortcuts.clear();
     m_presentationWindow = surface;
     if (m_quickStrip)
-        m_quickStrip->setProperty("windowBlocked", surface && WindowDialogs::blocks(*surface));
+        setWindowBlocked(surface && WindowDialogs::blocks(*surface));
     if (m_native)
         m_native->attach(commandWindow());
     if (!surface)
@@ -294,7 +305,7 @@ void MainMenuView::setPresentationWindow(QWindow *surface) {
 bool MainMenuView::eventFilter(QObject *watched, QEvent *event) {
     if (watched == commandWindow() && m_quickStrip &&
         (event->type() == QEvent::WindowBlocked || event->type() == QEvent::WindowUnblocked)) {
-        m_quickStrip->setProperty("windowBlocked", event->type() == QEvent::WindowBlocked);
+        setWindowBlocked(event->type() == QEvent::WindowBlocked);
     }
     if (watched == commandWindow() && event->type() == QEvent::PlatformSurface && m_native) {
         const auto *surface = static_cast<QPlatformSurfaceEvent *>(event);
@@ -340,20 +351,9 @@ bool MainMenuView::handleMenuBarPointer(QPointF globalPosition, bool pressed) {
 
 void MainMenuView::updateAppearance() {
     const auto *theme = ThemeManager::instance();
-    d_ptr->m_iconColor = theme->semanticColor(QStringLiteral("icon.primary"));
-    d_ptr->m_iconDisabledColor = theme->semanticColor(QStringLiteral("icon.disabled"));
+    d_ptr->m_iconColor = theme->semanticColor(ThemeToken::IconPrimary);
+    d_ptr->m_iconDisabledColor = theme->semanticColor(ThemeToken::IconDisabled);
     d_ptr->rebuildIcons();
-    if (auto *strip = quickStrip()) {
-        strip->setProperty("ink", theme->semanticColor(QStringLiteral("text.primary")));
-        strip->setProperty("disabledInk", theme->semanticColor(QStringLiteral("control.foreground.disabled")));
-        strip->setProperty("surface", theme->semanticColor(QStringLiteral("surface.window")));
-        strip->setProperty("activeFill", theme->semanticColor(QStringLiteral("control.fill.default")));
-        strip->setProperty("popupSurface", theme->semanticColor(QStringLiteral("surface.popup")));
-        strip->setProperty("menuHover", theme->semanticColor(QStringLiteral("control.fill.hover")));
-        strip->setProperty("popupBorder", theme->semanticColor(QStringLiteral("control.border.default")));
-        strip->setProperty("separatorColor", theme->semanticColor(QStringLiteral("control.fill.disabled")));
-        strip->setProperty("iconColor", d_ptr->m_iconColor);
-    }
     updateQuickStrip();
 }
 
@@ -366,7 +366,14 @@ void MainMenuView::updateQuickStrip() {
     const auto preferred = sizeHint();
     strip->setImplicitWidth(preferred.width());
     strip->setImplicitHeight(preferred.height());
-    strip->setProperty("minimumWidth", minimumSizeHint().width());
+    const MenuMetrics metrics;
+    const int minimumWidth = minimumSizeHint().width();
+    const bool mnemonics = metrics.style->styleHint(QStyle::SH_UnderlineShortcut);
+    if (m_minimumWidth != minimumWidth || m_showMnemonics != mnemonics) {
+        m_minimumWidth = minimumWidth;
+        m_showMnemonics = mnemonics;
+        emit metricsChanged();
+    }
     strip->setVisible(shown);
     m_quickActions.clear();
     m_actionRects.clear();
@@ -379,7 +386,6 @@ void MainMenuView::updateQuickStrip() {
     auto visible = topLevelMenuActions();
     visible.removeIf([](const QAction *action) { return !action->isVisible(); });
     if (auto *overflow = overflowMenu()) {
-        const MenuMetrics metrics;
         qsizetype count = visible.size();
         if (strip->width() < preferred.width() && count > 0) {
             const int budget = qFloor(strip->width()) - 2 * metrics.lead() -
@@ -404,10 +410,9 @@ void MainMenuView::updateQuickStrip() {
             visible.append(overflowAction());
     }
 
-    const MenuMetrics metrics;
     int x = metrics.lead();
     const int height = preferred.height() - 2 * metrics.top();
-    QVariantList entries;
+    QList<MenuBarEntry> entries;
     for (auto *action : visible) {
         const int width = menuItemSize(action).width();
         const QRect position(QGuiApplication::layoutDirection() == Qt::RightToLeft
@@ -417,20 +422,16 @@ void MainMenuView::updateQuickStrip() {
         const bool overflow = action == overflowAction();
         auto label = action->text();
         label.remove(u'&');
-        entries.append(QVariantMap{
-            {"rect", position}, {"text", action->text()}, {"enabled", action->isEnabled()},
-            {"overflow", overflow}, {"accessibleText", overflow ? action->toolTip() : label}
-        });
+        entries.append(MenuBarEntry{position, action->text(), action->isEnabled(), overflow,
+                                    overflow ? action->toolTip() : label});
         m_quickActions.append(action);
         m_actionRects.insert(action, position);
         x += width + metrics.spacing;
     }
     if (m_quickEntries != entries) {
-        m_quickEntries = entries;
-        strip->setProperty("entries", entries);
+        m_quickEntries = std::move(entries);
+        emit entriesChanged();
     }
-    strip->setProperty("menuFont", m_font);
-    strip->setProperty("showMnemonics", bool(metrics.style->styleHint(QStyle::SH_UnderlineShortcut)));
 }
 
 void MainMenuViewPrivate::retranslateOverflowUi() {

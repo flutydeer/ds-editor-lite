@@ -182,7 +182,7 @@ QVariantList AutomationPage::groups() const {
     return result;
 }
 
-QVariantMap AutomationPage::values() const {
+OptionValues AutomationPage::values() const {
     using Source = StartupArguments::ConfigSource;
     const auto config = effective();
     const auto *option = appOptions->automation();
@@ -190,29 +190,30 @@ QVariantMap AutomationPage::values() const {
         qApp->property(Automation::AutomationRuntimeStatus::StateProperty).toString();
     const auto error =
         qApp->property(Automation::AutomationRuntimeStatus::ErrorProperty).toString();
-    QVariantMap result{
-        {"mcp", config.mcpEnabled},
-        {"rpc", config.rpcEnabled},
-        {"port", config.controlPort},
-        {"level", int(config.controlLevel)},
-        {"mcpEditable", config.mcpEnabledSource == Source::Persisted},
-        {"rpcEditable", config.rpcEnabledSource == Source::Persisted},
-        {"portEditable", config.controlPortSource == Source::Persisted},
-        {"levelEditable", config.controlLevelSource == Source::Persisted},
-        {"canImport", config.controlLevel != AutomationOption::ControlLevel::Custom},
-        {"mcpHelp", settingDescription({}, config.mcpEnabledSource)},
-        {"rpcHelp", settingDescription({}, config.rpcEnabledSource)},
-        {"portHelp", settingDescription({}, config.controlPortSource)},
-        {"levelHelp", settingDescription(tr("Determines which tools clients can access"),
+    OptionValues result{
+        {Key::Mcp, config.mcpEnabled},
+        {Key::Rpc, config.rpcEnabled},
+        {Key::Port, config.controlPort},
+        {Key::Level, int(config.controlLevel)},
+        {Key::McpEditable, config.mcpEnabledSource == Source::Persisted},
+        {Key::RpcEditable, config.rpcEnabledSource == Source::Persisted},
+        {Key::PortEditable, config.controlPortSource == Source::Persisted},
+        {Key::LevelEditable, config.controlLevelSource == Source::Persisted},
+        {Key::CanImport, config.controlLevel != AutomationOption::ControlLevel::Custom},
+        {Key::McpHelp, settingDescription({}, config.mcpEnabledSource)},
+        {Key::RpcHelp, settingDescription({}, config.rpcEnabledSource)},
+        {Key::PortHelp, settingDescription({}, config.controlPortSource)},
+        {Key::LevelHelp, settingDescription(tr("Determines which tools clients can access"),
          config.controlLevelSource)},
-        {"roots", m_invalidRoots.value_or(option->accessRoots)},
-        {"rootsHelp", m_rootsError.isEmpty()
+        {Key::Roots, m_invalidRoots.value_or(option->accessRoots)},
+        {Key::RootsHelp, m_rootsError.isEmpty()
                           ? tr("Limits automation file access, such as opening, importing, saving, "
                                "and exporting, to the listed folders")
                           : m_rootsError},
-        {"state", state.isEmpty() ? tr("Not initialized") : runtimeStateDescription(state)},
-        {"lastError", error}
+        {Key::State, state.isEmpty() ? tr("Not initialized") : runtimeStateDescription(state)},
+        {Key::LastError, error}
     };
+    QVariantMap toolStates, groupStates, groupTitles;
     int allEnabled = 0;
     for (const auto &category : m_categoryOrder) {
         const auto &tools = m_categoryTools[category];
@@ -228,24 +229,26 @@ QVariantMap AutomationPage::values() const {
                 allEnabled += on;
             }
             enabled += on;
-            result.insert(QStringLiteral("tool.") + id, on);
+            toolStates.insert(id, on);
         }
-        result.insert(QStringLiteral("group.") + category,
-                      !configurable || enabledConfigurable > 0);
-        result.insert(QStringLiteral("title.") + category, tr("%1 (%L2/%L3 enabled)")
-                                                               .arg(categoryDisplayName(category))
-                                                               .arg(enabled)
-                                                               .arg(tools.size()));
+        groupStates.insert(category, !configurable || enabledConfigurable > 0);
+        groupTitles.insert(category, tr("%1 (%L2/%L3 enabled)")
+                                         .arg(categoryDisplayName(category))
+                                         .arg(enabled)
+                                         .arg(tools.size()));
     }
-    result.insert(QStringLiteral("summary"),
+    result.insert(Key::ToolStates, toolStates);
+    result.insert(Key::GroupStates, groupStates);
+    result.insert(Key::GroupTitles, groupTitles);
+    result.insert(Key::Summary,
                   tr("%L1/%L2 enabled").arg(allEnabled).arg(m_operations.size()));
     return result;
 }
 
-QVariantMap AutomationPage::choices() const {
+OptionValues AutomationPage::choices() const {
     using Level = AutomationOption::ControlLevel;
     return {
-        {"level", QVariantList{choice(tr("L1 - Basic Editing"), int(Level::L1)),
+        {Key::Level, QVariantList{choice(tr("L1 - Basic Editing"), int(Level::L1)),
                                choice(tr("L2 - Complete Creation"), int(Level::L2)),
                                choice(tr("L3 - Advanced Control"), int(Level::L3)),
                                choice(tr("Custom"), int(Level::Custom))}}
@@ -276,22 +279,22 @@ bool AutomationPage::persist(const AutomationOption &next) {
     return fail(QCoreApplication::translate("AppOptionsDialog", "Could not save settings."));
 }
 
-bool AutomationPage::commit(const QString &key, const QVariant &value) {
+bool AutomationPage::commit(Setting::Key key, const QVariant &value) {
     using Source = StartupArguments::ConfigSource;
     const auto config = effective();
     auto next = *appOptions->automation();
-    if (key == QStringLiteral("mcp") && config.mcpEnabledSource == Source::Persisted)
+    if (key == Key::Mcp && config.mcpEnabledSource == Source::Persisted)
         next.mcpEnabled = value.toBool();
-    else if (key == QStringLiteral("rpc") && config.rpcEnabledSource == Source::Persisted)
+    else if (key == Key::Rpc && config.rpcEnabledSource == Source::Persisted)
         next.rpcEnabled = value.toBool();
-    else if (key == QStringLiteral("port") && config.controlPortSource == Source::Persisted &&
+    else if (key == Key::Port && config.controlPortSource == Source::Persisted &&
              value.toInt() >= 1 && value.toInt() <= 65535)
         next.controlPort = quint16(value.toInt());
-    else if (key == QStringLiteral("level") && config.controlLevelSource == Source::Persisted &&
+    else if (key == Key::Level && config.controlLevelSource == Source::Persisted &&
              value.toInt() >= int(AutomationOption::ControlLevel::L1) &&
              value.toInt() <= int(AutomationOption::ControlLevel::Custom))
         next.controlLevel = static_cast<AutomationOption::ControlLevel>(value.toInt());
-    else if (key == QStringLiteral("roots")) {
+    else if (key == Key::Roots) {
         const auto paths = value.metaType() == QMetaType::fromType<QJSValue>()
                                ? value.value<QJSValue>().toVariant().toStringList()
                                : value.toStringList();
@@ -316,33 +319,40 @@ bool AutomationPage::commit(const QString &key, const QVariant &value) {
         m_invalidRoots.reset();
         m_rootsError.clear();
         next.accessRoots = roots;
-    } else if (key.startsWith(QStringLiteral("tool."))) {
-        const auto id = key.sliced(5);
-        if (!m_operations.contains(id))
-            return false;
-        next.setCustomPermissionEnabled(id, value.toBool());
-    } else if (key.startsWith(QStringLiteral("group."))) {
-        const auto category = key.sliced(6);
-        if (!m_categoryTools.contains(category))
-            return false;
-        for (const auto &id : m_categoryTools.value(category)) {
-            if (!m_intrinsic.contains(id))
-                next.setCustomPermissionEnabled(id, value.toBool());
-        }
     } else {
         return false;
     }
     return persist(next);
 }
 
-void AutomationPage::trigger(const QString &key) {
-    if (key == QStringLiteral("randomize")) {
-        commit(QStringLiteral("port"),
+bool AutomationPage::setToolEnabled(const QString &id, bool enabled) {
+    if (!m_operations.contains(id))
+        return false;
+    auto next = *appOptions->automation();
+    next.setCustomPermissionEnabled(id, enabled);
+    return persist(next);
+}
+
+bool AutomationPage::setGroupEnabled(const QString &category, bool enabled) {
+    const auto tools = m_categoryTools.constFind(category);
+    if (tools == m_categoryTools.cend())
+        return false;
+    auto next = *appOptions->automation();
+    for (const auto &id : tools.value()) {
+        if (!m_intrinsic.contains(id))
+            next.setCustomPermissionEnabled(id, enabled);
+    }
+    return persist(next);
+}
+
+void AutomationPage::trigger(Setting::Key key) {
+    if (key == Key::Randomize) {
+        commit(Key::Port,
                AutomationOption::generateRandomControlPort(effective().controlPort));
         return;
     }
     const auto level = effective().controlLevel;
-    if (key == QStringLiteral("import")) {
+    if (key == Key::Import) {
         const auto wire =
             AutomationWire::controlLevelFromName(AutomationOption::controlLevelToString(level));
         if (!wire || *wire == AutomationWire::ControlLevel::Custom)
@@ -359,7 +369,7 @@ void AutomationPage::trigger(const QString &key) {
         return;
     }
     QString text, message;
-    if (key == QStringLiteral("stdio")) {
+    if (key == Key::Stdio) {
         QStringList allowed;
         if (level == AutomationOption::ControlLevel::Custom) {
             const auto *option = appOptions->automation();
@@ -371,14 +381,14 @@ void AutomationPage::trigger(const QString &key) {
         text = stdioJson(connectorExecutablePath(QCoreApplication::applicationDirPath()),
                          connectorArguments(level, allowed));
         message = tr("STDIO configuration copied");
-    } else if (key == QStringLiteral("httpConfig")) {
+    } else if (key == Key::HttpConfig) {
         text = Automation::McpClientConfiguration::streamableHttpJson(currentMcpEndpoint());
         message = tr("Streamable HTTP configuration copied");
-    } else if (key == QStringLiteral("httpEndpoint")) {
+    } else if (key == Key::HttpEndpoint) {
         text = currentMcpEndpoint();
         message = tr("Endpoint copied");
-    } else if (key == QStringLiteral("rpcEndpoint") || key == QStringLiteral("description")) {
-        const bool description = key == QStringLiteral("description");
+    } else if (key == Key::RpcEndpoint || key == Key::Description) {
+        const bool description = key == Key::Description;
         QUrl url(currentMcpEndpoint());
         url.setPath(QString::fromLatin1(description ? AutomationWire::OpenRpcDocumentPath
                                                     : AutomationWire::NativeRpcPath));

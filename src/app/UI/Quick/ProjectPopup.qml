@@ -1,5 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "qrc:/ui/EditorIcons.js" as Icons
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import DsEditor.Controls
 
@@ -7,12 +9,15 @@ FocusScope {
     id: popup
     objectName: "projectPopup"
     required property QtObject controller
-    readonly property var colors: controller.colors
     readonly property font controlFont: controller.controlFont
     readonly property real recentRowHeight: 46
+    readonly property int frameInset: controller.nativePopupFrame ? 0 : 1
+    readonly property int actionMargin: 12
+    readonly property int listMargin: 6
+    // A painted frame moves the content origin without changing the preferred window size.
+    readonly property real headerHeight: 2 * actionMargin + actions.height + recentTitle.height + listMargin
     implicitWidth: 360
-    implicitHeight: recentTitle.y + recentTitle.height + 12
-                    + Math.max(1, recentRows.count) * recentRowHeight
+    implicitHeight: headerHeight + Math.max(1, recentRows.count) * recentRowHeight + listMargin
 
     function focusInitialControl(keyboard: bool) {
         if (keyboard)
@@ -85,16 +90,16 @@ FocusScope {
 
     Rectangle {
         anchors.fill: parent
-        color: popup.colors["surface.popup"]
-        border.color: popup.colors["control.border.default"]
-        border.width: popup.controller.nativePopupFrame ? 0 : 1
+        color: Theme.surfacePopup
+        border.color: Theme.controlBorderDefault
+        border.width: popup.frameInset
     }
 
     Row {
         id: actions
-        x: 12
-        y: 12
-        width: popup.width - 24
+        x: popup.frameInset + popup.actionMargin
+        y: popup.frameInset + popup.actionMargin
+        width: popup.width - 2 * x
         height: 28
         spacing: 6
 
@@ -117,23 +122,23 @@ FocusScope {
 
     Text {
         id: recentTitle
-        x: 12
-        y: actions.y + actions.height + 12
-        width: popup.width - 24
+        x: actions.x
+        y: actions.y + actions.height + popup.actionMargin
+        width: actions.width
         height: Math.ceil(metrics.height)
         text: qsTr("Recent Projects")
         font: popup.controlFont
         renderType: Text.NativeRendering
-        color: popup.colors["text.secondary"]
+        color: Theme.textSecondary
         verticalAlignment: Text.AlignVCenter
     }
 
     Flickable {
         id: recentList
-        x: 6
-        y: recentTitle.y + recentTitle.height + 6
-        width: popup.width - 12
-        height: Math.max(0, popup.height - y - 6)
+        x: popup.frameInset + popup.listMargin
+        y: popup.frameInset + popup.headerHeight
+        width: popup.width - 2 * x
+        height: Math.max(0, popup.height - popup.headerHeight - popup.listMargin)
         contentWidth: width
         contentHeight: list.height
         clip: true
@@ -154,7 +159,7 @@ FocusScope {
                 text: qsTr("(No Recent Projects)")
                 font: popup.controlFont
                 renderType: Text.NativeRendering
-                color: popup.colors["text.secondary"]
+                color: Theme.textSecondary
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
             }
@@ -178,7 +183,7 @@ FocusScope {
                         anchors.fill: parent
                         radius: 4
                         color: project.hovered || more.hovered
-                               ? popup.colors[row.current ? "control.fill.hover" : "control.fill.default"]
+                               ? (row.current ? Theme.controlFillHover : Theme.controlFillDefault)
                                : "transparent"
                     }
 
@@ -200,7 +205,7 @@ FocusScope {
                             radius: 4
                             color: "transparent"
                             border.width: project.visualFocus ? 1 : 0
-                            border.color: popup.colors["control.border.focus"]
+                            border.color: Theme.controlBorderFocus
                         }
 
                         contentItem: Item {
@@ -216,7 +221,7 @@ FocusScope {
                                     font: row.current ? popup.controller.currentProjectFont
                                                       : popup.controlFont
                                     renderType: Text.NativeRendering
-                                    color: popup.colors[row.current ? "text.accent" : "text.primary"]
+                                    color: row.current ? Theme.textAccent : Theme.textPrimary
                                     textFormat: Text.PlainText
                                     elide: Text.ElideRight
                                 }
@@ -226,7 +231,7 @@ FocusScope {
                                     text: row.fullPath
                                     font: popup.controlFont
                                     renderType: Text.NativeRendering
-                                    color: popup.colors[row.current ? "text.accent" : "text.secondary"]
+                                    color: row.current ? Theme.textAccent : Theme.textSecondary
                                     textFormat: Text.PlainText
                                     clip: true
                                 }
@@ -235,7 +240,6 @@ FocusScope {
                         HoverHandler { id: pathHover }
                         ScreenToolTip {
                             parent: project
-                            colors: popup.colors
                             pointerPosition: pathHover.point.position
                             text: row.fullPath
                             visible: pathHover.hovered && !moreMenu.visible
@@ -260,18 +264,18 @@ FocusScope {
                         Keys.onEnterPressed: clicked()
                         background: Rectangle {
                             radius: 4
-                            color: more.down ? popup.colors["control.fill.pressed"]
-                                 : more.hovered ? popup.colors["control.fill.hover"] : "transparent"
+                            color: more.down ? Theme.controlFillPressed
+                                 : more.hovered ? Theme.controlFillHover : "transparent"
                             border.width: more.visualFocus ? 1 : 0
-                            border.color: popup.colors["control.border.focus"]
+                            border.color: Theme.controlBorderFocus
                         }
                         contentItem: Item {
                             PixelAlignedImage {
                                 anchors.centerIn: parent
                                 width: 16
                                 height: 16
-                                source: "image://editor-icons/more_vertical_16_regular/16/c8c9cc/"
-                                        + Screen.devicePixelRatio
+                                source: Icons.source("more_vertical_16_regular",
+                                                     Theme.iconSecondary, Screen.devicePixelRatio)
                             }
                         }
                     }
@@ -303,8 +307,8 @@ FocusScope {
         }
         background: PopupSurface {
             popup: moreMenu
-            color: popup.colors["surface.popup"]
-            outline: popup.colors["control.border.default"]
+            color: Theme.surfacePopup
+            outline: Theme.controlBorderDefault
         }
         onOpened: {
             if (selectFirst)
@@ -319,7 +323,6 @@ FocusScope {
             id: reveal
             objectName: "revealRecentProject"
             menuFont: popup.controlFont
-            colors: popup.colors
             text: qsTr("Show in Folder")
             glyph: "folder_open_16_regular"
             onTriggered: popup.controller.revealRecentProject(moreMenu.targetPath)
@@ -327,13 +330,12 @@ FocusScope {
         Basic.MenuSeparator {
             topPadding: 3
             bottomPadding: 3
-            contentItem: Rectangle { implicitHeight: 1; color: popup.colors["border.subtle"] }
+            contentItem: Rectangle { implicitHeight: 1; color: Theme.borderSubtle }
         }
         QuickMenuChoice {
             id: remove
             objectName: "removeRecentProject"
             menuFont: popup.controlFont
-            colors: popup.colors
             text: qsTr("Remove")
             glyph: "subtract_16_regular"
             enabled: !moreMenu.targetIsCurrent
@@ -354,12 +356,12 @@ FocusScope {
         Keys.onEnterPressed: clicked()
         background: Rectangle {
             radius: 4
-            readonly property color fill: popup.colors[action.down ? "control.fill.pressed"
-                                           : action.hovered ? "control.fill.hover" : "control.fill.default"]
+            readonly property color fill: action.down ? Theme.controlFillPressed
+                                           : action.hovered ? Theme.controlFillHover : Theme.controlFillDefault
             // The button's panel and bevel used the same fill on the popup surface.
             color: Qt.rgba(fill.r, fill.g, fill.b, 1 - Math.pow(1 - fill.a, 2))
             border.width: action.visualFocus ? 1 : 0
-            border.color: popup.colors["control.border.focus"]
+            border.color: Theme.controlBorderFocus
         }
         contentItem: Item {
             Row {
@@ -367,12 +369,11 @@ FocusScope {
                 anchors.horizontalCenterOffset: -2
                 spacing: 2
                 PixelAlignedImage {
-                    readonly property color ink: popup.colors["icon.primary"]
+                    readonly property color ink: Theme.iconPrimary
                     width: 16
                     height: 16
                     anchors.verticalCenter: parent.verticalCenter
-                    source: "image://editor-icons/" + action.glyph + "/16/"
-                            + ink.toString().slice(1) + "/" + Screen.devicePixelRatio
+                    source: Icons.source(action.glyph, ink, Screen.devicePixelRatio)
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter
@@ -381,7 +382,7 @@ FocusScope {
                     font: action.font
                     elide: Text.ElideRight
                     renderType: Text.NativeRendering
-                    color: popup.colors[action.down ? "control.foreground.pressed" : "control.foreground.default"]
+                    color: action.down ? Theme.controlForegroundPressed : Theme.controlForegroundDefault
                 }
             }
         }

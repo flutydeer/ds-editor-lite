@@ -1,12 +1,13 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "qrc:/ui/EditorIcons.js" as Icons
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import "ScreenGeometry.js" as Geometry
 
 Item {
     id: root
-    required property var colors
     required property font labelFont
     required property int textInset
     required property int arrowAreaWidth
@@ -30,9 +31,9 @@ Item {
         Accessible.role: Accessible.ButtonMenu
         Accessible.name: text
         Accessible.onPressAction: root.menuRequested(true)
-        readonly property color fill: root.expanded ? root.colors.hover
-                                      : down ? root.colors.pressed
-                                      : hovered && enabled ? root.colors.hover : "transparent"
+        readonly property color fill: root.expanded ? Theme.controlFillDefault
+                                      : down ? Theme.controlFillHover
+                                      : hovered && enabled ? Theme.controlFillDefault : "transparent"
         onPressed: root.menuRequested(false)
         onHoveredChanged: root.titleHovered(hovered)
         Keys.onPressed: (event) => {
@@ -47,7 +48,7 @@ Item {
             originRoot: root
             rootOrigin: root.windowOrigin
             fill: button.fill
-            stroke: button.visualFocus ? root.colors.focus : "transparent"
+            stroke: button.visualFocus ? Theme.controlBorderFocus : "transparent"
             inset: 0.5
             radius: 3.5
         }
@@ -60,7 +61,7 @@ Item {
                 rootOrigin: Geometry.originOffset(root, root.windowOrigin)
                 text: root.title
                 font: root.labelFont
-                color: root.colors.ink
+                color: Theme.controlForegroundDefault
                 backgroundColor: "transparent"
                 alignToScenePixelCenters: true
             }
@@ -71,8 +72,8 @@ Item {
                 rootOrigin: root.windowOrigin
                 x: parent.width - (root.arrowAreaWidth + width) / 2
                 y: (parent.height - height) / 2
-                source: "image://editor-icons/chevron_down_16_regular/16/"
-                        + root.colors.ink.toString().slice(1) + "/" + Screen.devicePixelRatio
+                source: Icons.source("chevron_down_16_regular",
+                        Theme.controlForegroundDefault, Screen.devicePixelRatio)
             }
         }
     }

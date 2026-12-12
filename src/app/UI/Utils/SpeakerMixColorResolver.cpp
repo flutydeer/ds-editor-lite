@@ -16,15 +16,10 @@ namespace SpeakerMixColorResolver {
     SpeakerMixColorSet colorsForSpeaker(const QString &speakerId,
                                         const QList<SpeakerInfo> &referenceSpeakers,
                                         const int fallbackIndex) {
-        // Per-index plot colors live in the theme token files as speakerMix.plot.fill<i> /
-        // speakerMix.plot.line<i>; the index aligns with the app color palette order.
         const int index = colorIndexForSpeaker(speakerId, referenceSpeakers, fallbackIndex);
-        SpeakerMixColorSet colors;
-        colors.accent = AppColorPalette::instance()->baseColor(index);
-        colors.areaFill = ThemeManager::instance()->semanticColor(
-            QStringLiteral("speakerMix.plot.fill%1").arg(index));
-        colors.line = ThemeManager::instance()->semanticColor(
-            QStringLiteral("speakerMix.plot.line%1").arg(index));
-        return colors;
+        const auto *theme = ThemeManager::instance();
+        return {AppColorPalette::instance()->baseColor(index),
+                theme->semanticColor(ThemeKey::speakerMixPlotFill(index)),
+                theme->semanticColor(ThemeKey::speakerMixPlotLine(index))};
     }
 }

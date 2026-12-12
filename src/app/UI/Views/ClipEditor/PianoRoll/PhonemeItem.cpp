@@ -194,17 +194,14 @@ PhonemeItem::~PhonemeItem() {
 }
 
 void PhonemeItem::refreshTheme() {
-    const auto color = [](const char *token, const QColor &fallback) {
-        const QColor value = ThemeManager::instance()->semanticColor(QString::fromLatin1(token));
-        return value.isValid() ? value : fallback;
-    };
-    setFillColor(color("editor.canvas", QGuiApplication::palette().window().color()));
-    m_hintTextColor = color("phoneme.hint", m_hintTextColor);
-    m_textColor = color("phoneme.text", m_textColor);
-    m_positionLineColor = color("phoneme.positionLine", m_positionLineColor);
-    m_lastPositionLineColor = color("editor.lastPlayhead", m_lastPositionLineColor);
-    m_noteBoundaryColor = color("phoneme.noteBoundary", m_noteBoundaryColor);
-    m_waveformColor = color("phoneme.waveform", m_waveformColor);
+    const auto *theme = ThemeManager::instance();
+    setFillColor(theme->semanticColor(ThemeToken::EditorCanvas, QGuiApplication::palette().window().color()));
+    m_hintTextColor = theme->semanticColor(ThemeToken::PhonemeHint, m_hintTextColor);
+    m_textColor = theme->semanticColor(ThemeToken::PhonemeText, m_textColor);
+    m_positionLineColor = theme->semanticColor(ThemeToken::PhonemePositionLine, m_positionLineColor);
+    m_lastPositionLineColor = theme->semanticColor(ThemeToken::EditorLastPlayhead, m_lastPositionLineColor);
+    m_noteBoundaryColor = theme->semanticColor(ThemeToken::PhonemeNoteBoundary, m_noteBoundaryColor);
+    m_waveformColor = theme->semanticColor(ThemeToken::PhonemeWaveform, m_waveformColor);
     refreshContents();
 }
 

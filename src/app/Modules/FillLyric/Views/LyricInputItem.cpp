@@ -1,7 +1,5 @@
 #include "LyricInputItem.h"
-#include "LyricStyle.h"
 #include <lite/GUI/Utils/WindowDialogs.h>
-#include <lite/GUI/Theme/ThemeManager.h>
 #include "Modules/FillLyric/Utils/LrcTools/LrcDecoder.h"
 #include "Modules/FillLyric/Utils/SplitLyric.h"
 #include "Utils/LanguageDisplayUtils.h"
@@ -32,26 +30,18 @@ namespace FillLyric {
         QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
         m_previewText = QCoreApplication::translate("LyricInputItem", "Lyric Prev");
         refreshLanguageCombo();
-        connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
-                &LyricInputItem::appearanceChanged);
         auto &engine = sharedEditorQmlEngine();
         installEditorQuickIcons(engine);
         auto *form = createEditorSceneItem(engine, *this, QUrl(QStringLiteral("qrc:/ui/LyricInputForm.qml")),
-            {{"editor", QVariant::fromValue(this)}, {"controlFont", QGuiApplication::font()},
+            {{"editor", QVariant::fromValue(this)},
              {"optionIconColor", QGuiApplication::palette().color(QPalette::ButtonText)}});
         const auto fitTools = [this, form] { setImplicitWidth(qCeil(form->implicitWidth())); };
         connect(form, &QQuickItem::implicitWidthChanged, this, fitTools);
-        connect(&engine, &EditorQmlEngine::interfaceFontChanged, form,
-                [form] { form->setProperty("controlFont", QGuiApplication::font()); });
         fitTools();
     }
 
     LyricInputItem::~LyricInputItem() {
         qDeleteAll(childItems());
-    }
-
-    QVariantMap LyricInputItem::colors() const {
-        return lyricControlColors();
     }
 
     std::vector<std::string> LyricInputItem::priorityLanguages() const {

@@ -2,8 +2,7 @@
 #include "TitleBarItem.h"
 #include "TitleBarSections.h"
 #include "UI/Utils/QuickIconProvider.h"
-#include <lite/GUI/Theme/ThemeManager.h>
-#include <QGuiApplication>
+#include <QFont>
 #include <QQmlListReference>
 #include <QQuickWindow>
 #include <utility>
@@ -30,20 +29,13 @@ WindowTitleLayout::WindowTitleLayout(QObject &owner, const TitleBarSections &pla
         if (!caption)
             qFatal("The title bar could not create its window caption");
     }
-    const auto refreshColors = [this] {
-        const auto *theme = ThemeManager::instance();
-        m_root->setProperty("dividerColor", theme->semanticColor(QStringLiteral("border.subtle")));
-        if (auto *caption = quickControl(Caption))
-            caption->setProperty("ink", theme->semanticColor(QStringLiteral("text.primary")));
-    };
-    refreshColors();
-    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this, refreshColors);
 }
 
-QQuickItem *WindowTitleLayout::createMenuStrip() {
+QQuickItem *WindowTitleLayout::createMenuStrip(QObject *controller) {
     installEditorQuickIcons(sharedEditorQmlEngine());
     QQuickItem *strip = nullptr;
-    QMetaObject::invokeMethod(m_root, "createMenuStrip", Q_RETURN_ARG(QQuickItem *, strip));
+    QMetaObject::invokeMethod(m_root, "createMenuStrip", Q_RETURN_ARG(QQuickItem *, strip),
+                              Q_ARG(QObject *, controller));
     if (!strip)
         qFatal("The title bar could not create its menu strip");
     return strip;

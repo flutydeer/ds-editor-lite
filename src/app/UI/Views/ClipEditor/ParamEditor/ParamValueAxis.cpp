@@ -13,6 +13,21 @@ ParamValueAxis::ParamValueAxis(QQuickItem *parent) : QQuickPaintedItem(parent) {
     connect(this, &ParamValueAxis::appearanceChanged, this, [this] { update(); });
 }
 
+void ParamValueAxis::setValues(const QString &upper, const QString &lower) {
+    if (upper == m_upperValue && lower == m_lowerValue)
+        return;
+    m_upperValue = upper;
+    m_lowerValue = lower;
+    emit appearanceChanged();
+}
+
+void ParamValueAxis::setPixelOffset(QPointF offset) {
+    if (m_pixelOffset == offset)
+        return;
+    m_pixelOffset = offset;
+    update();
+}
+
 int ParamValueAxis::labelHeight() const {
     const QFontMetrics metrics(m_labelFont);
     return metrics

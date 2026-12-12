@@ -11,11 +11,11 @@ class MidiPage final : public OptionPageModel {
 public:
     explicit MidiPage(AppOptionsDialog *host);
     ~MidiPage() override;
-    QVariantMap values() const override;
-    QVariantMap choices() const override;
-    bool commit(const QString &key, const QVariant &value) override;
+    OptionValues values() const override;
+    OptionValues choices() const override;
+    bool commit(Setting::Key key, const QVariant &value) override;
     bool finish() override;
-    Q_INVOKABLE void preview(const QString &key, double value);
+    Q_INVOKABLE void preview(Setting::Key key, double value);
     Q_INVOKABLE void resetSynthesizer();
     Q_INVOKABLE void attachKeyboard(QQuickItem *slot);
 

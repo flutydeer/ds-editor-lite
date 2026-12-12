@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import "MenuContents.js" as MenuContents
 import "ScreenGeometry.js" as Geometry
@@ -119,7 +120,7 @@ Basic.Menu {
                     width: line.width
                     height: (Math.round((line.origin.y + line.height) * dpr)
                              - Math.round(line.origin.y * dpr)) / dpr
-                    color: menu.strip.separatorColor
+                    color: Theme.controlFillDisabled
                 }
             }
             background: null
@@ -148,7 +149,7 @@ Basic.Menu {
     background: PopupSurface {
         popup: menu
         initialPosition: menu.openingPosition
-        color: menu.strip.popupSurface
-        outline: menu.strip.popupBorder
+        color: Theme.surfacePopup
+        outline: Theme.controlBorderDefault
     }
 }

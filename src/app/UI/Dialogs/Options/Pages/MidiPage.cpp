@@ -57,24 +57,23 @@ void MidiPage::syncPreview() {
     emit valuesChanged();
 }
 
-QVariantMap MidiPage::values() const {
+OptionValues MidiPage::values() const {
     const auto *midi = AudioSystem::midiSystem();
     const auto device = midi->isDeviceReady() && midi->ports().ids().contains(midi->deviceId())
                             ? QVariant(midi->deviceId())
                             : QVariant{};
     return {
-        {"device",      device                                     },
-        {"deviceError", midi->deviceErrorString()                  },
-        {"generator",   m_preview->m_cachedGenerator               },
-        {"amplitude",   m_preview->m_cachedAmplitude               },
-        {"attack",      m_preview->m_cachedAttackMsec              },
-        {"decay",       m_preview->m_cachedDecayMsec               },
-        {"sustain",     qRound(m_preview->m_cachedDecayRatio * 100)},
-        {"release",     m_preview->m_cachedReleaseMsec             }
+        {Key::Device, device},
+        {Key::Generator, m_preview->m_cachedGenerator},
+        {Key::Amplitude, m_preview->m_cachedAmplitude},
+        {Key::Attack, m_preview->m_cachedAttackMsec},
+        {Key::Decay, m_preview->m_cachedDecayMsec},
+        {Key::Sustain, qRound(m_preview->m_cachedDecayRatio * 100)},
+        {Key::Release, m_preview->m_cachedReleaseMsec}
     };
 }
 
-QVariantMap MidiPage::choices() const {
+OptionValues MidiPage::choices() const {
     const auto *midi = AudioSystem::midiSystem();
     const auto names = midi->ports().names();
     const auto ids = midi->ports().ids();
@@ -93,12 +92,12 @@ QVariantMap MidiPage::choices() const {
             choice(name.isEmpty() ? tr("(Not working)") : tr("%1 (Not working)").arg(name), {}));
     }
     return {
-        {"device", devices}
+        {Key::Device, devices}
     };
 }
 
-bool MidiPage::commit(const QString &key, const QVariant &value) {
-    if (key == QStringLiteral("device")) {
+bool MidiPage::commit(Setting::Key key, const QVariant &value) {
+    if (key == Key::Device) {
         const auto id = value.toString();
         if (id.isEmpty())
             return false;
@@ -115,18 +114,18 @@ bool MidiPage::commit(const QString &key, const QVariant &value) {
     return true;
 }
 
-void MidiPage::preview(const QString &key, double value) {
-    if (key == QStringLiteral("generator"))
+void MidiPage::preview(Setting::Key key, double value) {
+    if (key == Key::Generator)
         m_preview->m_cachedGenerator = qBound(0, qRound(value), 3);
-    else if (key == QStringLiteral("amplitude"))
+    else if (key == Key::Amplitude)
         m_preview->m_cachedAmplitude = qBound(-96., value, 0.);
-    else if (key == QStringLiteral("attack"))
+    else if (key == Key::Attack)
         m_preview->m_cachedAttackMsec = qBound(0, qRound(value), EnvelopeCurveView::kMaxAttackMsec);
-    else if (key == QStringLiteral("decay"))
+    else if (key == Key::Decay)
         m_preview->m_cachedDecayMsec = qBound(0, qRound(value), EnvelopeCurveView::kMaxDecayMsec);
-    else if (key == QStringLiteral("sustain"))
+    else if (key == Key::Sustain)
         m_preview->m_cachedDecayRatio = qBound(0, qRound(value), 100) / 100.;
-    else if (key == QStringLiteral("release"))
+    else if (key == Key::Release)
         m_preview->m_cachedReleaseMsec =
             qBound(0, qRound(value), EnvelopeCurveView::kMaxReleaseMsec);
     else
@@ -180,9 +179,9 @@ void MidiPage::attachKeyboard(QQuickItem *slot) {
     slot->setImplicitHeight(keys->height());
     auto *theme = ThemeManager::instance();
     const auto refresh = [this, keys, theme] {
-        keys->setWhiteKeyColor(theme->semanticColor(QStringLiteral("piano.key.white")));
-        keys->setBlackKeyColor(theme->semanticColor(QStringLiteral("piano.key.black")));
-        keys->setDividerColor(theme->semanticColor(QStringLiteral("piano.key.divider")));
+        keys->setWhiteKeyColor(theme->semanticColor(ThemeToken::PianoKeyWhite));
+        keys->setBlackKeyColor(theme->semanticColor(ThemeToken::PianoKeyBlack));
+        keys->setDividerColor(theme->semanticColor(ThemeToken::PianoKeyDivider));
         keys->setHighlightColor(AppColorPalette::instance()->keyHighlight(0));
         keys->setKeyboardFont(m_host->controlFont());
     };

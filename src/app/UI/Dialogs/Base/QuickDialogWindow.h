@@ -28,6 +28,8 @@ signals:
 protected:
     QuickDialogWindow(QQmlEngine &engine, WindowDialogs::Owner owner, Frame frame = Frame::Application);
     QQuickItem *setBodySource(const QUrl &source, const QVariantMap &properties = {});
+    qreal titleBarHeight() const;
+    int focusedCommand(int fallback) const;
     bool runModal();
     void dismissWindow();
     virtual void placeInitialWindow();
@@ -39,6 +41,7 @@ protected:
 private:
     void initialize(WindowDialogs::Owner owner, Frame frame);
     void initializeScene();
+    QQuickItem *titleBarItem() const;
     void installCustomFrame();
     void updateAppearance();
     void afterSetAnimationEnabled(bool) override { updateAppearance(); }

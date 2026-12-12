@@ -183,25 +183,20 @@ TimelineItem::~TimelineItem() {
 
 void TimelineItem::applyTheme() {
     const auto *theme = ThemeManager::instance();
-    const auto load = [theme](QColor &target, const QString &token) {
-        const auto color = theme->semanticColor(token);
-        if (color.isValid())
-            target = color;
-    };
-    load(m_playheadColor, QStringLiteral("editor.playhead"));
+    theme->applyColor(m_playheadColor, ThemeToken::EditorPlayhead);
     m_barScaleColor = m_playheadColor;
-    load(m_barTickColor, QStringLiteral("timeline.ruler.barTick"));
-    load(m_beatScaleColor, QStringLiteral("timeline.ruler.beatScale"));
-    load(m_beatTickColor, QStringLiteral("timeline.ruler.beatTick"));
-    load(m_subdivisionFromColor, QStringLiteral("timeline.ruler.subdivisionFrom"));
-    load(m_subdivisionToColor, QStringLiteral("timeline.ruler.subdivisionTo"));
-    load(m_loopMarkerColor, QStringLiteral("editor.loop"));
-    load(m_loopMarkerDisabledColor, QStringLiteral("editor.loopDisabled"));
-    load(m_piecesColors[Pending], QStringLiteral("timeline.task.pending"));
-    load(m_piecesColors[Running], QStringLiteral("timeline.task.runningLow"));
-    load(m_runningColorHigh, QStringLiteral("timeline.task.runningHigh"));
-    load(m_piecesColors[Success], QStringLiteral("timeline.task.success"));
-    load(m_piecesColors[Failed], QStringLiteral("timeline.task.failed"));
+    theme->applyColor(m_barTickColor, ThemeToken::TimelineRulerBarTick);
+    theme->applyColor(m_beatScaleColor, ThemeToken::TimelineRulerBeatScale);
+    theme->applyColor(m_beatTickColor, ThemeToken::TimelineRulerBeatTick);
+    theme->applyColor(m_subdivisionFromColor, ThemeToken::TimelineRulerSubdivisionFrom);
+    theme->applyColor(m_subdivisionToColor, ThemeToken::TimelineRulerSubdivisionTo);
+    theme->applyColor(m_loopMarkerColor, ThemeToken::EditorLoop);
+    theme->applyColor(m_loopMarkerDisabledColor, ThemeToken::EditorLoopDisabled);
+    theme->applyColor(m_piecesColors[Pending], ThemeToken::TimelineTaskPending);
+    theme->applyColor(m_piecesColors[Running], ThemeToken::TimelineTaskRunningLow);
+    theme->applyColor(m_runningColorHigh, ThemeToken::TimelineTaskRunningHigh);
+    theme->applyColor(m_piecesColors[Success], ThemeToken::TimelineTaskSuccess);
+    theme->applyColor(m_piecesColors[Failed], ThemeToken::TimelineTaskFailed);
     requestRuler();
 }
 

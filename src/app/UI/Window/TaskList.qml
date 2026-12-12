@@ -1,12 +1,12 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 
 Item {
     id: surface
     required property QtObject appearance
     required property QtObject taskModel
-    readonly property var colors: appearance.colors
     readonly property int footerMargin: 16
     readonly property int rowWidthHint: taskModel.preferredRowWidth
 
@@ -20,7 +20,7 @@ Item {
         fill: "transparent"
         radius: 0
         strokeEdges: Qt.TopEdge | Qt.RightEdge
-        stroke: surface.colors["border.subtle"]
+        stroke: Theme.borderSubtle
     }
 
     ListView {
@@ -43,14 +43,12 @@ Item {
         Basic.ScrollBar.vertical: ScrollAreaBar {
             id: vertical
             viewport: list
-            colors: surface.colors
             needed: list.contentHeight > surface.height - list.anchors.topMargin - surface.footerMargin
                     - (surface.rowWidthHint > surface.width - 1 ? horizontal.extent : 0)
         }
         Basic.ScrollBar.horizontal: ScrollAreaBar {
             id: horizontal
             viewport: list
-            colors: surface.colors
             needed: list.contentWidth > list.width
         }
 
@@ -63,10 +61,10 @@ Item {
             required property int taskProgress
             required property bool taskBusy
             required property int runningStatus
-            readonly property color rowTint: highlighted ? surface.colors["selection.fill"]
-                                             : hovered ? surface.colors["control.fill.hover"]
+            readonly property color rowTint: highlighted ? Theme.selectionFill
+                                             : hovered ? Theme.controlFillHover
                                                        : "transparent"
-            readonly property color rowColor: Qt.tint(surface.colors["surface.window"], rowTint)
+            readonly property color rowColor: Qt.tint(Theme.surfaceWindow, rowTint)
             objectName: "taskRow"
             width: list.contentWidth
             height: 72
@@ -99,7 +97,7 @@ Item {
                     height: implicitHeight
                     text: row.taskTitle
                     font: surface.appearance.controlFont
-                    color: surface.colors["text.primary"]
+                    color: Theme.textPrimary
                     backgroundColor: row.rowColor
                     originRoot: surface
                     rootOrigin: Qt.point(0, 0)
@@ -122,7 +120,7 @@ Item {
                     height: implicitHeight
                     text: row.taskMessage
                     font: surface.appearance.controlFont
-                    color: surface.colors["text.primary"]
+                    color: Theme.textPrimary
                     backgroundColor: row.rowColor
                     originRoot: surface
                     rootOrigin: Qt.point(0, 0)

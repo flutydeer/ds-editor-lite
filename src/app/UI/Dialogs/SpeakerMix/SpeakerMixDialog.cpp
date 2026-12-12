@@ -4,10 +4,8 @@
 #include "UI/Dialogs/Base/PresetPrompt.h"
 #include "Model/SpeakerMixPreset/SpeakerMixPresetStore.h"
 #include <lite/GUI/Controls/Toast.h>
-#include <lite/GUI/Theme/ThemeManager.h>
 
 #include <QEvent>
-#include <QGuiApplication>
 #include <QQuickItem>
 #include <QSet>
 #include <utility>
@@ -29,13 +27,9 @@ SpeakerMixDialog::SpeakerMixDialog(const SingerInfo &singerInfo, const SpeakerMi
     applySpeakerMixDataToUi(mixData);
     reloadPresets(mixData.sourcePresetId);
 
-    connect(this, &QuickFormDialog::dialogColorsChanged, this,
-            &SpeakerMixDialog::appearanceChanged);
     auto *form = setFormSource(QUrl(QStringLiteral("qrc:/ui/SpeakerMixForm.qml")),
                                {{"editor", QVariant::fromValue(this)},
-                                {"sources", QVariant::fromValue(m_mixList)},
-                                {"controlFont", QGuiApplication::font()},
-                                {"rootOrigin", QPointF{}}});
+                                {"sources", QVariant::fromValue(m_mixList)}});
     auto *slot = form->property("mixBarSlot").value<QQuickItem *>();
     bar->setParent(slot);
     bar->setParentItem(slot);
@@ -71,16 +65,6 @@ void SpeakerMixDialog::accept() {
         return;
     m_result = buildCurrentSpeakerMixData();
     OKCancelDialog::accept();
-}
-
-QVariantMap SpeakerMixDialog::mixColors() const {
-    auto colors = dialogColors();
-    const auto *theme = ThemeManager::instance();
-    for (const auto token : {"icon.primary", "control.border.checked", "accent.subtle",
-                             "speakerMix.position.fill", "speakerMix.position.text",
-                             "speakerMix.position.border", "speakerMix.dividerDragging"})
-        colors.insert(QString::fromLatin1(token), theme->semanticColor(QString::fromLatin1(token)));
-    return colors;
 }
 
 SpeakerMixData SpeakerMixDialog::speakerMixData() const {
@@ -204,7 +188,7 @@ void SpeakerMixDialog::openPresetPrompt(const QString &message, bool naming,
     const auto promptKind = naming ? PresetPrompt::Kind::Name : PresetPrompt::Kind::Confirmation;
     const auto initialText = naming && presetIndex() > 0 ? m_presetNames.at(presetIndex()) : QString{};
     updatePromptCommands(false);
-    m_prompt = PresetPrompt::open(*this, *formItem(), promptKind, message, initialText,
+    m_prompt = PresetPrompt::open(*this, promptKind, message, initialText,
         [this, naming, confirmed = std::move(confirmed)](const std::optional<QString> &answer) {
             m_prompt.clear();
             updatePromptCommands(true);

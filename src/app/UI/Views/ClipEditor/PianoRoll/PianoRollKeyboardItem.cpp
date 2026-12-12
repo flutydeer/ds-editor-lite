@@ -58,9 +58,9 @@ void PianoRollKeyboardItem::setTrackColorIndex(int index) {
 
 void PianoRollKeyboardItem::updateAppearance() {
     const auto *theme = ThemeManager::instance();
-    setWhiteKeyColor(theme->semanticColor(QStringLiteral("piano.key.white")));
-    setBlackKeyColor(theme->semanticColor(QStringLiteral("piano.key.black")));
-    setDividerColor(theme->semanticColor(QStringLiteral("piano.key.divider")));
+    setWhiteKeyColor(theme->semanticColor(ThemeToken::PianoKeyWhite));
+    setBlackKeyColor(theme->semanticColor(ThemeToken::PianoKeyBlack));
+    setDividerColor(theme->semanticColor(ThemeToken::PianoKeyDivider));
     setHighlightColor(AppColorPalette::instance()->keyHighlight(m_trackColorIndex));
 }
 

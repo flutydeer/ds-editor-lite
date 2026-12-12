@@ -2,39 +2,32 @@
 
 #include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickIconSource.h"
-#include "UI/Utils/WindowControlAppearance.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <QApplication>
 #include <QCloseEvent>
-#include <QFontMetrics>
-#include <QGuiApplication>
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QQuickItem>
 #include <QScreen>
 #include <QStyle>
-#include <QTextDocument>
-#include <algorithm>
 
 
 MessageDialog::MessageDialog(const QString &title, const QString &message, WindowDialogs::Owner parent)
-    : QuickDialogWindow(sharedEditorQmlEngine(), parent), m_message(message) {
+    : QuickDialogWindow(sharedEditorQmlEngine(), parent), m_summary{{}, message} {
     setTitle(title);
     connect(this, &QuickDialogWindow::closed, this, [this] { emit buttonChosen(m_choice); });
     setModality(Qt::ApplicationModal);
     setMinimumWidth(320);
     resize(320, 120);
     setBodySource(QUrl(QStringLiteral("qrc:/ui/MessageForm.qml")),
-                  {{"dialog", QVariant::fromValue(this)}, {"colors", dialogControlColors()},
-                   {"controlFont", QGuiApplication::font()}});
+                  {{"dialog", QVariant::fromValue(this)}});
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this, &MessageDialog::refreshText);
     connect(&sharedEditorQmlEngine(), &EditorQmlEngine::interfaceFontChanged, this,
             &MessageDialog::refreshText);
-    refreshText();
 }
 
 void MessageDialog::setHeading(const QString &heading) {
-    m_heading = heading;
+    m_summary.heading = heading;
     refreshText();
 }
 
@@ -67,8 +60,13 @@ void MessageDialog::confirmDestructive(QuickDialogWindow &owner, const QString &
     dialog->requestActivate();
 }
 
+void MessageDialog::setMessageBottomMargin(int margin) {
+    m_bottomMargin = margin;
+    refreshText();
+}
+
 void MessageDialog::setMessage(const QString &message) {
-    m_message = message;
+    m_summary.description = message;
     refreshText();
 }
 
@@ -91,36 +89,34 @@ void MessageDialog::refreshStatusIcon() {
             pixmap = QStyle::SP_MessageBoxCritical;
             break;
         case StatusIcon::None:
-            bodyItem()->setProperty("statusIconSource", QUrl{});
-            bodyItem()->setProperty("statusIconSize", 0);
+            m_iconSource.clear();
+            m_iconSize = 0;
+            emit iconChanged();
             return;
     }
     const auto *style = QApplication::style();
     const int size = style->pixelMetric(QStyle::PM_MessageBoxIconSize);
     const auto source = quickIconSource(style->standardIcon(pixmap), QSize(size, size),
                                         devicePixelRatio(), QIcon::Normal);
-    bodyItem()->setProperty("statusIconSource", QUrl(source));
-    bodyItem()->setProperty("statusIconSize", source.isEmpty() ? 0 : size);
+    m_iconSource = QUrl(source);
+    m_iconSize = source.isEmpty() ? 0 : size;
+    emit iconChanged();
 }
 
 void MessageDialog::setDetailedText(const QString &text) {
-    bodyItem()->setProperty("detailedText", text);
+    m_details = text;
     setDetailsExpanded(false);
 }
 
 void MessageDialog::setDetailsExpanded(bool expanded) {
-    bodyItem()->setProperty("detailsExpanded", expanded);
+    m_expanded = expanded;
+    emit detailsChanged();
     if (isVisible())
         fitContent();
 }
 
 void MessageDialog::refreshText() {
-    const auto colors = dialogControlColors();
-    const auto ink = colors.value(QStringLiteral("text.primary")).value<QColor>();
-    bodyItem()->setProperty("colors", colors);
-    bodyItem()->setProperty("controlFont", QGuiApplication::font());
-    bodyItem()->setProperty("heading", dialogLabelDescription(m_heading, dialogHeadingFont(), ink));
-    bodyItem()->setProperty("description", dialogLabelDescription(m_message, QGuiApplication::font(), ink));
+    emit summaryChanged();
     if (m_statusIcon != StatusIcon::None)
         refreshStatusIcon();
     if (isVisible())
@@ -130,14 +126,10 @@ void MessageDialog::refreshText() {
 void MessageDialog::addCheckBox(const QString &text) {
     if (m_checkBoxText.isEmpty()) {
         m_checkBoxText = text;
-        bodyItem()->setProperty("checkBoxText", text);
+        emit checkBoxTextChanged();
         if (isVisible())
             fitContent();
     }
-}
-
-bool MessageDialog::isCheckBoxChecked() const {
-    return bodyItem()->property("checked").toBool();
 }
 
 void MessageDialog::appendButton(const QString &text, int id, QDialogButtonBox::ButtonRole role,
@@ -156,19 +148,9 @@ void MessageDialog::addAccentButton(const QString &text, int id, QDialogButtonBo
     appendButton(text, id, role, true);
 }
 
-void MessageDialog::fitContent() {
-    const auto font = QGuiApplication::font();
-    qreal commandWidth = 0;
-    QMetaObject::invokeMethod(bodyItem(), "commandsWidth", Q_RETURN_ARG(qreal, commandWidth));
-    const auto titleFont = dialogHeadingFont();
-    const QSize choice = m_checkBoxText.isEmpty() ? QSize(0, 0)
-                                                   : bodyItem()->property("checkBoxSize").toSize();
-    const int iconSize = bodyItem()->property("statusIconSize").toInt();
-    const int summaryMargins = 24 + (iconSize ? iconSize + 8 : 0);
-    const int controlsWidth = qMax(qCeil(commandWidth), choice.width() + 24);
-    const int preferred = std::max({controlsWidth,
-                                    dialogLabelSize(m_heading, titleFont).width() + summaryMargins,
-                                    dialogLabelSize(m_message, font).width() + summaryMargins});
+void MessageDialog::applyContentSize(int controlsWidth, int extraHeight) {
+    const int summaryMargins = 24 + (m_iconSize ? m_iconSize + 8 : 0);
+    const int preferred = qMax(controlsWidth, m_summary.preferredWidth() + summaryMargins);
     // Ordinary dialogs wrap at two thirds of the full screen before applying control minima.
     const int preferredWidthLimit = m_statusIcon == StatusIcon::None
                                         ? screen()->geometry().width() * 2 / 3
@@ -178,19 +160,8 @@ void MessageDialog::fitContent() {
     const int targetWidth = qBound(minimumWidth(), qMax(width(), fittedWidth), maxWidth);
     // Reflow at the chosen width if it is narrower than the label's preferred measure.
     const int lineWidth = qMax(1, qMin(preferred, targetWidth) - summaryMargins);
-    const auto *titleBar = rootObject()->property("titleBar").value<QQuickItem *>();
-    int summaryHeight = 12 + dialogLabelSize(m_heading, titleFont, lineWidth).height() +
-                        dialogLabelSize(m_message, font, lineWidth).height();
-    if (!m_heading.isEmpty() && !m_message.isEmpty())
-        summaryHeight += 8;
-    int height = qRound(titleBar->height()) + qMax(summaryHeight, 12 + iconSize);
-    if (!m_checkBoxText.isEmpty())
-        height += 12 + choice.height();
-    else if (!m_message.isEmpty())
-        height += bodyItem()->property("messageBottomMargin").toInt();
-    height += qCeil(bodyItem()->property("detailControlsHeight").toReal());
-    height += bodyItem()->property("commandAreaHeight").toInt();
-    resize(targetWidth, height);
+    const int summaryHeight = qMax(m_summary.heightForWidth(lineWidth), 12 + m_iconSize);
+    resize(targetWidth, qRound(titleBarHeight()) + summaryHeight + extraHeight);
     rootObject()->setSize(size());
 }
 
@@ -198,7 +169,7 @@ void MessageDialog::showEvent(QShowEvent *event) {
     m_choice = -1;
     fitContent();
     QuickDialogWindow::showEvent(event);
-    QMetaObject::invokeMethod(bodyItem(), "prepareForShow");
+    emit presented();
 }
 
 void MessageDialog::choose(int buttonId) {
@@ -234,10 +205,8 @@ bool MessageDialog::event(QEvent *event) {
         return true;
     }
     if (!m_commands.isEmpty() && (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter)) {
-        auto *focus = activeFocusItem();
-        const QVariant command = focus ? focus->property("commandId") : QVariant{};
         event->accept();
-        choose(command.isValid() ? command.toInt() : m_commands.constFirst().id);
+        choose(focusedCommand(m_commands.constFirst().id));
         return true;
     }
     return handled;

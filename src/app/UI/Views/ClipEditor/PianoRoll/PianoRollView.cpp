@@ -252,15 +252,15 @@ void PianoRollView::layoutQuickPresentation() const {
 
 void PianoRollView::refreshQuickAppearance() const {
     const auto *theme = ThemeManager::instance();
-    const auto background = theme->semanticColor(QStringLiteral("piano.roll.background"));
+    const auto background = theme->semanticColor(ThemeToken::PianoRollBackground);
     m_quick->content->setColor(background.isValid() ? background
                                                    : QGuiApplication::palette().window().color());
-    m_quick->divider->setColor(theme->semanticColor(QStringLiteral("border.subtle")));
+    m_quick->divider->setColor(theme->semanticColor(ThemeToken::BorderSubtle));
     m_quick->hint->setProperty("text", tr("Select a singing clip to edit"));
     const auto font = QGuiApplication::font();
     m_quick->hint->setProperty("labelFont", font);
     m_quick->hint->setProperty(
-        "color", theme->semanticColor(QStringLiteral("control.foreground.disabled")));
+        "color", theme->semanticColor(ThemeToken::ControlForegroundDisabled));
     m_phonemeView->setLaneFont(font);
     for (auto *lane : {m_timeLane, m_tempoLane, m_timeSignatureLane, m_timeLaneHeader,
                        m_tempoLaneHeader, m_timeSignatureLaneHeader})

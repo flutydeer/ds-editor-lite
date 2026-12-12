@@ -2,13 +2,15 @@
 
 #include "QuickDialogWindow.h"
 #include "DialogCommand.h"
+#include "DialogSummary.h"
 #include <QMargins>
 #include <optional>
 
 class QuickFormDialog : public QuickDialogWindow {
     Q_OBJECT
-    Q_PROPERTY(QVariantMap dialogColors READ dialogColors NOTIFY dialogColorsChanged)
+    Q_PROPERTY(DialogSummary summary READ summary NOTIFY summaryChanged)
     Q_PROPERTY(QList<DialogCommand> commands READ commands NOTIFY commandsChanged)
+    Q_PROPERTY(QVariantMap formMargins READ pageMargins NOTIFY formMarginsChanged)
     Q_PROPERTY(int defaultCommand READ defaultCommand NOTIFY commandsChanged)
 
 public:
@@ -16,9 +18,10 @@ public:
     using Command = DialogCommand;
 
     explicit QuickFormDialog(WindowDialogs::Owner owner = {}, Frame frame = Frame::Application);
+    const DialogSummary &summary() const { return m_summary; }
     void setHeading(const QString &heading);
     void setDescription(const QString &description);
-    QString description() const { return m_description; }
+    QString description() const { return m_summary.description; }
     void setFormMargins(const QMargins &margins);
     QQuickItem *setFormSource(const QUrl &source, const QVariantMap &properties = {});
     QQuickItem *formItem() const { return m_form; }
@@ -29,7 +32,6 @@ public:
     int chromeHeight(int preferredWidth = -1) const;
     int exec();
     int result() const { return m_result; }
-    QVariantMap dialogColors() const;
 
 public slots:
     virtual void accept();
@@ -37,12 +39,13 @@ public slots:
 
 signals:
     void commandsChanged();
+    void summaryChanged();
     void commandTriggered(int id);
     void accepted();
     void rejected();
     void finished(int result);
-    void dialogColorsChanged();
     void formMetricsChanged();
+    void formMarginsChanged();
 
 protected:
     void resizeToFormHint();
@@ -52,13 +55,11 @@ protected:
 
 private:
     void ensureFormShell();
-    void updateHeader();
+    QVariantMap pageMargins() const;
     void finish(int result);
-    Q_SLOT void updateFormOrigin();
 
     QQuickItem *m_form = nullptr;
-    QString m_heading;
-    QString m_description;
+    DialogSummary m_summary;
     QMargins m_margins{12, 12, 12, 0};
     QList<Command> m_commands;
     std::optional<int> m_defaultCommand;

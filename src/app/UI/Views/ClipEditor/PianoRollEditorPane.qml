@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import DsEditor.Controls
 
 Item {
@@ -7,7 +8,6 @@ Item {
     anchors.fill: parent
     required property int pianoMinimumHeight
     required property int parameterMinimumHeight
-    property color backgroundColor
     property bool showPiano: true
     property bool showParameters: true
     property real parameterExtent: parameterMinimumHeight
@@ -20,7 +20,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: pane.backgroundColor
+        color: Theme.pianoRollBackground
         bottomLeftRadius: 6
         bottomRightRadius: 6
     }

@@ -75,11 +75,6 @@ QuickInlineTextVisual::QuickInlineTextVisual(QQuickItem *host, QQuickItem *field
     setFlag(ItemHasContents);
     setZ(field->z() + 1);
     setVisible(false);
-    connect(field, SIGNAL(textChanged()), this, SLOT(refresh()));
-    connect(field, SIGNAL(selectionStartChanged()), this, SLOT(refresh()));
-    connect(field, SIGNAL(selectionEndChanged()), this, SLOT(refresh()));
-    connect(field, SIGNAL(cursorPositionChanged()), this, SLOT(refresh()));
-    connect(field, SIGNAL(preeditTextChanged()), this, SLOT(refresh()));
     connect(field, &QQuickItem::activeFocusChanged, this, &QuickInlineTextVisual::refresh);
     connect(&m_blink, &QTimer::timeout, this, [this] {
         m_cursorLit = !m_cursorLit;
@@ -93,6 +88,16 @@ void QuickInlineTextVisual::configure(const QFont &font, const QuickInlineTextEd
     m_style = style;
     m_scroll = 0;
     m_composition.clear();
+    refresh();
+}
+
+void QuickInlineTextVisual::setInput(const QString &text, const QString &preedit, int cursor,
+                                     int start, int end) {
+    m_text = text;
+    m_preedit = preedit;
+    m_cursor = cursor;
+    m_selectionStart = start;
+    m_selectionEnd = end;
     refresh();
 }
 
@@ -148,11 +153,11 @@ void QuickInlineTextVisual::updatePolish() {
     drawField(surface, size().toSize(), m_style);
     surface.end();
 
-    const auto value = m_field->property("text").toString();
-    const auto preedit = m_field->property("preeditText").toString();
-    const int cursor = m_field->property("cursorPosition").toInt();
-    const int start = m_field->property("selectionStart").toInt();
-    const int end = m_field->property("selectionEnd").toInt();
+    const auto &value = m_text;
+    const auto &preedit = m_preedit;
+    const int cursor = m_cursor;
+    const int start = m_selectionStart;
+    const int end = m_selectionEnd;
     QTextLayout layout(value, m_font);
     QTextOption option;
     option.setTextDirection(value.isRightToLeft() ? Qt::RightToLeft : Qt::LeftToRight);

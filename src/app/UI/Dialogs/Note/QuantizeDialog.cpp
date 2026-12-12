@@ -10,7 +10,7 @@ QuantizeDialog::QuantizeDialog(WindowDialogs::Owner parent) : OKCancelDialog(par
     setHeading(tr("Quantize"));
     const auto *style = QApplication::style();
     auto *form = setFormSource(QUrl(QStringLiteral("qrc:/ui/QuantizeForm.qml")), {
-        {"controller", QVariant::fromValue(this)}, {"controlFont", QGuiApplication::font()},
+        {"controller", QVariant::fromValue(this)},
         {"divisions", QuantizeOptions::strings()},
         {"rowSpacing", style->pixelMetric(QStyle::PM_LayoutVerticalSpacing)},
         {"columnSpacing", style->pixelMetric(QStyle::PM_LayoutHorizontalSpacing)}});

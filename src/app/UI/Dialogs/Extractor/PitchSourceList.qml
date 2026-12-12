@@ -1,5 +1,8 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
+import "qrc:/ui/ScreenGeometry.js" as Geometry
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 
 FocusScope {
@@ -9,10 +12,9 @@ FocusScope {
     implicitHeight: 192
     required property var controller
     required property list<string> labels
-    required property font controlFont
-    property point rootOrigin
+    readonly property font controlFont: ScreenControlStyle.controlFont
+    readonly property point rootOrigin: Geometry.sceneOrigin(form)
     property alias currentIndex: sources.currentIndex
-    readonly property var colors: controller.dialogColors
     readonly property int rowHeight: Math.ceil(metrics.height) + 8
     readonly property int longest: Math.ceil(labels.reduce(
         (width, label) => Math.max(width, metrics.advanceWidth(label)), 0)) + 22
@@ -91,8 +93,8 @@ FocusScope {
             width: sources.contentWidth
             height: form.rowHeight
             readonly property bool selected: ListView.isCurrentItem
-            readonly property color backgroundColor: selected ? form.colors["selection.inactiveFill"]
-                : hover.hovered ? form.colors["control.fill.default"] : "transparent"
+            readonly property color backgroundColor: selected ? Theme.selectionInactiveFill
+                : hover.hovered ? Theme.controlFillDefault : "transparent"
             Accessible.role: Accessible.ListItem
             Accessible.name: modelData
             Accessible.selected: selected
@@ -106,8 +108,8 @@ FocusScope {
                 text: row.modelData
                 elide: Qt.ElideNone
                 font: form.controlFont
-                color: form.colors["text.primary"]
-                backgroundColor: Qt.tint(form.colors["surface.window"], row.backgroundColor)
+                color: Theme.textPrimary
+                backgroundColor: Qt.tint(Theme.surfaceWindow, row.backgroundColor)
                 originRoot: form
                 rootOrigin: form.rootOrigin
             }
@@ -117,13 +119,11 @@ FocusScope {
         Basic.ScrollBar.vertical: ScrollAreaBar {
             id: vertical
             viewport: sources
-            colors: form.colors
             needed: form.needsVertical
         }
         Basic.ScrollBar.horizontal: ScrollAreaBar {
             id: horizontal
             viewport: sources
-            colors: form.colors
             needed: form.longest > sources.width
         }
     }

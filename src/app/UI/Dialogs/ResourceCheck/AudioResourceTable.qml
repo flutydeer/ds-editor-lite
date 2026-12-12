@@ -1,5 +1,8 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
+import "qrc:/ui/ScreenGeometry.js" as Geometry
+import DsEditor.Theme
 import QtQml.Models
 import QtQuick.Controls.Basic as Basic
 import "qrc:/ui" as Ui
@@ -9,11 +12,10 @@ FocusScope {
     objectName: "audioResourceView"
     focus: true
     required property var controller
-    required property var colors
-    required property font controlFont
-    required property point rootOrigin
+    readonly property font controlFont: ScreenControlStyle.controlFont
+    readonly property point rootOrigin: Geometry.sceneOrigin(form)
     readonly property int spacing: 6
-    readonly property color surface: colors["surface.window"]
+    readonly property color surface: Theme.surfaceWindow
     readonly property int headerPadding: 4
     readonly property int headerDividerWidth: 1
     readonly property int cellPadding: 7
@@ -34,7 +36,6 @@ FocusScope {
     }
 
     component Action: Ui.ThemedTextButton {
-        colors: form.colors
         font: form.controlFont
         originRoot: form
         rootOrigin: form.rootOrigin
@@ -62,8 +63,8 @@ FocusScope {
             implicitHeight: 32
             topLeftRadius: column === 0 ? 4 : 0
             topRightRadius: column === table.columns - 1 ? 4 : 0
-            color: hover.hovered ? Qt.tint(form.colors["surface.raised"], form.colors["control.fill.hover"])
-                                 : form.colors["surface.raised"]
+            color: hover.hovered ? Qt.tint(Theme.surfaceRaised, Theme.controlFillHover)
+                                 : Theme.surfaceRaised
             Accessible.role: Accessible.ColumnHeader
             Accessible.name: display
             HoverHandler { id: hover }
@@ -72,14 +73,14 @@ FocusScope {
                 anchors.leftMargin: form.headerPadding
                 anchors.rightMargin: form.headerPadding + form.headerDividerWidth
                 text: heading.display
-                color: form.colors["text.primary"]
+                color: Theme.textPrimary
                 backgroundColor: heading.color
             }
             Rectangle {
                 anchors.right: parent.right
                 width: form.headerDividerWidth
                 height: parent.height
-                color: form.colors["border.subtle"]
+                color: Theme.borderSubtle
             }
         }
     }
@@ -190,10 +191,10 @@ FocusScope {
             objectName: "audioResourceCell" + row + "_" + column
             // Keep the hover background under the cell tint, including for translucent themes.
             readonly property color underlay: hovered
-                ? Qt.tint(form.surface, form.colors["control.fill.hover"]) : form.surface
+                ? Qt.tint(form.surface, Theme.controlFillHover) : form.surface
             color: Qt.tint(underlay, selected
-                ? form.colors[hovered ? "selection.hoverFill" : "selection.fill"]
-                : hovered ? form.colors["control.fill.hover"] : "transparent")
+                ? (hovered ? Theme.selectionHoverFill : Theme.selectionFill)
+                : hovered ? Theme.controlFillHover : "transparent")
             Accessible.role: Accessible.Cell
             Accessible.name: display
             Accessible.selected: selected
@@ -203,14 +204,13 @@ FocusScope {
                 anchors.leftMargin: form.cellPadding
                 anchors.rightMargin: form.cellPadding
                 text: cell.display
-                color: form.colors[cell.selected ? "text.accent" : "text.primary"]
+                color: cell.selected ? Theme.textAccent : Theme.textPrimary
                 backgroundColor: cell.color
             }
         }
         Basic.ScrollBar.vertical: Ui.ScrollAreaBar {
             id: verticalBar
             viewport: table
-            colors: form.colors
             headerItem: header
             needed: table.contentHeight > buttons.y - form.spacing - table.y
                     - (table.contentWidth > form.width ? horizontalBar.extent : 0)
@@ -218,7 +218,6 @@ FocusScope {
         Basic.ScrollBar.horizontal: Ui.ScrollAreaBar {
             id: horizontalBar
             viewport: table
-            colors: form.colors
             needed: table.contentWidth > table.width
         }
     }

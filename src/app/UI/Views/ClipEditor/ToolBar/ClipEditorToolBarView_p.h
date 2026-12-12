@@ -36,7 +36,6 @@ public:
     ~ClipEditorToolBarViewPrivate() override;
     void setClip(Clip *clip);
     void arrange();
-    void updateTheme();
     void updateShortcuts();
     void bindShortcuts(QWindow *window);
     void retranslate();

@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import ".."
 
 Item {
@@ -31,8 +32,8 @@ Item {
         visible: card.title.length > 0
         text: card.title
         font: card.form.labelFont(15)
-        color: card.form.colors["text.secondary"]
-        backgroundColor: card.form.colors["surface.window"]
+        color: Theme.textSecondary
+        backgroundColor: Theme.surfaceWindow
         originRoot: card.form
         rootOrigin: card.form.rootOrigin
     }
@@ -43,7 +44,7 @@ Item {
         height: card.rowsHeight + 2 * card.rowPadding
         ScreenControlShape {
             anchors.fill: parent
-            fill: card.form.colors["surface.panel"]
+            fill: Theme.surfacePanel
             radius: 8
             originRoot: card.form
             rootOrigin: card.form.rootOrigin

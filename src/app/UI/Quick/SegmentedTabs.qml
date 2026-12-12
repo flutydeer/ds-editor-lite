@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import "ScreenGeometry.js" as Geometry
@@ -10,12 +11,7 @@ FocusScope {
     required property var tabs
     required property font controlFont
     property point windowOrigin: Qt.point(0, 0)
-    property color restFill
-    property color hoverFill
-    property color checkedFill
-    property color ink
-    property color checkedInk
-    property color underlyingColor
+    property color underlyingColor: Theme.surfacePanel
     property bool balanceWidths: false
     readonly property var balancedWidths: {
         const revision = delegateRevision
@@ -92,8 +88,8 @@ FocusScope {
                 required property int index
                 required property var model
                 readonly property int balancedWidth: bar.balancedWidths[index] ?? 0
-                readonly property color fill: checked ? bar.checkedFill
-                                                      : hovered ? bar.hoverFill : bar.restFill
+                readonly property color fill: checked ? Theme.selectionFill
+                                                      : hovered ? Theme.controlFillHover : Theme.accentSubtle
                 text: model.display
                 font: bar.controlFont
                 checked: index === bar.currentIndex
@@ -118,7 +114,7 @@ FocusScope {
                     id: label
                     text: segment.text
                     font: segment.font
-                    color: segment.checked ? bar.checkedInk : bar.ink
+                    color: segment.checked ? Theme.textAccent : Theme.textPrimary
                     horizontalAlignment: Qt.AlignHCenter
                     originRoot: Window.window ? Window.window.contentItem : null
                     rootOrigin: Geometry.originOffset(bar, bar.windowOrigin)

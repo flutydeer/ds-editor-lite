@@ -1,8 +1,5 @@
 #include "LyricRulePage.h"
-#include "LyricStyle.h"
 #include "UI/Dialogs/Base/QuickFormDialog.h"
-#include <lite/GUI/Theme/ThemeManager.h>
-#include <QGuiApplication>
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QtMath>
@@ -10,12 +7,6 @@
 namespace FillLyric {
     LyricRulePage::LyricRulePage(QWindow *owner) : QObject(owner) {
         QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
-        connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
-                &LyricRulePage::colorsChanged);
-    }
-
-    QVariantMap LyricRulePage::colors() const {
-        return lyricControlColors();
     }
 
     void LyricRulePage::showWarning(const QString &title, const QString &message) {
@@ -26,7 +17,7 @@ namespace FillLyric {
         dialog.setModality(Qt::WindowModal);
         dialog.setFormMargins({});
         auto *form = dialog.setFormSource(QUrl(QStringLiteral("qrc:/ui/LyricRuleWarning.qml")),
-            {{"dialog", QVariant::fromValue(&dialog)}, {"controlFont", QGuiApplication::font()},
+            {{"dialog", QVariant::fromValue(&dialog)},
              {"message", message}});
         connect(form, SIGNAL(acknowledged()), &dialog, SLOT(accept()));
         if (owner) {

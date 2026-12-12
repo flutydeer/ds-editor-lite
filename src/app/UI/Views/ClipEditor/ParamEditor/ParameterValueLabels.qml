@@ -1,9 +1,14 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
+import DsEditor.Theme
 import DsEditor.Parameters 1.0
 
 ParameterValueAxis {
     id: axis
+    panelColor: Theme.surfacePanel
+    textColor: Theme.controlForegroundDisabled
+    labelFont: ScreenControlStyle.controlFont
 
     component ValueLabel: Item {
         x: 4

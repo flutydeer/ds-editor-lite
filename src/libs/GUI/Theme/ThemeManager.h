@@ -8,6 +8,8 @@
 #include <QString>
 
 #include <lite/Core/Singleton.h>
+#include <lite/ThemeToken.h>
+#include <array>
 
 class IAnimatable;
 
@@ -37,6 +39,16 @@ public:
     QString styleSheet() const;
     QString lyricStyleSheet() const;
     [[nodiscard]] QColor semanticColor(const QString &token) const;
+    [[nodiscard]] QColor semanticColor(ThemeToken token) const {
+        return m_colors.at(static_cast<std::size_t>(token));
+    }
+    [[nodiscard]] QColor semanticColor(ThemeToken token, const QColor &fallback) const {
+        const auto color = semanticColor(token);
+        return color.isValid() ? color : fallback;
+    }
+    void applyColor(QColor &target, ThemeToken token) const {
+        target = semanticColor(token, target);
+    }
 
     // --- Animation ---
     void addAnimationObserver(IAnimatable *object);
@@ -74,6 +86,7 @@ private:
     QString m_styleSheet;
     QString m_lyricStyleSheet;
     QHash<QString, QColor> m_semanticColors;
+    std::array<QColor, static_cast<std::size_t>(ThemeToken::Count)> m_colors;
 
     // --- Animation ---
     QList<IAnimatable *> m_subscribers;

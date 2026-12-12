@@ -1,13 +1,15 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
+import DsEditor.Theme
 import "qrc:/ui/ScreenGeometry.js" as Geometry
 
 Item {
     id: form
     required property QtObject dialog
     required property var tabModel
-    required property font controlFont
-    property point rootOrigin
+    readonly property font controlFont: ScreenControlStyle.controlFont
+    readonly property point rootOrigin: Geometry.sceneOrigin(form)
     readonly property alias lyricPane: lyricPane
     readonly property point pageOrigin: Geometry.screenOrigin(pages, form, rootOrigin)
 
@@ -21,12 +23,7 @@ Item {
         x: Math.floor((parent.width - width - 2) / 2)
         tabs: form.tabModel
         controlFont: form.controlFont
-        restFill: form.dialog.dialogColors["accent.subtle"]
-        hoverFill: form.dialog.dialogColors["control.fill.hover"]
-        checkedFill: form.dialog.dialogColors["selection.fill"]
-        ink: form.dialog.dialogColors["text.primary"]
-        checkedInk: form.dialog.dialogColors["text.accent"]
-        underlyingColor: form.dialog.dialogColors["surface.panel"]
+        underlyingColor: Theme.surfacePanel
         windowOrigin: Geometry.screenOrigin(tabs, form, form.rootOrigin)
         onCurrentIndexChanged: form.dialog.currentTab = currentIndex
         Connections {

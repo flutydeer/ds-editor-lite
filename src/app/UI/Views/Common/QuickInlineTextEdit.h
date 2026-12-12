@@ -7,12 +7,33 @@
 #include <QObject>
 #include <QPointer>
 #include <QRectF>
-#include <memory>
+#include <QString>
 
 class QQuickItem;
-class QQmlEngine;
 class QTouchEvent;
 class QuickInlineTextVisual;
+
+struct InlineTextStyle {
+    Q_GADGET
+    Q_PROPERTY(QString accessibleName MEMBER accessibleName)
+    Q_PROPERTY(qreal fieldPadding READ fieldPadding)
+    Q_PROPERTY(bool fullBorder MEMBER fullBorder)
+    Q_PROPERTY(int alignment READ alignment)
+
+public:
+    qreal fieldPadding() const { return horizontalPadding + 2 + int(fullBorder); }
+    int alignment() const { return int(horizontalAlignment); }
+
+    QColor foreground, background, underline;
+    QColor selection, selectedText;
+    qreal horizontalPadding = 4;
+    qreal radius = 2;
+    bool fullBorder = false;
+    QString accessibleName;
+    QColor outline;
+    Qt::Alignment horizontalAlignment; // Empty follows the text direction.
+    qreal rightRadius = -1;            // The trailing corners otherwise use radius.
+};
 
 // Single-line editing inside the owning Quick scene. Its caller decides which
 // model entry is edited and how to navigate between adjacent entries.
@@ -20,17 +41,8 @@ class QuickInlineTextEdit final : public QObject {
     Q_OBJECT
 
 public:
-    struct Style {
-        QColor foreground, background, underline;
-        QColor selection, selectedText;
-        qreal horizontalPadding = 4;
-        qreal radius = 2;
-        bool fullBorder = false;
-        QString accessibleName;
-        QColor outline;
-        Qt::Alignment horizontalAlignment; // Empty follows the text direction.
-        qreal rightRadius = -1;            // The trailing corners otherwise use radius.
-    };
+    using Style = InlineTextStyle;
+
     explicit QuickInlineTextEdit(QQuickItem *host);
     ~QuickInlineTextEdit() override;
     bool showAt(const QRectF &rect, const QString &text, const QFont &font, const Style &style,
@@ -49,8 +61,13 @@ public slots:
     void submit();
     void cancel();
     void navigate(bool backwards);
+    void menuVisibilityChanged(bool visible);
+    void updateInput(const QString &text, const QString &preedit, int cursor, int start, int end);
 
 signals:
+    void editingStarted(const QString &value, const QFont &font, const InlineTextStyle &style,
+                        bool navigationEnabled);
+    void contextMenuRequested(QPointF position);
     void textChanged(const QString &value);
     void textSubmitted(const QString &value);
     void editCancelled();
@@ -58,9 +75,6 @@ signals:
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
-
-private slots:
-    void menuVisibilityChanged();
 
 private:
     bool ensureField();
@@ -71,7 +85,7 @@ private:
     QQuickItem *const m_host;
     QPointer<QQuickItem> m_field;
     QuickInlineTextVisual *m_visual = nullptr;
-    std::shared_ptr<QQmlEngine> m_ownedEngine;
+    bool m_menuVisible = false;
     quint64 m_session = 0;
     bool m_editing = false;
     bool m_menuOwnsFocus = false;

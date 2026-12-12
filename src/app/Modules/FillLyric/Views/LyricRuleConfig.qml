@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import DsEditor.Controls
@@ -16,26 +17,24 @@ FocusScope {
     required property string testTip
     required property Component details
     property int minimumDetailsWidth: 270
-    readonly property var colors: editor.colors
 
     component Info: Ui.ScreenLabel {
         originRoot: config
         rootOrigin: config.rootOrigin
-        backgroundColor: config.colors["surface.window"]
+        backgroundColor: Theme.surfaceWindow
         font.family: config.controlFont.family
         font.pointSize: 9
-        color: config.colors["status.info"]
+        color: Theme.statusInfo
         wrap: true
     }
     component Action: Ui.ThemedTextButton {
         originRoot: config
         rootOrigin: config.rootOrigin
-        colors: config.colors
         font: config.controlFont
-        underlyingColor: config.colors["surface.window"]
+        underlyingColor: Theme.surfaceWindow
     }
 
-    Rectangle { anchors.fill: parent; color: config.colors["surface.window"] }
+    Rectangle { anchors.fill: parent; color: Theme.surfaceWindow }
 
     ColumnLayout {
         anchors.fill: parent
@@ -48,7 +47,7 @@ FocusScope {
             Layout.fillHeight: true
             handle: SplitterHighlight {
                 implicitWidth: 4
-                color: config.colors["border.default"]
+                color: Theme.borderDefault
                 highlighted: Basic.SplitHandle.pressed || Basic.SplitHandle.hovered
             }
             Ui.LyricRuleList {
@@ -95,7 +94,7 @@ FocusScope {
                 objectName: "jumpToLyricRuleTest"
                 minimumLabelWidth: 70
                 text: config.testText
-                Ui.HoverToolTip { colors: config.colors; text: config.testTip; pressed: test.down }
+                Ui.HoverToolTip { text: config.testTip; pressed: test.down }
                 onClicked: config.editor.jumpToTestRequested()
             }
         }

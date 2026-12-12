@@ -2,14 +2,13 @@
 
 #include "Controller/AppController.h"
 #include <QGuiApplication>
-#include <QQuickItem>
 
 RestartDialog::RestartDialog(const QString &message, const bool canRestartLater,
                              WindowDialogs::Owner owner)
     : MessageDialog(tr("Information"), message, owner) {
     constexpr int restartNow = 1;
     setMinimumWidth(360);
-    bodyItem()->setProperty("messageBottomMargin", 0);
+    setMessageBottomMargin(0);
     setHeading(tr("%1 requires a restart").arg(QGuiApplication::applicationDisplayName()));
     addAccentButton(tr("Restart Now"), restartNow, QDialogButtonBox::AcceptRole);
     if (canRestartLater)

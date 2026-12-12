@@ -1,5 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "qrc:/ui/EditorIcons.js" as Icons
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import DsEditor.Controls
@@ -7,26 +9,17 @@ import "ScreenGeometry.js" as Geometry
 
 Item {
     id: strip
-    property var entries: []
-    property int minimumWidth: 0
+    required property QtObject controller
+    readonly property var entries: controller?.entries ?? []
+    readonly property int minimumWidth: controller?.minimumWidth ?? 0
+    readonly property font menuFont: controller?.menuFont ?? Qt.application.font
     Layout.minimumWidth: minimumWidth
-    property font menuFont
     property point windowOrigin: Qt.point(0, 0)
-    property color ink
-    property color disabledInk
-    property color activeFill
-    property color surface
-    property color iconColor
-    property QtObject presenter
-    property color popupSurface
-    property color menuHover
-    property color popupBorder
-    property color separatorColor
-    property bool windowBlocked: false
+    readonly property QtObject presenter: controller?.presenter ?? null
+    readonly property bool windowBlocked: controller?.windowBlocked ?? false
     property var liveMenu: null
     property var sessionMenus: []
     readonly property int activeIndex: liveMenu ? liveMenu.anchorIndex : -1
-    property bool showMnemonics: false
     Accessible.role: Accessible.MenuBar
     onWindowBlockedChanged: if (windowBlocked) dismissMenu()
     onVisibleChanged: if (!visible) dismissMenu()
@@ -114,7 +107,7 @@ Item {
             background: ScreenControlShape {
                 originRoot: strip
                 rootOrigin: strip.windowOrigin
-                fill: entry.highlighted ? strip.activeFill : "transparent"
+                fill: entry.highlighted ? Theme.controlFillDefault : "transparent"
                 radius: 6
             }
             contentItem: Item {
@@ -122,9 +115,9 @@ Item {
                     visible: !entry.modelData.overflow
                     anchors.fill: parent
                     text: entry.text
-                    mnemonicFlags: Qt.TextShowMnemonic | (strip.showMnemonics ? 0 : Qt.TextHideMnemonic)
+                    mnemonicFlags: Qt.TextShowMnemonic | (strip.controller?.showMnemonics ? 0 : Qt.TextHideMnemonic)
                     font: strip.menuFont
-                    color: entry.enabled ? strip.ink : strip.disabledInk
+                    color: entry.enabled ? Theme.textPrimary : Theme.controlForegroundDisabled
                     horizontalAlignment: Qt.AlignHCenter
                     originRoot: strip.Window.contentItem || strip
                     rootOrigin: Geometry.originOffset(strip, strip.windowOrigin)
@@ -137,8 +130,8 @@ Item {
                     height: 16
                     x: Math.floor((parent.width - width) / 2)
                     y: Math.floor((parent.height - height) / 2)
-                    source: visible ? "image://editor-icons/more_horizontal_24_regular/16/"
-                        + strip.iconColor.toString().slice(1) + "/" + Screen.devicePixelRatio : ""
+                    source: visible ? Icons.source("more_horizontal_24_regular",
+                            Theme.iconPrimary, Screen.devicePixelRatio) : ""
                 }
             }
         }

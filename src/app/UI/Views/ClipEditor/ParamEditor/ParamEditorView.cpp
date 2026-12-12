@@ -4,7 +4,6 @@
 #include "ParamEditorInfoArea.h"
 #include "ParamEditorToolBarView.h"
 #include "SpeakerMixEditorView.h"
-#include "ParameterControlPalette.h"
 #include "../QuickSlotLayout.h"
 #include "UI/Utils/EditorQmlEngine.h"
 #include <lite/GUI/Utils/QuickItemCoordinates.h>
@@ -96,23 +95,16 @@ ParamEditorView::ParamEditorView(QObject *parent) : QObject(parent) {
     QQmlComponent notice(&engine, QUrl(QStringLiteral("qrc:/ui/ParameterEmptyState.qml")));
     auto *canvas = m_canvas;
     m_emptyState = qobject_cast<QQuickItem *>(notice.createWithInitialProperties(
-        {{"parent", QVariant::fromValue<QQuickItem *>(canvas)},
-         {"controlFont", QGuiApplication::font()},
-         {"colors", parameterControlPalette()}}));
+        {{"parent", QVariant::fromValue<QQuickItem *>(canvas)}}));
     if (m_emptyState) {
         m_emptyState->setParent(canvas);
         connect(m_emptyState, SIGNAL(actionRequested()), this, SLOT(onEmptyStateAction()));
-        connect(ThemeManager::instance(), &ThemeManager::themeChanged, m_emptyState,
-                [this] { m_emptyState->setProperty("colors", parameterControlPalette()); });
     } else {
         qWarning() << notice.errors();
     }
 
     connect(&engine, &EditorQmlEngine::interfaceFontChanged, this, [this] {
-        const auto font = QGuiApplication::font();
-        if (m_emptyState)
-            m_emptyState->setProperty("controlFont", font);
-        m_canvas->setCanvasFont(font);
+        m_canvas->setCanvasFont(QGuiApplication::font());
     });
     connect(&engine, &EditorQmlEngine::languageChanged, this,
             &ParamEditorView::refreshParameterSupportState);

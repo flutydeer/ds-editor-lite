@@ -1,5 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "qrc:/ui/EditorIcons.js" as Icons
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 
 Basic.MenuItem {
@@ -9,7 +11,7 @@ Basic.MenuItem {
     property var entry
     readonly property var modelAction: entry ? entry.command : null
     readonly property bool active: highlighted || hovered
-    readonly property color ink: enabled ? menuOwner.strip.ink : menuOwner.strip.disabledInk
+    readonly property color ink: enabled ? Theme.textPrimary : Theme.controlForegroundDisabled
     width: menuOwner.availableWidth
     height: entry ? entry.height : 26
     implicitHeight: height
@@ -30,7 +32,7 @@ Basic.MenuItem {
         originRoot: item.menuOwner.contentItem
         rootOrigin: item.menuOwner.contentOrigin
         radius: 4
-        fill: item.active && item.enabled ? item.menuOwner.strip.menuHover : "transparent"
+        fill: item.active && item.enabled ? Theme.controlFillHover : "transparent"
     }
     contentItem: Item {
         PixelAlignedImage {
@@ -41,8 +43,7 @@ Basic.MenuItem {
             width: 16
             height: 16
             source: !item.entry ? "" : item.checked
-                ? "image://editor-icons/checkmark_16_filled/16/" + item.ink.toString().slice(1)
-                  + "/" + Screen.devicePixelRatio + "/svg" : item.entry.icon
+                ? Icons.svg("checkmark_16_filled", item.ink, Screen.devicePixelRatio) : item.entry.icon
         }
         ScreenLabel {
             x: item.entry ? item.entry.textInset : 0
@@ -54,8 +55,8 @@ Basic.MenuItem {
             originRoot: item.menuOwner.contentItem
             rootOrigin: item.menuOwner.contentOrigin
             backgroundColor: item.active && item.enabled
-                ? Qt.tint(item.menuOwner.strip.popupSurface, item.menuOwner.strip.menuHover)
-                : item.menuOwner.strip.popupSurface
+                ? Qt.tint(Theme.surfacePopup, Theme.controlFillHover)
+                : Theme.surfacePopup
             mnemonicFlags: Qt.TextShowMnemonic | (item.menuOwner.spec.mnemonics ? 0 : Qt.TextHideMnemonic)
         }
         ScreenLabel {
@@ -72,8 +73,8 @@ Basic.MenuItem {
             originRoot: item.menuOwner.contentItem
             rootOrigin: item.menuOwner.contentOrigin
             backgroundColor: item.active && item.enabled
-                ? Qt.tint(item.menuOwner.strip.popupSurface, item.menuOwner.strip.menuHover)
-                : item.menuOwner.strip.popupSurface
+                ? Qt.tint(Theme.surfacePopup, Theme.controlFillHover)
+                : Theme.surfacePopup
         }
         PixelAlignedImage {
             originRoot: item.menuOwner.contentItem
@@ -83,8 +84,7 @@ Basic.MenuItem {
             width: 14
             height: 14
             source: item.entry && item.entry.children
-                ? "image://editor-icons/chevron_right_16_regular/14/"
-                  + item.ink.toString().slice(1) + "/" + Screen.devicePixelRatio + "/svg" : ""
+                ? Icons.svg("chevron_right_16_regular", item.ink, Screen.devicePixelRatio, 14) : ""
         }
     }
 }

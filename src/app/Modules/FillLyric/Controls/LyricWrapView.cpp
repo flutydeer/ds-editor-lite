@@ -1,6 +1,5 @@
 #include "LyricWrapView.h"
 #include "Modules/FillLyric/Utils/QssParser.h"
-#include "Modules/FillLyric/Views/LyricStyle.h"
 #include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickIconProvider.h"
 #include <lite/GUI/Theme/ThemeManager.h>
@@ -48,9 +47,8 @@ namespace FillLyric {
         connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
                 [this] { setStyleSheetContent(ThemeManager::instance()->lyricStyleSheet()); });
         m_form = createEditorSceneItem(engine, *this, QUrl(QStringLiteral("qrc:/ui/LyricPreview.qml")),
-            {{"editor", QVariant::fromValue(this)}, {"controlFont", QGuiApplication::font()}});
+            {{"editor", QVariant::fromValue(this)}});
         connect(&engine, &EditorQmlEngine::interfaceFontChanged, this, [this] {
-            m_form->setProperty("controlFont", QGuiApplication::font());
             auto font = QGuiApplication::font();
             font.setPointSizeF(m_font.pointSizeF());
             setFont(font);
@@ -92,10 +90,6 @@ namespace FillLyric {
         delete m_form;
     }
 
-    QVariantMap LyricWrapView::colors() const {
-        return lyricControlColors();
-    }
-
     void LyricWrapView::setStyleSheetContent(const QString &qss) {
         // The theme's lyric stylesheet supplies function-valued color lists for the grid.
         static const QRegularExpression comments(QStringLiteral(R"(/\*.*?\*/)"),
@@ -121,7 +115,7 @@ namespace FillLyric {
             return QssParser::propertyValue(this, QString::fromLatin1(key));
         };
         m_style = {};
-        m_style.surface = ThemeManager::instance()->semanticColor(QStringLiteral("surface.input"));
+        m_style.surface = ThemeManager::instance()->semanticColor(ThemeToken::SurfaceInput);
         const auto brushes = [&](const char *key, QVector<QBrush> &target) {
             const auto next = QssParser::parseBrushes(get(key), target.size());
             if (next.size() == target.size())
@@ -143,7 +137,6 @@ namespace FillLyric {
         const auto splitter = QssParser::parsePens(get("splitterPen"), 1);
         if (!splitter.isEmpty())
             m_style.splitter = splitter.first();
-        emit colorsChanged();
         if (m_canvas)
             m_canvas->update();
     }

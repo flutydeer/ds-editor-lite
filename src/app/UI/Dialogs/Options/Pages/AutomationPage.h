@@ -12,11 +12,13 @@ class AutomationPage final : public OptionPageModel {
 public:
     explicit AutomationPage(AppOptionsDialog *host);
     void setCustomPermissionOperationIds(QStringList ids);
-    QVariantMap values() const override;
-    QVariantMap choices() const override;
+    OptionValues values() const override;
+    OptionValues choices() const override;
     QVariantList groups() const;
-    bool commit(const QString &key, const QVariant &value) override;
-    Q_INVOKABLE void trigger(const QString &key);
+    bool commit(Setting::Key key, const QVariant &value) override;
+    Q_INVOKABLE bool setToolEnabled(const QString &id, bool enabled);
+    Q_INVOKABLE bool setGroupEnabled(const QString &category, bool enabled);
+    Q_INVOKABLE void trigger(Setting::Key key);
     Q_INVOKABLE QString connectionDescription() const;
 
 protected:

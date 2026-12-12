@@ -1,31 +1,32 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import "ScreenGeometry.js" as Geometry
 
 Item {
     id: form
-    required property var dialog
-    property var colors: ({})
-    property font controlFont
-    property var heading: null
-    property var description: null
-    property string checkBoxText
-    property url statusIconSource
-    property int statusIconSize: 0
-    property string detailedText
-    property bool detailsExpanded: false
-    property int messageBottomMargin: 12
-    readonly property size checkBoxSize: Qt.size(Math.ceil(choice.implicitWidth),
-                                                 Math.ceil(choice.implicitHeight))
-    readonly property alias checked: choice.checked
-    readonly property real detailControlsHeight: detailedText.length > 0
-        ? 12 + detailsToggle.height + (detailsExpanded ? 12 + report.height : 0) : 0
+    required property QtObject dialog
+    readonly property font controlFont: dialog.summary.description.font
+    readonly property int statusIconSize: dialog.statusIconSize
+    readonly property bool hasChoice: dialog.checkBoxText.length > 0
+    readonly property int messageBottomMargin: dialog.summary.description.text.length
+                                                ? dialog.messageBottomMargin : 0
+    readonly property real detailControlsHeight: dialog.detailedText.length > 0
+        ? 12 + detailsToggle.height + (dialog.detailsExpanded ? 12 + report.height : 0) : 0
     readonly property point origin: Geometry.screenOrigin(form, form.Window.contentItem, Qt.point(0, 0))
-    readonly property alias commandAreaHeight: footer.reservedHeight
-    function commandsWidth(): real { return footer.preferredWidth() }
-    function prepareForShow() {
-        footer.prepareForShow()
+
+    Connections {
+        target: form.dialog
+        function onMeasureRequested() {
+            const width = Math.max(Math.ceil(footer.preferredWidth()),
+                                   (form.hasChoice ? Math.ceil(choice.implicitWidth) : 0) + 24)
+            const choiceHeight = form.hasChoice ? 12 + Math.ceil(choice.implicitHeight)
+                                                : form.messageBottomMargin
+            form.dialog.applyContentSize(width, choiceHeight + Math.ceil(form.detailControlsHeight)
+                                        + footer.reservedHeight)
+        }
+        function onPresented() { footer.prepareForShow() }
     }
     Flickable {
         id: details
@@ -38,8 +39,7 @@ Item {
         readonly property real summaryHeight: Math.max(header.height,
             form.statusIconSize > 0 ? statusIcon.y + statusIcon.height : 0)
         readonly property real summaryAndChoiceHeight: summaryHeight
-            + (form.checkBoxText.length > 0 ? 12 + choice.height
-                                            : form.description ? form.messageBottomMargin : 0)
+            + (form.hasChoice ? 12 + choice.height : form.messageBottomMargin)
         contentHeight: summaryAndChoiceHeight + form.detailControlsHeight
         interactive: contentHeight > height
         boundsBehavior: Flickable.StopAtBounds
@@ -51,7 +51,7 @@ Item {
             width: form.statusIconSize
             height: width
             visible: width > 0
-            source: form.statusIconSource
+            source: form.dialog.statusIconSource
             originRoot: form
             rootOrigin: form.origin
         }
@@ -60,20 +60,18 @@ Item {
             x: form.statusIconSize > 0 ? form.statusIconSize + 8 : 0
             width: details.width - x
             height: implicitHeight
-            heading: form.heading
-            description: form.description
-            surface: form.colors["surface.window"]
+            summary: form.dialog.summary
             windowOrigin: Geometry.screenOrigin(header, form, form.origin)
         }
         DialogCheckBox {
             id: choice
             x: 12
             y: details.summaryHeight + 12
-            visible: form.checkBoxText.length > 0
+            visible: form.hasChoice
             width: Math.max(0, details.width - 24)
             height: implicitHeight
-            text: form.checkBoxText
-            colors: form.colors
+            text: form.dialog.checkBoxText
+            onCheckedChanged: form.dialog.choiceChecked = checked
             font: form.controlFont
             originRoot: form
             rootOrigin: form.origin
@@ -83,18 +81,17 @@ Item {
             objectName: "messageDetailsToggle"
             x: 12
             y: details.summaryAndChoiceHeight + 12
-            visible: form.detailedText.length > 0
-            text: form.detailsExpanded ? qsTranslate("MessageDialog", "Hide Details...")
+            visible: form.dialog.detailedText.length > 0
+            text: form.dialog.detailsExpanded ? qsTranslate("MessageDialog", "Hide Details...")
                                        : qsTranslate("MessageDialog", "Show Details...")
-            colors: form.colors
             font: form.controlFont
             originRoot: form
             rootOrigin: form.origin
-            underlyingColor: form.colors["surface.window"]
+            underlyingColor: Theme.surfaceWindow
             focusPolicy: Qt.StrongFocus
             Keys.onReturnPressed: click()
             Keys.onEnterPressed: click()
-            onClicked: form.dialog.setDetailsExpanded(!form.detailsExpanded)
+            onClicked: form.dialog.setDetailsExpanded(!form.dialog.detailsExpanded)
         }
         Loader {
             id: report
@@ -102,24 +99,23 @@ Item {
             y: detailsToggle.y + detailsToggle.height + 12
             width: Math.max(0, details.width - 24)
             height: 100
-            active: form.detailedText.length > 0 && form.detailsExpanded
+            active: form.dialog.detailedText.length > 0 && form.dialog.detailsExpanded
             sourceComponent: FormScrollView {
-                colors: form.colors
                 background: Rectangle {
                     radius: 4
-                    color: form.colors["surface.input"]
-                    border.color: form.colors["control.border.default"]
+                    color: Theme.surfaceInput
+                    border.color: Theme.controlBorderDefault
                 }
                 Basic.TextArea {
                     id: textArea
                     objectName: "messageDetails"
                     font: form.controlFont
-                    text: form.detailedText
+                    text: form.dialog.detailedText
                     textFormat: TextEdit.PlainText
                     renderType: TextEdit.NativeRendering
-                    color: form.colors["control.foreground.default"]
-                    selectionColor: form.colors["selection.textFill"]
-                    selectedTextColor: form.colors["selection.text"]
+                    color: Theme.controlForegroundDefault
+                    selectionColor: Theme.selectionTextFill
+                    selectedTextColor: Theme.selectionText
                     wrapMode: TextEdit.Wrap
                     readOnly: true
                     selectByMouse: true
@@ -136,7 +132,6 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        colors: form.colors
         controlFont: form.controlFont
         originRoot: form
         rootOrigin: form.origin

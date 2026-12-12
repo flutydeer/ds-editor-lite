@@ -7,7 +7,6 @@
 #include <QPointer>
 #include <QRect>
 #include <QScopedPointer>
-#include <QVariantList>
 #include <memory>
 
 class QAction;
@@ -24,8 +23,32 @@ class QWindow;
 Q_FORWARD_DECLARE_OBJC_CLASS(NSMenu);
 #endif
 
+struct MenuBarEntry {
+    Q_GADGET
+    Q_PROPERTY(QRect rect MEMBER rect)
+    Q_PROPERTY(QString text MEMBER text)
+    Q_PROPERTY(bool enabled MEMBER enabled)
+    Q_PROPERTY(bool overflow MEMBER overflow)
+    Q_PROPERTY(QString accessibleText MEMBER accessibleText)
+
+public:
+    QRect rect;
+    QString text;
+    bool enabled = false;
+    bool overflow = false;
+    QString accessibleText;
+    bool operator==(const MenuBarEntry &) const = default;
+};
+
 class MainMenuView : public QObject {
     Q_OBJECT
+    Q_PROPERTY(QObject *presenter READ presenter CONSTANT)
+    Q_PROPERTY(QList<MenuBarEntry> entries READ entries NOTIFY entriesChanged)
+    Q_PROPERTY(QFont menuFont READ font NOTIFY menuFontChanged)
+    Q_PROPERTY(int minimumWidth MEMBER m_minimumWidth NOTIFY metricsChanged)
+    Q_PROPERTY(bool showMnemonics MEMBER m_showMnemonics NOTIFY metricsChanged)
+    Q_PROPERTY(bool windowBlocked MEMBER m_windowBlocked NOTIFY windowBlockedChanged)
+
 public:
     // The application menu stays available when the last document window closes.
     MainMenuView(MainWindow *document, QWindow *owner);
@@ -63,6 +86,12 @@ public:
     [[nodiscard]] QSize sizeHint() const;
     [[nodiscard]] QSize minimumSizeHint() const;
 
+signals:
+    void entriesChanged();
+    void menuFontChanged();
+    void metricsChanged();
+    void windowBlockedChanged();
+
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
@@ -71,6 +100,9 @@ private:
     Q_DECLARE_PRIVATE(MainMenuView)
     QScopedPointer<MainMenuViewPrivate> d_ptr;
 
+    QObject *presenter();
+    const QList<MenuBarEntry> &entries() const { return m_quickEntries; }
+    void setWindowBlocked(bool blocked);
     void addMenu(QuickMenu *menu);
     void updateAppearance();
     void updateQuickStrip();
@@ -87,7 +119,10 @@ private:
     QList<QPointer<QShortcut>> m_presentationShortcuts;
     QList<QAction *> m_quickActions;
     QHash<const QAction *, QRect> m_actionRects;
-    QVariantList m_quickEntries;
+    QList<MenuBarEntry> m_quickEntries;
+    int m_minimumWidth = 0;
+    bool m_showMnemonics = false;
+    bool m_windowBlocked = false;
     bool m_inWindowMenu = true;
     bool m_updatingQuickStrip = false;
 };

@@ -3,10 +3,18 @@
 #include <lite/GUI/Theme/ThemeIds.h>
 #include <lite/GUI/Animation/IAnimatable.h>
 #include <lite/GUI/Theme/ThemeLoader.h>
+#include "ThemeColors.h"
 
 #include <QGuiApplication>
 #include <QSignalBlocker>
 #include <QStyleHints>
+#include <qqml.h>
+
+static void registerThemeColors() {
+    qmlRegisterSingletonType<ThemeColors>("DsEditor.Theme", 1, 0, "Theme",
+        [](QQmlEngine *, QJSEngine *) { return new ThemeColors; });
+}
+Q_COREAPP_STARTUP_FUNCTION(registerThemeColors)
 
 ThemeManager::ThemeManager(QObject *parent) : QObject(parent) {
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
@@ -66,6 +74,8 @@ bool ThemeManager::applyThemeInternal(const QString &themeId,
     m_styleSheet = def->styleSheet;
     m_lyricStyleSheet = def->lyricStyleSheet;
     m_semanticColors = def->semanticColors;
+    for (std::size_t i = 0; i < m_colors.size(); ++i)
+        m_colors[i] = semanticColor(QString::fromLatin1(themeTokenNames[i]));
 
     // Map color type string to enum
     if (def->colorType == QStringLiteral("light"))

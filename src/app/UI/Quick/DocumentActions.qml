@@ -1,5 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "qrc:/ui/EditorIcons.js" as Icons
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 
@@ -9,20 +11,8 @@ Item {
     implicitHeight: buttons.implicitHeight
     Layout.fillHeight: true
 
-    required property color iconColor
-    required property color disabledIconColor
-    required property color hoverColor
-    required property color pressedColor
-    required property string saveLabel
-    required property string undoLabel
-    required property string redoLabel
-    property bool canUndo: false
-    property bool canRedo: false
+    required property QtObject controller
     property point windowOrigin
-    signal saveRequested()
-    signal undoRequested()
-    signal redoRequested()
-    signal hintRequested(string label, Item source)
 
     component ActionButton: Basic.Button {
         id: button
@@ -39,18 +29,18 @@ Item {
                 rootOrigin: strip.windowOrigin
                 x: (parent.width - width) / 2
                 y: (parent.height - height) / 2
-                source: "image://editor-icons/" + button.glyph + "/16/"
-                        + (button.enabled ? strip.iconColor : strip.disabledIconColor).toString().slice(1)
-                        + "/" + Screen.devicePixelRatio
+                source: Icons.source(button.glyph,
+                        button.enabled ? Theme.iconPrimary : Theme.iconDisabled,
+                        Screen.devicePixelRatio)
             }
         }
         background: Rectangle {
             radius: 6
-            color: !button.enabled ? "transparent" : button.down ? strip.pressedColor
-                   : button.hovered ? strip.hoverColor : "transparent"
+            color: !button.enabled ? "transparent" : button.down ? Theme.accentMuted
+                   : button.hovered ? Theme.accentSubtle : "transparent"
         }
-        onHoveredChanged: strip.hintRequested(hovered ? text : "", button)
-        onPressed: strip.hintRequested("", null)
+        onHoveredChanged: strip.controller.showHint(hovered ? text : "", button)
+        onPressed: strip.controller.showHint("", null)
     }
 
     Row {
@@ -60,23 +50,23 @@ Item {
 
         ActionButton {
             objectName: "btnSave"
-            text: strip.saveLabel
+            text: qsTranslate("ActionButtonsView", "Save Project")
             glyph: "save_16_regular"
-            onClicked: strip.saveRequested()
+            onClicked: strip.controller.saveTriggered()
         }
         ActionButton {
             objectName: "btnUndo"
-            text: strip.undoLabel
-            enabled: strip.canUndo
+            text: strip.controller.undoLabel
+            enabled: strip.controller.canUndo
             glyph: "arrow_undo_16_regular"
-            onClicked: strip.undoRequested()
+            onClicked: strip.controller.undoTriggered()
         }
         ActionButton {
             objectName: "btnRedo"
-            text: strip.redoLabel
-            enabled: strip.canRedo
+            text: strip.controller.redoLabel
+            enabled: strip.controller.canRedo
             glyph: "arrow_redo_16_regular"
-            onClicked: strip.redoRequested()
+            onClicked: strip.controller.redoTriggered()
         }
     }
 }

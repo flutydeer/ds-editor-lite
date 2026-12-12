@@ -12,13 +12,10 @@ namespace Audio::Internal {
     QQuickItem *AudioExportFormWindow::setExportFormSource(const QUrl &source,
                                                          QVariantMap properties) {
         auto *appearance = new TaskAppearance(*this);
-        properties.insert({{"colors", exportColors()},
-                           {"controlFont", QGuiApplication::font()},
-                           {"warningIcon", warningIcon()},
+        properties.insert({{"warningIcon", warningIcon()},
                            {"motionDuration", appearance->motionDuration()}});
         auto *form = setFormSource(source, properties);
-        connect(this, &QuickFormDialog::dialogColorsChanged, form, [this, form] {
-            form->setProperty("colors", exportColors());
+        connect(ThemeManager::instance(), &ThemeManager::themeChanged, form, [this, form] {
             form->setProperty("warningIcon", warningIcon());
         });
         connect(appearance, &TaskAppearance::motionChanged, form, [form, appearance] {
@@ -30,20 +27,6 @@ namespace Audio::Internal {
     void AudioExportFormWindow::updateMinimumFormHeight() {
         const int contentHeight = qCeil(formItem()->property("minimumContentHeight").toReal());
         setMinimumHeight(chromeHeight() + contentHeight);
-    }
-
-    QVariantMap AudioExportFormWindow::exportColors() const {
-        auto colors = dialogColors();
-        const auto *theme = ThemeManager::instance();
-        for (const auto *token : {"icon.primary", "border.subtle", "status.info", "status.warning",
-                                  "status.error", "status.warning.surface", "status.warning.border",
-                                  "status.warning.text", "switch.trackOff", "switch.trackOn",
-                                  "switch.thumbOff", "switch.thumbOn", "tooltip.background",
-                                  "tooltip.text", "tooltip.border"}) {
-            const auto key = QString::fromLatin1(token);
-            colors.insert(key, theme->semanticColor(key));
-        }
-        return colors;
     }
 
     QUrl AudioExportFormWindow::warningIcon() const {

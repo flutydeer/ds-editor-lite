@@ -1,5 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "qrc:/ui/EditorIcons.js" as Icons
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import "qrc:/ui" as Controls
 import "qrc:/ui/ScreenGeometry.js" as Geometry
@@ -8,11 +10,10 @@ Rectangle {
     id: root
     required property QtObject panel
     required property int sidebarWidth
-    readonly property var colors: panel.colors
     readonly property var icons: ["settings_20_regular", "speaker_2_20_regular", "midi_20_regular",
                                  "color_20_regular", "sparkle_20_regular", "flow_20_regular",
                                  "code_20_regular"]
-    color: colors["surface.window"]
+    color: Theme.surfaceWindow
     property bool searching: false
     property string prefix: ""
     readonly property point windowOrigin: Geometry.screenOrigin(root, null, Qt.point(0, 0))
@@ -102,7 +103,7 @@ Rectangle {
     Rectangle {
         width: root.sidebarWidth
         height: parent.height
-        color: root.colors["surface.sidebar"]
+        color: Theme.surfaceSidebar
         Column {
             x: 8
             y: 8
@@ -117,14 +118,14 @@ Rectangle {
                 font: root.panel.controlFont
                 placeholderText: qsTranslate("AppOptionsDialog", "Find settings")
                 Accessible.name: placeholderText
-                color: root.colors["text.primary"]
-                placeholderTextColor: root.colors["text.secondary"]
+                color: Theme.textPrimary
+                placeholderTextColor: Theme.textSecondary
                 selectByMouse: true
                 leftPadding: 8
                 Controls.TextEditContext { editor: search }
                 background: Rectangle {
-                    color: root.colors["surface.input"]
-                    border.color: root.colors["accent.default"]
+                    color: Theme.surfaceInput
+                    border.color: Theme.accentDefault
                     radius: 4
                 }
                 Keys.onEscapePressed: root.closeSearch()
@@ -169,7 +170,6 @@ Rectangle {
                 Controls.FormScrollView {
                     id: navigationScroll
                     anchors.fill: parent
-                    colors: root.colors
                     focusPolicy: Qt.NoFocus
                     function revealCurrent() {
                         const tab = categories.itemAt(root.panel.currentPage)
@@ -208,9 +208,9 @@ Rectangle {
                                 padding: 0
                                 text: root.panel.pageNames[index]
                                 readonly property bool selected: root.panel.currentPage === index
-                                readonly property color ink: root.colors[selected ? "text.accent" : "text.primary"]
-                                readonly property color surface: selected ? root.colors["selection.fill"]
-                                                               : hovered ? root.colors["accent.subtle"] : "transparent"
+                                readonly property color ink: selected ? Theme.textAccent : Theme.textPrimary
+                                readonly property color surface: selected ? Theme.selectionFill
+                                                               : hovered ? Theme.accentSubtle : "transparent"
                                 Accessible.role: Accessible.PageTab
                                 Accessible.name: text
                                 Accessible.selected: selected
@@ -235,9 +235,9 @@ Rectangle {
                                         anchors.verticalCenter: parent.verticalCenter
                                         width: tab.iconSize
                                         height: tab.iconSize
-                                        source: "image://editor-icons/" + root.icons[tab.index]
-                                                + "/" + tab.iconSize + "/" + tab.ink.toString().slice(1)
-                                                + "/" + Screen.devicePixelRatio
+                                        source: Icons.source(root.icons[tab.index],
+                                                tab.ink,
+                                                Screen.devicePixelRatio, tab.iconSize)
                                     }
                                     Controls.ScreenLabel {
                                         x: 33
@@ -249,7 +249,7 @@ Rectangle {
                                         text: tab.text
                                         font: root.panel.controlFont
                                         color: tab.ink
-                                        backgroundColor: Qt.tint(root.colors["surface.sidebar"], tab.surface)
+                                        backgroundColor: Qt.tint(Theme.surfaceSidebar, tab.surface)
                                         originRoot: root
                                         rootOrigin: root.windowOrigin
                                     }

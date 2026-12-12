@@ -3,28 +3,35 @@ import QtQuick.Controls.Basic
 
 TextField {
     id: field
-    signal cancelRequested()
-    signal navigateRequested(bool backwards)
-    signal editedText(string value)
+    required property QtObject controller
     property bool navigationEnabled: false
-    property real fieldPadding: 4
-    property bool fullBorder: false
-    property string fieldName
     readonly property bool menuVisible: visible && context.visible
-    function popupAt(position) {
-        context.popupAt(position)
+    onMenuVisibleChanged: controller.menuVisibilityChanged(menuVisible)
+
+    Connections {
+        target: field.controller
+        function onEditingStarted(value, editFont, style, navigate) {
+            field.font = editFont
+            field.horizontalAlignment = style.alignment || undefined
+            field.Accessible.name = style.accessibleName
+            field.leftPadding = field.rightPadding = style.fieldPadding
+            field.topPadding = style.fullBorder ? 1 : 0
+            field.navigationEnabled = navigate
+            field.text = value
+            field.visible = true
+            field.forceActiveFocus(Qt.OtherFocusReason)
+            field.selectAll()
+        }
+        function onContextMenuRequested(position) { context.popupAt(position) }
     }
+
     TextEditContext { id: context; editor: field }
 
     objectName: "inlineEditTextField"
     visible: false
     z: 1
     padding: 0
-    leftPadding: fieldPadding
-    rightPadding: fieldPadding
-    topPadding: fullBorder ? 1 : 0
     bottomPadding: 1
-    Accessible.name: fieldName
     color: "transparent"
     selectionColor: "transparent"
     selectedTextColor: "transparent"
@@ -33,7 +40,15 @@ TextField {
     verticalAlignment: TextInput.AlignVCenter
     renderType: Text.NativeRendering
     selectByMouse: true
-    onTextChanged: editedText(text)
+    function syncInput() {
+        controller.updateInput(text, preeditText, cursorPosition, selectionStart, selectionEnd)
+    }
+    onTextChanged: syncInput()
+    onPreeditTextChanged: syncInput()
+    onCursorPositionChanged: syncInput()
+    onSelectionStartChanged: syncInput()
+    onSelectionEndChanged: syncInput()
+    onAccepted: controller.submit()
     Keys.onShortcutOverride: function(event) {
         if (!inputMethodComposing && (event.key === Qt.Key_Escape ||
             (navigationEnabled && (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab))))
@@ -44,10 +59,11 @@ TextField {
             return
         if (event.key === Qt.Key_Escape) {
             event.accepted = true
-            cancelRequested()
+            controller.cancel()
         } else if (navigationEnabled && (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab)) {
             event.accepted = true
-            navigateRequested(event.key === Qt.Key_Backtab || (event.modifiers & Qt.ShiftModifier) !== 0)
+            controller.navigate(event.key === Qt.Key_Backtab ||
+                                (event.modifiers & Qt.ShiftModifier) !== 0)
         }
     }
 }

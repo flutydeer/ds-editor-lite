@@ -1,13 +1,13 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import DsEditor.Controls
 
 Basic.CheckBox {
     id: box
-    required property var colors
     property Item originRoot: box
-    property color underlyingColor: colors["surface.window"]
+    property color underlyingColor: Theme.surfaceWindow
     property point rootOrigin: Qt.point(0, 0)
     property string mnemonicText: ""
     text: mnemonicText.replace(/&&|&/g, mark => mark === "&&" ? mark : "")
@@ -31,13 +31,13 @@ Basic.CheckBox {
         rootOrigin: box.rootOrigin
         fill: {
             if (marked)
-                return box.colors[!box.enabled ? "control.fill.checkedDisabled"
-                                  : box.down ? "control.fill.checkedPressed"
-                                  : box.hovered ? "control.fill.checkedHover" : "control.fill.checked"]
-            return box.colors[box.down ? "checkBox.fill.uncheckedPressed"
-                              : box.hovered ? "checkBox.fill.uncheckedHover" : "checkBox.fill.unchecked"]
+                return !box.enabled ? Theme.controlFillCheckedDisabled
+                                  : box.down ? Theme.controlFillCheckedPressed
+                                  : box.hovered ? Theme.controlFillCheckedHover : Theme.controlFillChecked
+            return box.down ? Theme.checkBoxFillUncheckedPressed
+                              : box.hovered ? Theme.checkBoxFillUncheckedHover : Theme.checkBoxFillUnchecked
         }
-        stroke: !box.enabled && !marked ? box.colors["control.border.disabled"] : "transparent"
+        stroke: !box.enabled && !marked ? Theme.controlBorderDisabled : "transparent"
         Image {
             anchors.fill: parent
             visible: box.checkState === Qt.Checked
@@ -50,7 +50,7 @@ Basic.CheckBox {
             height: 2
             radius: 1
             visible: box.checkState === Qt.PartiallyChecked
-            color: box.colors["selection.text"]
+            color: Theme.selectionText
         }
     }
     contentItem: ScreenLabel {
@@ -58,7 +58,7 @@ Basic.CheckBox {
         mnemonicFlags: box.mnemonicText ? platformMnemonicFlags : 0
         font: box.font
         elide: Qt.ElideNone
-        color: box.colors[box.enabled ? "control.foreground.default" : "control.foreground.disabled"]
+        color: box.enabled ? Theme.controlForegroundDefault : Theme.controlForegroundDisabled
         backgroundColor: box.underlyingColor
         originRoot: box.originRoot
         rootOrigin: box.rootOrigin

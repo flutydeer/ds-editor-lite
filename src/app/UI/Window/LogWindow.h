@@ -13,6 +13,7 @@ class QItemSelectionModel;
 /// Table model holding all messages received from LogBus (bounded, oldest dropped)
 class LogWindowModel final : public QAbstractTableModel {
     Q_OBJECT
+    Q_PROPERTY(QStringList knownTags READ knownTags NOTIFY knownTagsChanged)
 
 public:
     enum Column { TimeColumn, LevelColumn, TagColumn, TextColumn, ColumnCount };
@@ -35,7 +36,7 @@ public slots:
     void clear();
 
 signals:
-    void tagAdded(const QString &tag);
+    void knownTagsChanged();
 
 private:
     static constexpr int maxRows = 10000;
@@ -77,6 +78,10 @@ public:
 
 public slots:
     bool close();
+    void selectLevel(int index);
+    void selectRow(int row, int modifiers);
+    void selectAllRows();
+    void copySelection(bool messageOnly) const;
 
 protected:
     bool event(QEvent *event) override;
@@ -86,15 +91,7 @@ protected:
 private:
     void retranslateUi();
     void updateTheme();
-    void updateTags();
 
-private slots:
-    void selectLevel(int index);
-    void selectRow(int row, int modifiers);
-    void selectAllRows();
-    void copySelection(bool messageOnly) const;
-
-private:
     LogWindowModel *m_model;
     LogFilterProxyModel *m_proxyModel;
     QItemSelectionModel *m_selection;

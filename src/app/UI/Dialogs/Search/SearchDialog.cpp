@@ -78,7 +78,7 @@ SearchDialog::SearchDialog(SingingClip *clip, WindowDialogs::Owner parent)
                     12 + style->pixelMetric(QStyle::PM_LayoutRightMargin),
                     style->pixelMetric(QStyle::PM_LayoutBottomMargin)});
     setFormSource(QUrl(QStringLiteral("qrc:/ui/SearchLyrics.qml")),
-                  {{"controller", QVariant::fromValue(this)}, {"controlFont", font},
+                  {{"controller", QVariant::fromValue(this)},
                    {"rowSpacing", qMax(0, style->pixelMetric(QStyle::PM_LayoutVerticalSpacing))},
                    {"radioSize", style->pixelMetric(QStyle::PM_ExclusiveIndicatorWidth)},
                    {"radioSpacing", style->pixelMetric(QStyle::PM_RadioButtonLabelSpacing)},

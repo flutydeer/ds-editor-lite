@@ -187,7 +187,3 @@ int TimelineMarkerEditor::stepModifier() const {
 qreal TimelineMarkerEditor::animationScale() const {
     return animationEnabled() ? animationTimeScale() : 0;
 }
-
-QVariantMap TimelineMarkerEditor::colors() const {
-    return TransportPopupWindow::colors();
-}

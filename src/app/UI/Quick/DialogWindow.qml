@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import "ScreenGeometry.js" as Geometry
 
 Item {
@@ -11,9 +12,6 @@ Item {
     property string captionText: shell.Window.window?.title ?? ""
     property point windowOrigin: Qt.point(0, 0)
     property font captionFont
-    property color captionInk: "transparent"
-    property color surface: "transparent"
-    property color divider: "transparent"
     property real animationScale: 1
     readonly property alias titleBar: titleBar
     readonly property alias trafficArea: trafficArea
@@ -71,8 +69,8 @@ Item {
             elide: Qt.ElideNone
             title: shell.captionText
             titleFont: shell.captionFont
-            ink: shell.captionInk
-            surface: shell.surface
+            ink: Theme.textEmphasis
+            surface: Theme.surfaceWindow
             windowOrigin: Geometry.screenOrigin(caption, shell, shell.windowOrigin)
         }
         SystemWindowButton {
@@ -92,7 +90,7 @@ Item {
             anchors.bottom: parent.bottom
             width: parent.width
             height: 1
-            color: shell.divider
+            color: Theme.borderSubtle
         }
     }
     Item {

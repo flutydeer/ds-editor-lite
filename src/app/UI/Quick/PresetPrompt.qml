@@ -1,5 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import "qrc:/ui" as Ui
 
@@ -7,10 +9,9 @@ Window {
     id: prompt
     property string controlPrefix: "dialog"
     objectName: controlPrefix + "Prompt"
-    required property font controlFont
+    readonly property font controlFont: ScreenControlStyle.controlFont
     required property bool naming
     required property string message
-    required property var colors
     required property var metrics
     property string initialText
     property alias inputText: input.text
@@ -34,7 +35,7 @@ Window {
     FontMetrics { id: fm; font: prompt.controlFont }
     flags: (macQuestion ? Qt.Sheet : Qt.Dialog) | Qt.WindowTitleHint | Qt.WindowSystemMenuHint | Qt.WindowCloseButtonHint
     modality: Qt.WindowModal
-    color: colors["surface.window"]
+    color: Theme.surfaceWindow
     minimumWidth: naturalWidth
     maximumWidth: naming ? 16777215 : naturalWidth
     minimumHeight: buttons.y + buttons.height + bottomMargin
@@ -96,7 +97,7 @@ Window {
             text: prompt.message
             wrap: true
             font: prompt.controlFont
-            color: prompt.colors["text.primary"]
+            color: Theme.textPrimary
             backgroundColor: prompt.color
             originRoot: contents; rootOrigin: Qt.point(0,0)
         }
@@ -107,7 +108,6 @@ Window {
             width: parent.width - 2 * x
             visible: prompt.naming
             focus: prompt.naming
-            colors: prompt.colors
             originRoot: contents; rootOrigin: Qt.point(0,0)
             underlyingColor: prompt.color
             font: prompt.controlFont
@@ -143,7 +143,6 @@ Window {
             spacing: prompt.spacing
             layoutDirection: prompt.metrics.reverseButtons ? Qt.RightToLeft : Qt.LeftToRight
             component Action: Ui.ThemedTextButton {
-                colors: prompt.colors
                 originRoot: contents; rootOrigin: Qt.point(0,0)
                 underlyingColor: prompt.color
                 font: prompt.controlFont

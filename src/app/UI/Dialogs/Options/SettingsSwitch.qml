@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import DsEditor.Options
 
@@ -8,29 +9,30 @@ Basic.Switch {
     readonly property bool settingsTabStop: true
     required property Item form
     required property var setting
+    required property bool saved
+    signal changeRequested(bool value)
     objectName: setting.name
     implicitWidth: 40
     implicitHeight: 28
     padding: 0
     hoverEnabled: true
-    checked: Boolean(form.settingValues[setting.key])
+    checked: button.saved
     Accessible.name: setting.label
     Accessible.description: typeof setting.help === "function" ? setting.help() : (setting.help || "")
     onClicked: {
         form.errorText = ""
-        form.controller.commit(setting.key, checked)
-        checked = Qt.binding(() => Boolean(form.settingValues[setting.key]))
+        changeRequested(checked)
+        checked = Qt.binding(() => button.saved)
     }
     onActiveFocusChanged: if (activeFocus) form.revealControl(button)
     indicator: SettingsStroke {
         width: 40; height: 28
         form: button.form
         kind: SettingsControlStroke.Switch
-        property string stateSuffix: button.enabled ? "" : ".disabled"
-        inactive: form.colors["switch.trackOff" + stateSuffix]
-        active: form.colors["switch.trackOn" + stateSuffix]
-        thumb: form.colors["switch.thumbOff" + stateSuffix]
-        thumbOn: form.colors["switch.thumbOn" + stateSuffix]
+        inactive: button.enabled ? Theme.switchTrackOff : Theme.switchTrackOffDisabled
+        active: button.enabled ? Theme.switchTrackOn : Theme.switchTrackOnDisabled
+        thumb: button.enabled ? Theme.switchThumbOff : Theme.switchThumbOffDisabled
+        thumbOn: button.enabled ? Theme.switchThumbOn : Theme.switchThumbOnDisabled
         position: button.visualPosition
         thumbScale: button.pressed ? 0.85 : button.hovered && button.enabled ? 1.25 : 1
         Behavior on position {
@@ -44,7 +46,7 @@ Basic.Switch {
         Rectangle {
             anchors.fill: parent; anchors.margins: 2
             color: "transparent"; border.width: 1; radius: 6
-            border.color: button.form.colors["control.border.focus"]
+            border.color: Theme.controlBorderFocus
             visible: button.visualFocus
         }
     }

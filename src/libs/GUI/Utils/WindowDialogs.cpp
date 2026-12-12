@@ -17,6 +17,13 @@ namespace WindowDialogs {
 
     namespace {
         Owner fallbackOwner;
+        constexpr auto projectWindowKey = "dsProjectWindow";
+        constexpr auto projectModalKey = "dsProjectModal";
+
+        QWindow *projectWindow(const QWindow *window) {
+            return window ? window->property(projectWindowKey).value<QPointer<QWindow>>().data()
+                          : nullptr;
+        }
 
         QPoint centeredFramePosition(const QWindow &owner, QSize size) {
             QRect frame({}, size);
@@ -73,14 +80,18 @@ namespace WindowDialogs {
 
     }
 
+    void associateProjectWindow(QWindow &window, QWindow &mainWindow) {
+        window.setProperty(projectWindowKey, QVariant::fromValue(QPointer<QWindow>(&mainWindow)));
+    }
+
     Owner defaultOwner() {
         const auto context = SingletonRegistry::current();
         for (auto *window = QGuiApplication::focusWindow(); window; window = window->transientParent()) {
-            if (window->property("dsProjectWindow").isValid() && ObjectContext::of(window) == context)
+            if (projectWindow(window) && ObjectContext::of(window) == context)
                 return window;
         }
         for (auto *window : QGuiApplication::topLevelWindows()) {
-            if (window->property("dsMainWindow").toBool() && ObjectContext::of(window) == context)
+            if (projectWindow(window) == window && ObjectContext::of(window) == context)
                 return window;
         }
         return fallbackOwner;
@@ -122,12 +133,10 @@ namespace WindowDialogs {
         for (auto *parent = window; parent; parent = parent->parent(QWindow::IncludeTransients))
             if (owns(parent, dialog))
                 return true;
-        const auto project = window->property("dsProjectWindow");
-        if (project.isValid()) {
+        if (auto *project = projectWindow(window)) {
             for (auto *modal = dialog; modal; modal = modal->transientParent()) {
                 auto *owner = modal->transientParent();
-                if (modal->property("dsProjectModal").toBool() && owner &&
-                    owner->property("dsProjectWindow") == project)
+                if (modal->property(projectModalKey).toBool() && projectWindow(owner) == project)
                     return true;
             }
         }
@@ -251,11 +260,10 @@ namespace WindowDialogs {
     ProjectModalScope::ProjectModalScope(QWindow &dialog, const QObject *requester)
         : m_execution(requester) {
         auto *owner = dialog.transientParent();
-        const auto project = owner ? owner->property("dsProjectWindow") : QVariant{};
-        if (project.isValid()) {
-            dialog.setProperty("dsProjectModal", true);
+        if (auto *project = projectWindow(owner)) {
+            dialog.setProperty(projectModalKey, true);
             for (auto *peer : QGuiApplication::topLevelWindows()) {
-                if (peer != owner && peer->property("dsProjectWindow") == project)
+                if (peer != owner && projectWindow(peer) == project)
                     m_blockedPeers.push_back(std::make_unique<BlockedPeer>(peer, &dialog));
             }
         }

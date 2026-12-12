@@ -24,7 +24,7 @@ SplitterHighlightItem::SplitterHighlightItem(QQuickItem *parent) : QQuickItem(pa
 
     auto *theme = ThemeManager::instance();
     const auto refreshColor = [this, theme] {
-        m_themeColor = theme->semanticColor(QStringLiteral("selection.border"));
+        m_themeColor = theme->semanticColor(ThemeToken::SelectionBorder);
         update();
     };
     connect(theme, &ThemeManager::themeChanged, this, refreshColor);

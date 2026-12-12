@@ -38,8 +38,6 @@ TrackListView::TrackListView(QObject *parent)
     m_root = qobject_cast<QQuickItem *>(component.createWithInitialProperties({
         {"tracks",      QVariant::fromValue(m_model)},
         {"presentation", QVariant::fromValue(this)},
-        {"controlFont", QGuiApplication::font()},
-        {"colors",      colors()},
         {"hasHostBackdrop", true}
     }));
     if (!m_root)
@@ -58,7 +56,6 @@ TrackListView::TrackListView(QObject *parent)
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             &TrackListView::updateStyle);
     connect(&engine, &EditorQmlEngine::languageChanged, this, &TrackListView::retranslate);
-    connect(&engine, &EditorQmlEngine::interfaceFontChanged, this, &TrackListView::updateStyle);
     updateStyle();
 }
 
@@ -69,53 +66,10 @@ TrackListView::~TrackListView() {
     delete m_root;
 }
 
-QVariantMap TrackListView::colors() const {
-    const SingletonRegistry::Scope scope(m_context);
-    const auto *theme = ThemeManager::instance();
-    QVariantMap colors;
-    for (const auto *key : {"surface.window",
-                            "surface.panel",
-                            "surface.popup",
-                            "text.primary",
-                            "text.secondary",
-                            "control.fill.default",
-                            "control.fill.hover",
-                            "control.fill.pressed",
-                            "control.border.default",
-                            "control.foreground.disabled",
-                            "text.emphasis",
-                            "tooltip.background",
-                            "tooltip.border",
-                            "tooltip.text",
-                            "border.subtle",
-                            "selection.inactiveFill",
-                            "editor.trackHover",
-                            "editor.dropIndicator",
-                            "button.mute.checked.foreground",
-                            "button.mute.checked.fill",
-                            "button.mute.checkedHover.fill",
-                            "button.mute.checkedPressed.fill",
-                            "button.solo.checked.foreground",
-                            "button.solo.checked.fill",
-                            "button.solo.checkedHover.fill",
-                            "button.solo.checkedPressed.fill",
-                            "meter.trackBack",
-                            "meter.clipped",
-                            "meter.safe",
-                            "meter.warning",
-                            "meter.critical",
-                            "meter.readout",
-                            "meter.peakHold"})
-        colors.insert(QString::fromLatin1(key), theme->semanticColor(QString::fromLatin1(key)));
-    return colors;
-}
-
 void TrackListView::updateStyle() {
     const SingletonRegistry::Scope scope(m_context);
-    m_root->setProperty("colors", colors());
-    m_root->setProperty("controlFont", QGuiApplication::font());
     QVariantList tracks;
-    for (int index = 0; index < 12; ++index)
+    for (int index = 0; index < AppColorPalette::colorCount; ++index)
         tracks.append(AppColorPalette::instance()->baseColor(index));
     m_root->setProperty("trackColors", tracks);
 }

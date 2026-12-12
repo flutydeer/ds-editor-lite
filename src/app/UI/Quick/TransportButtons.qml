@@ -1,5 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "qrc:/ui/EditorIcons.js" as Icons
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 
 Item {
@@ -7,23 +9,11 @@ Item {
     implicitWidth: buttons.implicitWidth
     implicitHeight: buttons.implicitHeight
 
-    required property var colors
-    required property var labels
-    property bool playing: false
-    property bool paused: false
-    property bool looping: false
-    property bool autoPageTurn: false
-    property bool autoPageTurnAvailable: true
+    required property QtObject playback
     property point windowOrigin: parent ? parent.mapToItem(null, x, y) : Qt.point(x, y)
     property bool embedded: false
     readonly property real dpr: Math.fround(Screen.devicePixelRatio)
     readonly property bool highContrast: Qt.styleHints.accessibility.contrastPreference === Qt.HighContrast
-    signal stopRequested()
-    signal playRequested()
-    signal pauseRequested()
-    signal loopRequested()
-    signal autoPageTurnRequested()
-    signal hintRequested(string label, Item source)
 
     component TransportButton: Basic.Button {
         id: button
@@ -31,11 +21,11 @@ Item {
         property string hint: text
         property bool toggle: false
         property bool available: true
-        property color selectedFill: strip.colors.selection
-        property color selectedIcon: strip.colors.accent
-        readonly property color fill: !available ? strip.colors.unavailable
-                                      : checked ? selectedFill : down ? strip.colors.pressed
-                                      : hovered ? strip.colors.hover : strip.colors.fill
+        property color selectedFill: Theme.selectionFill
+        property color selectedIcon: Theme.accentDefault
+        readonly property color fill: !available ? Theme.controlFillDisabled
+                                      : checked ? selectedFill : down ? Theme.controlFillPressed
+                                      : hovered ? Theme.controlFillHover : Theme.surfaceRaised
         width: 40
         height: 28
         padding: 0
@@ -58,10 +48,9 @@ Item {
                 rootOrigin: strip.windowOrigin
                 x: (parent.width - width) / 2
                 y: (parent.height - height) / 2
-                readonly property color tint: !button.enabled ? strip.colors.disabledIcon
-                                              : button.checked ? button.selectedIcon : strip.colors.icon
-                source: "image://editor-icons/" + button.glyph + "/16/"
-                        + tint.toString().slice(1) + "/" + strip.dpr
+                readonly property color tint: !button.enabled ? Theme.iconDisabled
+                                              : button.checked ? button.selectedIcon : Theme.iconPrimary
+                source: Icons.source(button.glyph, tint, strip.dpr)
             }
         }
         background: Rectangle {
@@ -73,9 +62,9 @@ Item {
             border.width: button.visualFocus && strip.highContrast ? 1 : 0
             border.color: button.palette.highlight
         }
-        onHoveredChanged: strip.hintRequested(hovered ? hint : "", button)
-        onHintChanged: if (hovered) strip.hintRequested(hint, button)
-        onPressed: strip.hintRequested("", null)
+        onHoveredChanged: strip.playback.showHint(hovered ? hint : "", button)
+        onHintChanged: if (hovered) strip.playback.showHint(hint, button)
+        onPressed: strip.playback.showHint("", null)
     }
 
     Row {
@@ -88,9 +77,9 @@ Item {
         TransportButton {
             id: stop
             objectName: "btnStop"
-            text: strip.labels.stop
+            text: qsTranslate("PlaybackView", "Stop")
             glyph: "stop_16_regular"
-            onClicked: strip.stopRequested()
+            onClicked: strip.playback.stopTriggered()
             // Paint the rounded cap at its physical origin to preserve fractional edge coverage.
             background: Canvas {
                 id: cap
@@ -139,40 +128,41 @@ Item {
         }
         TransportButton {
             objectName: "btnPlay"
-            text: strip.labels.play
-            hint: strip.labels.playHint
+            text: qsTranslate("PlaybackView", "Play")
+            hint: strip.playback.buffering ? qsTranslate("PlaybackView", "Waiting for synthesis")
+                                          : text
             toggle: true
-            checked: strip.playing
-            selectedFill: strip.colors.playing
+            checked: strip.playback.playing
+            selectedFill: Theme.playbackControlPlayingFill
             glyph: "play_16_regular"
-            onClicked: strip.playRequested()
+            onClicked: strip.playback.playTriggered()
         }
         TransportButton {
             objectName: "btnPause"
-            text: strip.labels.pause
+            text: qsTranslate("PlaybackView", "Pause")
             toggle: true
-            checked: strip.paused
-            selectedFill: strip.colors.paused
-            selectedIcon: strip.colors.warning
+            checked: strip.playback.paused
+            selectedFill: Theme.playbackControlPausedFill
+            selectedIcon: Theme.statusWarning
             glyph: "pause_16_regular"
-            onClicked: strip.pauseRequested()
+            onClicked: strip.playback.pauseTriggered()
         }
         TransportButton {
             objectName: "btnLoop"
-            text: strip.labels.loop
+            text: qsTranslate("PlaybackView", "Loop")
             toggle: true
-            checked: strip.looping
+            checked: strip.playback.looping
             glyph: "arrow_repeat_all_16_regular"
-            onClicked: strip.loopRequested()
+            onClicked: strip.playback.toggleLoop()
         }
         TransportButton {
             objectName: "btnAutoPageTurn"
-            text: strip.labels.autoPageTurn
+            text: qsTranslate("PlaybackView", "Auto Page Turn")
             toggle: true
-            checked: strip.autoPageTurn
-            available: strip.autoPageTurnAvailable
+            checked: strip.playback.autoPageTurn
+            available: strip.playback.autoPageTurnAvailable
             glyph: "arrow_right_16_regular"
-            onClicked: strip.autoPageTurnRequested()
+            onClicked: strip.playback.toggleAutoPageTurn()
         }
     }
 }

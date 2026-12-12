@@ -11,9 +11,13 @@ function screenOrigin(item, root, origin) {
     return Qt.point(x, y)
 }
 
+function sceneOrigin(item) {
+    return screenOrigin(item, null, Qt.point(0, 0))
+}
+
 // Translate the scene coordinates to the declared raster origin.
 function originOffset(root, windowOrigin) {
-    const scene = screenOrigin(root, null, Qt.point(0, 0))
+    const scene = sceneOrigin(root)
     return Qt.point(windowOrigin.x - scene.x, windowOrigin.y - scene.y)
 }
 

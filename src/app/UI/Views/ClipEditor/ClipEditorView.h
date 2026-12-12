@@ -78,7 +78,6 @@ private:
     void moveToAudioClipState(AudioClip *clip);
     void moveToNullClipState();
     void refreshPresentation();
-    void updateQuickPlaceholder() const;
     void resetPianoRollViewportRange() const;
     void refreshTrackPresentation();
 

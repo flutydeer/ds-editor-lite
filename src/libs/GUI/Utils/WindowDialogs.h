@@ -28,6 +28,8 @@ namespace WindowDialogs {
         std::vector<std::unique_ptr<QObject>> m_blockedPeers;
     };
 
+    // The main and detached editing surfaces share a modal owner for each project.
+    void associateProjectWindow(QWindow &window, QWindow &mainWindow);
     void centerOnOwner(QWindow &dialog);
     QWindow *blockingWindow(const QWindow &window);
     bool blocks(const QWindow &window);

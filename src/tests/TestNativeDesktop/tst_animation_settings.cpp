@@ -106,8 +106,7 @@ void NativeDesktopTests::progressAndTapTempoLevels() {
     QVERIFY(QTest::qWaitForWindowExposed(&progress));
     auto *bar = progress.formItem()->findChild<QQuickItem *>(QStringLiteral("taskProgressBar"));
     QVERIFY(bar);
-    progress.setProgressIndeterminate(false);
-    progress.setProgressValue(75);
+    progress.setProgress(0, 100, 75, false);
     QCOMPARE(bar->property("value").toReal(), 75.0);
     QVERIFY(bar->property("paintedPosition").toReal() < 0.75);
     theme->setAnimationSettings(false, 2.0);

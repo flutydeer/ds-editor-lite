@@ -850,15 +850,13 @@ void SpeakerMixEditorView::refreshThemeColors() {
         m_speakers[i].lineColor = colors.line;
     }
 
-    const auto semanticColor = [](const char *name) {
-        return ThemeManager::instance()->semanticColor(QString::fromLatin1(name));
-    };
-    m_textColor = semanticColor("speakerMix.plot.bypassedText");
-    m_keyframeLineColor = semanticColor("speakerMix.plot.keyframeLine");
-    m_keyframeLineHoverColor = semanticColor("speakerMix.plot.keyframeLineHover");
-    m_selectedDotColor = semanticColor("speakerMix.plot.selectedDot");
-    m_selectionBorderColor = semanticColor("speakerMix.plot.selectionBorder");
-    m_selectionFillColor = semanticColor("speakerMix.plot.selectionFill");
+    const auto *theme = ThemeManager::instance();
+    m_textColor = theme->semanticColor(ThemeToken::SpeakerMixPlotBypassedText);
+    m_keyframeLineColor = theme->semanticColor(ThemeToken::SpeakerMixPlotKeyframeLine);
+    m_keyframeLineHoverColor = theme->semanticColor(ThemeToken::SpeakerMixPlotKeyframeLineHover);
+    m_selectedDotColor = theme->semanticColor(ThemeToken::SpeakerMixPlotSelectedDot);
+    m_selectionBorderColor = theme->semanticColor(ThemeToken::SpeakerMixPlotSelectionBorder);
+    m_selectionFillColor = theme->semanticColor(ThemeToken::SpeakerMixPlotSelectionFill);
 
     update();
     emit speakerColorsChanged();

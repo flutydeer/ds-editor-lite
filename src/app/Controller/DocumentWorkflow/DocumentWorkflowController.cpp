@@ -753,9 +753,8 @@ void DocumentWorkflowController::ensureProgressDialog(const ProjectLoadProgress 
     }
     m_progressDialog->setHeading(progress.title);
     m_progressDialog->setDescription(progress.message);
-    m_progressDialog->setProgressRange(progress.minimum, progress.maximum);
-    m_progressDialog->setProgressValue(progress.value);
-    m_progressDialog->setProgressIndeterminate(progress.indeterminate);
+    m_progressDialog->setProgress(progress.minimum, progress.maximum, progress.value,
+                                  progress.indeterminate);
     if (!m_progressDialog->isVisible())
         m_progressDialog->show();
 }

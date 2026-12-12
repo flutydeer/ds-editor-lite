@@ -1,5 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "qrc:/ui/EditorIcons.js" as Icons
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import DsEditor.ClipTools
 import "ScreenGeometry.js" as Geometry
@@ -7,14 +9,13 @@ import "ScreenGeometry.js" as Geometry
 Item {
     id: strip
     required property QtObject controller
-    readonly property var colors: controller.colors
     readonly property point windowOrigin: Geometry.screenOrigin(strip, null, Qt.point(0, 0))
     signal hintRequested(string text, Item source)
     clip: true
 
     Rectangle {
         anchors.fill: parent
-        color: strip.colors["surface.panel"]
+        color: Theme.surfacePanel
     }
     ScreenControlShape {
         width: parent.width
@@ -22,7 +23,7 @@ Item {
         originRoot: strip
         rootOrigin: strip.windowOrigin
         radius: 0
-        fill: strip.colors["border.subtle"]
+        fill: Theme.borderSubtle
     }
 
     component Glyph: Item {
@@ -30,7 +31,7 @@ Item {
         required property string glyph
         required property color tint
         property int side: 16
-        property string sampling
+        property var iconSource: Icons.source
         PixelAlignedImage {
             width: cell.side
             height: cell.side
@@ -39,8 +40,7 @@ Item {
             rootOrigin: strip.windowOrigin
             x: (cell.width - width) / 2
             y: (cell.height - height) / 2
-            source: "image://editor-icons/" + cell.glyph + "/" + cell.side + "/"
-                    + cell.tint.toString().slice(1) + "/" + dpr + (cell.sampling ? "/" + cell.sampling : "")
+            source: cell.iconSource(cell.glyph, cell.tint, dpr, cell.side)
         }
     }
 
@@ -49,8 +49,8 @@ Item {
         required property string title
         width: 24
         height: 24
-        tint: strip.colors["text.secondary"]
-        sampling: "label"
+        tint: Theme.textSecondary
+        iconSource: Icons.label
         Accessible.ignored: true
         HoverHandler {
             onHoveredChanged: strip.hintRequested(hovered ? layer.title : "", layer)
@@ -79,15 +79,15 @@ Item {
         }
         background: Rectangle {
             color: "transparent"
-            border.color: control.visualFocus ? strip.colors["accent.default"] : "transparent"
+            border.color: control.visualFocus ? Theme.accentDefault : "transparent"
             border.width: 1
             radius: 4
         }
         contentItem: ScreenLabel {
             text: control.displayText
             font: control.font
-            color: control.hovered ? strip.colors["text.emphasis"] : strip.colors["text.secondary"]
-            backgroundColor: strip.colors["surface.panel"]
+            color: control.hovered ? Theme.textEmphasis : Theme.textSecondary
+            backgroundColor: Theme.surfacePanel
             originRoot: strip
             rootOrigin: strip.windowOrigin
         }
@@ -95,9 +95,9 @@ Item {
             x: control.width - 28
             width: 28
             height: control.height
-            tint: control.hovered ? strip.colors["text.emphasis"] : strip.colors["text.secondary"]
+            tint: control.hovered ? Theme.textEmphasis : Theme.textSecondary
             glyph: "chevron_down_16_regular"
-            sampling: "svg"
+            iconSource: Icons.svg
         }
         delegate: Basic.ItemDelegate {
             id: option
@@ -106,8 +106,8 @@ Item {
             readonly property Item surfaceRoot: Window.window ? Window.window.contentItem : null
             readonly property bool selected: index === navigation.displayedIndex
             readonly property bool pointerOver: pointer.hovered
-            readonly property color fill: selected ? strip.colors["selection.fill"]
-                                         : pointerOver ? strip.colors["control.fill.hover"]
+            readonly property color fill: selected ? Theme.selectionFill
+                                         : pointerOver ? Theme.controlFillHover
                                          : "transparent"
             width: ListView.view.width
             height: strip.controller.optionHeight
@@ -123,12 +123,12 @@ Item {
                 text: option.text
                 font: strip.controller.controlFont
                 verticalAlignment: Qt.AlignTop
-                backgroundColor: Qt.tint(strip.colors["surface.popup"], option.fill)
+                backgroundColor: Qt.tint(Theme.surfacePopup, option.fill)
                 originRoot: option.surfaceRoot
                 rootOrigin: Qt.point(0, 0)
                 color: option.selected
-                       ? strip.colors["accent.default"] : option.pointerOver
-                       ? strip.colors["text.emphasis"] : strip.colors["text.primary"]
+                       ? Theme.accentDefault : option.pointerOver
+                       ? Theme.textEmphasis : Theme.textPrimary
             }
             background: ScreenControlShape {
                 originRoot: option.surfaceRoot
@@ -156,13 +156,12 @@ Item {
                 ViewportOverlayBar {
                     viewport: options
                     geometryHost: options.parent
-                    menuColors: strip.colors
                 }
             }
             background: ScreenControlShape {
                 radius: 6
-                fill: strip.colors["surface.popup"]
-                stroke: strip.controller.systemPopupBorder ? "transparent" : strip.colors["control.border.default"]
+                fill: Theme.surfacePopup
+                stroke: strip.controller.systemPopupBorder ? "transparent" : Theme.controlBorderDefault
                 originRoot: Window.window ? Window.window.contentItem : null
                 rootOrigin: Qt.point(0, 0)
             }
@@ -181,19 +180,19 @@ Item {
         contentItem: Glyph {
             glyph: tool.glyph
             side: tool.side
-            tint: !tool.enabled ? strip.colors["icon.disabled"] : tool.checked
-                  ? strip.colors["accent.default"] : !tool.checkable && tool.hovered
-                  ? strip.colors["text.emphasis"] : strip.colors["icon.primary"]
+            tint: !tool.enabled ? Theme.iconDisabled : tool.checked
+                  ? Theme.accentDefault : !tool.checkable && tool.hovered
+                  ? Theme.textEmphasis : Theme.iconPrimary
         }
         background: ScreenControlShape {
             originRoot: strip
             rootOrigin: strip.windowOrigin
-            focusColor: tool.visualFocus ? strip.colors["accent.default"] : "transparent"
-            underlay: tool.checkable && tool.hovered ? strip.colors["control.fill.hover"] : "transparent"
+            focusColor: tool.visualFocus ? Theme.accentDefault : "transparent"
+            underlay: tool.checkable && tool.hovered ? Theme.controlFillHover : "transparent"
             fill: !tool.checkable ? "transparent" : tool.checked
-                   ? (tool.hovered ? strip.colors["selection.hoverFill"] : strip.colors["selection.fill"])
-                   : tool.down ? strip.colors["control.fill.pressed"]
-                   : tool.hovered ? strip.colors["control.fill.hover"] : "transparent"
+                   ? (tool.hovered ? Theme.selectionHoverFill : Theme.selectionFill)
+                   : tool.down ? Theme.controlFillPressed
+                   : tool.hovered ? Theme.controlFillHover : "transparent"
         }
         onHoveredChanged: strip.hintRequested(hovered ? text : "", tool)
         onPressed: strip.hintRequested("", null)
@@ -209,12 +208,11 @@ Item {
     }
 
     component MixButton: ParameterTextButton {
-        colors: strip.colors
         font: strip.controller.controlFont
         height: 24
         originRoot: strip
         rootOrigin: strip.windowOrigin
-        underlyingColor: strip.colors["surface.panel"]
+        underlyingColor: Theme.surfacePanel
     }
 
     Row {
@@ -360,8 +358,8 @@ Item {
                             height: 24
                             text: speaker.modelData.name
                             font: strip.controller.controlFont
-                            color: strip.colors["text.primary"]
-                            backgroundColor: strip.colors["surface.panel"]
+                            color: Theme.textPrimary
+                            backgroundColor: Theme.surfacePanel
                             originRoot: strip
                             rootOrigin: strip.windowOrigin
                             Accessible.role: Accessible.StaticText

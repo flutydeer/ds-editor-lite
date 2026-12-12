@@ -190,18 +190,18 @@ void ParamEditorItem::observeWindow(QQuickWindow *target) {
 
 void ParamEditorItem::refreshTheme() {
     const auto *theme = ThemeManager::instance();
-    m_canvasColor = theme->semanticColor(QStringLiteral("editor.canvas"));
-    m_playheadColor = theme->semanticColor(QStringLiteral("editor.playhead"));
-    m_lastPlayheadColor = theme->semanticColor(QStringLiteral("editor.lastPlayhead"));
-    setParamGraduateColor(theme->semanticColor("curve.guide"));
-    setParamOriginalCurveColor(theme->semanticColor("curve.original"));
-    setParamEditedCurveColor(theme->semanticColor("curve.edited"));
+    m_canvasColor = theme->semanticColor(ThemeToken::EditorCanvas);
+    m_playheadColor = theme->semanticColor(ThemeToken::EditorPlayhead);
+    m_lastPlayheadColor = theme->semanticColor(ThemeToken::EditorLastPlayhead);
+    setParamGraduateColor(theme->semanticColor(ThemeToken::CurveGuide));
+    setParamOriginalCurveColor(theme->semanticColor(ThemeToken::CurveOriginal));
+    setParamEditedCurveColor(theme->semanticColor(ThemeToken::CurveEdited));
     setParamUseTrackColorForEditedCurve(theme->colorType() == ThemeManager::ThemeColorType::Light);
-    setParamBackgroundLayerColor(theme->semanticColor("editor.canvasAlternate"));
-    setAnchorColor(theme->semanticColor("curve.anchor"));
-    setAnchorSelectedColor(theme->semanticColor("curve.anchorSelected"));
-    setAnchorCurveColor(theme->semanticColor("curve.anchor"));
-    setAnchorPreviewColor(theme->semanticColor("curve.anchorSelected"));
+    setParamBackgroundLayerColor(theme->semanticColor(ThemeToken::EditorCanvasAlternate));
+    setAnchorColor(theme->semanticColor(ThemeToken::CurveAnchor));
+    setAnchorSelectedColor(theme->semanticColor(ThemeToken::CurveAnchorSelected));
+    setAnchorCurveColor(theme->semanticColor(ThemeToken::CurveAnchor));
+    setAnchorPreviewColor(theme->semanticColor(ThemeToken::CurveAnchorSelected));
     updatePlayheads();
     requestDrawing();
 }

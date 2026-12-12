@@ -1,11 +1,11 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 
 Basic.ScrollBar {
     id: bar
     required property Item viewport
-    required property var colors
     property Item headerItem: null
     property bool needed: size < 1
     readonly property int extent: 16
@@ -28,8 +28,8 @@ Basic.ScrollBar {
             height: Math.max(0, parent.height - 2 * inset)
             radius: bar.extent / 2 - inset
             visible: bar.enabled && bar.size < 1
-            color: bar.colors[bar.pressed ? "scrollbar.handlePressed"
-                              : handleHover.hovered ? "scrollbar.handleHover" : "scrollbar.handle"]
+            color: bar.pressed ? Theme.scrollbarHandlePressed
+                              : handleHover.hovered ? Theme.scrollbarHandleHover : Theme.scrollbarHandle
         }
     }
 }

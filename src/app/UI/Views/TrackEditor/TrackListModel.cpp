@@ -5,6 +5,7 @@
 #include "Global/TracksEditorGlobal.h"
 #include "UI/Views/Common/QuickInlineTextEdit.h"
 #include <lite/GUI/Theme/ThemeManager.h>
+#include <QGuiApplication>
 #include <QQuickItem>
 
 #include <QApplication>
@@ -202,18 +203,18 @@ void TrackListModel::editName(int index, QQuickItem *viewport, QQuickItem *label
     m_editedTrack = row;
     const auto *theme = ThemeManager::instance();
     QuickInlineTextEdit::Style style{
-        theme->semanticColor(QStringLiteral("control.foreground.default")),
-        theme->semanticColor(QStringLiteral("surface.input")),
-        theme->semanticColor(QStringLiteral("control.border.focus")),
-        theme->semanticColor(QStringLiteral("selection.textFill")),
-        theme->semanticColor(QStringLiteral("selection.text"))};
+        theme->semanticColor(ThemeToken::ControlForegroundDefault),
+        theme->semanticColor(ThemeToken::SurfaceInput),
+        theme->semanticColor(ThemeToken::ControlBorderFocus),
+        theme->semanticColor(ThemeToken::SelectionTextFill),
+        theme->semanticColor(ThemeToken::SelectionText)};
     style.horizontalPadding = 8;
     style.radius = 4;
     style.fullBorder = true;
-    style.outline = theme->semanticColor(QStringLiteral("control.border.default"));
+    style.outline = theme->semanticColor(ThemeToken::ControlBorderDefault);
     style.accessibleName = tr("Track name");
     const auto rect = label->mapRectToItem(viewport, label->boundingRect()).toAlignedRect();
-    const auto font = viewport->property("controlFont").value<QFont>();
+    const auto font = QGuiApplication::font();
     if (!m_editor->showAt(rect, row->name(), font, style))
         m_editedTrack.clear();
 }

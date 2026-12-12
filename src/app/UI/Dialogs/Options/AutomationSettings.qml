@@ -1,5 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Options
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import "qrc:/ui" as Controls
 
@@ -46,18 +48,18 @@ FocusScope {
         screenOrigin: Qt.point(automation.screenOrigin.x + x, automation.screenOrigin.y)
         sections: [
             {title: qsTranslate("AutomationPage", "Local Server"), rows: [
-                {name: "automationMcpEnabled", key: "mcp", kind: "toggle", label: qsTranslate("AutomationPage", "Enable MCP Server"),
-                 help: () => access.settingValues.mcpHelp, enableWhen: () => access.settingValues.mcpEditable},
-                {name: "automationRpcEnabled", key: "rpc", kind: "toggle", label: qsTranslate("AutomationPage", "Enable JSON-RPC Server"),
-                 help: () => access.settingValues.rpcHelp, enableWhen: () => access.settingValues.rpcEditable},
-                {name: "automationPortRow", key: "port", label: qsTranslate("AutomationPage", "Control Port"),
-                 component: port, help: () => access.settingValues.portHelp, enableWhen: () => access.settingValues.portEditable},
-                {name: "automationRuntimeState", key: "state", label: qsTranslate("AutomationPage", "Runtime Status"), component: state},
-                {name: "automationLastError", key: "lastError", label: qsTranslate("AutomationPage", "Last Error"),
-                 component: lastError, showWhen: () => access.settingValues.lastError !== ""}
+                {name: "automationMcpEnabled", key: Setting.Mcp, kind: OptionsForm.Toggle, label: qsTranslate("AutomationPage", "Enable MCP Server"),
+                 help: () => access.settingValues.get(Setting.McpHelp), enableWhen: () => access.settingValues.get(Setting.McpEditable)},
+                {name: "automationRpcEnabled", key: Setting.Rpc, kind: OptionsForm.Toggle, label: qsTranslate("AutomationPage", "Enable JSON-RPC Server"),
+                 help: () => access.settingValues.get(Setting.RpcHelp), enableWhen: () => access.settingValues.get(Setting.RpcEditable)},
+                {name: "automationPortRow", key: Setting.Port, label: qsTranslate("AutomationPage", "Control Port"),
+                 component: port, help: () => access.settingValues.get(Setting.PortHelp), enableWhen: () => access.settingValues.get(Setting.PortEditable)},
+                {name: "automationRuntimeState", key: Setting.State, label: qsTranslate("AutomationPage", "Runtime Status"), component: state},
+                {name: "automationLastError", key: Setting.LastError, label: qsTranslate("AutomationPage", "Last Error"),
+                 component: lastError, showWhen: () => access.settingValues.get(Setting.LastError) !== ""}
             ]},
             {title: qsTranslate("AutomationPage", "Connection Configurations"), rows: [
-                {name: "automationStdioConfigurationCopyButton", key: "stdio", kind: "action", label: qsTranslate("AutomationPage", "STDIO Connector"),
+                {name: "automationStdioConfigurationCopyButton", key: Setting.Stdio, kind: OptionsForm.Action, label: qsTranslate("AutomationPage", "STDIO Connector"),
                  help: () => access.controller.connectionDescription(), text: qsTranslate("AutomationPage", "Copy Configuration")},
                 {name: "automationHTTP", label: qsTranslate("AutomationPage", "Streamable HTTP"), component: http,
                  help: qsTranslate("AutomationPage", "Connects directly to the editor's configured MCP endpoint")},
@@ -65,12 +67,12 @@ FocusScope {
                  help: qsTranslate("AutomationPage", "Call automation methods directly, with an OpenRPC API description")}
             ]},
             {title: qsTranslate("AutomationPage", "Access Control"), rows: [
-                {name: "automationControlLevel", key: "level", kind: "choice", label: qsTranslate("AutomationPage", "Control Level"),
-                 help: () => access.settingValues.levelHelp, enableWhen: () => access.settingValues.levelEditable},
+                {name: "automationControlLevel", key: Setting.Level, kind: OptionsForm.Choice, label: qsTranslate("AutomationPage", "Control Level"),
+                 help: () => access.settingValues.get(Setting.LevelHelp), enableWhen: () => access.settingValues.get(Setting.LevelEditable)},
                 {name: "automationCustomToolset", label: qsTranslate("AutomationPage", "Custom Toolset"), component: toolset,
-                 help: () => access.settingValues.summary},
-                {name: "automationAccessRoots", key: "roots", kind: "paths", label: qsTranslate("AutomationPage", "File Access Permissions"),
-                 help: () => access.settingValues.rootsHelp, topAligned: true}
+                 help: () => access.settingValues.get(Setting.Summary)},
+                {name: "automationAccessRoots", key: Setting.Roots, kind: OptionsForm.Paths, label: qsTranslate("AutomationPage", "File Access Permissions"),
+                 help: () => access.settingValues.get(Setting.RootsHelp), topAligned: true}
             ]}
         ]
     }
@@ -96,7 +98,7 @@ FocusScope {
         }
     }
     component CopyAction: SettingsButton {
-        required property string operation
+        required property int operation
         form: access
         outlined: false
         onClicked: automation.controller.trigger(operation)
@@ -106,7 +108,7 @@ FocusScope {
         readOnly: true
         selectByMouse: true
         Controls.TextEditContext { editor: value }
-        color: access.colors["text.secondary"]
+        color: Theme.textSecondary
         font: access.labelFont(12)
         renderType: Text.NativeRendering
         verticalAlignment: Text.AlignVCenter
@@ -116,20 +118,20 @@ FocusScope {
     }
     Component {
         id: state
-        StatusValue { objectName: "automationRuntimeStateValue"; text: access.settingValues.state }
+        StatusValue { objectName: "automationRuntimeStateValue"; text: access.settingValues.get(Setting.State) }
     }
     Component {
         id: lastError
-        StatusValue { objectName: "automationRuntimeErrorValue"; text: access.settingValues.lastError }
+        StatusValue { objectName: "automationRuntimeErrorValue"; text: access.settingValues.get(Setting.LastError) }
     }
     Component {
         id: port
         Row {
             spacing: 6
-            CopyAction { objectName: "automationRandomizePort"; operation: "randomize"; text: qsTranslate("AutomationPage", "Randomize") }
+            CopyAction { objectName: "automationRandomizePort"; operation: Setting.Randomize; text: qsTranslate("AutomationPage", "Randomize") }
             SettingsRange {
                 form: access
-                setting: ({name: "automationControlPort", key: "port", label: qsTranslate("AutomationPage", "Control Port"), min: 1, max: 65535, step: 1, spinOnly: true})
+                setting: ({name: "automationControlPort", key: Setting.Port, label: qsTranslate("AutomationPage", "Control Port"), min: 1, max: 65535, step: 1, spinOnly: true})
             }
         }
     }
@@ -137,16 +139,16 @@ FocusScope {
         id: http
         Row {
             spacing: 6
-            CopyAction { objectName: "automationStreamableHttpEndpointCopyButton"; operation: "httpEndpoint"; text: qsTranslate("AutomationPage", "Copy Endpoint") }
-            CopyAction { objectName: "automationStreamableHttpConfigurationCopyButton"; operation: "httpConfig"; text: qsTranslate("AutomationPage", "Copy Configuration") }
+            CopyAction { objectName: "automationStreamableHttpEndpointCopyButton"; operation: Setting.HttpEndpoint; text: qsTranslate("AutomationPage", "Copy Endpoint") }
+            CopyAction { objectName: "automationStreamableHttpConfigurationCopyButton"; operation: Setting.HttpConfig; text: qsTranslate("AutomationPage", "Copy Configuration") }
         }
     }
     Component {
         id: rpc
         Row {
             spacing: 6
-            CopyAction { objectName: "automationJsonRpcEndpointCopyButton"; operation: "rpcEndpoint"; text: qsTranslate("AutomationPage", "Copy Endpoint") }
-            CopyAction { objectName: "automationOpenRpcUrlCopyButton"; operation: "description"; text: qsTranslate("AutomationPage", "Copy API Description URL") }
+            CopyAction { objectName: "automationJsonRpcEndpointCopyButton"; operation: Setting.RpcEndpoint; text: qsTranslate("AutomationPage", "Copy Endpoint") }
+            CopyAction { objectName: "automationOpenRpcUrlCopyButton"; operation: Setting.Description; text: qsTranslate("AutomationPage", "Copy API Description URL") }
         }
     }
     Component {
@@ -156,8 +158,8 @@ FocusScope {
             CopyAction {
                 objectName: "automationImportControlLevelButton"
                 text: qsTranslate("AutomationPage", "Import Control Level")
-                operation: "import"
-                enabled: access.settingValues.canImport
+                operation: Setting.Import
+                enabled: access.settingValues.get(Setting.CanImport)
             }
             SettingsIconButton {
                 objectName: "automationOpenToolsetButton"

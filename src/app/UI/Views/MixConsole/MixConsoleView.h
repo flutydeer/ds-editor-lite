@@ -22,7 +22,6 @@ public:
     }
 
 private:
-    void refreshStyle();
     QQuickItem *m_content = nullptr;
     MixConsoleModel *m_model;
 };

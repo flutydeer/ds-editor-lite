@@ -3,6 +3,7 @@
 #include "UI/Controls/LevelMeterManager.h"
 #include "UI/Views/Common/QuickInlineTextEdit.h"
 #include <lite/GUI/Theme/ThemeManager.h>
+#include <QGuiApplication>
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/Track.h>
 #include <utility>
@@ -122,11 +123,11 @@ void MixConsoleModel::editValue(ChannelView *channel, bool pan, QQuickItem *root
         connect(m_editor, &QuickInlineTextEdit::editCancelled, this, [this] { m_edited.clear(); });
     }
     const auto *theme = ThemeManager::instance();
-    QuickInlineTextEdit::Style style{theme->semanticColor(QStringLiteral("text.primary")),
-                                     theme->semanticColor(QStringLiteral("surface.input")),
-                                     theme->semanticColor(QStringLiteral("border.focus")),
-                                     theme->semanticColor(QStringLiteral("selection.textFill")),
-                                     theme->semanticColor(QStringLiteral("selection.text"))};
+    QuickInlineTextEdit::Style style{theme->semanticColor(ThemeToken::TextPrimary),
+                                     theme->semanticColor(ThemeToken::SurfaceInput),
+                                     theme->semanticColor(ThemeToken::BorderFocus),
+                                     theme->semanticColor(ThemeToken::SelectionTextFill),
+                                     theme->semanticColor(ThemeToken::SelectionText)};
     style.fullBorder = true;
     style.horizontalPadding = 0;
     style.horizontalAlignment = Qt::AlignHCenter;
@@ -136,7 +137,7 @@ void MixConsoleModel::editValue(ChannelView *channel, bool pan, QQuickItem *root
     m_editingPan = pan;
     const auto rect = valueEditorRect(*label);
     const auto text = pan ? channel->panText(channel->pan()) : channel->gainText(channel->gain());
-    if (!m_editor->showAt(rect, text, root->property("controlFont").value<QFont>(), style))
+    if (!m_editor->showAt(rect, text, QGuiApplication::font(), style))
         cancelEditing();
 }
 

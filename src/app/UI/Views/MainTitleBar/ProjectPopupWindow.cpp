@@ -20,7 +20,7 @@
 
 namespace {
     QColor popupColor() {
-        return ThemeManager::instance()->semanticColor(QStringLiteral("surface.popup"));
+        return ThemeManager::instance()->semanticColor(ThemeToken::SurfacePopup);
     }
 
     void makeOpaque(QQuickWindow &window) {
@@ -70,21 +70,6 @@ ProjectPopupWindow::ProjectPopupWindow(TitleBarComboBox &selector)
                 syncGeometry();
         });
     }
-}
-
-QVariantMap ProjectPopupWindow::colors() const {
-    const auto *theme = ThemeManager::instance();
-    QVariantMap values;
-    for (const auto token : {"surface.popup", "text.primary", "text.secondary", "text.accent",
-                             "icon.primary", "icon.disabled", "control.fill.default",
-                             "control.fill.hover", "control.fill.pressed", "control.border.default",
-                             "control.border.focus", "control.foreground.default",
-                             "control.foreground.pressed", "control.foreground.disabled",
-                             "border.subtle", "tooltip.text", "tooltip.background",
-                             "tooltip.border"}) {
-        values.insert(QString::fromLatin1(token), theme->semanticColor(QString::fromLatin1(token)));
-    }
-    return values;
 }
 
 QFont ProjectPopupWindow::controlFont() const {

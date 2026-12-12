@@ -93,61 +93,6 @@ int AppOptionsDialog::categoryContentHeight(const QString &text, const QFont &fo
     return QApplication::style()->sizeFromContents(QStyle::CT_ItemViewItem, &item, {}).height();
 }
 
-QVariantMap AppOptionsDialog::colors() const {
-    QVariantMap result;
-    const auto *theme = ThemeManager::instance();
-    for (const auto key : {"slider.track.inactive",
-                           "slider.track.active",
-                           "slider.thumb.fill",
-                           "slider.thumb.border",
-                           "surface.raised",
-                           "text.emphasis",
-                           "icon.secondary",
-                           "control.border.hover",
-                           "control.border.pressed",
-                           "surface.window",
-                           "surface.input",
-                           "surface.sidebar",
-                           "surface.panel",
-                           "surface.popup",
-                           "tooltip.background",
-                           "tooltip.border",
-                           "tooltip.text",
-                           "scrollbar.handle",
-                           "scrollbar.handleHover",
-                           "scrollbar.handlePressed",
-                           "text.primary",
-                           "text.secondary",
-                           "text.accent",
-                           "accent.subtle",
-                           "accent.default",
-                           "selection.fill",
-                           "control.fill.default",
-                           "control.fill.hover",
-                           "control.fill.pressed",
-                           "control.fill.disabled",
-                           "control.foreground.disabled",
-                           "control.border.default",
-                           "control.foreground.default",
-                           "control.foreground.pressed",
-                           "switch.trackOn.disabled",
-                           "switch.trackOff.disabled",
-                           "switch.thumbOn.disabled",
-                           "switch.thumbOff.disabled",
-                           "switch.trackOn",
-                           "switch.trackOff",
-                           "switch.thumbOn",
-                           "switch.thumbOff",
-                           "border.subtle",
-                           "status.error",
-                           "border.strong",
-                           "selection.textFill",
-                           "selection.text",
-                           "control.border.focus"})
-        result.insert(QString::fromLatin1(key), theme->semanticColor(QString::fromLatin1(key)));
-    return result;
-}
-
 void AppOptionsDialog::showStandaloneDialog(const AppOptionsGlobal::Option option,
                                             WindowDialogs::Owner owner) {
     auto *dialog = new AppOptionsDialog(owner);

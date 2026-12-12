@@ -1,5 +1,8 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
+import "qrc:/ui/ScreenGeometry.js" as Geometry
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import QtQml.Models
 
@@ -7,9 +10,8 @@ FocusScope {
     id: form
     required property var dialog
     required property var projects
-    required property font controlFont
-    property point rootOrigin
-    readonly property var colors: dialog.dialogColors
+    readonly property font controlFont: ScreenControlStyle.controlFont
+    readonly property point rootOrigin: Geometry.sceneOrigin(form)
     readonly property int rowHeight: Math.ceil(metrics.height) + 8
     readonly property int cellPadding: 7
     readonly property int checkSize: 13
@@ -37,7 +39,7 @@ FocusScope {
         originRoot: form
         rootOrigin: form.rootOrigin
         elide: Qt.ElideRight
-        color: form.colors["text.primary"]
+        color: Theme.textPrimary
     }
 
     Basic.HorizontalHeaderView {
@@ -54,7 +56,7 @@ FocusScope {
             implicitHeight: form.headerHeight
             topLeftRadius: column === 0 ? 4 : 0
             topRightRadius: column === table.columns - 1 ? 4 : 0
-            color: form.colors[hover.hovered ? "control.fill.hover" : "surface.raised"]
+            color: hover.hovered ? Theme.controlFillHover : Theme.surfaceRaised
             HoverHandler { id: hover }
             Label {
                 anchors.fill: parent
@@ -67,7 +69,7 @@ FocusScope {
                 anchors.right: parent.right
                 width: 1
                 height: parent.height
-                color: form.colors["border.subtle"]
+                color: Theme.borderSubtle
             }
         }
     }
@@ -102,7 +104,7 @@ FocusScope {
             required property int row
             required property int column
             required property var model
-            color: form.colors[hover.hovered ? "control.fill.hover" : "surface.window"]
+            color: hover.hovered ? Theme.controlFillHover : Theme.surfaceWindow
             HoverHandler { id: hover }
             Label {
                 anchors.fill: parent
@@ -119,7 +121,6 @@ FocusScope {
                     width: form.checkSize
                     height: form.checkSize
                     indicator.width: form.checkSize
-                    colors: form.colors
                     originRoot: form
                     rootOrigin: form.rootOrigin
                     focusPolicy: Qt.NoFocus
@@ -138,7 +139,6 @@ FocusScope {
             id: vertical
             viewport: table
             headerItem: header
-            colors: form.colors
             needed: form.projects.rowCount() * form.rowHeight > form.height - header.height
                     - (form.projectWidth + form.backupWidth + form.minimumColumnWidth > form.width
                        ? horizontal.extent : 0)
@@ -146,7 +146,6 @@ FocusScope {
         Basic.ScrollBar.horizontal: ScrollAreaBar {
             id: horizontal
             viewport: table
-            colors: form.colors
             needed: table.contentWidth > table.width
         }
     }

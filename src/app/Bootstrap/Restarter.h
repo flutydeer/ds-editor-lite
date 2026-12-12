@@ -3,12 +3,13 @@
 
 #include <QString>
 
-// Relaunches the application after the event loop exits if the "restart"
-// property has been set on the application object.
+// The application consumes the restart request after leaving its event loop.
 class Restarter {
 public:
     explicit Restarter(const QString &workingDir);
 
+    static void requestRestart();
+    static bool restartRequested();
     int restartOrExit(int exitCode) const;
     int restart(int exitCode) const;
 

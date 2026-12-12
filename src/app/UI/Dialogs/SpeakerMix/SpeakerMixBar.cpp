@@ -27,10 +27,10 @@ SpeakerMixBar::SpeakerMixBar(QQuickItem *parent)
     setFocusPolicy(Qt::StrongFocus);
     auto *theme = ThemeManager::instance();
     const auto applyTheme = [this, theme] {
-        setTrackColor(theme->semanticColor(QStringLiteral("speakerMix.track")));
-        setSegmentTextColor(theme->semanticColor(QStringLiteral("speakerMix.segmentText")));
-        setDividerColor(theme->semanticColor(QStringLiteral("speakerMix.divider")));
-        setDividerDraggingColor(theme->semanticColor(QStringLiteral("speakerMix.dividerDragging")));
+        setTrackColor(theme->semanticColor(ThemeToken::SpeakerMixTrack));
+        setSegmentTextColor(theme->semanticColor(ThemeToken::SpeakerMixSegmentText));
+        setDividerColor(theme->semanticColor(ThemeToken::SpeakerMixDivider));
+        setDividerDraggingColor(theme->semanticColor(ThemeToken::SpeakerMixDividerDragging));
     };
     connect(theme, &ThemeManager::themeChanged, this, applyTheme);
     applyTheme();

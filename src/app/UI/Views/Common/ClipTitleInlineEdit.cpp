@@ -46,14 +46,14 @@ void ClipTitleInlineEdit::begin(const int clipId, const QRectF &titleRect, const
     m_font = font;
     m_anchorBand = titleRect.toAlignedRect();
     const auto *theme = ThemeManager::instance();
-    const QString fill = theme->colorType() == ThemeManager::ThemeColorType::Light
-                             ? QStringLiteral("surface.sunken") : QStringLiteral("surface.input");
+    const auto fill = theme->colorType() == ThemeManager::ThemeColorType::Light
+                          ? ThemeToken::SurfaceSunken : ThemeToken::SurfaceInput;
     QuickInlineTextEdit::Style style{
-        theme->semanticColor(QStringLiteral("control.foreground.default")),
+        theme->semanticColor(ThemeToken::ControlForegroundDefault),
         theme->semanticColor(fill),
-        theme->semanticColor(QStringLiteral("border.focus")),
-        theme->semanticColor(QStringLiteral("selection.textFill")),
-        theme->semanticColor(QStringLiteral("selection.text"))};
+        theme->semanticColor(ThemeToken::BorderFocus),
+        theme->semanticColor(ThemeToken::SelectionTextFill),
+        theme->semanticColor(ThemeToken::SelectionText)};
     style.accessibleName = tr("Clip name");
     if (!m_editor->showAt(editorRectFor(name), name, font, style))
         endSession();

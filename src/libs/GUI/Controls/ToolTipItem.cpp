@@ -75,16 +75,12 @@ ToolTipItem::ToolTipItem(QQuickItem *parent)
 void ToolTipItem::refreshTheme() {
     auto *theme = ThemeManager::instance();
     const auto palette = QGuiApplication::palette();
-    const auto color = [theme](const char *key, const QColor &fallback) {
-        const auto value = theme->semanticColor(QString::fromLatin1(key));
-        return value.isValid() ? value : fallback;
-    };
-    m_background = color("tooltip.background", palette.toolTipBase().color());
-    m_border = color("tooltip.border", palette.mid().color());
-    m_titleColor = color("text.emphasis", palette.toolTipText().color());
-    m_shortcutColor = color("text.secondary", palette.toolTipText().color());
-    m_messageColor = color("tooltip.text", palette.toolTipText().color());
-    m_shadowColor = color("shadow.popup", QColor(0, 0, 0, 32));
+    m_background = theme->semanticColor(ThemeToken::TooltipBackground, palette.toolTipBase().color());
+    m_border = theme->semanticColor(ThemeToken::TooltipBorder, palette.mid().color());
+    m_titleColor = theme->semanticColor(ThemeToken::TextEmphasis, palette.toolTipText().color());
+    m_shortcutColor = theme->semanticColor(ThemeToken::TextSecondary, palette.toolTipText().color());
+    m_messageColor = theme->semanticColor(ThemeToken::TooltipText, palette.toolTipText().color());
+    m_shadowColor = theme->semanticColor(ThemeToken::ShadowPopup, QColor(0, 0, 0, 32));
     m_shadow = {};
     layoutContent();
 }

@@ -1,5 +1,8 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
+import "qrc:/ui/ScreenGeometry.js" as Geometry
+import DsEditor.Theme
 import QtQuick.Layouts
 import QtQuick.Controls.Basic as Basic
 
@@ -7,7 +10,7 @@ FocusScope {
     id: root
     focus: true
     required property var controller
-    required property font controlFont
+    readonly property font controlFont: ScreenControlStyle.controlFont
     required property int rowSpacing
     required property int radioSize
     required property int radioSpacing
@@ -15,10 +18,9 @@ FocusScope {
     required property int radioHeight
     required property int resultHeight
     property bool ready: false
-    readonly property var colors: controller.dialogColors
-    readonly property color ink: colors["control.foreground.default"]
+    readonly property color ink: Theme.controlForegroundDefault
     FontMetrics { id: resultMetrics; font: root.controlFont }
-    property point rootOrigin
+    readonly property point rootOrigin: Geometry.sceneOrigin(root)
     function refresh() {
         if (ready)
             controller.search(query.text, exact.checked ? "exact" : part.checked ? "contains" : "starts_with",
@@ -30,7 +32,7 @@ FocusScope {
         font: root.controlFont
         color: root.ink
         elide: Qt.ElideNone
-        backgroundColor: root.colors["surface.window"]
+        backgroundColor: Theme.surfaceWindow
         originRoot: root
         rootOrigin: root.rootOrigin
     }
@@ -45,7 +47,7 @@ FocusScope {
         Layout.fillWidth: true
         Layout.preferredWidth: 1
         Layout.maximumWidth: implicitWidth
-        HoverToolTip { colors: root.colors; text: choice.hint; pressed: choice.down }
+        HoverToolTip { text: choice.hint; pressed: choice.down }
         Accessible.description: hint
         indicator: PixelAlignedImage {
             width: root.radioSize
@@ -68,11 +70,10 @@ FocusScope {
     component Flag: DialogCheckBox {
         id: flag
         required property string hint
-        colors: root.colors
         originRoot: root
         rootOrigin: root.rootOrigin
         font: root.controlFont
-        HoverToolTip { colors: root.colors; text: flag.hint; pressed: flag.down }
+        HoverToolTip { text: flag.hint; pressed: flag.down }
         Accessible.name: hint
         onToggled: root.refresh()
     }
@@ -88,13 +89,13 @@ FocusScope {
         contentItem: Caption {
             text: stepper.text
             horizontalAlignment: Qt.AlignHCenter
-            color: root.colors[stepper.enabled ? "control.foreground.default" : "control.foreground.disabled"]
-            backgroundColor: Qt.tint(root.colors["surface.window"], stepper.background.color)
+            color: stepper.enabled ? Theme.controlForegroundDefault : Theme.controlForegroundDisabled
+            backgroundColor: Qt.tint(Theme.surfaceWindow, stepper.background.color)
         }
         background: Rectangle {
             radius: 4
-            color: root.colors[stepper.down ? "control.fill.pressed" : stepper.hovered ? "control.fill.hover" : "control.fill.default"]
-            border.color: root.colors["control.border.default"]
+            color: stepper.down ? Theme.controlFillPressed : stepper.hovered ? Theme.controlFillHover : Theme.controlFillDefault
+            border.color: Theme.controlBorderDefault
         }
     }
 
@@ -115,8 +116,8 @@ FocusScope {
                 topPadding: 0
                 bottomPadding: 0
                 color: root.ink
-                selectionColor: root.colors["selection.textFill"]
-                selectedTextColor: root.colors["selection.text"]
+                selectionColor: Theme.selectionTextFill
+                selectedTextColor: Theme.selectionText
                 selectByMouse: true
                 renderType: Text.NativeRendering
                 TextEditContext { id: editContext; editor: query }
@@ -124,14 +125,14 @@ FocusScope {
                 Accessible.name: qsTranslate("SearchDialog", "Search Lyrics")
                 background: Rectangle {
                     radius: 4
-                    color: root.colors[query.activeFocus || editContext.visible ? "surface.input" : "control.fill.default"]
-                    border.color: root.colors["control.border.default"]
+                    color: query.activeFocus || editContext.visible ? Theme.surfaceInput : Theme.controlFillDefault
+                    border.color: Theme.controlBorderDefault
                     Rectangle {
                         anchors.horizontalCenter: parent.horizontalCenter
                         width: parent.width - 6
                         anchors.bottom: parent.bottom
                         height: 1
-                        color: root.colors[query.activeFocus || editContext.visible ? "control.border.focus" : "border.strong"]
+                        color: query.activeFocus || editContext.visible ? Theme.controlBorderFocus : Theme.borderStrong
                     }
                 }
                 onTextChanged: root.refresh()
@@ -170,7 +171,6 @@ FocusScope {
         FormScrollView {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            colors: root.colors
             minimumContentWidth: root.controller.matches.reduce((width, text) =>
                 Math.max(width, Math.ceil(resultMetrics.advanceWidth(text)) + 22), 0)
             ListView {
@@ -209,12 +209,12 @@ FocusScope {
                     contentItem: Caption {
                         text: result.modelData
                         elide: Qt.ElideRight
-                        backgroundColor: Qt.tint(root.colors["surface.window"], result.background.color)
+                        backgroundColor: Qt.tint(Theme.surfaceWindow, result.background.color)
                     }
                     background: Rectangle {
                         radius: 6
-                        color: result.ListView.isCurrentItem ? root.colors["selection.inactiveFill"]
-                             : result.hovered ? root.colors["control.fill.hover"] : "transparent"
+                        color: result.ListView.isCurrentItem ? Theme.selectionInactiveFill
+                             : result.hovered ? Theme.controlFillHover : "transparent"
                     }
                     onClicked: { list.forceActiveFocus(Qt.MouseFocusReason); root.controller.selectRow(index) }
                 }

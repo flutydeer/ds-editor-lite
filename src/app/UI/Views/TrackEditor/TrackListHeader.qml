@@ -1,11 +1,13 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "qrc:/ui/EditorIcons.js" as Icons
+import DsEditor.Controls
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 
 Item {
     id: root
-    required property var colors
-    required property font controlFont
+    readonly property font controlFont: ScreenControlStyle.controlFont
     required property var newTrack
     required property var options
     required property var timeLane
@@ -16,7 +18,7 @@ Item {
     Rectangle {
         anchors.fill: parent
         topLeftRadius: 6
-        color: root.colors["editor.trackListHeader"]
+        color: Theme.editorTrackListHeader
     }
 
     component HeaderButton: Basic.Button {
@@ -32,7 +34,6 @@ Item {
         ScreenToolTip {
             parent: button
             pointerPosition: pointer.point.position
-            colors: root.colors
             text: button.text
             visible: root.visible && button.hovered && !button.down && !laneMenu.visible
         }
@@ -40,8 +41,8 @@ Item {
             originRoot: root
             rootOrigin: root.windowOrigin
             radius: 6
-            fill: button.down ? root.colors["accent.muted"]
-                  : button.hovered ? root.colors["accent.subtle"] : "transparent"
+            fill: button.down ? Theme.accentMuted
+                  : button.hovered ? Theme.accentSubtle : "transparent"
             focusColor: button.visualFocus && Qt.styleHints.accessibility.contrastPreference === Qt.HighContrast
                         ? button.palette.highlight : "transparent"
         }
@@ -54,8 +55,7 @@ Item {
                 height: 16
                 x: (parent.width - width) / 2
                 y: (parent.height - height) / 2
-                source: "image://editor-icons/" + button.glyph + "/16/"
-                        + root.colors.icon.toString().slice(1) + "/" + dpr
+                source: Icons.source(button.glyph, Theme.iconPrimary, dpr)
             }
         }
     }
@@ -83,7 +83,6 @@ Item {
         required property var command
         objectName: "menu_" + command.objectName
         text: command.text
-        colors: root.colors
         menuFont: root.controlFont
         leftPadding: 28
         marked: command.checked
@@ -94,7 +93,6 @@ Item {
     QuickActionMenu {
         id: laneMenu
         controlFont: root.controlFont
-        colors: root.colors
         FontMetrics { id: measure; font: root.controlFont }
         measuredWidth: rowWidth(Math.ceil(Math.max(measure.advanceWidth(root.timeLane.text),
                              measure.advanceWidth(root.tempoLane.text), measure.advanceWidth(root.signatureLane.text))), false, 20)

@@ -3,12 +3,10 @@
 #include <lite/Support/ObjectContext.h>
 #include <QApplication>
 #include <QDialogButtonBox>
-#include <QMetaProperty>
 #include <QTimer>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickImageProvider>
-#include <QQuickItem>
 #include <QQuickView>
 #include <QQuickWindow>
 #include <QStyleOption>
@@ -50,7 +48,7 @@ namespace PresetPrompt {
         }
     }
 
-    QQuickWindow *open(QQuickView &owner, QQuickItem &form, Kind kind, const QString &message,
+    QQuickWindow *open(QQuickView &owner, Kind kind, const QString &message,
                        const QString &initialText,
                        std::function<void(std::optional<QString>)> finished,
                        const QString &controlPrefix) {
@@ -58,9 +56,7 @@ namespace PresetPrompt {
         if (!engine.imageProvider(QStringLiteral("preset-prompt")))
             engine.addImageProvider(QStringLiteral("preset-prompt"), new QuestionIcon);
         QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/ui/PresetPrompt.qml")));
-        QVariantMap properties{{"controlFont", form.property("controlFont")},
-                               {"colors", form.property("colors")},
-                               {"metrics", layoutMetrics()},
+        QVariantMap properties{{"metrics", layoutMetrics()},
                                {"naming", kind == Kind::Name},
                                {"message", message}, {"initialText", initialText}};
         if (!controlPrefix.isEmpty())
@@ -76,14 +72,6 @@ namespace PresetPrompt {
             if (!visible)
                 window->close();
         });
-        const auto *formType = form.metaObject();
-        for (const auto *name : {"colors", "controlFont"}) {
-            const auto property = formType->property(formType->indexOfProperty(name));
-            QMetaObject::connect(&form, property.notifySignal(), window,
-                                 [&form, property, window] {
-                window->setProperty(property.name(), property.read(&form));
-            });
-        }
         const auto ownerContext = ObjectContext::of(&owner);
         const auto context = ownerContext ? ownerContext : SingletonRegistry::current();
         auto busy = std::make_shared<WindowDialogs::DialogExecution>(&owner);

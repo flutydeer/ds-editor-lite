@@ -53,7 +53,7 @@ void AudioPage::refreshDevices() {
     emit valuesChanged();
 }
 
-QVariantMap AudioPage::values() const {
+OptionValues AudioPage::values() const {
     const auto *output = AudioSystem::outputSystem();
     const auto *context = output->outputContext();
     auto *mixer = context->controlMixer();
@@ -67,24 +67,24 @@ QVariantMap AudioPage::values() const {
             endpoint = device->name();
     }
     return {
-        {"driver", driver ? QVariant(driver->name()) : QVariant{}},
-        {"device", endpoint},
-        {"canSelectDevice", driver != nullptr},
-        {"canTest", device && output->isReady()},
-        {"hasControlPanel", device != nullptr},
-        {"buffer", context->adoptedBufferSize()},
-        {"rate", context->adoptedSampleRate()},
-        {"canSelectBuffer", !m_buffers.isEmpty()},
-        {"canSelectRate", !m_rates.isEmpty()},
-        {"hotPlug", m_hotPlug.value_or(context->hotPlugNotificationMode())},
-        {"gain", qBound(-96.0f, talcs::Decibels::gainToDecibels(mixer->gain()), 6.0f)},
-        {"pan", qRound(mixer->pan() * 100)},
-        {"playhead", AudioSettings::playheadBehavior()},
-        {"readAhead", m_readAhead.value_or(AudioSettings::fileBufferingReadAheadSize())}
+        {Key::Driver, driver ? QVariant(driver->name()) : QVariant{}},
+        {Key::Device, endpoint},
+        {Key::CanSelectDevice, driver != nullptr},
+        {Key::CanTest, device && output->isReady()},
+        {Key::HasControlPanel, device != nullptr},
+        {Key::Buffer, context->adoptedBufferSize()},
+        {Key::Rate, context->adoptedSampleRate()},
+        {Key::CanSelectBuffer, !m_buffers.isEmpty()},
+        {Key::CanSelectRate, !m_rates.isEmpty()},
+        {Key::HotPlug, m_hotPlug.value_or(context->hotPlugNotificationMode())},
+        {Key::Gain, qBound(-96.0f, talcs::Decibels::gainToDecibels(mixer->gain()), 6.0f)},
+        {Key::Pan, qRound(mixer->pan() * 100)},
+        {Key::Playhead, AudioSettings::playheadBehavior()},
+        {Key::ReadAhead, m_readAhead.value_or(AudioSettings::fileBufferingReadAheadSize())}
     };
 }
 
-QVariantMap AudioPage::choices() const {
+OptionValues AudioPage::choices() const {
     const auto *context = AudioSystem::outputSystem()->outputContext();
     QVariantList drivers = m_drivers;
     if (!context->driver())
@@ -121,59 +121,59 @@ QVariantMap AudioPage::choices() const {
                   "time"),
                2)};
     return {
-        {"driver",   drivers },
-        {"device",   devices },
-        {"buffer",   buffers },
-        {"rate",     rates   },
-        {"hotPlug",  hotPlug },
-        {"playhead", playhead}
+        {Key::Driver, drivers},
+        {Key::Device, devices},
+        {Key::Buffer, buffers},
+        {Key::Rate, rates},
+        {Key::HotPlug, hotPlug},
+        {Key::Playhead, playhead}
     };
 }
 
-void AudioPage::preview(const QString &key, double value) {
+void AudioPage::preview(Setting::Key key, double value) {
     auto *mixer = AudioSystem::outputSystem()->outputContext()->controlMixer();
-    if (key == QStringLiteral("gain")) {
+    if (key == Key::Gain) {
         if (!m_previewGain)
             m_previewGain = mixer->gain();
         mixer->setGain(talcs::Decibels::decibelsToGain(static_cast<float>(value)));
-    } else if (key == QStringLiteral("pan")) {
+    } else if (key == Key::Pan) {
         if (!m_previewPan)
             m_previewPan = mixer->pan();
         mixer->setPan(static_cast<float>(value / 100.0));
     }
 }
 
-bool AudioPage::commit(const QString &key, const QVariant &value) {
+bool AudioPage::commit(Setting::Key key, const QVariant &value) {
     auto *runtime = AppContext::instance<Automation::CoreRuntime>();
     if (!runtime)
         return fail(QCoreApplication::translate("AppOptionsDialog", "Settings are unavailable."));
     auto *output = AudioSystem::outputSystem();
     auto *context = output->outputContext();
-    if (key == QStringLiteral("readAhead") || key == QStringLiteral("playhead") ||
-        key == QStringLiteral("hotPlug")) {
+    if (key == Key::ReadAhead || key == Key::Playhead ||
+        key == Key::HotPlug) {
         const auto snapshot = runtime->settings().getSettings();
         if (!snapshot)
             return fail(snapshot.getError().message);
         auto settings = snapshot.get().audio;
-        if (key == QStringLiteral("readAhead"))
+        if (key == Key::ReadAhead)
             settings.fileBufferingReadAheadSize = value.toLongLong();
-        else if (key == QStringLiteral("hotPlug"))
+        else if (key == Key::HotPlug)
             settings.hotPlugNotificationMode = value.toInt();
         else
             settings.playheadBehavior = value.toInt();
         const auto result = runtime->settings().updateAudio({}, settings);
         if (!result)
             return fail(result.getError().message);
-        if (key == QStringLiteral("readAhead"))
+        if (key == Key::ReadAhead)
             m_readAhead = settings.fileBufferingReadAheadSize;
-        else if (key == QStringLiteral("hotPlug"))
+        else if (key == Key::HotPlug)
             m_hotPlug = settings.hotPlugNotificationMode;
         emit valuesChanged();
         return true;
     }
     Automation::AudioDeviceSettingsPatchDto change;
     const auto name = value.toString();
-    if (key == QStringLiteral("driver") && !name.isEmpty()) {
+    if (key == Key::Driver && !name.isEmpty()) {
         const QString previousDriver = context->driver() ? context->driver()->name() : QString{};
         const QString previousDevice = context->device() ? context->device()->name() : QString{};
         const auto previousBuffer = context->adoptedBufferSize();
@@ -198,15 +198,15 @@ bool AudioPage::commit(const QString &key, const QVariant &value) {
         refreshDevices();
         return result || fail(result.getError().message);
     }
-    if (key == QStringLiteral("device") && value.isValid())
+    if (key == Key::Device && value.isValid())
         change.deviceName = name;
-    else if (key == QStringLiteral("buffer"))
+    else if (key == Key::Buffer)
         change.bufferSize = value.toLongLong();
-    else if (key == QStringLiteral("rate"))
+    else if (key == Key::Rate)
         change.sampleRate = value.toDouble();
-    else if (key == QStringLiteral("gain"))
+    else if (key == Key::Gain)
         change.gain = talcs::Decibels::decibelsToGain(static_cast<float>(value.toDouble()));
-    else if (key == QStringLiteral("pan"))
+    else if (key == Key::Pan)
         change.pan = value.toDouble() / 100.0;
     else
         return false;
@@ -217,13 +217,13 @@ bool AudioPage::commit(const QString &key, const QVariant &value) {
         context->controlMixer()->setPan(*m_previewPan);
     m_previewGain.reset();
     m_previewPan.reset();
-    if (key == QStringLiteral("device"))
+    if (key == Key::Device)
         refreshDevices();
     else
         emit valuesChanged();
     if (!result) {
         QString description = result.getError().message;
-        if (key == QStringLiteral("device")) {
+        if (key == Key::Device) {
             description = tr("Audio device %1 is not available")
                               .arg(name.isEmpty() ? tr("Default device") : name) +
                           QLatin1Char('\n') + description;
@@ -234,15 +234,15 @@ bool AudioPage::commit(const QString &key, const QVariant &value) {
     return bool(result);
 }
 
-void AudioPage::trigger(const QString &key) {
+void AudioPage::trigger(Setting::Key key) {
     auto *output = AudioSystem::outputSystem();
-    if (key == QStringLiteral("test")) {
+    if (key == Key::Test) {
         if (output->isReady())
             DeviceTester::playTestSound();
         else
             emit writeFailed(tr("Cannot start audio playback"),
                              tr("Please check the status of the audio driver and device."), true);
-    } else if (key == QStringLiteral("controlPanel")) {
+    } else if (key == Key::ControlPanel) {
         if (auto *device = output->outputContext()->device()) {
             if (SystemUtils::isWindows() &&
                 device->driver()->name().startsWith(QStringLiteral("WASAPI")))

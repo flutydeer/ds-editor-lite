@@ -41,7 +41,7 @@ EditorScrollBar::EditorScrollBar(QQuickItem *parent)
     setImplicitSize(thickness, thickness);
     auto *theme = ThemeManager::instance();
     const auto updateInk = [this, theme] {
-        const auto ink = theme->semanticColor(QStringLiteral("scrollbar.handleEmphasis"));
+        const auto ink = theme->semanticColor(ThemeToken::ScrollbarHandleEmphasis);
         setHandleColor(ink.isValid() ? ink : QColor(Qt::white));
     };
     connect(theme, &ThemeManager::themeChanged, this, updateInk);
@@ -415,7 +415,7 @@ void EditorScrollBar::styleMenuWindow(QQuickItem *content) const {
     if (popup && popup != window() && nativeMenuFrame() &&
         QGuiApplication::platformName() == QStringLiteral("windows")) {
         const auto surface =
-            ThemeManager::instance()->semanticColor(QStringLiteral("surface.popup"));
+            ThemeManager::instance()->semanticColor(ThemeToken::SurfacePopup);
         popup->setColor(surface.alpha() == 255 ? surface : QColor(Qt::transparent));
         WindowFrameUtils::applyPopupEffects(*popup, WindowFrameUtils::CornerPreference::RoundSmall);
     }
@@ -441,19 +441,6 @@ EditorScrollBars::EditorScrollBars(QQuickItem &viewport)
         }
         bar->setParent(this);
         bar->setVisible(false);
-        const auto updateMenuColors = [bar] {
-            auto *theme = ThemeManager::instance();
-            if (bar->metaObject()->indexOfProperty("menuColors") >= 0) {
-                QVariantMap palette;
-                for (const auto key : {"surface.popup", "control.border.default", "text.primary",
-                                       "control.fill.hover", "control.fill.disabled"})
-                    palette.insert(QString::fromLatin1(key),
-                                   theme->semanticColor(QString::fromLatin1(key)));
-                bar->setProperty("menuColors", palette);
-            }
-        };
-        connect(ThemeManager::instance(), &ThemeManager::themeChanged, bar, updateMenuColors);
-        updateMenuColors();
         connect(bar, &EditorScrollBar::valueChanged, this, [this] {
             if (!m_updating) {
                 m_offset = {qreal(m_horizontal->value()), qreal(m_vertical->value())};

@@ -1,4 +1,5 @@
 add_library(EditorPreferencesCore STATIC
+    ../../Global/SettingKey.h
     Options/AutomationOption.cpp
     Options/GeneralOption.cpp
     Options/InferenceOption.cpp

@@ -5,6 +5,7 @@
 #include "UI/Views/MainTitleBar/MainMenuView.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 
+#include <QAccessible>
 #include <QAction>
 #include <QApplication>
 #include <QCoreApplication>
@@ -53,7 +54,8 @@ namespace {
             return {};
         QList<QQuickItem *> buttons;
         for (auto *item : strip->childItems()) {
-            if (item->isVisible() && item->property("modelData").isValid())
+            auto *accessible = QAccessible::queryAccessibleInterface(item);
+            if (item->isVisible() && accessible && accessible->role() == QAccessible::MenuItem)
                 buttons.append(item);
         }
         return buttons;
@@ -284,8 +286,9 @@ void ApplicationGuiTests::mainMenuOverflowsFromRightToLeft() {
             QVERIFY(probe.menuBar->actions().contains(probe.overflowAction));
             const auto buttons = presentedMenuButtons(*probe.menuBar);
             QCOMPARE(buttons.size(), menus.size() - current.size() + 1);
-            const auto *more = buttons.last();
-            QVERIFY(more->property("modelData").toMap().value("overflow").toBool());
+            auto *more = buttons.last();
+            QCOMPARE(QAccessible::queryAccessibleInterface(more)->text(QAccessible::Name),
+                     probe.overflowAction->toolTip());
             QVERIFY(more->x() + more->width() <= width);
 
             // The button is laid out as an ordinary action, so the gap before
@@ -393,8 +396,9 @@ void ApplicationGuiTests::mainMenuOverflowRecalculatesAfterTitleChange() {
     QTRY_VERIFY(probe.menuBar->overflowedMenuActions().contains(last));
     const auto buttons = presentedMenuButtons(*probe.menuBar);
     QVERIFY(!buttons.isEmpty());
-    const auto *more = buttons.last();
-    QVERIFY(more->property("modelData").toMap().value("overflow").toBool());
+    auto *more = buttons.last();
+    QCOMPARE(QAccessible::queryAccessibleInterface(more)->text(QAccessible::Name),
+             probe.overflowAction->toolTip());
     QVERIFY(more->isVisible() && more->isEnabled());
     QVERIFY(more->x() + more->width() <= strip->width());
 

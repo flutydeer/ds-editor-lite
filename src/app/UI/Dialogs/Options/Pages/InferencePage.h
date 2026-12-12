@@ -11,17 +11,17 @@ class InferencePage final : public OptionPageModel {
 public:
     using GpuDetector = std::function<QList<GpuInfo>(const QString &)>;
     explicit InferencePage(AppOptionsDialog *host, GpuDetector detector = {});
-    QVariantMap values() const override;
-    QVariantMap choices() const override;
-    bool commit(const QString &key, const QVariant &value) override;
-    Q_INVOKABLE void trigger(const QString &key);
+    OptionValues values() const override;
+    OptionValues choices() const override;
+    bool commit(Setting::Key key, const QVariant &value) override;
+    Q_INVOKABLE void trigger(Setting::Key key);
 
 private:
     enum class ScanState { Ready, Scanning, Cleaning };
     void requestGpuDetection();
     void startGpuDetection(const QString &provider);
     void applyGpuList(QList<GpuInfo> devices);
-    bool save(const QString &key, const QVariant &value, bool prompt);
+    bool save(Setting::Key key, const QVariant &value, bool prompt);
     void startCacheScan();
     void confirmCleanCache();
     QString cacheDescription() const;

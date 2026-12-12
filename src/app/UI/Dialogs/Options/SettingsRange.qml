@@ -1,5 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "qrc:/ui/EditorIcons.js" as Icons
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import DsEditor.Options
 import "qrc:/ui" as Controls
@@ -10,7 +12,7 @@ Item {
     required property var setting
     property real spinEndMargin: 0
     readonly property real factor: Math.pow(10, setting.decimals || 0)
-    readonly property real saved: Number(form.settingValues[setting.key])
+    readonly property real saved: Number(form.settingValues.get(setting.key))
     readonly property real current: slider.pointerDown ? slider.displayValue : saved
     readonly property bool logarithmic: !!setting.decibels
     function sliderPosition(value) { return logarithmic ? form.controller.decibelsToSlider(value) : value }
@@ -47,7 +49,7 @@ Item {
         leftPadding: height / 2
         rightPadding: height / 2
         readonly property real displayValue: range.sliderReading(value)
-        readonly property color trackInactiveColor: range.form.colors["slider.track.inactive"]
+        readonly property color trackInactiveColor: Theme.sliderTrackInactive
         from: range.sliderPosition(range.setting.min)
         to: range.sliderPosition(range.setting.max)
         stepSize: range.logarithmic ? 0 : range.setting.step
@@ -109,9 +111,9 @@ Item {
             form: range.form
             kind: SettingsControlStroke.Slider
             inactive: slider.trackInactiveColor
-            active: form.colors["slider.track.active"]
-            thumb: form.colors["slider.thumb.fill"]
-            border: form.colors[slider.visualFocus ? "control.border.focus" : "slider.thumb.border"]
+            active: Theme.sliderTrackActive
+            thumb: Theme.sliderThumbFill
+            border: slider.visualFocus ? Theme.controlBorderFocus : Theme.sliderThumbBorder
             position: slider.visualPosition
             startPosition: (range.sliderPosition(range.setting.activeStart ?? 0) - slider.from) / (slider.to - slider.from)
             thumbScale: (slider.pointerDown ? 114 : slider.hovered ? 77 : 102) / 255
@@ -183,9 +185,9 @@ Item {
             objectName: spin.objectName + "Edit"
             text: spin.displayText
             font: spin.font
-            color: range.form.colors["text.primary"]
-            selectionColor: range.form.colors["selection.textFill"]
-            selectedTextColor: range.form.colors["selection.text"]
+            color: Theme.textPrimary
+            selectionColor: Theme.selectionTextFill
+            selectedTextColor: Theme.selectionText
             verticalAlignment: Text.AlignVCenter
             selectByMouse: true
             renderType: Text.NativeRendering
@@ -204,24 +206,24 @@ Item {
             Rectangle {
                 anchors.fill: parent
                 radius: 4
-                color: parent.step.pressed ? range.form.colors["control.fill.pressed"]
-                       : parent.step.hovered ? range.form.colors["control.fill.hover"] : "transparent"
+                color: parent.step.pressed ? Theme.controlFillPressed
+                       : parent.step.hovered ? Theme.controlFillHover : "transparent"
             }
             Image {
                 anchors.centerIn: parent
                 width: 16
                 height: 16
-                source: "image://editor-icons/" + parent.icon + "/16/"
-                        + range.form.colors[spin.enabled ? "control.foreground.default" : "control.foreground.disabled"].toString().slice(1)
-                        + "/" + Screen.devicePixelRatio + "/svg"
+                source: Icons.svg(parent.icon,
+                        spin.enabled ? Theme.controlForegroundDefault : Theme.controlForegroundDisabled,
+                        Screen.devicePixelRatio)
             }
         }
         up.indicator: StepArrow { increase: true; icon: "chevron_up_16_regular" }
         down.indicator: StepArrow { increase: false; icon: "chevron_down_16_regular" }
         background: Controls.ScreenControlShape {
             radius: 4
-            fill: range.form.colors[spin.editingFocus ? "surface.input" : "control.fill.default"]
-            stroke: range.form.colors["control.border.default"]
+            fill: spin.editingFocus ? Theme.surfaceInput : Theme.controlFillDefault
+            stroke: Theme.controlBorderDefault
             originRoot: range.form
             rootOrigin: range.form.screenOrigin
             Rectangle {
@@ -229,7 +231,7 @@ Item {
                 anchors.horizontalCenter: parent.horizontalCenter
                 width: parent.width - 6
                 height: 1
-                color: range.form.colors[spin.editingFocus ? "control.border.focus" : "border.strong"]
+                color: spin.editingFocus ? Theme.controlBorderFocus : Theme.borderStrong
             }
         }
     }

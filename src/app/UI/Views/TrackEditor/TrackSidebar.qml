@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import DsEditor.Tracks
 import DsEditor.Controls
@@ -11,9 +12,8 @@ Item {
     implicitHeight: 192
     required property TrackListModel tracks
     required property QtObject presentation
-    required property font controlFont
+    readonly property font controlFont: ScreenControlStyle.controlFont
     readonly property alias keyboardFocusArea: rows
-    property var colors: ({})
     property var trackColors: []
     property point windowOrigin
     property bool hasHostBackdrop: false
@@ -31,7 +31,6 @@ Item {
     clip: true
     focus: true
 
-    function color(key: string): color { return colors[key] ?? "transparent" }
     function ensureSize() { tracks.setViewportSize(Qt.size(width, height)) }
     onWidthChanged: ensureSize()
     onHeightChanged: ensureSize()
@@ -102,7 +101,7 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        color: sidebar.color("surface.panel")
+        color: Theme.surfacePanel
         visible: !sidebar.hasHostBackdrop
     }
 
@@ -111,7 +110,6 @@ Item {
         alignToScenePixelCenters: true
         originRoot: sidebar
         rootOrigin: sidebar.windowOrigin
-        colors: sidebar.colors
         font: sidebar.controlFont
         active: track ? (muteButton ? track.muted : track.solo) : false
         onClicked: {
@@ -167,9 +165,9 @@ Item {
             readonly property color indexColor: track?.indexColor ?? "transparent"
             width: rows.width
             height: Math.round((index + 1) * sidebar.tracks.rowHeight) - Math.round(index * sidebar.tracks.rowHeight)
-            readonly property color overlay: index === sidebar.tracks.currentRow ? sidebar.color("selection.inactiveFill")
-                : rowHover.hovered ? sidebar.color("editor.trackHover") : "transparent"
-            readonly property color fill: Qt.tint(sidebar.color("surface.panel"), overlay)
+            readonly property color overlay: index === sidebar.tracks.currentRow ? Theme.selectionInactiveFill
+                : rowHover.hovered ? Theme.editorTrackHover : "transparent"
+            readonly property color fill: Qt.tint(Theme.surfacePanel, overlay)
             readonly property bool narrow: sidebar.tracks.rowHeight < sidebar.narrowHeight
             Accessible.role: Accessible.ListItem
             Accessible.name: (index + 1).toLocaleString(Qt.locale(), "f", 0) + " " + trackName
@@ -228,7 +226,7 @@ Item {
                     rootOrigin: sidebar.windowOrigin
                     text: row.trackName
                     font: sidebar.controlFont
-                    color: sidebar.color("text.primary")
+                    color: Theme.textPrimary
                     elide: Qt.ElideRight
                     backgroundColor: row.fill
                 }
@@ -288,8 +286,8 @@ Item {
                         rootOrigin: sidebar.windowOrigin
                         text: singer.text
                         font: sidebar.controlFont
-                        color: sidebar.color(singer.enabled ? "text.primary" : "control.foreground.disabled")
-                        backgroundColor: Qt.tint(row.fill, singer.hovered ? sidebar.color("control.fill.hover") : "transparent")
+                        color: singer.enabled ? Theme.textPrimary : Theme.controlForegroundDisabled
+                        backgroundColor: Qt.tint(row.fill, singer.hovered ? Theme.controlFillHover : "transparent")
                         clipGlyphs: true
                     }
                     ScreenPixmapIcon {
@@ -299,11 +297,11 @@ Item {
                         originRoot: sidebar
                         rootOrigin: sidebar.windowOrigin
                         glyph: "chevron_down_16_regular"
-                        tint: sidebar.color(singer.enabled ? "text.primary" : "control.foreground.disabled")
+                        tint: singer.enabled ? Theme.textPrimary : Theme.controlForegroundDisabled
                     }
                 }
                 background: Rectangle {
-                    color: singer.hovered ? sidebar.color("control.fill.hover") : "transparent"
+                    color: singer.hovered ? Theme.controlFillHover : "transparent"
                     radius: 4
                 }
             }
@@ -317,14 +315,14 @@ Item {
                 spacing: 1
                 clipIndicatorLength: 6
                 showValueWhenHover: false
-                backgroundColor: sidebar.color("meter.trackBack")
+                backgroundColor: Theme.meterTrackBack
                 dimmedColor: "transparent"
-                clippedColor: sidebar.color("meter.clipped")
-                safeColor: sidebar.color("meter.safe")
-                warnColor: sidebar.color("meter.warning")
-                criticalColor: sidebar.color("meter.critical")
-                currentValueColor: sidebar.color("meter.readout")
-                peakHoldColor: sidebar.color("meter.peakHold")
+                clippedColor: Theme.meterClipped
+                safeColor: Theme.meterSafe
+                warnColor: Theme.meterWarning
+                criticalColor: Theme.meterCritical
+                currentValueColor: Theme.meterReadout
+                peakHoldColor: Theme.meterPeakHold
                 onClipResetRequested: row.track?.resetClipIndicator()
             }
             TrackSeparatorItem {
@@ -333,7 +331,7 @@ Item {
                 y: parent.height - height
                 placement: TrackSeparatorItem.RowBottom
                 rasterOrigin: Geometry.screenOrigin(this, sidebar, sidebar.windowOrigin)
-                color: sidebar.color("border.subtle")
+                color: Theme.borderSubtle
             }
         }
         footer: Item {
@@ -345,7 +343,7 @@ Item {
                 height: 1
                 placement: TrackSeparatorItem.AppendTop
                 rasterOrigin: Geometry.screenOrigin(this, sidebar, sidebar.windowOrigin)
-                color: sidebar.color("border.subtle")
+                color: Theme.borderSubtle
             }
         }
     }
@@ -359,7 +357,7 @@ Item {
     }
     component DragImage: TrackSidebarPreview {
         opacity: 0.65
-        background: Qt.tint(sidebar.color("surface.window"), sidebar.color("surface.panel"))
+        background: Qt.tint(Theme.surfaceWindow, Theme.surfacePanel)
         snapshot: sidebar.dragPreview?.image ?? null
     }
     DragImage {
@@ -392,7 +390,7 @@ Item {
         y: sidebar.tracks.dropIndicatorY
         width: parent.width
         height: 2
-        color: sidebar.color("editor.dropIndicator")
+        color: Theme.editorDropIndicator
     }
 
     Connections {
@@ -408,7 +406,6 @@ Item {
         parent: sidebar.hintedSinger ?? sidebar
         pointerPosition: sidebar.hintedSinger ? sidebar.hintedSinger.hintPosition : Qt.point(0, 0)
         text: sidebar.hintedSinger ? sidebar.hintedSinger.text : ""
-        colors: sidebar.colors
         visible: sidebar.visible && !singers.visible && !trackMenu.visible
                  && sidebar.hintedSinger !== null && text.length > 0
     }
@@ -416,7 +413,6 @@ Item {
         id: singers
         objectName: "trackSingerMenu"
         property Item opener
-        colors: sidebar.colors
         controlFont: sidebar.controlFont
         onClosed: {
             sidebar.presentation.restoreSingerFocus(opener)
@@ -427,14 +423,12 @@ Item {
         id: trackMenu
         objectName: "trackRowMenu"
         controlFont: sidebar.controlFont
-        colors: sidebar.colors
         FontMetrics { id: menuMetrics; font: sidebar.controlFont }
         measuredWidth: rowWidth(Math.ceil(Math.max(menuMetrics.advanceWidth(insertChoice.text),
                                                    menuMetrics.advanceWidth(removeChoice.text),
                                                    menuMetrics.advanceWidth(colorMenu.title))), true, 20)
         QuickMenuChoice {
             id: insertChoice
-            colors: sidebar.colors
             menuFont: sidebar.controlFont
             objectName: "insertTrack"
             text: qsTranslate("TrackControlView", "Insert new track")
@@ -443,7 +437,6 @@ Item {
         }
         QuickMenuChoice {
             id: removeChoice
-            colors: sidebar.colors
             menuFont: sidebar.controlFont
             objectName: "removeTrack"
             text: qsTranslate("TrackControlView", "Delete")
@@ -459,7 +452,7 @@ Item {
             popupType: Basic.Popup.Window
             padding: 6
             onClosed: if (sidebar.popupTrack) sidebar.popupTrack.cancelColorPreview()
-            background: PopupSurface { popup: colorMenu; color: sidebar.color("surface.popup"); outline: sidebar.color("control.border.default") }
+            background: PopupSurface { popup: colorMenu; color: Theme.surfacePopup; outline: Theme.controlBorderDefault }
             Basic.MenuItem {
                 id: swatchGrid
                 implicitWidth: 104
@@ -491,8 +484,8 @@ Item {
                                 radius: 5
                                 color: "transparent"
                                 border.width: 1.5
-                                border.color: swatch.index === sidebar.originalColor ? sidebar.color("text.emphasis")
-                                              : sidebar.color("control.foreground.disabled")
+                                border.color: swatch.index === sidebar.originalColor ? Theme.textEmphasis
+                                              : Theme.controlForegroundDisabled
                                 visible: swatch.index === sidebar.originalColor || colorGrid.hoverIndex === swatch.index || swatch.activeFocus
                             }
                             Accessible.role: Accessible.Button

@@ -11,7 +11,6 @@ class TitleBarComboBox;
 class ProjectPopupWindow final : public EditorPopupWindow {
     Q_OBJECT
     Q_PROPERTY(QVariantList recentProjects MEMBER m_recentProjects NOTIFY recentProjectsChanged)
-    Q_PROPERTY(QVariantMap colors READ colors NOTIFY appearanceChanged)
     Q_PROPERTY(QFont controlFont READ controlFont NOTIFY appearanceChanged)
     Q_PROPERTY(QFont currentProjectFont READ currentProjectFont NOTIFY appearanceChanged)
     Q_PROPERTY(bool nativePopupFrame READ nativePopupFrame NOTIFY appearanceChanged)
@@ -40,7 +39,6 @@ protected:
     void keyPressEvent(QKeyEvent *event) override;
 
 private:
-    QVariantMap colors() const;
     QFont controlFont() const;
     QFont currentProjectFont() const;
     bool nativePopupFrame() const;

@@ -1,17 +1,17 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 
 Basic.TextField {
     id: field
-    required property var colors
     required property Item originRoot
     property point rootOrigin: Qt.point(0, 0)
-    property color underlyingColor: colors["surface.panel"]
+    property color underlyingColor: Theme.surfacePanel
     property var menuStep: null
     readonly property alias editContext: context
     readonly property bool editingFocus: activeFocus || editContext.visible
-    readonly property color surface: colors[editingFocus ? "surface.input" : "control.fill.default"]
+    readonly property color surface: editingFocus ? Theme.surfaceInput : Theme.controlFillDefault
     implicitHeight: 28
     leftPadding: 11
     rightPadding: 9
@@ -19,10 +19,10 @@ Basic.TextField {
     bottomPadding: 0
     selectByMouse: true
     renderType: Text.NativeRendering
-    color: colors["control.foreground.default"]
+    color: Theme.controlForegroundDefault
     placeholderTextColor: "transparent"
-    selectionColor: colors["selection.textFill"]
-    selectedTextColor: colors["selection.text"]
+    selectionColor: Theme.selectionTextFill
+    selectedTextColor: Theme.selectionText
     TextEditContext { id: context; editor: field; step: field.menuStep }
     FontMetrics { id: metrics; font: field.font }
     ScreenLabel {
@@ -46,7 +46,7 @@ Basic.TextField {
         originRoot: field.originRoot
         rootOrigin: field.rootOrigin
         fill: field.surface
-        stroke: field.colors["control.border.default"]
-        bottomStroke: field.colors[field.editingFocus ? "control.border.focus" : "border.strong"]
+        stroke: Theme.controlBorderDefault
+        bottomStroke: field.editingFocus ? Theme.controlBorderFocus : Theme.borderStrong
     }
 }

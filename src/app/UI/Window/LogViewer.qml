@@ -1,5 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Controls as Controls
 import QtQuick.Layouts
@@ -7,31 +9,24 @@ import QtQml.Models
 
 Rectangle {
     id: viewer
+    required property QtObject controller
     required property var messages
     required property ItemSelectionModel selection
-    required property font controlFont
+    readonly property font controlFont: ScreenControlStyle.controlFont
     required property font logFont
     required property int windowMargin
     required property int spacing
     required property int rowExtent
     required property int rowTextTop
-    required property var colors
-    property var levelNames: []
-    property var tagNames: []
-    property string searchLabel
-    property string clearLabel
-    property string autoScrollLabel
-    property string copyLabel
-    property string copyMessageLabel
+    readonly property var levelNames: [qsTranslate("LogWindow", "Debug"),
+                                       qsTranslate("LogWindow", "Info"),
+                                       qsTranslate("LogWindow", "Warning"),
+                                       qsTranslate("LogWindow", "Error"),
+                                       qsTranslate("LogWindow", "Fatal")]
+    readonly property var tagNames: [qsTranslate("LogWindow", "All tags"),
+                                     ...(messages?.sourceModel?.knownTags ?? [])]
     property string selectedTag
-    color: colors["surface.window"]
-    signal levelRequested(int index)
-    signal tagRequested(string tag)
-    signal searchRequested(string text)
-    signal clearRequested()
-    signal copyRequested(bool messageOnly)
-    signal rowPicked(int row, int modifiers)
-    signal allRowsRequested()
+    color: Theme.surfaceWindow
 
     FocusDismissal {}
     function updateScrollPosition() { Qt.callLater(table.updateScrollPosition) }
@@ -48,7 +43,6 @@ Rectangle {
             id: level
             objectName: "logLevel"
             originRoot: viewer
-            colors: viewer.colors
             underlyingColor: viewer.color
             font: viewer.controlFont
             model: viewer.levelNames
@@ -56,13 +50,12 @@ Rectangle {
             Layout.preferredWidth: Math.ceil(viewer.levelNames.reduce(
                 (width, name) => Math.max(width, normalMetrics.advanceWidth(name)), 0)) + 46
             Accessible.name: viewer.levelNames[currentIndex] ?? ""
-            onActivated: (index) => viewer.levelRequested(index)
+            onActivated: (index) => viewer.controller.selectLevel(index)
         }
         ThemedChoice {
             id: tag
             objectName: "logTag"
             originRoot: viewer
-            colors: viewer.colors
             underlyingColor: viewer.color
             font: viewer.controlFont
             model: viewer.tagNames
@@ -73,7 +66,7 @@ Rectangle {
             Accessible.name: currentText
             onActivated: (index) => {
                 viewer.selectedTag = index > 0 ? viewer.tagNames[index] : ""
-                viewer.tagRequested(viewer.selectedTag)
+                viewer.messages.setTagFilter(viewer.selectedTag)
             }
         }
         ThemedTextField {
@@ -81,27 +74,26 @@ Rectangle {
             objectName: "logSearch"
             focus: Qt.styleHints.tabFocusBehavior !== Qt.TabFocusAllControls
                    && (Qt.styleHints.tabFocusBehavior & Qt.TabFocusTextControls) !== 0
-            colors: viewer.colors
             originRoot: viewer
             underlyingColor: viewer.color
             font: viewer.controlFont
             Layout.fillWidth: true
             Layout.minimumWidth: 30
-            placeholderText: viewer.searchLabel
-            Accessible.name: viewer.searchLabel
+            placeholderText: qsTranslate("LogWindow", "Search message or tag")
+            Accessible.name: qsTranslate("LogWindow", "Search message or tag")
             rightPadding: text.length ? 27 : 9
-            onTextChanged: viewer.searchRequested(text)
+            onTextChanged: viewer.messages.setSearchText(text)
             Basic.ToolButton {
                 visible: search.text.length > 0
                 width: 24
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 text: "\u00d7"
-                Accessible.name: viewer.clearLabel
+                Accessible.name: qsTranslate("LogWindow", "Clear")
                 onClicked: { search.clear(); search.forceActiveFocus() }
                 contentItem: Text {
                     text: parent.text
-                    color: viewer.colors["text.secondary"]
+                    color: Theme.textSecondary
                     horizontalAlignment: Text.AlignHCenter
                 }
                 background: Item {}
@@ -112,7 +104,7 @@ Rectangle {
             objectName: "logFollow"
             checked: true
             font: viewer.controlFont
-            text: viewer.autoScrollLabel
+            text: qsTranslate("LogWindow", "Auto-scroll")
             padding: 0
             spacing: 6
             implicitWidth: 16 + spacing + followText.implicitWidth
@@ -128,11 +120,11 @@ Rectangle {
                     originRoot: viewer
                     rootOrigin: Qt.point(0, 0)
                     radius: 4
-                    fill: viewer.colors[follow.checked
-                        ? (follow.down ? "control.fill.checkedPressed" :
-                           follow.hovered ? "control.fill.checkedHover" : "control.fill.checked")
-                        : (follow.down ? "checkBox.fill.uncheckedPressed" :
-                           follow.hovered ? "checkBox.fill.uncheckedHover" : "checkBox.fill.unchecked")]
+                    fill: follow.checked
+                        ? (follow.down ? Theme.controlFillCheckedPressed :
+                           follow.hovered ? Theme.controlFillCheckedHover : Theme.controlFillChecked)
+                        : (follow.down ? Theme.checkBoxFillUncheckedPressed :
+                           follow.hovered ? Theme.checkBoxFillUncheckedHover : Theme.checkBoxFillUnchecked)
                 }
                 Image {
                     anchors.fill: parent
@@ -149,7 +141,7 @@ Rectangle {
                     height: parent.height
                     text: follow.text
                     font: follow.font
-                    color: viewer.colors["control.foreground.default"]
+                    color: Theme.controlForegroundDefault
                     originRoot: viewer
                     rootOrigin: Qt.point(0, 0)
                     backgroundColor: viewer.color
@@ -158,18 +150,17 @@ Rectangle {
         }
         ThemedTextButton {
             objectName: "logClear"
-            text: viewer.clearLabel
+            text: qsTranslate("LogWindow", "Clear")
             font: viewer.controlFont
-            colors: viewer.colors
             originRoot: viewer
             underlyingColor: viewer.color
-            onClicked: viewer.clearRequested()
+            onClicked: viewer.messages.sourceModel.clear()
         }
     }
 
     Item {
         id: tableFrame
-        readonly property color color: viewer.colors["surface.sunken"]
+        readonly property color color: Theme.surfaceSunken
         anchors.top: toolbar.bottom
         anchors.topMargin: viewer.spacing
         anchors.left: toolbar.left
@@ -180,7 +171,7 @@ Rectangle {
             anchors.fill: parent
             radius: 4
             fill: tableFrame.color
-            stroke: viewer.colors["border.default"]
+            stroke: Theme.borderDefault
             originRoot: viewer
             rootOrigin: Qt.point(0, 0)
         }
@@ -203,7 +194,7 @@ Rectangle {
                     anchors.fill: parent
                     text: parent.display
                     font: viewer.logFont
-                    color: viewer.colors["text.primary"]
+                    color: Theme.textPrimary
                     originRoot: viewer
                     rootOrigin: Qt.point(0, 0)
                     backgroundColor: tableFrame.color
@@ -310,7 +301,7 @@ Rectangle {
             }
             Keys.onPressed: (event) => {
                 if (event.matches(StandardKey.SelectAll)) {
-                    viewer.allRowsRequested()
+                    viewer.controller.selectAllRows()
                     event.accepted = true
                     return
                 }
@@ -330,7 +321,7 @@ Rectangle {
                     if ((event.modifiers & Qt.ControlModifier) && !(event.modifiers & Qt.ShiftModifier))
                         viewer.selection.setCurrentIndex(index(next, 0), ItemSelectionModel.NoUpdate)
                     else
-                        viewer.rowPicked(next, event.modifiers)
+                        viewer.controller.selectRow(next, event.modifiers)
                     if (scroll.travel > 0)
                         positionViewAtRow(next, TableView.Contain)
                     Qt.callLater(() => follow.checked = atYEnd)
@@ -343,14 +334,14 @@ Rectangle {
                 required property string display
                 required property bool selected
                 required property color levelColor
-                color: selected ? viewer.colors["selection.inactiveFill"] : tableFrame.color
+                color: selected ? Theme.selectionInactiveFill : tableFrame.color
                 implicitWidth: 100
                 implicitHeight: viewer.rowExtent
                 clip: true
                 Accessible.role: Accessible.Cell
                 Accessible.name: display
                 Accessible.selected: selected
-                Accessible.onPressAction: viewer.rowPicked(row, Qt.NoModifier)
+                Accessible.onPressAction: viewer.controller.selectRow(row, Qt.NoModifier)
                 ScreenLabel {
                     anchors.fill: parent
                     anchors.leftMargin: 3
@@ -368,14 +359,13 @@ Rectangle {
                 TapHandler {
                     onTapped: {
                         table.forceActiveFocus(Qt.MouseFocusReason)
-                        viewer.rowPicked(cell.row, point.modifiers)
+                        viewer.controller.selectRow(cell.row, point.modifiers)
                     }
                 }
             }
             Basic.ScrollBar.horizontal: ScrollAreaBar {
                 id: horizontal
                 viewport: table
-                colors: viewer.colors
                 needed: table.contentWidth > table.width
             }
             Controls.ContextMenu.menu: viewer.selection.hasSelection ? copyMenu : null
@@ -383,7 +373,6 @@ Rectangle {
         ScrollAreaBar {
             id: scroll
             viewport: table
-            colors: viewer.colors
             orientation: Qt.Vertical
             headerItem: header
             needed: table.contentHeight > tableFrame.height - 10 - header.height
@@ -405,8 +394,8 @@ Rectangle {
                     width: Math.max(0, parent.width - 2 * margin)
                     height: Math.max(0, Math.floor(parent.height) - 2 * margin)
                     radius: scroll.hovered || scroll.pressed ? 3 : 2
-                    fill: viewer.colors[scroll.pressed ? "scrollbar.handlePressed" :
-                                        scroll.hovered ? "scrollbar.handleHover" : "scrollbar.handle"]
+                    fill: scroll.pressed ? Theme.scrollbarHandlePressed :
+                                        scroll.hovered ? Theme.scrollbarHandleHover : Theme.scrollbarHandle
                     originRoot: viewer
                     rootOrigin: Qt.point(0, 0)
                 }
@@ -419,20 +408,20 @@ Rectangle {
     Shortcut {
         sequences: [StandardKey.Copy]
         enabled: !search.activeFocus && viewer.selection.hasSelection
-        onActivated: viewer.copyRequested(false)
+        onActivated: viewer.controller.copySelection(false)
     }
     Basic.Menu {
         id: copyMenu
         objectName: "logContextMenu"
         popupType: Basic.Popup.Item
         Basic.MenuItem {
-            text: viewer.copyLabel
-            onTriggered: viewer.copyRequested(false)
+            text: qsTranslate("LogWindow", "Copy")
+            onTriggered: viewer.controller.copySelection(false)
         }
         Basic.MenuItem {
             objectName: "copyLogMessages"
-            text: viewer.copyMessageLabel
-            onTriggered: viewer.copyRequested(true)
+            text: qsTranslate("LogWindow", "Copy Message Only")
+            onTriggered: viewer.controller.copySelection(true)
         }
     }
 }

@@ -3,9 +3,7 @@ import QtQuick
 
 Item {
     id: bar
-    required property var colors
-    required property var labels
-    required property var fieldColors
+    required property QtObject playback
     required property QtObject time
     required property QtObject tempo
     required property QtObject meter
@@ -19,15 +17,13 @@ Item {
         id: controls
         width: implicitWidth
         height: implicitHeight
-        colors: bar.colors
-        labels: bar.labels
+        playback: bar.playback
         windowOrigin: bar.windowOrigin
         embedded: true
     }
     component Field: TransportReadout {
         width: implicitWidth
         height: implicitHeight
-        colors: bar.fieldColors
         labelFont: bar.readoutFont
         inputFont: bar.musicFont
         originRoot: bar

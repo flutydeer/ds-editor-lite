@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import QtQuick.Layouts
 import QtQuick.Controls.Basic as Basic
 import ".."
@@ -41,16 +42,16 @@ ExportForm {
             height: implicitHeight
             text: group.title; font: group.font
             horizontalAlignment: Qt.AlignHCenter
-            color: page.colors["text.primary"]
+            color: Theme.textPrimary
             originRoot: page; rootOrigin: page.rootOrigin
-            backgroundColor: page.colors["surface.window"]
+            backgroundColor: Theme.surfaceWindow
         }
         background: Rectangle {
             x: heading.width
             y: 8
             width: Math.max(0, group.width - x)
             height: 1
-            color: page.colors["border.default"]
+            color: Theme.borderDefault
         }
         contentItem: ListView {
             id: list
@@ -61,14 +62,12 @@ ExportForm {
             Basic.ScrollBar.vertical: ScrollAreaBar {
                 id: verticalBar
                 viewport: list
-                colors: page.colors
                 needed: list.contentHeight > group.height - group.topPadding - group.padding
                         - (group.widestFile > group.width - 2 * group.padding ? horizontalBar.extent : 0)
             }
             Basic.ScrollBar.horizontal: ScrollAreaBar {
                 id: horizontalBar
                 viewport: list
-                colors: page.colors
                 needed: group.widestFile > list.width
             }
             delegate: Item {
@@ -97,14 +96,14 @@ ExportForm {
                     width: Math.max(0, parent.width - x - 2)
                     height: parent.height
                     text: entry.text; font: page.controlFont
-                    color: page.colors["text.primary"]
+                    color: Theme.textPrimary
                     wrap: !group.files
                     originRoot: page; rootOrigin: page.rootOrigin
-                    backgroundColor: page.colors["surface.window"]
+                    backgroundColor: Theme.surfaceWindow
                 }
                 HoverHandler { id: hover }
                 ScreenToolTip {
-                    parent: entry; colors: page.colors; pointerPosition: hover.point.position
+                    parent: entry; pointerPosition: hover.point.position
                     text: entry.warning; visible: group.files && text.length > 0 && hover.hovered
                 }
             }
@@ -131,8 +130,8 @@ ExportForm {
             objectName: "audioExportPlanOkay"
             text: qsTranslate("Audio::Internal::AudioExportDialog", "OK")
             font: page.controlFont
-            originRoot: page; rootOrigin: page.rootOrigin; colors: page.colors
-            underlyingColor: page.colors["surface.window"]
+            originRoot: page; rootOrigin: page.rootOrigin
+            underlyingColor: Theme.surfaceWindow
             Layout.alignment: Qt.AlignRight
             onClicked: page.accepted()
         }

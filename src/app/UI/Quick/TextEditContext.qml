@@ -49,7 +49,6 @@ TextContextTarget {
     property Component menuComponent: Component {
         TextEditMenu {
             editor: context.editor
-            colors: context.colors
             shortcuts: context.shortcuts
             step: context.step
             onOpened: context.popupWindow = contentItem.Window.window

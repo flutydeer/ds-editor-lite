@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import QtQuick.Layouts
 import "qrc:/ui" as Ui
 
@@ -17,9 +18,9 @@ Ui.LyricRuleConfig {
         Layout.preferredHeight: implicitHeight
         originRoot: page
         rootOrigin: page.rootOrigin
-        backgroundColor: page.colors["surface.window"]
+        backgroundColor: Theme.surfaceWindow
         font: page.controlFont
-        color: page.colors["text.primary"]
+        color: Theme.textPrimary
     }
 
     details: ColumnLayout {
@@ -42,8 +43,7 @@ Ui.LyricRuleConfig {
                 Accessible.name: nameCaption.text
                 originRoot: page
                 rootOrigin: page.rootOrigin
-                underlyingColor: page.colors["surface.window"]
-                colors: page.colors
+                underlyingColor: Theme.surfaceWindow
                 font: page.controlFont
                 text: page.editor.ruleTitle
                 onTextEdited: page.editor.setRuleName(text)
@@ -61,7 +61,6 @@ Ui.LyricRuleConfig {
             Layout.fillHeight: true
             originRoot: page
             rootOrigin: page.rootOrigin
-            colors: page.colors
             controlFont: page.controlFont
             editorName: "splitterRulePatterns"
             accessibleName: patternCaption.text
@@ -72,7 +71,7 @@ Ui.LyricRuleConfig {
         Caption {
             Layout.fillWidth: true
             font.pointSize: 9
-            color: page.colors["status.info"]
+            color: Theme.statusInfo
             wrap: true
             text: page.editor.canRemove
                   ? qsTranslate("FillLyric::SplitterDetailPanel",

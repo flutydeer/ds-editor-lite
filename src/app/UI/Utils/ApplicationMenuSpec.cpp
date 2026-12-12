@@ -128,8 +128,8 @@ QVariantMap applicationMenuSpec(QuickMenu &menu, qreal dpr, const QFont &font) {
         {"top", edge},
         {"right", edge},
         {"bottom", edge},
-        {"shortcutInk", theme->semanticColor(QStringLiteral("text.secondary"))},
-        {"selectedShortcutInk", theme->semanticColor(QStringLiteral("text.primary"))},
+        {"shortcutInk", theme->semanticColor(ThemeToken::TextSecondary)},
+        {"selectedShortcutInk", theme->semanticColor(ThemeToken::TextPrimary)},
         {"mnemonics", bool(QApplication::style()->styleHint(QStyle::SH_UnderlineShortcut))},
     };
 }

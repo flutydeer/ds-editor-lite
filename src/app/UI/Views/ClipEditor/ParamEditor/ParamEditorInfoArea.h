@@ -3,7 +3,6 @@
 
 #include <QObject>
 
-
 class ParamProperties;
 class ParamValueAxis;
 class QQuickItem;
@@ -19,11 +18,8 @@ public:
     void syncQuickOrigin();
 
 private:
-    void updateTheme();
     void setOrigin(QPointF origin);
     ParamValueAxis *m_axis = nullptr;
 };
-
-
 
 #endif // PARAMEDITORINFOAREA_H

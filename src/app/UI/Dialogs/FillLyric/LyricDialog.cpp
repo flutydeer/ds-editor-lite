@@ -83,8 +83,7 @@ LyricDialog::LyricDialog(SingingClip *clip, const QList<Note *> &notes, SingerId
 
     m_lyricTab->setParent(this);
     auto *form = setFormSource(QUrl(QStringLiteral("qrc:/ui/LyricDialogForm.qml")),
-        {{"dialog", QVariant::fromValue(this)}, {"tabModel", QVariant::fromValue(&m_tabTitles)},
-         {"controlFont", QGuiApplication::font()}});
+        {{"dialog", QVariant::fromValue(this)}, {"tabModel", QVariant::fromValue(&m_tabTitles)}});
     fillQuickPane(*m_lyricTab, *form->property("lyricPane").value<QQuickItem *>());
     connect(this, &QuickFormDialog::commandTriggered, this, [this](int id) {
         if (id == Accepted)

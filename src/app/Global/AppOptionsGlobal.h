@@ -20,22 +20,6 @@ namespace AppOptionsGlobal {
         friend bool operator==(const DeveloperSettings &, const DeveloperSettings &) = default;
     };
 
-    struct DeveloperSwitch {
-        const char *key;
-        bool DeveloperSettings::*field;
-    };
-
-    inline constexpr DeveloperSwitch developerSwitches[] = {
-        {"enableDiagnostics", &DeveloperSettings::enableDiagnostics},
-        {"showLogWindow", &DeveloperSettings::showLogWindow},
-        {"showTimelineDebugInfo", &DeveloperSettings::showTimelineDebugInfo},
-        {"showClipDebugInfo", &DeveloperSettings::showClipDebugInfo},
-        {"logTouchEvents", &DeveloperSettings::logTouchEvents},
-        {"enablePanelDetach", &DeveloperSettings::enablePanelDetach},
-        {"hideMainMenuInWindow", &DeveloperSettings::hideMainMenuInWindow},
-    };
-    inline constexpr auto retentionKey = "autoRecoveryRetentionDays";
-
     enum Option {
         All,
         General,

@@ -1,12 +1,11 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
+import DsEditor.Theme
 
 Item {
     id: header
-    property var heading: null
-    property var description: null
-    property color surface
+    required property var summary
     property point windowOrigin: Qt.point(0, 0)
     implicitHeight: labels.implicitHeight + 12
     implicitWidth: labels.implicitWidth + 24
@@ -14,8 +13,8 @@ Item {
     component Label: Loader {
         id: row
         required property var entry
-        readonly property string text: entry?.text ?? ""
-        active: !!entry
+        readonly property string text: entry.text
+        active: text.length > 0
         visible: active
         Layout.fillWidth: true
         Layout.fillHeight: true
@@ -23,15 +22,15 @@ Item {
         Layout.preferredHeight: Layout.minimumHeight
         Accessible.role: Accessible.StaticText
         Accessible.name: text
-        sourceComponent: entry?.rich ? richText : plainText
+        sourceComponent: entry.rich ? richText : plainText
 
         Component {
             id: plainText
             ScreenLabel {
                 text: row.text
                 font: row.entry.font
-                color: row.entry.ink
-                backgroundColor: header.surface
+                color: Theme.textPrimary
+                backgroundColor: Theme.surfaceWindow
                 horizontalAlignment: row.entry.alignment
                 wrap: true
                 clipGlyphs: true
@@ -44,7 +43,7 @@ Item {
             Text {
                 text: row.text
                 font: row.entry.font
-                color: row.entry.ink
+                color: Theme.textPrimary
                 textFormat: Text.RichText
                 wrapMode: Text.WordWrap
                 renderType: Text.NativeRendering
@@ -59,7 +58,7 @@ Item {
         anchors.rightMargin: 12
         anchors.topMargin: 12
         spacing: 8
-        Label { objectName: "DialogTitleLabel"; entry: header.heading }
-        Label { objectName: "DialogMessageLabel"; entry: header.description }
+        Label { objectName: "DialogTitleLabel"; entry: header.summary.heading }
+        Label { objectName: "DialogMessageLabel"; entry: header.summary.description }
     }
 }

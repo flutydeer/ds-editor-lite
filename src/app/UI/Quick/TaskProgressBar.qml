@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import DsEditor.Controls
 import "ScreenGeometry.js" as Geometry
@@ -11,10 +12,9 @@ Basic.ProgressBar {
     property point range: Qt.point(0, 100)
     property real progressValue: 0
     property int taskStatus: 0
-    readonly property color statusColor: colors[taskStatus === 2 ? "status.error"
-                                                 : taskStatus === 1 ? "status.warning"
-                                                                    : "accent.default"]
-    readonly property var colors: appearance.colors
+    readonly property color statusColor: taskStatus === 2 ? Theme.statusError
+                                                 : taskStatus === 1 ? Theme.statusWarning
+                                                                    : Theme.accentDefault
     property point rootOrigin: Qt.point(0, 0)
     property real paintedPosition: 0
     property real busyTime: 0
@@ -81,9 +81,9 @@ Basic.ProgressBar {
         pixelOffset: Geometry.paintOffset(bar.rootOrigin, snap, Screen.devicePixelRatio)
         progress: bar.paintedPosition
         indeterminateTime: bar.indeterminate ? bar.busyTime : -1
-        track: bar.colors["control.foreground.disabled"]
+        track: Theme.controlForegroundDisabled
         total: bar.statusColor
-        secondary: bar.taskStatus === 0 ? bar.colors["accent.hover"] : bar.statusColor
-        currentTask: bar.taskStatus === 0 ? bar.colors["status.info"] : bar.statusColor
+        secondary: bar.taskStatus === 0 ? Theme.accentHover : bar.statusColor
+        currentTask: bar.taskStatus === 0 ? Theme.statusInfo : bar.statusColor
     }
 }

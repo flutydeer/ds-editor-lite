@@ -54,16 +54,16 @@ DeveloperPage::DeveloperPage(AppOptionsDialog *host)
     connect(this, &OptionPageModel::labelsChanged, this, &DeveloperPage::refreshEngineState);
 }
 
-QVariantMap DeveloperPage::values() const {
+OptionValues DeveloperPage::values() const {
     const auto *settings = appOptions->developer();
-    QVariantMap result;
-    for (const auto &[key, field] : AppOptionsGlobal::developerSwitches)
-        result.insert(QLatin1String(key), settings->*field);
-    result.insert(QLatin1String(AppOptionsGlobal::retentionKey), settings->autoRecoveryRetentionDays);
+    OptionValues result;
+    for (const auto &option : DeveloperOption::switches)
+        result.insert(option.key, settings->*(option.field));
+    result.insert(Key::AutoRecoveryRetentionDays, settings->autoRecoveryRetentionDays);
     return result;
 }
 
-QVariantMap DeveloperPage::choices() const {
+OptionValues DeveloperPage::choices() const {
     QList<int> periods{7, AppOptionsGlobal::defaultRecoveryRetentionDays, 90};
     const int current = appOptions->developer()->autoRecoveryRetentionDays;
     if (current > 0 && !periods.contains(current))
@@ -72,10 +72,10 @@ QVariantMap DeveloperPage::choices() const {
     for (const int days : periods)
         entries.append(choice(days == 1 ? tr("1 day") : tr("%1 days").arg(days), days));
     entries.append(choice(tr("Keep until the size limit"), 0));
-    return {{QLatin1String(AppOptionsGlobal::retentionKey), entries}};
+    return {{Key::AutoRecoveryRetentionDays, entries}};
 }
 
-bool DeveloperPage::commit(const QString &key, const QVariant &value) {
+bool DeveloperPage::commit(Setting::Key key, const QVariant &value) {
     auto *runtime = AppContext::instance<Automation::CoreRuntime>();
     if (!runtime)
         return fail(QCoreApplication::translate("AppOptionsDialog", "Settings are unavailable."));
@@ -83,16 +83,16 @@ bool DeveloperPage::commit(const QString &key, const QVariant &value) {
     if (!snapshot)
         return fail(snapshot.getError().message);
     auto settings = snapshot.get().developer;
-    if (key == QLatin1String(AppOptionsGlobal::retentionKey)) {
+    if (key == Key::AutoRecoveryRetentionDays) {
         bool valid = false;
         const int days = value.toInt(&valid);
         if (!valid)
             return false;
         settings.autoRecoveryRetentionDays = days;
     } else {
-        const auto *toggle = std::ranges::find_if(AppOptionsGlobal::developerSwitches,
-            [&](const auto &entry) { return key == QLatin1String(entry.key); });
-        if (toggle == std::end(AppOptionsGlobal::developerSwitches))
+        const auto *toggle = std::ranges::find(DeveloperOption::switches, key,
+                                                &DeveloperOption::Switch::key);
+        if (toggle == std::end(DeveloperOption::switches))
             return false;
         settings.*(toggle->field) = value.toBool();
     }
@@ -100,14 +100,14 @@ bool DeveloperPage::commit(const QString &key, const QVariant &value) {
     return result || fail(result.getError().message);
 }
 
-void DeveloperPage::trigger(const QString &key) {
-    if (key == QStringLiteral("config"))
+void DeveloperPage::trigger(Setting::Key key) {
+    if (key == Key::Config)
         QM::reveal(appOptions->configPath());
-    else if (key == QStringLiteral("logs"))
+    else if (key == Key::Logs)
         AppLogDirectory::openLogDirectory();
-    else if (key == QStringLiteral("dumps"))
+    else if (key == Key::Dumps)
         AppDumpDirectory::openDumpDirectory();
-    else if (key == QStringLiteral("recoveryFolder"))
+    else if (key == Key::RecoveryFolder)
         AppAutoRecoverDirectory::openAutoRecoverDirectory();
 }
 

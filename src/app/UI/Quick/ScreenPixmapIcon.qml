@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "qrc:/ui/EditorIcons.js" as Icons
 import "ScreenGeometry.js" as Geometry
 
 Item {
@@ -28,12 +29,9 @@ Item {
         y: (cell.height - cell.side) / 2 - padding / dpr
         width: (aligned ? Math.round(cell.side * dpr) : Math.ceil(cell.side * dpr) + 2) / dpr
         height: width
-        function phase(pixel: real): real {
-            return Math.round((pixel - Math.round(pixel)) * 64) / 64
-        }
-        readonly property string sampling: cell.nativeSvg ? "/svg" : cell.nativeIcon ? ""
-                                          : "/point/" + phase(pixelX) + "/" + phase(pixelY)
-        source: cell.glyph ? "image://editor-icons/" + cell.glyph + "/" + cell.side + "/"
-                             + cell.tint.toString().slice(1) + "/" + dpr + sampling : ""
+        source: !cell.glyph ? ""
+              : cell.nativeSvg ? Icons.svg(cell.glyph, cell.tint, dpr, cell.side)
+              : cell.nativeIcon ? Icons.source(cell.glyph, cell.tint, dpr, cell.side)
+              : Icons.atPoint(cell.glyph, cell.tint, dpr, cell.side, pixelX, pixelY)
     }
 }

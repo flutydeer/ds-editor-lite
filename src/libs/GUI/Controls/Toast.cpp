@@ -31,15 +31,13 @@ namespace {
 
     ToastColors toastColors(const ThemeManager *theme) {
         const auto palette = QGuiApplication::palette();
-        const auto color = [theme](const char *token, const QColor &fallback) {
-            const auto themeColor = theme ? theme->semanticColor(QString::fromLatin1(token))
-                                          : QColor();
-            return themeColor.isValid() ? themeColor : fallback;
+        const auto color = [theme](ThemeToken token, const QColor &fallback) {
+            return theme ? theme->semanticColor(token, fallback) : fallback;
         };
-        return {color("toast.background", palette.color(QPalette::ToolTipBase)),
-                color("toast.text", palette.color(QPalette::ToolTipText)),
-                color("toast.border", palette.color(QPalette::Mid)),
-                color("shadow.popup", QColor(0, 0, 0, 32))};
+        return {color(ThemeToken::ToastBackground, palette.color(QPalette::ToolTipBase)),
+                color(ThemeToken::ToastText, palette.color(QPalette::ToolTipText)),
+                color(ThemeToken::ToastBorder, palette.color(QPalette::Mid)),
+                color(ThemeToken::ShadowPopup, QColor(0, 0, 0, 32))};
     }
 
     class ToastCard final : public QQuickPaintedItem {

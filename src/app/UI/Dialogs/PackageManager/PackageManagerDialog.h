@@ -18,7 +18,6 @@ class PackageManagerDialog : public QuickFormDialog {
     Q_PROPERTY(QVariantMap packageDetails READ packageDetails NOTIFY packageDetailsChanged)
     Q_PROPERTY(QString packageCountText READ packageCountText NOTIFY packageCountChanged)
     Q_PROPERTY(bool installAvailable READ installAvailable NOTIFY installAvailabilityChanged)
-    Q_PROPERTY(QVariantMap packageColors READ packageColors NOTIFY dialogColorsChanged)
 
 public:
     explicit PackageManagerDialog(WindowDialogs::Owner parent = nullptr);
@@ -29,7 +28,6 @@ public:
     QVariantMap packageDetails() const;
     QString packageCountText() const;
     bool installAvailable() const;
-    QVariantMap packageColors() const;
     Q_INVOKABLE void filterPackages(const QString &pattern);
     Q_INVOKABLE void selectPackage(int row);
     Q_INVOKABLE void openPackageWebsite() const;

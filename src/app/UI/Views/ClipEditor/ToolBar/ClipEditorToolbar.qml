@@ -1,5 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import DsEditor.ClipTools
 import "ScreenGeometry.js" as Geometry
@@ -8,10 +10,10 @@ Item {
     id: strip
     anchors.fill: parent
     required property var commands
-    required property var colors
-    required property font controlFont
+    readonly property color toolbarFill: Theme.light ? Theme.surfaceSunken : Theme.surfaceRaised
+    readonly property font controlFont: ScreenControlStyle.controlFont
     readonly property point windowOrigin: Geometry.screenOrigin(strip, null, Qt.point(0, 0))
-    property bool mirrored: false
+    readonly property bool mirrored: Qt.application.layoutDirection === Qt.RightToLeft
     readonly property var geometry: commands.layout
     readonly property var specs: commands.controls
     property int openedGroup: -1
@@ -104,16 +106,16 @@ Item {
         property bool nameField: false
         readonly property color backgroundInk: {
             if (unavailable)
-                return strip.colors["control.fill.disabled"];
+                return Theme.controlFillDisabled;
             if (!nameField && !dropdown && down)
-                return strip.colors["control.fill.pressed"];
+                return Theme.controlFillPressed;
             if (marked)
-                return strip.colors[hovered ? "selection.hoverFill" : "selection.fill"];
+                return hovered ? Theme.selectionHoverFill : Theme.selectionFill;
             if (hovered && !nameField && !dropdown)
-                return strip.colors["control.fill.hover"];
-            return strip.colors["toolbarFill"];
+                return Theme.controlFillHover;
+            return strip.toolbarFill;
         }
-        readonly property color ink: strip.colors[!enabled ? "icon.disabled" : marked ? "accent.default" : "icon.primary"]
+        readonly property color ink: !enabled ? Theme.iconDisabled : marked ? Theme.accentDefault : Theme.iconPrimary
         readonly property Item rasterRoot: surface.Window.window && surface.Window.window !== strip.Window.window ? surface.Window.window.contentItem : strip
         readonly property point origin: rasterRoot === strip ? strip.windowOrigin : Qt.point(0, 0)
         padding: 0
@@ -132,9 +134,9 @@ Item {
             surface: button.surface
             roundLeft: button.roundLeft
             roundRight: button.roundRight
-            underlay: button.backgroundInk.a < 1 ? strip.colors["toolbarFill"] : "transparent"
+            underlay: button.backgroundInk.a < 1 ? strip.toolbarFill : "transparent"
             fill: button.backgroundInk
-            stroke: button.visualFocus && Qt.styleHints.accessibility.contrastPreference === Qt.HighContrast ? strip.colors["accent.default"] : "transparent"
+            stroke: button.visualFocus && Qt.styleHints.accessibility.contrastPreference === Qt.HighContrast ? Theme.accentDefault : "transparent"
         }
         contentItem: Item {
             ScreenLabel {
@@ -144,7 +146,7 @@ Item {
                 visible: !!button.caption
                 text: button.caption
                 font: button.font
-                color: strip.colors[button.enabled ? "text.primary" : "control.foreground.disabled"]
+                color: button.enabled ? Theme.textPrimary : Theme.controlForegroundDisabled
                 originRoot: Window.window ? Window.window.contentItem : null
                 rootOrigin: Geometry.originOffset(button.rasterRoot, button.origin)
                 alignToScenePixelCenters: true
@@ -159,7 +161,7 @@ Item {
                 height: 16
                 glyph: button.glyph
                 nativeIcon: !button.dropdown
-                tint: button.dropdown ? strip.colors[button.enabled ? "text.primary" : "control.foreground.disabled"] : button.ink
+                tint: button.dropdown ? (button.enabled ? Theme.textPrimary : Theme.controlForegroundDisabled) : button.ink
                 originRoot: button.rasterRoot
                 rootOrigin: button.origin
             }
@@ -224,8 +226,8 @@ Item {
             background: PopupSurface {
                 popup: overflowPopup
                 fallbackRadius: 0
-                color: strip.colors["surface.popup"]
-                outline: strip.colors["control.border.default"]
+                color: Theme.surfacePopup
+                outline: Theme.controlBorderDefault
             }
             onOpened: {
                 strip.openedGroup = anchor.index;
@@ -361,7 +363,6 @@ Item {
                 sourceComponent: QuickActionMenu {
                     id: singerPopup
                     parent: cell
-                    colors: strip.colors
                     controlFont: strip.controlFont
                     accessibleTitle: cell.spec.title
                     containingPopup: cell.overflow && cell.group ? cell.group.popup : null
@@ -376,7 +377,6 @@ Item {
                     id: quant
                     model: strip.commands.quantizes
                     currentIndex: strip.commands.quantizeIndex
-                    colors: strip.colors
                     originRoot: cell.rasterRoot
                     rootOrigin: cell.origin
                     font: strip.controlFont
@@ -393,13 +393,13 @@ Item {
                         surface: cell
                         roundLeft: cell.placement.roundLeft
                         roundRight: cell.placement.roundRight
-                        fill: strip.colors["toolbarFill"]
+                        fill: strip.toolbarFill
                     }
                     contentItem: ScreenLabel {
                         text: quant.displayText
                         font: strip.controlFont
-                        color: strip.colors["text.primary"]
-                        backgroundColor: strip.colors["toolbarFill"]
+                        color: Theme.textPrimary
+                        backgroundColor: strip.toolbarFill
                         originRoot: Window.window ? Window.window.contentItem : null
                         rootOrigin: Geometry.originOffset(cell.rasterRoot, cell.origin)
                         alignToScenePixelCenters: true
@@ -413,7 +413,7 @@ Item {
                         rootOrigin: cell.origin
                         glyph: "chevron_down_16_regular"
                         nativeSvg: true
-                        tint: strip.colors["text.primary"]
+                        tint: Theme.textPrimary
                     }
                 }
             }

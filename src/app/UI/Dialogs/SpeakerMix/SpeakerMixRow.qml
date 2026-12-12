@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import "qrc:/ui" as Ui
 
 Item {
@@ -12,15 +13,14 @@ Item {
     required property int optionIndex
     required property color speakerColor
     required property real positionPercent
-    readonly property var colors: editorForm.colors
-    readonly property color fill: list.currentIndex === index ? colors["selection.inactiveFill"] :
-        hover.hovered ? colors["control.fill.default"] : "transparent"
+    readonly property color fill: list.currentIndex === index ? Theme.selectionInactiveFill :
+        hover.hovered ? Theme.controlFillDefault : "transparent"
     readonly property color surface: Qt.tint(editorForm.surface, fill)
 
     component Label: Ui.ScreenLabel {
         height: 28
         width: implicitWidth
-        color: row.colors["text.primary"]
+        color: Theme.textPrimary
         font: row.editorForm.controlFont
         backgroundColor: row.surface
         originRoot: row.editorForm
@@ -51,7 +51,7 @@ Item {
             Ui.ScreenPixmapIcon {
                 anchors.fill: parent
                 glyph: "re_order_dots_vertical_16_regular"
-                tint: row.colors["icon.primary"]
+                tint: Theme.iconPrimary
                 originRoot: row.editorForm; rootOrigin: row.editorForm.rootOrigin
             }
         }
@@ -70,7 +70,6 @@ Item {
             id: choice
             objectName: "mixChoice-" + row.speakerId
             width: 120
-            colors: row.colors
             originRoot: row.editorForm; rootOrigin: row.editorForm.rootOrigin
             underlyingColor: row.surface
             font: row.editorForm.controlFont
@@ -124,15 +123,15 @@ Item {
             Ui.ScreenControlShape {
                 anchors.fill: parent
                 originRoot: row.editorForm; rootOrigin: row.editorForm.rootOrigin
-                radius: 3; fill: row.colors["speakerMix.position.fill"]
-                stroke: row.colors[boundary.activeFocus ? "control.border.focus" : "speakerMix.position.border"]
+                radius: 3; fill: Theme.speakerMixPositionFill
+                stroke: boundary.activeFocus ? Theme.controlBorderFocus : Theme.speakerMixPositionBorder
             }
             Label {
                 anchors.fill: parent
                 horizontalAlignment: Qt.AlignHCenter
                 text: Math.round(row.positionPercent).toLocaleString(Qt.locale(), 'f', 0) + "%"
-                color: row.colors["speakerMix.position.text"]
-                backgroundColor: Qt.tint(row.surface, row.colors["speakerMix.position.fill"])
+                color: Theme.speakerMixPositionText
+                backgroundColor: Qt.tint(row.surface, Theme.speakerMixPositionFill)
             }
             TapHandler { onDoubleTapped: boundary.edit() }
             Ui.ThemedTextField {
@@ -142,7 +141,6 @@ Item {
                 visible: false
                 horizontalAlignment: TextInput.AlignHCenter
                 originRoot: row.editorForm; rootOrigin: row.editorForm.rootOrigin
-                colors: row.colors
                 font: row.editorForm.controlFont
                 Accessible.name: qsTranslate("SpeakerMixList", "Position: ")
                 property bool edited: false

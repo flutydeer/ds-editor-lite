@@ -154,8 +154,9 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
         const int original = tabs->currentIndex();
         const int other = original == 0 ? 1 : 0;
         for (const int page : {other, original}) {
-            const auto position = selector->mapToScene(tabs->tabRect(page).center()).toPoint();
-            QTest::mouseClick(&host, Qt::LeftButton, Qt::NoModifier, position);
+            auto *tab = TestSupport::panelTab(*tabs, tabs->tabText(page));
+            QVERIFY(tab);
+            QTest::mouseClick(&host, Qt::LeftButton, Qt::NoModifier, TestSupport::quickCenter(tab));
             QTRY_COMPARE(tabs->currentIndex(), page);
         }
     };

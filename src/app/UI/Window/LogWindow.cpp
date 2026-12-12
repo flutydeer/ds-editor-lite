@@ -13,6 +13,7 @@
 #include <QClipboard>
 #include <QCloseEvent>
 #include <QItemSelectionModel>
+#include <QQmlEngine>
 #include <QQuickItem>
 #include <QScopedValueRollback>
 #include <QStyle>
@@ -20,49 +21,6 @@
 #include <QTextLayout>
 #include <algorithm>
 
-namespace {
-    QVariantMap logColors() {
-        const auto *theme = ThemeManager::instance();
-        QVariantMap colors;
-        for (const auto *token : {"surface.window",
-                                  "surface.panel",
-                                  "surface.input",
-                                  "surface.sunken",
-                                  "surface.popup",
-                                  "control.fill.default",
-                                  "control.fill.hover",
-                                  "control.fill.pressed",
-                                  "control.fill.disabled",
-                                  "control.fill.checked",
-                                  "control.fill.checkedHover",
-                                  "control.fill.checkedPressed",
-                                  "control.foreground.default",
-                                  "control.foreground.pressed",
-                                  "control.foreground.disabled",
-                                  "control.border.default",
-                                  "control.border.focus",
-                                  "checkBox.fill.unchecked",
-                                  "checkBox.fill.uncheckedHover",
-                                  "checkBox.fill.uncheckedPressed",
-                                  "accent.default",
-                                  "text.primary",
-                                  "text.secondary",
-                                  "text.accent",
-                                  "border.default",
-                                  "border.strong",
-                                  "selection.fill",
-                                  "selection.inactiveFill",
-                                  "selection.text",
-                                  "selection.textFill",
-                                  "scrollbar.handle",
-                                  "scrollbar.handleHover",
-                                  "scrollbar.handlePressed"}) {
-            const auto key = QString::fromLatin1(token);
-            colors.insert(key, theme->semanticColor(key));
-        }
-        return colors;
-    }
-}
 
 LogWindowModel::LogWindowModel(QObject *parent) : QAbstractTableModel(parent) {
 }
@@ -101,17 +59,17 @@ QVariant LogWindowModel::data(const QModelIndex &index, const int role) const {
         QColor color;
         switch (message.level) {
             case Log::Debug:
-                color = theme->semanticColor(QStringLiteral("status.success"));
+                color = theme->semanticColor(ThemeToken::StatusSuccess);
                 break;
             case Log::Info:
-                color = theme->semanticColor(QStringLiteral("status.info"));
+                color = theme->semanticColor(ThemeToken::StatusInfo);
                 break;
             case Log::Warning:
-                color = theme->semanticColor(QStringLiteral("status.warning"));
+                color = theme->semanticColor(ThemeToken::StatusWarning);
                 break;
             case Log::Error:
             case Log::Fatal:
-                color = theme->semanticColor(QStringLiteral("status.error"));
+                color = theme->semanticColor(ThemeToken::StatusError);
                 break;
         }
         return color;
@@ -164,7 +122,7 @@ void LogWindowModel::appendMessage(const Log::LogMessage &message) {
 
     if (!message.tag.isEmpty() && !m_knownTags.contains(message.tag)) {
         m_knownTags.insert(message.tag);
-        emit tagAdded(message.tag);
+        emit knownTagsChanged();
     }
 }
 
@@ -248,27 +206,19 @@ LogWindow::LogWindow(QWindow *owner)
     installEditorQuickIcons(*engine());
     setResizeMode(SizeRootObjectToView);
     setInitialProperties({
+        {"controller", QVariant::fromValue(this)},
         {"messages", QVariant::fromValue(m_proxyModel)},
         {"selection", QVariant::fromValue(m_selection)},
-        {"controlFont", QGuiApplication::font()},
         {"logFont", logFont},
         {"windowMargin", metric(QStyle::PM_LayoutLeftMargin, 11)},
         {"spacing", metric(QStyle::PM_LayoutHorizontalSpacing, 6)},
         {"rowExtent", rowHeight},
-        {"rowTextTop", (rowHeight - lineMetrics.boundingRect().size().toSize().height()) / 2},
-        {"colors", logColors()}
+        {"rowTextTop", (rowHeight - lineMetrics.boundingRect().size().toSize().height()) / 2}
     });
     setSource(QUrl(QStringLiteral("qrc:/ui/LogViewer.qml")));
     auto *view = rootObject();
     if (!view)
         qFatal("The log viewer could not be loaded");
-    connect(view, SIGNAL(levelRequested(int)), this, SLOT(selectLevel(int)));
-    connect(view, SIGNAL(tagRequested(QString)), m_proxyModel, SLOT(setTagFilter(QString)));
-    connect(view, SIGNAL(searchRequested(QString)), m_proxyModel, SLOT(setSearchText(QString)));
-    connect(view, SIGNAL(rowPicked(int, int)), this, SLOT(selectRow(int, int)));
-    connect(view, SIGNAL(allRowsRequested()), this, SLOT(selectAllRows()));
-    connect(view, SIGNAL(clearRequested()), m_model, SLOT(clear()));
-    connect(view, SIGNAL(copyRequested(bool)), this, SLOT(copySelection(bool)));
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this, &LogWindow::updateTheme);
     resize(1280, 640);
     updateTheme();
@@ -278,8 +228,6 @@ LogWindow::LogWindow(QWindow *owner)
         m_model->appendMessage(message);
     connect(LogBus::instance(), &LogBus::messageLogged, m_model, &LogWindowModel::appendMessage,
             Qt::QueuedConnection);
-    connect(m_model, &LogWindowModel::tagAdded, this, &LogWindow::updateTags);
-    updateTags();
 }
 
 bool LogWindow::event(QEvent *event) {
@@ -319,9 +267,7 @@ bool LogWindow::close() {
 }
 
 void LogWindow::updateTheme() {
-    const auto colors = logColors();
-    setColor(colors.value(QStringLiteral("surface.window")).value<QColor>());
-    rootObject()->setProperty("colors", colors);
+    setColor(ThemeManager::instance()->semanticColor(ThemeToken::SurfaceWindow));
     m_model->refreshAppearance();
     if (isVisible())
         WindowFrameUtils::applyFrameEffects(*this);
@@ -329,21 +275,8 @@ void LogWindow::updateTheme() {
 
 void LogWindow::retranslateUi() {
     setTitle(tr("Log - %1").arg(QGuiApplication::applicationDisplayName()));
-    const QStringList levels{tr("Debug"), tr("Info"), tr("Warning"), tr("Error"), tr("Fatal")};
-    rootObject()->setProperty("levelNames", levels);
-    rootObject()->setProperty("searchLabel", tr("Search message or tag"));
-    rootObject()->setProperty("clearLabel", tr("Clear"));
-    rootObject()->setProperty("autoScrollLabel", tr("Auto-scroll"));
-    rootObject()->setProperty("copyLabel", tr("Copy"));
-    rootObject()->setProperty("copyMessageLabel", tr("Copy Message Only"));
+    engine()->retranslate();
     m_model->refreshAppearance();
-    updateTags();
-}
-
-void LogWindow::updateTags() {
-    auto tags = m_model->knownTags();
-    tags.prepend(tr("All tags"));
-    rootObject()->setProperty("tagNames", tags);
 }
 
 void LogWindow::selectLevel(int index) {

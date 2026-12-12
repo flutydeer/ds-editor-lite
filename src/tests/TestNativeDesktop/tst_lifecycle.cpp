@@ -13,6 +13,7 @@
 #include "Automation/CoreRuntime.h"
 #include "Automation/Public/PublicAutomationRegistry.h"
 #include "Controller/DocumentWorkflow/DocumentWorkflowController.h"
+#include "Bootstrap/Restarter.h"
 #include "Bootstrap/WindowPlacement.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "UI/Dialogs/Base/RestartDialog.h"
@@ -269,7 +270,7 @@ void NativeDesktopTests::closingMainWindowWaitsForBackgroundTasks() {
     QVERIFY(!detached->isVisible());
     QVERIFY(completed.isEmpty());
     QVERIFY(!pending.stopped());
-    QVERIFY(!qApp->property("restart").toBool());
+    QVERIFY(!Restarter::restartRequested());
     QPointer<TaskDialog> progress;
     QTRY_VERIFY((progress = TestSupport::visibleDialogForWindow<TaskDialog>(window)));
     QVERIFY(!window.close());
@@ -280,7 +281,7 @@ void NativeDesktopTests::closingMainWindowWaitsForBackgroundTasks() {
     pending.release.release();
     QTRY_VERIFY(pending.stopped() && !completed.isEmpty());
     QTRY_VERIFY(!window.isVisible() && (!progress || !progress->isVisible()));
-    QCOMPARE(qApp->property("restart").toBool(), restart);
+    QCOMPARE(Restarter::restartRequested(), restart);
     QVERIFY(taskManager->tasks().isEmpty());
 }
 
@@ -683,7 +684,7 @@ void NativeDesktopTests::cancelingExitKeepsTheRemainingProject() {
     QCOMPARE(windows.find(documentB), &b);
     QCOMPARE(b.context->m_appModel->tracks().first()->name(), QStringLiteral("Edited B"));
     QVERIFY(!b.context->m_historyManager->isOnSavePoint());
-    QVERIFY(!qApp->property("restart").toBool());
+    QVERIFY(!Restarter::restartRequested());
     QCOMPARE(appOptions->window()->mainWindowGeometry(), previousGeometry);
     AppModel disk;
     DspxProjectConverterUi converter;

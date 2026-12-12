@@ -3,7 +3,6 @@
 #include "AudioResourcePage.h"
 #include <lite/Support/ObjectContext.h>
 
-#include <QGuiApplication>
 #include <QQuickItem>
 
 ResourceCheckDialog::ResourceCheckDialog(const QList<int> &missingClipIds,
@@ -22,12 +21,7 @@ ResourceCheckDialog::ResourceCheckDialog(const QList<int> &missingClipIds,
     connect(this, &QuickFormDialog::commandTriggered, this, &QuickFormDialog::accept);
 
     auto *page = new AudioResourcePage(missingClipIds, unconfirmedClipIds, this);
-    auto *form = setFormSource(QUrl(QStringLiteral("qrc:/ui/AudioResourceTable.qml")),
-                               {{"controller", QVariant::fromValue(page)},
-                                {"colors", dialogColors()},
-                                {"controlFont", QGuiApplication::font()},
-                                {"rootOrigin", QPointF{}}});
-    connect(this, &QuickFormDialog::dialogColorsChanged, form,
-            [this, form] { form->setProperty("colors", dialogColors()); });
+    setFormSource(QUrl(QStringLiteral("qrc:/ui/AudioResourceTable.qml")),
+                               {{"controller", QVariant::fromValue(page)}});
     resizeToFormHint();
 }

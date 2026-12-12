@@ -51,7 +51,6 @@ private:
     void applyContent();
     void refreshContent();
     void updateContentVisibility() const;
-    void updateQuickAppearance() const;
     [[nodiscard]] AudioViewContent buildContent() const;
 
     AudioCanvasItem *m_canvas;

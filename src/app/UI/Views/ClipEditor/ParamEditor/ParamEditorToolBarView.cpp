@@ -1,6 +1,6 @@
 #include "ParamEditorToolBarView.h"
+#include <lite/GUI/Theme/ThemeManager.h>
 
-#include "ParameterControlPalette.h"
 #include "../QuickSlotLayout.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "Model/Utils/ParamUtils.h"
@@ -60,7 +60,7 @@ namespace {
     void applyPopupTheme(QWindow &window) {
         if (auto *popup = qobject_cast<QQuickWindow *>(&window)) {
             const auto surface =
-                ThemeManager::instance()->semanticColor(QStringLiteral("surface.popup"));
+                ThemeManager::instance()->semanticColor(ThemeToken::SurfacePopup);
             popup->setColor(usesNativePopupBorder() && surface.alpha() == 255
                                 ? surface
                                 : QColor(Qt::transparent));
@@ -125,8 +125,6 @@ ParamEditorToolBarView::~ParamEditorToolBarView() {
 }
 
 void ParamEditorToolBarView::updateTheme() {
-    m_colors = parameterControlPalette();
-    emit colorsChanged();
     if (m_openPopup) {
         applyPopupTheme(*m_openPopup);
         if (m_openSelector)
@@ -295,7 +293,7 @@ void ParamEditorToolBarView::bindPopupWindow(QQuickItem *content) {
         popup->setFlags(flags);
     }
 #ifdef Q_OS_WIN
-    const auto surface = ThemeManager::instance()->semanticColor(QStringLiteral("surface.popup"));
+    const auto surface = ThemeManager::instance()->semanticColor(ThemeToken::SurfacePopup);
     if (!popup->handle() && surface.alpha() == 255 && usesNativePopupBorder()) {
         popup->setColor(surface);
         auto format = popup->format();

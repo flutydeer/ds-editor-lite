@@ -8,12 +8,15 @@ void registerScreenControls();
 
 class ScreenControlStyle final : public QObject {
     Q_OBJECT
+    Q_PROPERTY(QFont controlFont READ controlFont NOTIFY controlFontChanged)
     Q_PROPERTY(int disabledTextMargin READ disabledTextMargin NOTIFY disabledTextMarginChanged)
 public:
     explicit ScreenControlStyle(QObject *parent = nullptr);
+    QFont controlFont() const;
     int disabledTextMargin() const;
 
 signals:
+    void controlFontChanged();
     void disabledTextMarginChanged();
 
 protected:

@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 
 Item {
@@ -8,8 +9,7 @@ Item {
     required property var formats
     required property font musicFont
     required property bool nativeBorder
-    readonly property var colors: controller.colors
-    readonly property color surface: colors["surface.popup"]
+    readonly property color surface: Theme.surfacePopup
     readonly property int edge: nativeBorder ? 12 : 13
     readonly property int innerWidth: width - 2 * edge
     readonly property int entrySpacing: 28
@@ -29,14 +29,14 @@ Item {
         anchors.fill: parent
         color: form.surface
         border.width: form.nativeBorder ? 0 : 1
-        border.color: form.colors["control.border.default"]
+        border.color: Theme.controlBorderDefault
     }
 
     component Caption: ScreenLabel {
         x: form.edge
         width: form.innerWidth
         height: implicitHeight
-        color: form.colors["text.secondary"]
+        color: Theme.textSecondary
         font: Qt.font({family: form.controller.controlFont.family, pixelSize: 12})
         backgroundColor: form.surface
         clipGlyphs: true
@@ -58,7 +58,6 @@ Item {
         y: heading.y + heading.height + 8
         implicitWidth: Math.ceil(metrics.advanceWidth(formatted)) + leftPadding + rightPadding + 1
         height: 28
-        colors: form.colors
         underlyingColor: form.surface
         originRoot: form
         rootOrigin: Qt.point(0, 0)
@@ -66,7 +65,7 @@ Item {
         leftPadding: 9
         rightPadding: 11
         horizontalAlignment: TextInput.AlignHCenter
-        color: readout.visible ? "transparent" : form.colors["control.foreground.default"]
+        color: readout.visible ? "transparent" : Theme.controlForegroundDefault
         FontMetrics { id: metrics; font: entry.font }
         ScreenLabel {
             id: readout
@@ -77,7 +76,7 @@ Item {
             visible: !entry.editingFocus && !entry.dirty
             text: entry.displayText
             font: entry.font
-            color: form.colors["control.foreground.default"]
+            color: Theme.controlForegroundDefault
             backgroundColor: Qt.tint(form.surface, entry.surface)
             originRoot: form
             rootOrigin: Qt.point(0, 0)
@@ -119,7 +118,7 @@ Item {
         width: 16
         height: 16
         glyph: "link_16_filled"
-        tint: form.colors["text.secondary"]
+        tint: Theme.textSecondary
         originRoot: form
         rootOrigin: Qt.point(0, 0)
     }
@@ -150,11 +149,6 @@ Item {
         balanceWidths: true
         tabs: form.formats
         controlFont: form.controller.controlFont
-        restFill: form.colors["accent.subtle"]
-        hoverFill: form.colors["control.fill.hover"]
-        checkedFill: form.colors["selection.fill"]
-        ink: form.colors["text.primary"]
-        checkedInk: form.colors["text.accent"]
         underlyingColor: form.surface
         windowOrigin: Qt.point(x, y)
         Binding on currentIndex {

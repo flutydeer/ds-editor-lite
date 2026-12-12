@@ -1,13 +1,13 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 
 Basic.Button {
     id: button
-    required property var colors
     required property Item originRoot
     property point rootOrigin: Qt.point(0, 0)
-    property color underlyingColor: colors["surface.panel"]
+    property color underlyingColor: Theme.surfacePanel
     property color underlay: "transparent"
     property int minimumLabelWidth: 0
     property bool outlined: true
@@ -16,10 +16,10 @@ Basic.Button {
     readonly property string displayLabel: text.replace(/&&|&/g, mark => mark === "&&" ? "&" : "")
     Accessible.name: displayLabel
     readonly property color fill: accented
-        ? colors[!enabled ? "control.fill.checkedDisabled" : down ? "accent.pressed"
-                 : hovered ? "accent.hover" : "accent.default"]
-        : colors[!enabled ? "control.fill.disabled" : down ? "control.fill.pressed"
-                 : hovered ? "control.fill.hover" : "control.fill.default"]
+        ? (!enabled ? Theme.controlFillCheckedDisabled : down ? Theme.accentPressed
+                 : hovered ? Theme.accentHover : Theme.accentDefault)
+        : (!enabled ? Theme.controlFillDisabled : down ? Theme.controlFillPressed
+                 : hovered ? Theme.controlFillHover : Theme.controlFillDefault)
     implicitHeight: 28
     implicitWidth: Math.max(minimumLabelWidth, label.implicitWidth + 26)
     hoverEnabled: true
@@ -36,17 +36,17 @@ Basic.Button {
         elide: button.clipLabel ? Qt.ElideNone : Qt.ElideRight
         backgroundColor: Qt.tint(Qt.tint(button.underlyingColor, button.underlay), button.fill)
         color: button.accented
-            ? button.colors[!button.enabled ? "control.foreground.checkedDisabled"
-                            : button.down ? "control.foreground.checkedPressed" : "text.onAccent"]
-            : button.colors[!button.enabled ? "control.foreground.disabled"
-                            : button.down ? "control.foreground.pressed" : "control.foreground.default"]
+            ? (!button.enabled ? Theme.controlForegroundCheckedDisabled
+                            : button.down ? Theme.controlForegroundCheckedPressed : Theme.textOnAccent)
+            : (!button.enabled ? Theme.controlForegroundDisabled
+                            : button.down ? Theme.controlForegroundPressed : Theme.controlForegroundDefault)
     }
     background: ScreenControlShape {
         radius: 4
         fill: button.fill
         underlay: button.underlay
-        stroke: button.visualFocus ? button.colors["accent.default"]
-                : button.outlined ? button.colors["control.border.default"] : "transparent"
+        stroke: button.visualFocus ? Theme.accentDefault
+                : button.outlined ? Theme.controlBorderDefault : "transparent"
         originRoot: button.originRoot
         rootOrigin: button.rootOrigin
     }

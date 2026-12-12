@@ -13,6 +13,7 @@
 #include "Controller/DocumentWorkflow/DocumentWorkflowController.h"
 #include "Controller/TrackController.h"
 #include "Model/AppOptions/AppOptions.h"
+#include <lite/GUI/Theme/ThemeManager.h>
 #include "Model/AppStatus/AppStatus.h"
 #include "Modules/Inference/EditSessionManager.h"
 #include "Modules/Inference/InferController.h"
@@ -370,7 +371,8 @@ void ApplicationGuiTests::phonemeDialogValidatesCommitsAndResetsThroughTheNoteMe
     QVERIFY(!frame.isNull());
     const auto pixel = (backgroundPoint * dialog->effectiveDevicePixelRatio()).toPoint();
     QVERIFY(frame.rect().contains(pixel));
-    QCOMPARE(frame.pixel(pixel), dialog->dialogColors().value("surface.window").value<QColor>().rgba());
+    const auto background = ThemeManager::instance()->semanticColor(ThemeToken::SurfaceWindow);
+    QCOMPARE(frame.pixel(pixel), background.rgba());
     QSignalSpy finished(dialog.data(), &QuickFormDialog::finished);
     enterPhoneText(*dialog, field(0, "phoneName"), {});
     if (QTest::currentTestFailed())

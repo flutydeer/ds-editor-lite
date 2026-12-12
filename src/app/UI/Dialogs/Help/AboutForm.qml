@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import "ScreenGeometry.js" as Geometry
 
@@ -13,7 +14,6 @@ FocusScope {
     required property int naturalWidth
     required property int naturalHeight
     required property font controlFont
-    required property var colors
     required property string okText
     readonly property point origin: Geometry.screenOrigin(form, form.Window.contentItem, Qt.point(0, 0))
     implicitWidth: naturalWidth + 24
@@ -62,9 +62,9 @@ FocusScope {
             background: null
             text: form.html
             font: form.controlFont
-            color: form.colors["text.primary"]
-            selectionColor: form.colors["selection.textFill"]
-            selectedTextColor: form.colors["selection.text"]
+            color: Theme.textPrimary
+            selectionColor: Theme.selectionTextFill
+            selectedTextColor: Theme.selectionText
             renderType: Text.NativeRendering
             textFormat: TextEdit.RichText
             wrapMode: TextEdit.WordWrap
@@ -125,7 +125,6 @@ FocusScope {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
-        colors: form.colors
         controlFont: form.controlFont
         originRoot: form
         rootOrigin: form.origin

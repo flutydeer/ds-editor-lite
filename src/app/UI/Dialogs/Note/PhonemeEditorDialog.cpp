@@ -7,7 +7,6 @@
 #include <lite/GUI/Controls/Toast.h>
 #include <lite/Support/Linq.h>
 
-#include <QGuiApplication>
 #include <QQuickItem>
 #include <QtMath>
 
@@ -38,10 +37,8 @@ PhonemeEditorDialog::PhonemeEditorDialog(const Note *note, WindowDialogs::Owner 
             this, &PhonemeEditorDialog::languageLabelsChanged);
     const auto *form = setFormSource(QUrl(QStringLiteral("qrc:/ui/PhonemeForm.qml")),
                                      {{"controller", QVariant::fromValue(this)},
-                                      {"controlFont", QGuiApplication::font()},
                                       {"noteLanguage", note->language()},
-                                      {"languageCodes", AppGlobal::languageNames},
-                                      {"rootOrigin", QPointF{}}});
+                                      {"languageCodes", AppGlobal::languageNames}});
     const auto updateMinimumSize = [this, form] {
         setMinimumSize(QSize(qCeil(form->implicitWidth()) + 24, chromeHeight() + 28));
         if (isVisible() && width() < minimumWidth())

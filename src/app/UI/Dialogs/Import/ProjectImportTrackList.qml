@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 
 Item {
@@ -57,9 +58,9 @@ Item {
         required property string text
         property bool divider: true
         height: table.headerHeight
-        color: hover.hovered ? Qt.tint(table.importForm.colors["surface.raised"],
-                                      table.importForm.colors["control.fill.hover"])
-                             : table.importForm.colors["surface.raised"]
+        color: hover.hovered ? Qt.tint(Theme.surfaceRaised,
+                                      Theme.controlFillHover)
+                             : Theme.surfaceRaised
         Accessible.role: Accessible.ColumnHeader
         Accessible.name: text
         HoverHandler { id: hover }
@@ -68,7 +69,7 @@ Item {
             anchors.leftMargin: 4
             anchors.rightMargin: 5
             text: column.text
-            color: table.importForm.colors["text.primary"]
+            color: Theme.textPrimary
             backgroundColor: column.color
         }
         Rectangle {
@@ -76,7 +77,7 @@ Item {
             width: 1
             height: parent.height
             visible: column.divider
-            color: table.importForm.colors["border.subtle"]
+            color: Theme.borderSubtle
         }
     }
 
@@ -157,14 +158,13 @@ Item {
             required property bool trackAvailable
             required property bool trackChecked
             readonly property bool selected: index === list.currentIndex
-            readonly property var colors: table.importForm.colors
-            readonly property color textColor: colors[selected ? "text.accent" : "text.primary"]
+            readonly property color textColor: selected ? Theme.textAccent : Theme.textPrimary
             objectName: "projectImportTrack-" + index
             width: list.width
             height: table.rowHeight
             color: table.rowBackground(selected
-                ? colors[hover.hovered ? "selection.hoverFill" : "selection.fill"]
-                : hover.hovered ? colors["control.fill.hover"] : "transparent")
+                ? (hover.hovered ? Theme.selectionHoverFill : Theme.selectionFill)
+                : hover.hovered ? Theme.controlFillHover : "transparent")
             Accessible.role: Accessible.CheckBox
             Accessible.name: trackName
             Accessible.description: trackDetail + ", " + table.countHeading + " " + trackNoteCount
@@ -188,9 +188,9 @@ Item {
                     originRoot: table.importForm
                     rootOrigin: table.importForm.rootOrigin
                     radius: 3
-                    fill: row.colors[row.trackChecked ? "control.fill.checked" : "surface.input"]
+                    fill: row.trackChecked ? Theme.controlFillChecked : Theme.surfaceInput
                     stroke: row.trackChecked ? "transparent"
-                        : row.colors[row.trackAvailable ? "border.default" : "control.border.disabled"]
+                        : (row.trackAvailable ? Theme.borderDefault : Theme.controlBorderDisabled)
                 }
                 ScreenPixmapIcon {
                     anchors.fill: parent
@@ -199,7 +199,7 @@ Item {
                     side: 9
                     visible: row.trackChecked
                     glyph: "checkmark_16_filled"
-                    tint: row.colors["text.onAccent"]
+                    tint: Theme.textOnAccent
                     nativeSvg: true
                 }
             }
@@ -208,7 +208,7 @@ Item {
                 width: Math.max(0, table.nameWidth - x - 7)
                 height: row.height
                 text: row.trackName
-                color: row.trackAvailable ? row.textColor : row.colors["control.foreground.disabled"]
+                color: row.trackAvailable ? row.textColor : Theme.controlForegroundDisabled
                 backgroundColor: row.color
             }
             TrackLabel {
@@ -242,7 +242,6 @@ Item {
         Basic.ScrollBar.vertical: ScrollAreaBar {
             id: bar
             viewport: list
-            colors: table.importForm.colors
             headerItem: headings
         }
     }

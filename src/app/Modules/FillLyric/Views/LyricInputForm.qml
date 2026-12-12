@@ -1,5 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import "qrc:/ui" as Ui
@@ -8,16 +10,14 @@ import "qrc:/ui/ScreenGeometry.js" as Geometry
 FocusScope {
     id: form
     required property QtObject editor
-    required property font controlFont
+    readonly property font controlFont: ScreenControlStyle.controlFont
     required property color optionIconColor
     readonly property point rootOrigin: Geometry.screenOrigin(form, form.Window.contentItem, Qt.point(0, 0))
-    readonly property var colors: editor.colors
-    readonly property color surface: colors["surface.window"]
+    readonly property color surface: Theme.surfaceWindow
     implicitWidth: actions.implicitWidth
     implicitHeight: 350
     component FormButton: Ui.ThemedTextButton {
         font: form.controlFont
-        colors: form.colors
         originRoot: form; rootOrigin: form.rootOrigin
         underlyingColor: form.surface
     }
@@ -28,7 +28,7 @@ FocusScope {
     }
     component Label: Ui.ScreenLabel {
         font: form.controlFont
-        color: form.colors["text.primary"]
+        color: Theme.textPrimary
         backgroundColor: form.surface
         originRoot: form; rootOrigin: form.rootOrigin
         height: implicitHeight; width: implicitWidth
@@ -37,7 +37,6 @@ FocusScope {
     component Choice: Ui.ThemedChoice {
         implicitWidth: Math.round(Math.max(...model.map(label => metrics.boundingRect(label).width))) + 48
         font: form.controlFont
-        colors: form.colors
         originRoot: form; rootOrigin: form.rootOrigin
         underlyingColor: form.surface
     }
@@ -72,22 +71,21 @@ FocusScope {
         anchors.bottom: countRow.top; anchors.bottomMargin: 6
         width: parent.width
         originRoot: form; rootOrigin: form.rootOrigin
-        fill: form.colors["surface.input"]; stroke: form.colors["control.border.default"]
+        fill: Theme.surfaceInput; stroke: Theme.controlBorderDefault
         Ui.FormScrollView {
             id: scroll
             anchors.fill: parent
             anchors.margins: 3
-            colors: form.colors
             Basic.TextArea {
                 id: input
                 objectName: "lyricInput"
                 Accessible.name: qsTranslate("LyricInputItem", "Please input lyric here.")
                 placeholderText: qsTranslate("LyricInputItem", "Please input lyric here.")
-                placeholderTextColor: form.colors["text.secondary"]
+                placeholderTextColor: Theme.textSecondary
                 font.family: form.controlFont.family
                 font.pointSize: form.editor.fontSize
-                color: form.colors["text.primary"]
-                selectionColor: form.colors["selection.textFill"]; selectedTextColor: form.colors["selection.text"]
+                color: Theme.textPrimary
+                selectionColor: Theme.selectionTextFill; selectedTextColor: Theme.selectionText
                 background: null
                 padding: 4
                 leftPadding: padding
@@ -118,7 +116,6 @@ FocusScope {
             visible: form.editor.toTableVisible
             width: 40; height: 20; text: ">>"
             Ui.HoverToolTip {
-                colors: form.colors
                 text: qsTranslate("LyricInputItem", "split lyric to preview dialog")
                 pressed: toPreview.down
             }
@@ -174,7 +171,7 @@ FocusScope {
                     anchors.leftMargin: 6
                     width: Math.max(26, Math.min(85, options.width - x))
                     visible: mode.currentIndex === 2
-                    font: form.controlFont; colors: form.colors
+                    font: form.controlFont
                     originRoot: form; rootOrigin: form.rootOrigin
                     text: form.editor.splitters
                     onTextEdited: form.editor.splitters = text
@@ -191,7 +188,6 @@ FocusScope {
                     model: form.editor.languages
                     currentIndex: form.editor.languageIndex
                     Ui.HoverToolTip {
-                        colors: form.colors
                         text: qsTranslate("LyricInputItem", "The chosen language ranks first. Characters the lyric engine cannot identify fall back to it.")
                         pressed: language.down || language.popup.visible
                     }
@@ -203,7 +199,6 @@ FocusScope {
                 objectName: "lyricSkipSlur"
                 text: qsTranslate("LyricInputItem", "Skip Slur Note")
                 font: form.controlFont
-                colors: form.colors
                 originRoot: form; rootOrigin: form.rootOrigin
                 checked: form.editor.skipSlur
                 onClicked: form.editor.skipSlur = checked

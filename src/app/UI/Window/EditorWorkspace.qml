@@ -4,37 +4,38 @@ import DsEditor.Controls
 Item {
     id: workspace
 
-    // A window can attach its native Quick content directly to these slots.
-    readonly property alias titlePane: titlePane
-    readonly property alias trackPane: trackPane
-    readonly property alias editorPane: editorPane
+    required property QtObject host
     readonly property alias divider: divider
+    readonly property int titleHeight: host.titleHeight
+    readonly property int inset: host.panelInset
+    readonly property int dividerHeight: host.dividerHeight
+    Component.onCompleted: host.attachPanes(titlePane, trackPane, editorPane)
 
-    property int titleHeight: 0
-    property int minimumTrackHeight: 0
-    property int minimumEditorHeight: 0
-    property int preferredTrackHeight: 0
     property int trackHeightAfterDrag: -1
-    property bool hasTracks: false
-    property bool hasEditor: false
     property bool tracksShown: true
     property bool editorShown: true
-    property int dividerHeight: 6
-    property int inset: 6
 
-    readonly property bool split: hasTracks && hasEditor
+    readonly property bool split: workspace.host.hasTracks && workspace.host.hasEditor
     readonly property int available: Math.max(0, height - titlePane.height - inset
                                                  - (split ? dividerHeight : 0))
-    readonly property int minimumTop: Math.min(minimumTrackHeight,
-                                               Math.max(0, available - minimumEditorHeight))
-    readonly property int maximumTop: Math.max(minimumTop, available - minimumEditorHeight)
-    readonly property int topExtent: !hasTracks || !tracksShown ? 0
-        : !hasEditor || !editorShown ? available
+    readonly property int minimumTop: Math.min(workspace.host.minimumTrackHeight,
+                                               Math.max(0, available - workspace.host.minimumEditorHeight))
+    readonly property int maximumTop: Math.max(minimumTop, available - workspace.host.minimumEditorHeight)
+    readonly property int topExtent: !workspace.host.hasTracks || !tracksShown ? 0
+        : !workspace.host.hasEditor || !editorShown ? available
         : Math.min(maximumTop, Math.max(minimumTop,
-                   trackHeightAfterDrag < 0 ? preferredTrackHeight : trackHeightAfterDrag))
-    readonly property int bottomExtent: hasEditor && editorShown ? available - topExtent : 0
+                   trackHeightAfterDrag < 0 ? workspace.host.preferredTrackHeight : trackHeightAfterDrag))
+    readonly property int bottomExtent: workspace.host.hasEditor && editorShown ? available - topExtent : 0
 
-    signal panelsDragged(bool tracksVisible, bool editorVisible)
+    Connections {
+        target: workspace.host
+        function onPanelVisibilityRequested(tracks: bool, editor: bool) {
+            if (workspace.split && workspace.tracksShown && workspace.editorShown && (!tracks || !editor))
+                workspace.trackHeightAfterDrag = workspace.topExtent
+            workspace.tracksShown = tracks
+            workspace.editorShown = editor
+        }
+    }
 
     FocusDismissal {
         anchors.topMargin: titlePane.height
@@ -60,7 +61,7 @@ Item {
             trackHeightAfterDrag = topExtent
         tracksShown = !collapseTop
         editorShown = !collapseBottom
-        panelsDragged(tracksShown, editorShown)
+        host.panelsDragged(tracksShown, editorShown)
     }
 
     Item {
@@ -74,7 +75,7 @@ Item {
         y: titlePane.height
         width: Math.max(0, workspace.width - 2 * x)
         height: workspace.topExtent
-        visible: workspace.hasTracks && workspace.tracksShown
+        visible: workspace.host.hasTracks && workspace.tracksShown
         clip: true
     }
     Item {
@@ -83,7 +84,7 @@ Item {
         y: trackPane.y + trackPane.height + (workspace.split ? workspace.dividerHeight : 0)
         width: trackPane.width
         height: workspace.bottomExtent
-        visible: workspace.hasEditor && workspace.editorShown
+        visible: workspace.host.hasEditor && workspace.editorShown
         clip: true
     }
     MouseArea {

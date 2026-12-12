@@ -5,7 +5,6 @@
 #include "TitleBarItem.h"
 #include "UI/Utils/QuickIconProvider.h"
 #include <lite/GUI/Controls/ToolTipFilter.h>
-#include <lite/GUI/Theme/ThemeManager.h>
 
 #include <QFontMetrics>
 #include <QGuiApplication>
@@ -31,16 +30,6 @@ namespace {
         return qBound(kMinComboWidth, textWidth, kMaxComboWidth);
     }
 
-    QVariantMap titleColors() {
-        const auto *theme = ThemeManager::instance();
-        return {
-            {"surface", theme->semanticColor(QStringLiteral("surface.window"))},
-            {"ink", theme->semanticColor(QStringLiteral("control.foreground.default"))},
-            {"hover", theme->semanticColor(QStringLiteral("control.fill.default"))},
-            {"pressed", theme->semanticColor(QStringLiteral("control.fill.hover"))},
-            {"focus", theme->semanticColor(QStringLiteral("control.border.focus"))}
-        };
-    }
 }
 
 TitleBarComboBox::TitleBarComboBox(QObject *parent)
@@ -49,7 +38,7 @@ TitleBarComboBox::TitleBarComboBox(QObject *parent)
     installEditorQuickIcons(sharedEditorQmlEngine());
     m_item = createTitleBarItem(
         QUrl(QStringLiteral("qrc:/ui/ProjectTitle.qml")), *this,
-        {{"colors", titleColors()}, {"labelFont", font()},
+        {{"labelFont", font()},
          {"textInset", TitleBarSections::titleTextInset}, {"arrowAreaWidth", kArrowAreaWidth}});
     m_item->setImplicitWidth(sizeHint().width());
     m_hint = new ToolTipFilter(m_item);
@@ -63,9 +52,6 @@ TitleBarComboBox::TitleBarComboBox(QObject *parent)
     connect(m_item, SIGNAL(titleHovered(bool)), this, SLOT(showTitleHint(bool)));
     connect(m_popup, &QWindow::visibleChanged, m_item, [this](bool visible) {
         m_item->setProperty("expanded", visible);
-    });
-    connect(ThemeManager::instance(), &ThemeManager::themeChanged, m_item, [this] {
-        m_item->setProperty("colors", titleColors());
     });
 }
 

@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import "qrc:/ui" as Ui
 
 FocusScope {
@@ -7,8 +8,7 @@ FocusScope {
     required property QtObject controller
     required property font controlFont
     property point rootOrigin
-    readonly property var colors: controller.packageColors
-    readonly property color surface: colors["surface.window"]
+    readonly property color surface: Theme.surfaceWindow
     // Keep the row layout in whole-pixel font metrics.
     readonly property int rowHeight: 16
         + Math.round(titleMetrics.ascent) + Math.round(titleMetrics.descent)
@@ -23,7 +23,7 @@ FocusScope {
         anchors.right: parent.right
         width: 1
         height: parent.height
-        color: pane.colors["border.subtle"]
+        color: Theme.borderSubtle
     }
 
     Item {
@@ -36,7 +36,6 @@ FocusScope {
         Ui.ThemedTextButton {
             id: install
             objectName: "packageInstall"
-            colors: pane.colors
             font: pane.controlFont
             originRoot: pane
             rootOrigin: pane.rootOrigin
@@ -55,7 +54,7 @@ FocusScope {
             originRoot: pane
             rootOrigin: pane.rootOrigin
             font: pane.controlFont
-            color: pane.colors["control.foreground.disabled"]
+            color: Theme.controlForegroundDisabled
             backgroundColor: pane.surface
             text: pane.controller.packageCountText
         }
@@ -68,7 +67,6 @@ FocusScope {
         anchors.topMargin: 6
         anchors.left: actions.left
         anchors.right: actions.right
-        colors: pane.colors
         font: pane.controlFont
         originRoot: pane
         rootOrigin: pane.rootOrigin
@@ -89,14 +87,13 @@ FocusScope {
             visible: search.text.length > 0
             focusPolicy: Qt.NoFocus
             outlined: false
-            colors: pane.colors
             originRoot: pane
             rootOrigin: pane.rootOrigin
             underlyingColor: search.surface
             Accessible.name: qsTranslate("QLineEdit", "Clear")
             contentItem: Ui.ScreenPixmapIcon {
                 glyph: "dismiss_16_regular"
-                tint: pane.colors["text.secondary"]
+                tint: Theme.textSecondary
                 originRoot: pane
                 rootOrigin: pane.rootOrigin
             }
@@ -151,7 +148,7 @@ FocusScope {
             required property string packageVendor
             required property string packageVersion
             readonly property bool selected: pane.controller.currentPackageRow === index
-            readonly property color fill: pane.colors[selected ? "selection.fill" : "accent.subtle"]
+            readonly property color fill: selected ? Theme.selectionFill : Theme.accentSubtle
             readonly property color backdrop: selected || hover.hovered ? Qt.tint(pane.surface, fill) : pane.surface
             width: list.width
             height: pane.rowHeight
@@ -184,7 +181,7 @@ FocusScope {
                 text: row.packageId
                 font: titleMetrics.font
                 elide: Qt.ElideRight
-                color: pane.colors[row.selected ? "accent.default" : "text.primary"]
+                color: row.selected ? Theme.accentDefault : Theme.textPrimary
                 backgroundColor: row.backdrop
                 originRoot: pane
                 rootOrigin: pane.rootOrigin
@@ -212,7 +209,7 @@ FocusScope {
                 height: detailMetrics.height
                 text: row.packageVersion
                 font: detailMetrics.font
-                color: pane.colors[row.selected ? "accent.default" : "text.secondary"]
+                color: row.selected ? Theme.accentDefault : Theme.textSecondary
                 backgroundColor: row.backdrop
                 originRoot: pane
                 rootOrigin: pane.rootOrigin
@@ -226,7 +223,6 @@ FocusScope {
     Ui.ViewportOverlayBar {
         viewport: list
         geometryHost: pane
-        menuColors: pane.colors
         originRoot: pane
         rootOrigin: pane.rootOrigin
     }

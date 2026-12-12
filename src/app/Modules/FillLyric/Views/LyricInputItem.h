@@ -1,7 +1,6 @@
 #pragma once
 
 #include <QQuickItem>
-#include <QVariantMap>
 #include "Modules/FillLyric/LangCommon.h"
 #include "Modules/FillLyric/LyricTabConfig.h"
 #include "Modules/FillLyric/Utils/LyricLanguageContext.h"
@@ -22,7 +21,6 @@ namespace FillLyric {
         Q_PROPERTY(int languageIndex READ languageIndex NOTIFY languagesChanged)
         Q_PROPERTY(bool toTableVisible READ toTableVisible NOTIFY controlsChanged)
         Q_PROPERTY(QString previewText READ previewText NOTIFY controlsChanged)
-        Q_PROPERTY(QVariantMap colors READ colors NOTIFY appearanceChanged)
 
     public:
         explicit LyricInputItem(const LyricTabConfig &config,
@@ -77,7 +75,6 @@ namespace FillLyric {
         }
 
         int languageIndex() const;
-        QVariantMap colors() const;
         void setToTableVisible(bool visible);
         void setLyricPrevText(const QString &text);
         QList<QList<LangNote>> splitLyric(const QString &lyric) const;
@@ -100,7 +97,6 @@ namespace FillLyric {
         void splittersChanged();
         void languagesChanged();
         void controlsChanged();
-        void appearanceChanged();
     public slots:
         void onBtnImportLrcClicked();
 

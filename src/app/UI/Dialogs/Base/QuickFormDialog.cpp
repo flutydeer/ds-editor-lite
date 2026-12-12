@@ -1,49 +1,21 @@
 #include "QuickFormDialog.h"
 
 #include "UI/Utils/EditorQmlEngine.h"
-#include "UI/Utils/WindowControlAppearance.h"
-#include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/Support/ObjectContext.h>
 #include <QCloseEvent>
-#include <QGuiApplication>
 #include <QKeyEvent>
 #include <QKeySequence>
-#include <QMetaProperty>
 #include <QQuickItem>
 #include <QScreen>
 #include <QtMath>
 #include <utility>
 
-namespace {
-    QVariantMap formMargins(const QMargins &margins) {
-        return {{"left", margins.left()}, {"right", margins.right()},
-                {"top", margins.top()}, {"bottom", margins.bottom()}};
-    }
-
-    void setPageProperty(QQuickItem *page, const char *name, const QVariant &value) {
-        if (!page)
-            return;
-        const auto *meta = page->metaObject();
-        const int index = meta->indexOfProperty(name);
-        if (index >= 0 && meta->property(index).isWritable())
-            page->setProperty(name, value);
-    }
-}
-
 QuickFormDialog::QuickFormDialog(WindowDialogs::Owner owner, Frame frame)
     : QuickDialogWindow(sharedEditorQmlEngine(), owner, frame) {
     // X11 uses this minimum size when a form sets its initial geometry in showEvent.
     setMinimumSize({320, 1});
-    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] {
-        updateHeader();
-        emit dialogColorsChanged();
-    });
-    connect(&sharedEditorQmlEngine(), &EditorQmlEngine::interfaceFontChanged, this, [this] {
-        if (bodyItem())
-            bodyItem()->setProperty("controlFont", QGuiApplication::font());
-        setPageProperty(m_form, "controlFont", QGuiApplication::font());
-        updateHeader();
-    });
+    connect(&sharedEditorQmlEngine(), &EditorQmlEngine::interfaceFontChanged, this,
+            &QuickFormDialog::summaryChanged);
     connect(this, &QuickDialogWindow::closed, this, [this] {
         if (!std::exchange(m_presented, false))
             return;
@@ -61,45 +33,36 @@ QuickFormDialog::QuickFormDialog(WindowDialogs::Owner owner, Frame frame)
 void QuickFormDialog::ensureFormShell() {
     if (bodyItem())
         return;
-    auto *shell = setBodySource(QUrl(QStringLiteral("qrc:/ui/QuickFormPage.qml")),
-        {{"dialog", QVariant::fromValue(this)}, {"controlFont", QGuiApplication::font()},
-         {"formMargins", formMargins(m_margins)}});
-    connect(shell, SIGNAL(formOriginChanged()), this, SLOT(updateFormOrigin()));
-    updateHeader();
-}
-
-QVariantMap QuickFormDialog::dialogColors() const {
-    return dialogControlColors();
+    setBodySource(QUrl(QStringLiteral("qrc:/ui/QuickFormPage.qml")),
+                  {{"dialog", QVariant::fromValue(this)}});
 }
 
 void QuickFormDialog::setHeading(const QString &heading) {
-    if (m_heading == heading)
+    if (m_summary.heading == heading)
         return;
-    m_heading = heading;
-    updateHeader();
+    m_summary.heading = heading;
+    emit summaryChanged();
     emit formMetricsChanged();
 }
 
 void QuickFormDialog::setDescription(const QString &description) {
-    if (m_description == description)
+    if (m_summary.description == description)
         return;
-    m_description = description;
-    updateHeader();
+    m_summary.description = description;
+    emit summaryChanged();
     emit formMetricsChanged();
 }
 
-void QuickFormDialog::updateHeader() {
-    if (!bodyItem())
-        return;
-    const auto ink = ThemeManager::instance()->semanticColor(QStringLiteral("text.primary"));
-    bodyItem()->setProperty("heading", dialogLabelDescription(m_heading, dialogHeadingFont(), ink));
-    bodyItem()->setProperty("description", dialogLabelDescription(m_description, QGuiApplication::font(), ink));
+QVariantMap QuickFormDialog::pageMargins() const {
+    return {{"left", m_margins.left()}, {"right", m_margins.right()},
+            {"top", m_margins.top()}, {"bottom", m_margins.bottom()}};
 }
 
 void QuickFormDialog::setFormMargins(const QMargins &margins) {
+    if (m_margins == margins)
+        return;
     m_margins = margins;
-    if (bodyItem())
-        bodyItem()->setProperty("formMargins", formMargins(margins));
+    emit formMarginsChanged();
 }
 
 QQuickItem *QuickFormDialog::setFormSource(const QUrl &source, const QVariantMap &properties) {
@@ -109,13 +72,7 @@ QQuickItem *QuickFormDialog::setFormSource(const QUrl &source, const QVariantMap
     ensureFormShell();
     auto *pane = bodyItem()->property("formPane").value<QQuickItem *>();
     m_form = createEditorSceneItem(*engine(), *pane, source, properties);
-    updateFormOrigin();
     return m_form;
-}
-
-void QuickFormDialog::updateFormOrigin() {
-    if (m_form)
-        setPageProperty(m_form, "rootOrigin", bodyItem()->property("formOrigin"));
 }
 
 void QuickFormDialog::setCommands(const QList<Command> &commands) {
@@ -137,34 +94,15 @@ int QuickFormDialog::defaultCommand() const {
 }
 
 int QuickFormDialog::chromeHeight(int preferredWidth) const {
-    const int titleHeight = rootObject()
-        ? qRound(rootObject()->property("titleBar").value<QQuickItem *>()->height()) : 0;
     const int windowWidth = preferredWidth >= 0 ? preferredWidth : qMax(width(), minimumWidth());
-    const int available = qMax(1, windowWidth - 24);
-    const auto labelHeight = [available, preferredWidth](const QString &text, const QFont &font) {
-        const int wrapped = dialogLabelSize(text, font, available).height();
-        if (preferredWidth >= 0)
-            return wrapped;
-        // A dialog can ask for its size before the first layout pass. Keep the
-        // preferred paragraph height even when the window's minimum width is larger.
-        return qMax(dialogLabelSize(text, font).height(), wrapped);
-    };
-    int headerHeight = 0;
-    if (!m_heading.isEmpty() || !m_description.isEmpty()) {
-        headerHeight = 12 + labelHeight(m_heading, dialogHeadingFont()) +
-                       labelHeight(m_description, QGuiApplication::font());
-        if (!m_heading.isEmpty() && !m_description.isEmpty())
-            headerHeight += 8;
-    }
+    const int headerHeight = m_summary.heightForWidth(qMax(1, windowWidth - 24), preferredWidth < 0);
     const int footer = bodyItem() ? bodyItem()->property("commandAreaHeight").toInt() : 0;
-    return titleHeight + headerHeight + m_margins.top() + m_margins.bottom() + footer;
+    return qRound(titleBarHeight()) + headerHeight + m_margins.top() + m_margins.bottom() + footer;
 }
 
 void QuickFormDialog::resizeToFormHint() {
-    const int labelWidth = qMax(dialogLabelSize(m_heading, dialogHeadingFont()).width(),
-                                dialogLabelSize(m_description, QGuiApplication::font()).width());
     const int formWidth = qCeil(m_form->implicitWidth()) + m_margins.left() + m_margins.right();
-    const int preferredWidth = qMax(formWidth, labelWidth + 24);
+    const int preferredWidth = qMax(formWidth, m_summary.preferredWidth() + 24);
     // Reflow the two labels at their shared layout width before applying the window minimum.
     const QSize preferred(preferredWidth,
                           qCeil(m_form->implicitHeight()) + chromeHeight(preferredWidth));
@@ -217,9 +155,7 @@ bool QuickFormDialog::event(QEvent *event) {
         return true;
     }
     if ((key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) && !m_commands.isEmpty()) {
-        const auto *focus = activeFocusItem();
-        const auto focusedId = focus ? focus->property("commandId") : QVariant{};
-        const auto id = focusedId.isValid() ? focusedId.toInt() : defaultCommand();
+        const int id = focusedCommand(defaultCommand());
         for (const auto &command : m_commands) {
             if (command.id == id && command.enabled) {
                 event->accept();

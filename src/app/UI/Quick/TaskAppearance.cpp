@@ -7,9 +7,6 @@
 TaskAppearance::TaskAppearance(QObject &surface) : QObject(&surface) {
     registerScreenControls();
     surface.installEventFilter(this);
-    refreshAppearance();
-    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
-            &TaskAppearance::refreshAppearance);
     initializeAnimation();
 }
 
@@ -26,17 +23,4 @@ bool TaskAppearance::eventFilter(QObject *watched, QEvent *event) {
         emit presentationChanged();
     }
     return QObject::eventFilter(watched, event);
-}
-
-void TaskAppearance::refreshAppearance() {
-    const auto *theme = ThemeManager::instance();
-    for (const auto *token :
-         {"surface.window", "text.primary", "border.subtle", "control.fill.hover",
-          "control.foreground.disabled", "selection.fill", "accent.default", "accent.hover",
-          "status.info", "status.warning", "status.error", "scrollbar.handle",
-          "scrollbar.handleHover", "scrollbar.handlePressed"}) {
-        const auto key = QString::fromLatin1(token);
-        m_colors.insert(key, theme->semanticColor(key));
-    }
-    emit appearanceChanged();
 }

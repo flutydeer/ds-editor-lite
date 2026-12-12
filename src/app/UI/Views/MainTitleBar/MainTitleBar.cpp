@@ -35,7 +35,7 @@ MainTitleBar::MainTitleBar(MainMenuView *menuView, QWindow *owner,
       m_animation(new QVariantAnimation(this)) {
     ObjectContext::bind(this);
     if (m_menuView) {
-        m_menuView->bindQuickStrip(*m_layout->createMenuStrip());
+        m_menuView->bindQuickStrip(*m_layout->createMenuStrip(m_menuView));
         m_menuView->setInWindowMenu(sections.mainMenu);
     }
     if (sections.playback) {
@@ -72,8 +72,6 @@ MainTitleBar::MainTitleBar(MainMenuView *menuView, QWindow *owner,
             &MainTitleBar::refreshSystemButtons);
     connect(&sharedEditorQmlEngine(), &EditorQmlEngine::languageChanged, this, [this] {
         const SingletonRegistry::Scope scope(ObjectContext::of(this));
-        if (m_actionButtonsView)
-            m_actionButtonsView->retranslate();
         if (m_playbackView)
             m_playbackView->retranslate();
         refreshSystemButtons();

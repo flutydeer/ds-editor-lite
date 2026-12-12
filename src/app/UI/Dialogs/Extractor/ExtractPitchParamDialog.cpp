@@ -1,7 +1,6 @@
 #include "ExtractPitchParamDialog.h"
 
 #include <lite/ProjectModel/AppModel/AudioClip.h>
-#include <QGuiApplication>
 #include <QQuickItem>
 
 ExtractPitchParamDialog::ExtractPitchParamDialog(const QList<AudioClip *> &clips, WindowDialogs::Owner parent)
@@ -17,8 +16,7 @@ ExtractPitchParamDialog::ExtractPitchParamDialog(const QList<AudioClip *> &clips
     }
     setOkEnabled(false);
     setFormSource(QUrl(QStringLiteral("qrc:/ui/PitchSourceList.qml")),
-                  {{"controller", QVariant::fromValue(this)}, {"labels", labels},
-                   {"controlFont", QGuiApplication::font()}});
+                  {{"controller", QVariant::fromValue(this)}, {"labels", labels}});
     fitToForm();
     setMinimumHeight(chromeHeight() + formItem()->property("rowHeight").toInt());
     connect(this, &QuickFormDialog::rejected, this, [this] {

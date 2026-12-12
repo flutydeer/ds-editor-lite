@@ -364,21 +364,16 @@ AudioCanvasItem::AudioCanvasItem(QQuickItem *parent)
 
 void AudioCanvasItem::applyTheme() {
     auto *theme = ThemeManager::instance();
-    const auto load = [theme](QColor &target, const QString &token) {
-        const auto color = theme->semanticColor(token);
-        if (color.isValid())
-            target = color;
-    };
-    load(d->laneBackgroundColor, QStringLiteral("editor.canvasAlternate"));
-    load(d->emptyViewBackgroundColor, QStringLiteral("editor.canvasAlternate"));
-    load(d->laneSeparatorColor, QStringLiteral("border.subtle"));
-    load(d->waveformCenterLineColor, QStringLiteral("piano.roll.octaveDivider"));
-    load(d->clipRangeOverlayColor, QStringLiteral("piano.roll.overlay"));
-    load(d->barLineColor, QStringLiteral("editor.grid.bar"));
-    load(d->beatLineColor, QStringLiteral("editor.grid.beat"));
-    load(d->commonLineColor, QStringLiteral("editor.grid.subdivision"));
-    load(d->playPosIndicatorColor, QStringLiteral("editor.playhead"));
-    load(d->lastPlayPosIndicatorColor, QStringLiteral("editor.lastPlayhead"));
+    theme->applyColor(d->laneBackgroundColor, ThemeToken::EditorCanvasAlternate);
+    theme->applyColor(d->emptyViewBackgroundColor, ThemeToken::EditorCanvasAlternate);
+    theme->applyColor(d->laneSeparatorColor, ThemeToken::BorderSubtle);
+    theme->applyColor(d->waveformCenterLineColor, ThemeToken::PianoRollOctaveDivider);
+    theme->applyColor(d->clipRangeOverlayColor, ThemeToken::PianoRollOverlay);
+    theme->applyColor(d->barLineColor, ThemeToken::EditorGridBar);
+    theme->applyColor(d->beatLineColor, ThemeToken::EditorGridBeat);
+    theme->applyColor(d->commonLineColor, ThemeToken::EditorGridSubdivision);
+    theme->applyColor(d->playPosIndicatorColor, ThemeToken::EditorPlayhead);
+    theme->applyColor(d->lastPlayPosIndicatorColor, ThemeToken::EditorLastPlayhead);
     requestSnapshot();
 }
 

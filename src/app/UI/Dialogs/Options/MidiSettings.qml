@@ -1,5 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "qrc:/ui/EditorIcons.js" as Icons
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import DsEditor.Options
@@ -19,7 +21,7 @@ OptionsForm {
         + parameters.reduce((width, parameter) => width + parameterColumnWidth(parameter), 0)
     sections: [
         {title: qsTranslate("MidiPage", "MIDI Input"), rows: [
-            {name: "midiDevice", key: "device", kind: "choice", label: qsTranslate("MidiPage", "&Device").replace("&", "")}
+            {name: "midiDevice", key: Setting.Device, kind: OptionsForm.Choice, label: qsTranslate("MidiPage", "&Device").replace("&", "")}
         ]},
         {title: qsTranslate("MidiPage", "Synthesizer"), header: synthHeader, rows: [
             {name: "midiSynthesizer", label: qsTranslate("MidiPage", "Synthesizer"), fullWidth: true, component: synthBody}
@@ -29,10 +31,10 @@ OptionsForm {
         ]}
     ]
     readonly property var parameters: [
-        {name: "midiAttack", key: "attack", min: 0, max: 100, step: 1, defaultValue: 10, label: qsTranslate("MidiPage", "Attack"), unit: "ms"},
-        {name: "midiDecay", key: "decay", min: 0, max: 1000, step: 1, defaultValue: 1000, label: qsTranslate("MidiPage", "Decay"), unit: "ms"},
-        {name: "midiSustain", key: "sustain", min: 0, max: 100, step: 1, defaultValue: 50, label: qsTranslate("MidiPage", "Sustain"), unit: "%"},
-        {name: "midiRelease", key: "release", min: 0, max: 100, step: 1, defaultValue: 50, label: qsTranslate("MidiPage", "Release"), unit: "ms"}
+        {name: "midiAttack", key: Setting.Attack, min: 0, max: 100, step: 1, defaultValue: 10, label: qsTranslate("MidiPage", "Attack"), unit: "ms"},
+        {name: "midiDecay", key: Setting.Decay, min: 0, max: 1000, step: 1, defaultValue: 1000, label: qsTranslate("MidiPage", "Decay"), unit: "ms"},
+        {name: "midiSustain", key: Setting.Sustain, min: 0, max: 100, step: 1, defaultValue: 50, label: qsTranslate("MidiPage", "Sustain"), unit: "%"},
+        {name: "midiRelease", key: Setting.Release, min: 0, max: 100, step: 1, defaultValue: 50, label: qsTranslate("MidiPage", "Release"), unit: "ms"}
     ]
     FontMetrics { id: parameterMetrics; font: midiForm.labelFont(12) }
     FontMetrics { id: unitMetrics; font: midiForm.labelFont(11) }
@@ -45,14 +47,14 @@ OptionsForm {
                 width: implicitWidth
                 text: qsTranslate("MidiPage", "Amplitude")
                 font: midiForm.labelFont(12)
-                color: midiForm.colors["text.secondary"]
-                backgroundColor: midiForm.colors["surface.window"]
+                color: Theme.textSecondary
+                backgroundColor: Theme.surfaceWindow
                 originRoot: midiForm
                 rootOrigin: midiForm.screenOrigin
             }
             SettingsRange {
                 form: midiForm
-                setting: ({key: "amplitude", name: "midiAmplitude", label: qsTranslate("MidiPage", "Amplitude"),
+                setting: ({key: Setting.Amplitude, name: "midiAmplitude", label: qsTranslate("MidiPage", "Amplitude"),
                            min: -96, max: 0, step: 1, decimals: 1, defaultValue: -9, activeStart: -96,
                            special: "-INF", decibels: true, live: true, sliderWidth: 150, spinWidth: midiForm.valueWidth})
             }
@@ -61,8 +63,8 @@ OptionsForm {
                 width: implicitWidth
                 text: "dB"
                 font: unitMetrics.font
-                color: midiForm.colors["text.secondary"]
-                backgroundColor: midiForm.colors["surface.window"]
+                color: Theme.textSecondary
+                backgroundColor: Theme.surfaceWindow
                 originRoot: midiForm
                 rootOrigin: midiForm.screenOrigin
             }
@@ -104,19 +106,19 @@ OptionsForm {
                         objectName: modelData.name
                         text: modelData.text
                         checkable: true
-                        checked: midiForm.controller.values.generator === index
+                        checked: midiForm.controller.values.get(Setting.Generator) === index
                         onClicked: {
-                            midiForm.controller.commit("generator", index)
-                            checked = Qt.binding(() => midiForm.controller.values.generator === index)
+                            midiForm.controller.commit(Setting.Generator, index)
+                            checked = Qt.binding(() => midiForm.controller.values.get(Setting.Generator) === index)
                         }
                         Accessible.role: Accessible.RadioButton
                         Accessible.name: text
                         hoverEnabled: true
                         padding: 0
-                        readonly property color fill: midiForm.colors[checked ? "accent.subtle" : pressed ? "control.fill.pressed" : hovered ? "control.fill.hover" : "surface.raised"]
+                        readonly property color fill: checked ? Theme.accentSubtle : pressed ? Theme.controlFillPressed : hovered ? Theme.controlFillHover : Theme.surfaceRaised
                         background: Controls.ScreenControlShape {
                             radius: 6; fill: wave.fill
-                            stroke: midiForm.colors[wave.visualFocus ? "control.border.focus" : wave.checked ? "accent.default" : wave.pressed ? "control.border.pressed" : wave.hovered ? "control.border.hover" : "control.border.default"]
+                            stroke: wave.visualFocus ? Theme.controlBorderFocus : wave.checked ? Theme.accentDefault : wave.pressed ? Theme.controlBorderPressed : wave.hovered ? Theme.controlBorderHover : Theme.controlBorderDefault
                             originRoot: midiForm; rootOrigin: midiForm.screenOrigin
                         }
                         contentItem: Column {
@@ -125,15 +127,17 @@ OptionsForm {
                             Image {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 width: 46; height: 22
-                                source: "image://editor-icons/" + wave.modelData.icon + "/46x22/" + midiForm.colors[wave.checked ? "accent.default" : "icon.secondary"].toString().slice(1) + "/" + Screen.devicePixelRatio + "/svg"
+                                source: Icons.svg(wave.modelData.icon,
+                                        wave.checked ? Theme.accentDefault : Theme.iconSecondary,
+                                        Screen.devicePixelRatio, "46x22")
                             }
                             Controls.ScreenLabel {
                                 id: waveLabel
                                 width: parent.width; height: implicitHeight
                                 text: wave.text; font: midiForm.labelFont(12)
                                 horizontalAlignment: Qt.AlignHCenter
-                                color: midiForm.colors["text.secondary"]
-                                backgroundColor: Qt.tint(midiForm.colors["surface.panel"], wave.fill)
+                                color: Theme.textSecondary
+                                backgroundColor: Qt.tint(Theme.surfacePanel, wave.fill)
                                 layeredBackground: wave.fill.a < 1
                                 originRoot: midiForm; rootOrigin: midiForm.screenOrigin
                             }
@@ -146,14 +150,14 @@ OptionsForm {
                 objectName: "midiEnvelopeView"
                 width: parent.width
                 height: implicitHeight
-                attack: midiForm.controller.values.attack
-                decay: midiForm.controller.values.decay
-                sustain: midiForm.controller.values.sustain / 100
-                release: midiForm.controller.values.release
-                onAttackChanged: if (attack !== midiForm.controller.values.attack) midiForm.controller.preview("attack", attack)
-                onDecayChanged: if (decay !== midiForm.controller.values.decay) midiForm.controller.preview("decay", decay)
-                onSustainChanged: if (Math.round(sustain * 100) !== midiForm.controller.values.sustain) midiForm.controller.preview("sustain", Math.round(sustain * 100))
-                onReleaseChanged: if (release !== midiForm.controller.values.release) midiForm.controller.preview("release", release)
+                attack: midiForm.controller.values.get(Setting.Attack)
+                decay: midiForm.controller.values.get(Setting.Decay)
+                sustain: midiForm.controller.values.get(Setting.Sustain) / 100
+                release: midiForm.controller.values.get(Setting.Release)
+                onAttackChanged: if (attack !== midiForm.controller.values.get(Setting.Attack)) midiForm.controller.preview(Setting.Attack, attack)
+                onDecayChanged: if (decay !== midiForm.controller.values.get(Setting.Decay)) midiForm.controller.preview(Setting.Decay, decay)
+                onSustainChanged: if (Math.round(sustain * 100) !== midiForm.controller.values.get(Setting.Sustain)) midiForm.controller.preview(Setting.Sustain, Math.round(sustain * 100))
+                onReleaseChanged: if (release !== midiForm.controller.values.get(Setting.Release)) midiForm.controller.preview(Setting.Release, release)
                 Connections {
                     target: midiForm.controller
                     function onNoteStarted(key) { curve.noteOn(key) }
@@ -189,7 +193,7 @@ OptionsForm {
                                             - midiForm.parameterLabelSpacing)
                             height: 28
                             text: column.modelData.label; font: midiForm.labelFont(12)
-                            color: midiForm.colors["text.secondary"]; backgroundColor: midiForm.colors["surface.panel"]
+                            color: Theme.textSecondary; backgroundColor: Theme.surfacePanel
                             originRoot: midiForm; rootOrigin: midiForm.screenOrigin
                         }
                         Controls.ScreenLabel {
@@ -197,7 +201,7 @@ OptionsForm {
                             anchors.right: parent.right
                             width: implicitWidth; height: 28
                             text: column.modelData.unit; font: unitMetrics.font
-                            color: midiForm.colors["text.secondary"]; backgroundColor: midiForm.colors["surface.panel"]
+                            color: Theme.textSecondary; backgroundColor: Theme.surfacePanel
                             originRoot: midiForm; rootOrigin: midiForm.screenOrigin
                         }
                     }
@@ -232,7 +236,6 @@ OptionsForm {
                 Basic.ScrollBar.horizontal: Controls.ScrollAreaBar {
                     id: horizontal
                     viewport: keyboardArea
-                    colors: midiForm.colors
                     needed: keyboardArea.contentWidth > keyboardArea.width
                 }
             }

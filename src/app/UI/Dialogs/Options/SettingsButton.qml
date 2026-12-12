@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import "qrc:/ui" as Controls
 
@@ -15,16 +16,16 @@ Basic.Button {
     font: form.panel.controlFont
     readonly property color fill: flat && (!enabled || (!down && !hovered))
         ? "transparent"
-        : form.colors[!enabled ? "control.fill.disabled" :
-                      down ? "control.fill.pressed" :
-                      hovered ? (flat ? "accent.subtle" : "control.fill.hover") : "control.fill.default"]
+        : (!enabled ? Theme.controlFillDisabled :
+                      down ? Theme.controlFillPressed :
+                      hovered ? (flat ? Theme.accentSubtle : Theme.controlFillHover) : Theme.controlFillDefault)
     // Combine the two translucent layers of the filled button in one shape.
     readonly property color surface: outlined || flat ? fill : Qt.tint(fill, fill)
     background: Controls.ScreenControlShape {
         radius: 4
         fill: button.surface
-        stroke: button.visualFocus ? button.form.colors["control.border.focus"]
-              : button.outlined && !button.flat ? button.form.colors["control.border.default"]
+        stroke: button.visualFocus ? Theme.controlBorderFocus
+              : button.outlined && !button.flat ? Theme.controlBorderDefault
               : "transparent"
         originRoot: button.form
         rootOrigin: button.form.screenOrigin
@@ -34,9 +35,9 @@ Basic.Button {
         text: button.text.replace(/&([^&])/g, "$1")
         font: button.font
         horizontalAlignment: Qt.AlignHCenter
-        color: button.form.colors[!button.enabled ? "control.foreground.disabled"
-                                  : button.down ? "control.foreground.pressed" : "control.foreground.default"]
-        backgroundColor: Qt.tint(button.form.colors["surface.panel"], button.surface)
+        color: !button.enabled ? Theme.controlForegroundDisabled
+                                  : button.down ? Theme.controlForegroundPressed : Theme.controlForegroundDefault
+        backgroundColor: Qt.tint(Theme.surfacePanel, button.surface)
         originRoot: button.form
         rootOrigin: button.form.screenOrigin
     }

@@ -118,10 +118,10 @@ public:
     }
 
     void setLayout(qreal split, qreal bodyTop, bool active, const ThemeManager &theme) {
-        m_panel = theme.semanticColor(QStringLiteral("surface.panel"));
-        m_border = theme.semanticColor(active ? QStringLiteral("border.strong")
-                                              : QStringLiteral("border.subtle"));
-        const auto dividerColor = theme.semanticColor(QStringLiteral("border.subtle"));
+        m_panel = theme.semanticColor(ThemeToken::SurfacePanel);
+        m_border = theme.semanticColor(active ? ThemeToken::BorderStrong
+                                              : ThemeToken::BorderSubtle);
+        const auto dividerColor = theme.semanticColor(ThemeToken::BorderSubtle);
         const auto placeDivider = [&](TrackSeparatorItem &divider, const QRectF &geometry) {
             divider.setPosition(geometry.topLeft());
             divider.setSize(geometry.size());
@@ -195,7 +195,7 @@ TrackEditorView::TrackEditorView(QObject *parent)
         path.lineTo(w, ruler->height());
         path.lineTo(0, ruler->height());
         path.closeSubpath();
-        painter.fillPath(path, ThemeManager::instance()->semanticColor(QStringLiteral("timeline.background")));
+        painter.fillPath(path, ThemeManager::instance()->semanticColor(ThemeToken::TimelineBackground));
         return image;
     });
 

@@ -2,7 +2,6 @@
 #define TRACKLISTHEADERVIEW_H
 
 #include <QObject>
-#include <QVariantMap>
 
 class QAction;
 class QQuickItem;
@@ -25,8 +24,6 @@ signals:
 
 private:
     void updateLabels();
-    void refreshStyle();
-    [[nodiscard]] QVariantMap colors() const;
     QAction *m_add;
     QAction *m_options;
     QAction *m_time;

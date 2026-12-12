@@ -71,10 +71,25 @@ void QuickDialogWindow::initializeScene() {
     updateAppearance();
 }
 
+QQuickItem *QuickDialogWindow::titleBarItem() const {
+    return rootObject() ? rootObject()->property("titleBar").value<QQuickItem *>() : nullptr;
+}
+
+qreal QuickDialogWindow::titleBarHeight() const {
+    const auto *bar = titleBarItem();
+    return bar ? bar->height() : 0;
+}
+
+int QuickDialogWindow::focusedCommand(int fallback) const {
+    const auto *focus = activeFocusItem();
+    const auto id = focus ? focus->property("commandId") : QVariant{};
+    return id.isValid() ? id.toInt() : fallback;
+}
+
 void QuickDialogWindow::installCustomFrame() {
     auto *agent = new QWK::QuickWindowAgent(this);
     agent->setup(this);
-    agent->setTitleBar(rootObject()->property("titleBar").value<QQuickItem *>());
+    agent->setTitleBar(titleBarItem());
 #ifdef Q_OS_MAC
     agent->setParent(rootObject());
     agent->setSystemButtonArea(rootObject()->property("trafficArea").value<QQuickItem *>());

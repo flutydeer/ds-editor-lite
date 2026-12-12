@@ -41,17 +41,12 @@ AudioChannelAxisItem::AudioChannelAxisItem(QQuickItem *parent)
 
 void AudioChannelAxisItem::applyTheme() {
     auto *theme = ThemeManager::instance();
-    const auto load = [theme](QColor &value, const QString &token) {
-        const auto color = theme->semanticColor(token);
-        if (color.isValid())
-            value = color;
-    };
-    load(m_tickColor, QStringLiteral("timeline.ruler.barTick"));
-    load(m_labelColor, QStringLiteral("timeline.ruler.beatScale"));
-    load(m_infiniteLabelColor, QStringLiteral("control.foreground.disabled"));
-    load(m_separatorColor, QStringLiteral("border.subtle"));
-    load(m_channelTagColor, QStringLiteral("text.secondary"));
-    load(m_laneBackgroundColor, QStringLiteral("surface.panel"));
+    theme->applyColor(m_tickColor, ThemeToken::TimelineRulerBarTick);
+    theme->applyColor(m_labelColor, ThemeToken::TimelineRulerBeatScale);
+    theme->applyColor(m_infiniteLabelColor, ThemeToken::ControlForegroundDisabled);
+    theme->applyColor(m_separatorColor, ThemeToken::BorderSubtle);
+    theme->applyColor(m_channelTagColor, ThemeToken::TextSecondary);
+    theme->applyColor(m_laneBackgroundColor, ThemeToken::SurfacePanel);
     requestAxis();
 }
 

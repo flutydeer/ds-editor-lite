@@ -26,7 +26,7 @@ public:
     };
 
     WindowTitleLayout(QObject &owner, const TitleBarSections &plan);
-    QQuickItem *createMenuStrip();
+    QQuickItem *createMenuStrip(QObject *controller);
     void mountControl(Section section, QQuickItem &control);
     void setMenuShown(bool shown);
     void setCaptionTitle(const QString &title);

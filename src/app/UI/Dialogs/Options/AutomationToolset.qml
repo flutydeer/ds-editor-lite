@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import DsEditor.Options
 import "qrc:/ui" as Controls
@@ -9,11 +10,10 @@ Rectangle {
     required property QtObject panel
     required property QtObject controller
     required property point screenOrigin
-    readonly property var colors: panel.colors
     readonly property var settingValues: controller.values
     property string errorText: ""
     signal backRequested()
-    color: colors["surface.window"]
+    color: Theme.surfaceWindow
     function scrollToTop() {
         scrollBars.stopWheelMotion()
         toolList.contentY = 0
@@ -51,7 +51,7 @@ Rectangle {
             width: parent.width - back.width - parent.spacing; height: back.height
             text: qsTranslate("AutomationPage", "Custom Toolset")
             font: Qt.font({family: tools.panel.controlFont.family, pixelSize: 15})
-            color: tools.colors["text.secondary"]; backgroundColor: tools.color
+            color: Theme.textSecondary; backgroundColor: tools.color
             originRoot: tools; rootOrigin: tools.screenOrigin
         }
     }
@@ -72,13 +72,13 @@ Rectangle {
             Basic.Label {
                 visible: tools.errorText.length > 0
                 text: tools.errorText
-                color: tools.colors["status.error"]
+                color: Theme.statusError
                 Accessible.role: Accessible.AlertMessage
             }
             Basic.Label {
                 visible: tools.controller.groups.length === 0
                 text: qsTranslate("AutomationPage", "No public tools available") + "\n" + qsTranslate("AutomationPage", "Public tools appear here when the automation manifest is ready")
-                color: tools.colors["text.primary"]
+                color: Theme.textPrimary
             }
             Repeater {
                 model: tools.controller.groups
@@ -91,7 +91,7 @@ Rectangle {
                     implicitHeight: groupItems.implicitHeight + 10
                     Controls.ScreenControlShape {
                         anchors.fill: parent
-                        fill: tools.colors["surface.panel"]; radius: 8
+                        fill: Theme.surfacePanel; radius: 8
                         originRoot: tools; rootOrigin: tools.screenOrigin
                     }
                     Column {
@@ -101,9 +101,9 @@ Rectangle {
                             width: parent.width; height: 34
                             Controls.ScreenLabel {
                                 width: Math.max(0, expand.x - 6); height: parent.height
-                                text: tools.settingValues["title." + group.modelData.id]
+                                text: tools.settingValues.get(Setting.GroupTitles)[group.modelData.id]
                                 font: Qt.font({family: tools.panel.controlFont.family, pixelSize: 13})
-                                color: tools.colors["text.primary"]; backgroundColor: tools.colors["surface.panel"]
+                                color: Theme.textPrimary; backgroundColor: Theme.surfacePanel
                                 originRoot: tools; rootOrigin: tools.screenOrigin
                             }
                             SettingsIconButton {
@@ -125,9 +125,10 @@ Rectangle {
                                 id: groupSwitch
                                 anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
                                 form: tools
-                                setting: ({key: "group." + group.modelData.id,
-                                           name: "automationCustomToolGroupSwitch_" + group.modelData.id,
-                                           label: tools.settingValues["title." + group.modelData.id],
+                                saved: tools.settingValues.get(Setting.GroupStates)[group.modelData.id]
+                                onChangeRequested: value => tools.controller.setGroupEnabled(group.modelData.id, value)
+                                setting: ({name: "automationCustomToolGroupSwitch_" + group.modelData.id,
+                                           label: tools.settingValues.get(Setting.GroupTitles)[group.modelData.id],
                                            help: qsTranslate("AutomationPage", "Enable or disable all tools in this group")})
                                 enabled: group.modelData.editable > 0
                             }
@@ -138,12 +139,12 @@ Rectangle {
                                 id: operation
                                 required property var modelData
                                 width: groupItems.width; height: 42
-                                SettingsStroke { width: parent.width; height: 8; form: tools; kind: SettingsControlStroke.Divider; inactive: tools.colors["border.subtle"] }
+                                SettingsStroke { width: parent.width; height: 8; form: tools; kind: SettingsControlStroke.Divider; inactive: Theme.borderSubtle }
                                 Controls.ScreenLabel {
                                     y: 8; width: Math.max(0, permission.x - 6); height: parent.height - y
                                     text: operation.modelData.id
                                     font: Qt.font({family: tools.panel.controlFont.family, pixelSize: 13})
-                                    color: tools.colors["text.primary"]; backgroundColor: tools.colors["surface.panel"]
+                                    color: Theme.textPrimary; backgroundColor: Theme.surfacePanel
                                     originRoot: tools; rootOrigin: tools.screenOrigin
                                 }
                                 SettingsSwitch {
@@ -151,7 +152,10 @@ Rectangle {
                                     anchors.right: parent.right
                                     y: 8 + (parent.height - 8 - height) / 2
                                     form: tools
-                                    setting: ({name: "automationCustomTool_" + operation.modelData.id, key: "tool." + operation.modelData.id, label: operation.modelData.id})
+                                    saved: tools.settingValues.get(Setting.ToolStates)[operation.modelData.id]
+                                    onChangeRequested: value => tools.controller.setToolEnabled(operation.modelData.id, value)
+                                    setting: ({name: "automationCustomTool_" + operation.modelData.id,
+                                               label: operation.modelData.id})
                                     enabled: !operation.modelData.intrinsic
                                 }
                             }

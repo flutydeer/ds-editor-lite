@@ -3,6 +3,7 @@
 #include "Controller/DocumentWorkflow/DocumentWorkflowController.h"
 #include "UI/Quick/TaskAppearance.h"
 
+#include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Utils/WindowFrameUtils.h>
 #include <lite/Tasking/Task.h>
 #include <lite/Tasking/TaskManager.h>
@@ -135,13 +136,13 @@ TaskWindow::TaskWindow(QWindow *owner) {
     retranslateUi();
     auto *model = new TaskListModel(this);
     auto *appearance = new TaskAppearance(*this);
-    const auto updateColors = [this, appearance] {
-        setColor(appearance->colors().value(QStringLiteral("surface.window")).value<QColor>());
+    const auto updateColors = [this] {
+        setColor(ThemeManager::instance()->semanticColor(ThemeToken::SurfaceWindow));
         if (isVisible())
             WindowFrameUtils::applyFrameEffects(*this);
     };
     updateColors();
-    connect(appearance, &TaskAppearance::appearanceChanged, this, updateColors);
+    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this, updateColors);
     setResizeMode(SizeRootObjectToView);
     setInitialProperties({{"taskModel", QVariant::fromValue<QAbstractItemModel *>(model)},
                           {"appearance", QVariant::fromValue(appearance)}});

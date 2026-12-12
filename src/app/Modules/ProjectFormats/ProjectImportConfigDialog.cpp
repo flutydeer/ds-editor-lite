@@ -3,7 +3,6 @@
 #include "Modules/ProjectConverters/MidiConfigPage.h"
 
 #include <QCoreApplication>
-#include <QGuiApplication>
 #include <QQuickItem>
 #include <QtMath>
 
@@ -56,12 +55,7 @@ void ProjectImportConfigDialog::setPage(ProjectImportConfigPage *page, const QSi
     auto *form = setFormSource(QUrl(QStringLiteral("qrc:/ui/ProjectImportForm.qml")),
                                {{"controller", QVariant::fromValue(page)},
                                 {"midi", qobject_cast<MidiConfigPage *>(page) != nullptr},
-                                {"batch", m_variant == Variant::BatchMidi},
-                                {"controlFont", QGuiApplication::font()},
-                                {"colors", dialogColors()},
-                                {"rootOrigin", QPointF{}}});
-    connect(this, &QuickFormDialog::dialogColorsChanged, form,
-            [this, form] { form->setProperty("colors", dialogColors()); });
+                                {"batch", m_variant == Variant::BatchMidi}});
     const auto formWidth = qCeil(form->property("minimumWidth").toReal());
     const auto formHeight = qCeil(form->property("minimumHeight").toReal());
     const int sideMargins = formMargins.left() + formMargins.right();

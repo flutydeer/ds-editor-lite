@@ -14,34 +14,32 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
-#include <QFontMetrics>
 #include <QJSValue>
 #include <QPointer>
 #include <QTimer>
-#include <algorithm>
 
 using AppOptionsGlobal::ProjectWindowMode;
 
 GeneralPage::GeneralPage(AppOptionsDialog *host) : OptionPageModel(host, AppOptionsGlobal::General) {
 }
 
-QVariantMap GeneralPage::values() const {
+OptionValues GeneralPage::values() const {
     const auto *settings = appOptions->general();
     return {
-        {"uiLanguage",      settings->uiLanguage                                               },
-        {"projectWindow",   int(settings->projectWindowMode)                                   },
-        {"singingLanguage", settings->defaultSingingLanguage                                   },
-        {"lyric",           settings->defaultLyricForLanguage(settings->defaultSingingLanguage)},
-        {"fingerDraw",      settings->drawParamWithFinger                                      },
-        {"autoRecovery",    settings->autoRecoveryEnabled                                     },
-        {"packagePaths",    settings->packageSearchPaths                                       },
-        {"gameDirectory",   settings->gameDir                                                  },
-        {"pitchModelPath",  settings->rmvpePath                                                },
-        {"libreSvipPath",   settings->libreSVIPPath                                            }
+        {Key::UiLanguage, settings->uiLanguage},
+        {Key::ProjectWindow, int(settings->projectWindowMode)},
+        {Key::SingingLanguage, settings->defaultSingingLanguage},
+        {Key::Lyric, settings->defaultLyricForLanguage(settings->defaultSingingLanguage)},
+        {Key::FingerDraw, settings->drawParamWithFinger},
+        {Key::AutoRecovery, settings->autoRecoveryEnabled},
+        {Key::PackagePaths, settings->packageSearchPaths},
+        {Key::GameDirectory, settings->gameDir},
+        {Key::PitchModelPath, settings->rmvpePath},
+        {Key::LibreSvipPath, settings->libreSVIPPath}
     };
 }
 
-QVariantMap GeneralPage::choices() const {
+OptionValues GeneralPage::choices() const {
     const QVariantList uiLanguages{
         choice(tr("Auto Detect"), UiLanguageManager::System),
         choice(QStringLiteral("English"), UiLanguageManager::English),
@@ -57,24 +55,14 @@ QVariantMap GeneralPage::choices() const {
     if (!current.isEmpty() && !AppGlobal::languageNames.contains(current))
         languages.append(choice(current, current));
     return {
-        {"uiLanguage",      uiLanguages },
-        {"projectWindow",   projectModes},
-        {"singingLanguage", languages   }
+        {Key::UiLanguage, uiLanguages},
+        {Key::ProjectWindow, projectModes},
+        {Key::SingingLanguage, languages}
     };
 }
 
-int GeneralPage::choiceWidth(const QString &key) const {
-    if (key != QStringLiteral("singingLanguage"))
-        return OptionPageModel::choiceWidth(key);
-    const QFontMetrics metrics(m_host->controlFont());
-    int width = 0;
-    for (const auto &entry : choices().value(key).toList())
-        width = std::max(width, metrics.horizontalAdvance(entry.toMap().value("text").toString()));
-    return width + 52;
-}
-
-bool GeneralPage::commit(const QString &key, const QVariant &value) {
-    if (key == QStringLiteral("autoRecovery") && !value.toBool() &&
+bool GeneralPage::commit(Setting::Key key, const QVariant &value) {
+    if (key == Key::AutoRecovery && !value.toBool() &&
         appOptions->general()->autoRecoveryEnabled) {
         const int pending = AutoRecover::storedBackupCount();
         if (pending > 0) {
@@ -92,11 +80,11 @@ bool GeneralPage::commit(const QString &key, const QVariant &value) {
     return apply(key, value);
 }
 
-bool GeneralPage::apply(const QString &key, const QVariant &value) {
+bool GeneralPage::apply(Setting::Key key, const QVariant &value) {
     auto *runtime = AppContext::instance<Automation::CoreRuntime>();
     if (!runtime)
         return fail(QCoreApplication::translate("AppOptionsDialog", "Settings are unavailable."));
-    if (key == QStringLiteral("packagePaths")) {
+    if (key == Key::PackagePaths) {
         const auto paths = value.metaType() == QMetaType::fromType<QJSValue>()
                                ? value.value<QJSValue>().toVariant().toStringList()
                                : value.toStringList();
@@ -107,23 +95,23 @@ bool GeneralPage::apply(const QString &key, const QVariant &value) {
     if (!snapshot)
         return fail(snapshot.getError().message);
     auto general = snapshot.get().general;
-    if (key == QStringLiteral("uiLanguage"))
+    if (key == Key::UiLanguage)
         general.uiLanguage = value.toString();
-    else if (key == QStringLiteral("projectWindow"))
+    else if (key == Key::ProjectWindow)
         general.projectWindowMode = static_cast<ProjectWindowMode>(value.toInt());
-    else if (key == QStringLiteral("singingLanguage"))
+    else if (key == Key::SingingLanguage)
         general.defaultSingingLanguage = value.toString();
-    else if (key == QStringLiteral("lyric"))
+    else if (key == Key::Lyric)
         general.defaultLyrics[general.defaultSingingLanguage] = value.toString();
-    else if (key == QStringLiteral("fingerDraw"))
+    else if (key == Key::FingerDraw)
         general.drawParamWithFinger = value.toBool();
-    else if (key == QStringLiteral("autoRecovery"))
+    else if (key == Key::AutoRecovery)
         general.autoRecoveryEnabled = value.toBool();
-    else if (key == QStringLiteral("gameDirectory"))
+    else if (key == Key::GameDirectory)
         general.gameDirectory = value.toString();
-    else if (key == QStringLiteral("pitchModelPath"))
+    else if (key == Key::PitchModelPath)
         general.pitchModelPath = value.toString();
-    else if (key == QStringLiteral("libreSvipPath"))
+    else if (key == Key::LibreSvipPath)
         general.libreSvipPath = value.toString();
     else
         return false;
@@ -136,7 +124,7 @@ bool GeneralPage::apply(const QString &key, const QVariant &value) {
         if (!remaining.isEmpty())
             emit writeFailed(tr("Could not delete backups"), remaining.join(u'\n'), true);
     }
-    if (key == QStringLiteral("uiLanguage") &&
+    if (key == Key::UiLanguage &&
         general.uiLanguage != snapshot.get().general.uiLanguage) {
         if (auto *manager = UiLanguageManager::instance())
             QTimer::singleShot(0, manager, [manager] {
@@ -147,20 +135,20 @@ bool GeneralPage::apply(const QString &key, const QVariant &value) {
     return true;
 }
 
-void GeneralPage::browse(const QString &key) {
-    if (key == QStringLiteral("packagePaths")) {
+void GeneralPage::browse(Setting::Key key) {
+    if (key == Key::PackagePaths) {
         OptionPageModel::browse(key);
         return;
     }
-    if (key == QStringLiteral("gameDirectory")) {
+    if (key == Key::GameDirectory) {
         WindowDialogs::chooseDirectory(
             m_host, QCoreApplication::translate("SettingsFileField", "Select a Folder"),
             QDir::currentPath(), [page = QPointer(this), key](const QString &path) {
                 if (page)
                     page->commit(key, path);
             });
-    } else if (key == QStringLiteral("pitchModelPath") || key == QStringLiteral("libreSvipPath")) {
-        const auto filter = key == QStringLiteral("pitchModelPath")
+    } else if (key == Key::PitchModelPath || key == Key::LibreSvipPath) {
+        const auto filter = key == Key::PitchModelPath
                                 ? tr("ONNX Files (*.onnx);;All Files (*)")
                                 : tr("Executable (*.exe)");
         WindowDialogs::chooseFiles(m_host, WindowDialogs::FileMode::OpenFile,
@@ -172,18 +160,18 @@ void GeneralPage::browse(const QString &key) {
     }
 }
 
-QStringList GeneralPage::droppedPaths(const QString &key, const QList<QUrl> &urls) const {
-    if (key == QStringLiteral("packagePaths"))
+QStringList GeneralPage::droppedPaths(Setting::Key key, const QList<QUrl> &urls) const {
+    if (key == Key::PackagePaths)
         return OptionPageModel::droppedPaths(key, urls);
     for (const auto &url : urls) {
         if (!url.isLocalFile())
             continue;
         const auto path = url.toLocalFile();
         const QFileInfo info(path);
-        if ((key == QStringLiteral("gameDirectory") && info.isDir()) ||
-            (key == QStringLiteral("pitchModelPath") && info.isFile() &&
+        if ((key == Key::GameDirectory && info.isDir()) ||
+            (key == Key::PitchModelPath && info.isFile() &&
              info.suffix().compare(QStringLiteral("onnx"), Qt::CaseInsensitive) == 0) ||
-            key == QStringLiteral("libreSvipPath")) {
+            key == Key::LibreSvipPath) {
             return {path};
         }
     }

@@ -909,21 +909,19 @@ void ParamCurveLayer::drawCurveTransformOverlay(QPainter *painter, TransformLabe
     const auto d = localX(bounds.d);
     const auto top = curveRect().top();
     const auto height = curveRect().height();
-    const auto semanticColor = [](const char *name) {
-        return ThemeManager::instance()->semanticColor(QString::fromLatin1(name));
-    };
+    const auto *theme = ThemeManager::instance();
 
     painter->save();
     painter->setClipRect(curveRect());
-    const auto shoulderColor = semanticColor("editor.transform.shoulderFill");
-    const auto targetColor = semanticColor("editor.transform.targetFill");
+    const auto shoulderColor = theme->semanticColor(ThemeToken::EditorTransformShoulderFill);
+    const auto targetColor = theme->semanticColor(ThemeToken::EditorTransformTargetFill);
     painter->fillRect(QRectF(c, top, a - c, height), shoulderColor);
     painter->fillRect(QRectF(a, top, b - a, height), targetColor);
     painter->fillRect(QRectF(b, top, d - b, height), shoulderColor);
 
     constexpr double boundaryPenWidth = 1.5;
-    const auto boundaryColor = semanticColor("editor.transform.boundary");
-    const auto boundaryHoverColor = semanticColor("editor.transform.boundaryHover");
+    const auto boundaryColor = theme->semanticColor(ThemeToken::EditorTransformBoundary);
+    const auto boundaryHoverColor = theme->semanticColor(ThemeToken::EditorTransformBoundaryHover);
     QPen boundaryPen(boundaryColor, boundaryPenWidth);
     int boundaryIndex = 0;
     for (const auto x : {c, a, b, d}) {
@@ -937,10 +935,10 @@ void ParamCurveLayer::drawCurveTransformOverlay(QPainter *painter, TransformLabe
     if (m_curveTransform.phase() == CurveTransform::Phase::Adjusting ||
         m_curveTransform.phase() == CurveTransform::Phase::Transforming) {
         const auto handle = curveTransformFactorHandleRect();
-        painter->setBrush(semanticColor("editor.transform.handleFill"));
-        painter->setPen(QPen(semanticColor("editor.transform.handleBorder"), boundaryPenWidth));
+        painter->setBrush(theme->semanticColor(ThemeToken::EditorTransformHandleFill));
+        painter->setPen(QPen(theme->semanticColor(ThemeToken::EditorTransformHandleBorder), boundaryPenWidth));
         painter->drawRoundedRect(handle, 4.0, 4.0);
-        const auto color = semanticColor("editor.transform.handleText");
+        const auto color = theme->semanticColor(ThemeToken::EditorTransformHandleText);
         const auto text = QString::number(qRound(m_curveTransform.factor() * 100.0)) + "%";
         if (label) {
             *label = {handle, color, text};

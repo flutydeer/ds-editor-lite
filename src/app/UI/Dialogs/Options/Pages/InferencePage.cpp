@@ -48,7 +48,7 @@ InferencePage::InferencePage(AppOptionsDialog *host, GpuDetector detector)
     startCacheScan();
 }
 
-QVariantMap InferencePage::values() const {
+OptionValues InferencePage::values() const {
     const auto *settings = appOptions->inference();
     const bool needsDevice = settings->executionProvider != QStringLiteral("CPU");
     const auto hint =
@@ -57,26 +57,26 @@ QVariantMap InferencePage::values() const {
             : tr("GPUs with less than %L1 GiB VRAM are hidden")
                   .arg(static_cast<double>(kMinGpuVramBytes) / (1024 * 1024 * 1024), 0, 'f', 0);
     return {
-        {"provider",   settings->executionProvider                                },
-        {"gpu",        settings->selectedGpuId                                    },
-        {"gpuVisible", needsDevice                                                },
-        {"gpuEnabled", needsDevice && !m_devices.isEmpty() && !m_detecting        },
-        {"gpuHelp",    hint                                                       },
-        {"sampling",   settings->samplingSteps                                    },
-        {"depth",      settings->depth                                            },
-        {"vocoder",    settings->runVocoderOnCpu                                  },
-        {"automatic",  settings->autoStartInfer                                   },
-        {"lookahead",  settings->playbackLookaheadSeconds                         },
-        {"smooth",     settings->pitch_smooth_kernel_size                         },
-        {"capacity",   settings->singerSessionCacheCapacity                       },
-        {"timeout",    settings->singerSessionIdleTimeoutSeconds                  },
-        {"cacheText",  cacheDescription()                                         },
-        {"canScan",    m_scanState == ScanState::Ready                            },
-        {"canClean",   m_scanState == ScanState::Ready && !m_cache.files.isEmpty()}
+        {Key::Provider, settings->executionProvider},
+        {Key::Gpu, settings->selectedGpuId},
+        {Key::GpuVisible, needsDevice},
+        {Key::GpuEnabled, needsDevice && !m_devices.isEmpty() && !m_detecting},
+        {Key::GpuHelp, hint},
+        {Key::Sampling, settings->samplingSteps},
+        {Key::Depth, settings->depth},
+        {Key::Vocoder, settings->runVocoderOnCpu},
+        {Key::Automatic, settings->autoStartInfer},
+        {Key::Lookahead, settings->playbackLookaheadSeconds},
+        {Key::Smooth, settings->pitch_smooth_kernel_size},
+        {Key::Capacity, settings->singerSessionCacheCapacity},
+        {Key::Timeout, settings->singerSessionIdleTimeoutSeconds},
+        {Key::CacheText, cacheDescription()},
+        {Key::CanScan, m_scanState == ScanState::Ready},
+        {Key::CanClean, m_scanState == ScanState::Ready && !m_cache.files.isEmpty()}
     };
 }
 
-QVariantMap InferencePage::choices() const {
+OptionValues InferencePage::choices() const {
     QVariantList providers;
     for (const auto provider :
          {ExecutionProvider::Cpu, ExecutionProvider::DirectML, ExecutionProvider::Cuda}) {
@@ -116,11 +116,11 @@ QVariantMap InferencePage::choices() const {
     timeouts.append(
         choice(tr("Unlimited"), InferenceOption::kSingerSessionIdleTimeoutUnlimitedSeconds));
     return {
-        {"provider", providers },
-        {"gpu",      devices   },
-        {"sampling", sampling  },
-        {"capacity", capacities},
-        {"timeout",  timeouts  }
+        {Key::Provider, providers},
+        {Key::Gpu, devices},
+        {Key::Sampling, sampling},
+        {Key::Capacity, capacities},
+        {Key::Timeout, timeouts}
     };
 }
 
@@ -148,16 +148,16 @@ void InferencePage::applyGpuList(QList<GpuInfo> devices) {
     m_detecting = false;
     emit labelsChanged();
     emit valuesChanged();
-    if (m_devices.isEmpty() && save(QStringLiteral("provider"), QStringLiteral("CPU"), false))
+    if (m_devices.isEmpty() && save(Key::Provider, QStringLiteral("CPU"), false))
         Toast::show(
             tr("No available GPU found. The execution provider has been switched back to CPU."));
 }
 
-bool InferencePage::commit(const QString &key, const QVariant &value) {
+bool InferencePage::commit(Setting::Key key, const QVariant &value) {
     return save(key, value, true);
 }
 
-bool InferencePage::save(const QString &key, const QVariant &value, bool prompt) {
+bool InferencePage::save(Setting::Key key, const QVariant &value, bool prompt) {
     auto *runtime = AppContext::instance<Automation::CoreRuntime>();
     if (!runtime)
         return fail(QCoreApplication::translate("AppOptionsDialog", "Settings are unavailable."));
@@ -165,9 +165,9 @@ bool InferencePage::save(const QString &key, const QVariant &value, bool prompt)
     if (!snapshot)
         return fail(snapshot.getError().message);
     auto settings = snapshot.get().inference;
-    if (key == QStringLiteral("provider"))
+    if (key == Key::Provider)
         settings.executionProvider = value.toString();
-    else if (key == QStringLiteral("gpu")) {
+    else if (key == Key::Gpu) {
         if (m_detecting || m_devices.isEmpty())
             return false;
         const auto id = value.toString();
@@ -176,25 +176,25 @@ bool InferencePage::save(const QString &key, const QVariant &value, bool prompt)
             return false;
         settings.selectedGpuId = id;
         settings.selectedGpuIndex = id.isEmpty() ? -1 : found->index;
-    } else if (key == QStringLiteral("sampling")) {
+    } else if (key == Key::Sampling) {
         bool ok = false;
         const int steps = QLocale().toInt(value.toString(), &ok);
         if (!ok || steps < 1 || steps > 1000)
             return false;
         settings.samplingSteps = steps;
-    } else if (key == QStringLiteral("depth"))
+    } else if (key == Key::Depth)
         settings.depth = value.toDouble();
-    else if (key == QStringLiteral("vocoder"))
+    else if (key == Key::Vocoder)
         settings.runVocoderOnCpu = value.toBool();
-    else if (key == QStringLiteral("automatic"))
+    else if (key == Key::Automatic)
         settings.autoStartInference = value.toBool();
-    else if (key == QStringLiteral("lookahead"))
+    else if (key == Key::Lookahead)
         settings.playbackLookaheadSeconds = value.toInt();
-    else if (key == QStringLiteral("smooth"))
+    else if (key == Key::Smooth)
         settings.pitchSmoothKernelSize = value.toInt();
-    else if (key == QStringLiteral("capacity"))
+    else if (key == Key::Capacity)
         settings.singerSessionCacheCapacity = value.toInt();
-    else if (key == QStringLiteral("timeout"))
+    else if (key == Key::Timeout)
         settings.singerSessionIdleTimeoutSeconds = value.toInt();
     else
         return false;
@@ -231,12 +231,12 @@ void InferencePage::startCacheScan() {
         QtConcurrent::run(InferCacheUtils::scanCache, appOptions->inference()->cacheDirectory));
 }
 
-void InferencePage::trigger(const QString &key) {
-    if (key == QStringLiteral("cacheFolder"))
+void InferencePage::trigger(Setting::Key key) {
+    if (key == Key::CacheFolder)
         QM::reveal(appOptions->inference()->cacheDirectory);
-    else if (key == QStringLiteral("cacheScan") && m_scanState == ScanState::Ready)
+    else if (key == Key::CacheScan && m_scanState == ScanState::Ready)
         startCacheScan();
-    else if (key == QStringLiteral("cacheClean") && m_scanState == ScanState::Ready &&
+    else if (key == Key::CacheClean && m_scanState == ScanState::Ready &&
              !m_cache.files.isEmpty())
         confirmCleanCache();
 }

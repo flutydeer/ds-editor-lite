@@ -70,17 +70,17 @@ EnvelopeCurveView::EnvelopeCurveView(QQuickItem *parent) : QQuickPaintedItem(par
     setSmooth(false);
     auto *theme = ThemeManager::instance();
     const auto applyTheme = [this, theme] {
-        m_panelColor = theme->semanticColor(QStringLiteral("surface.sunken"));
-        m_curveColor = theme->semanticColor(QStringLiteral("accent.default"));
-        m_gridColor = theme->semanticColor(QStringLiteral("midi.envelope.grid"));
+        m_panelColor = theme->semanticColor(ThemeToken::SurfaceSunken);
+        m_curveColor = theme->semanticColor(ThemeToken::AccentDefault);
+        m_gridColor = theme->semanticColor(ThemeToken::MidiEnvelopeGrid);
         if (!m_gridColor.isValid())
-            m_gridColor = theme->semanticColor(QStringLiteral("timeline.ruler.subdivisionTo"));
-        m_gridMajorColor = theme->semanticColor(QStringLiteral("midi.envelope.majorGrid"));
+            m_gridColor = theme->semanticColor(ThemeToken::TimelineRulerSubdivisionTo);
+        m_gridMajorColor = theme->semanticColor(ThemeToken::MidiEnvelopeMajorGrid);
         if (!m_gridMajorColor.isValid())
-            m_gridMajorColor = theme->semanticColor(QStringLiteral("timeline.ruler.beatTick"));
-        m_labelColor = theme->semanticColor(QStringLiteral("text.secondary"));
-        m_handleFillColor = theme->semanticColor(QStringLiteral("surface.panel"));
-        m_handleActiveColor = theme->semanticColor(QStringLiteral("text.emphasis"));
+            m_gridMajorColor = theme->semanticColor(ThemeToken::TimelineRulerBeatTick);
+        m_labelColor = theme->semanticColor(ThemeToken::TextSecondary);
+        m_handleFillColor = theme->semanticColor(ThemeToken::SurfacePanel);
+        m_handleActiveColor = theme->semanticColor(ThemeToken::TextEmphasis);
         update();
     };
     if (theme) {

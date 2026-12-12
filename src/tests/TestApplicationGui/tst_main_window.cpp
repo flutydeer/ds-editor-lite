@@ -309,22 +309,6 @@ namespace {
         QTRY_VERIFY((label = trackNameLabel(trackList)));
         replaceInlineText(label, TestSupport::quickCenter(label), text);
     }
-
-    void clickPanelTab(BottomPanelView &panel, const QString &name) {
-        auto *tabs = panel.titleBar();
-        int index = -1;
-        for (int i = 0; i < tabs->tabCount(); ++i) {
-            if (tabs->tabText(i) == name)
-                index = i;
-        }
-        QVERIFY(index >= 0);
-        const auto rect = tabs->tabRect(index);
-        QVERIFY(rect.isValid());
-        auto *root = tabs->quickContent();
-        auto *window = root->window();
-        const auto point = window->mapFromGlobal(root->mapToGlobal(rect.center())).toPoint();
-        QTest::mouseClick(window, Qt::LeftButton, Qt::NoModifier, point);
-    }
 }
 
 void ApplicationGuiTests::cancelingMainWindowClosePreservesTheEditableDocument_data() {
@@ -2293,6 +2277,8 @@ void ApplicationGuiTests::detachedBottomPanelReattachesWithItsEditingContext() {
     auto &window = *host->window;
     auto *bottom = window.findChild<BottomPanelView *>();
     QVERIFY(bottom);
+    auto *editTab = TestSupport::panelTab(*bottom->titleBar(), bottom->currentPageName());
+    QVERIFY(editTab && QAccessible::queryAccessibleInterface(editTab)->state().selected);
     auto *workspace = &window;
     QVERIFY(window.setPianoRollEditMode(EditorViewGlobal::DrawPitch));
     const auto before = context->m_coreRuntime->documentVersion();
@@ -2318,9 +2304,9 @@ void ApplicationGuiTests::detachedBottomPanelReattachesWithItsEditingContext() {
     QVERIFY(mix);
     QPointer<QQuickItem> mixer = mix->quickContent();
     QVERIFY(mixer && !mixer->isVisible());
-    clickPanelTab(*bottom, mix->tabName());
-    if (QTest::currentTestFailed())
-        return;
+    auto *mixTab = TestSupport::panelTab(*bottom->titleBar(), mix->tabName());
+    QVERIFY(mixTab);
+    QTest::mouseClick(detached, Qt::LeftButton, Qt::NoModifier, TestSupport::quickCenter(mixTab));
     QCOMPARE(bottom->currentPageId(), QStringLiteral("MixConsole"));
     QVERIFY(mixer && mixer->isVisible());
     QCOMPARE(mixer->window(), floatingWorkspace);
@@ -2338,9 +2324,8 @@ void ApplicationGuiTests::detachedBottomPanelReattachesWithItsEditingContext() {
     QCOMPARE(mixer->window(), workspace);
     QVERIFY(workspace->editorPane()->isAncestorOf(canvas));
     QCOMPARE(bottom->currentPageId(), QStringLiteral("MixConsole"));
-    auto *strip = bottom->titleBar()->quickContent()->property("tabStrip").value<QQuickItem *>();
-    QQuickItem *mixTab = nullptr;
-    QVERIFY(strip && QMetaObject::invokeMethod(strip, "tabAt", qReturnArg(mixTab), 1) && mixTab);
+    mixTab = TestSupport::panelTab(*bottom->titleBar(), mix->tabName());
+    QVERIFY(mixTab && QAccessible::queryAccessibleInterface(mixTab)->state().selected);
     window.requestActivate();
     mixTab->forceActiveFocus(Qt::TabFocusReason);
     QTRY_VERIFY(mixTab->hasActiveFocus());

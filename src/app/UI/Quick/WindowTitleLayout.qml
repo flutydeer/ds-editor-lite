@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import QtQuick.Layouts
 import "ScreenGeometry.js" as Geometry
 
@@ -11,7 +12,7 @@ Item {
     property int iconInset: 0
     property bool mirrored: Qt.application.layoutDirection === Qt.RightToLeft
     readonly property point sceneOrigin: Geometry.screenOrigin(bar, null, Qt.point(0, 0))
-    property color dividerColor
+    readonly property color dividerColor: Theme.borderSubtle
     property real lineWidth: 1
     property real lineMargin: 12
     readonly property real dividerWidth: 8
@@ -72,7 +73,9 @@ Item {
             windowOrigin: Geometry.screenOrigin(menu, bar, bar.sceneOrigin)
         }
     }
-    function createMenuStrip(): Item { return inlineMenu.createObject(menu) }
+    function createMenuStrip(controller: QtObject): Item {
+        return inlineMenu.createObject(menu, {controller: controller})
+    }
 
     Component {
         id: inlineCaption

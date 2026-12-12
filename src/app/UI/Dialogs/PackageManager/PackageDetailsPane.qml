@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import "qrc:/ui" as Ui
 
 Item {
@@ -8,8 +9,7 @@ Item {
     required property font controlFont
     required property Item originRoot
     required property point rootOrigin
-    readonly property var colors: controller.packageColors
-    readonly property color surface: colors["surface.window"]
+    readonly property color surface: Theme.surfaceWindow
     readonly property var selectedPackage: controller.packageDetails
     readonly property bool hasPackage: selectedPackage.id !== undefined
     readonly property real minimumWidth: Math.max(240, actions.implicitWidth + 152)
@@ -29,7 +29,7 @@ Item {
         text: qsTranslate("PackageManagerDialog", "Select a package to view details")
         font: pane.controlFont
         horizontalAlignment: Qt.AlignHCenter
-        color: pane.colors["control.foreground.disabled"]
+        color: Theme.controlForegroundDisabled
         backgroundColor: pane.surface
         originRoot: pane.originRoot
         rootOrigin: pane.rootOrigin
@@ -61,7 +61,7 @@ Item {
                     height: implicitHeight
                     text: pane.selectedPackage.id ?? ""
                     font: pane.labelFont(24)
-                    color: pane.colors["text.emphasis"]
+                    color: Theme.textEmphasis
                     backgroundColor: pane.surface
                     elide: Qt.ElideRight
                     originRoot: pane.originRoot
@@ -114,7 +114,7 @@ Item {
                 anchors.bottom: parent.bottom
                 width: parent.width
                 height: 1
-                color: pane.colors["border.subtle"]
+                color: Theme.borderSubtle
             }
         }
 
@@ -154,7 +154,6 @@ Item {
 
         Ui.ViewportOverlayBar {
             viewport: scroll
-            menuColors: pane.colors
             originRoot: pane.originRoot
             rootOrigin: pane.rootOrigin
         }
@@ -163,7 +162,7 @@ Item {
     component DescriptionLabel: Ui.ScreenLabel {
         height: implicitHeight
         font: pane.labelFont(13)
-        color: pane.colors["control.foreground.disabled"]
+        color: Theme.controlForegroundDisabled
         backgroundColor: pane.surface
         elide: Qt.ElideRight
         originRoot: pane.originRoot
@@ -173,7 +172,6 @@ Item {
     }
 
     component ActionButton: Ui.ThemedTextButton {
-        colors: pane.colors
         font: pane.controlFont
         originRoot: pane.originRoot
         rootOrigin: pane.rootOrigin
@@ -188,7 +186,7 @@ Item {
         required property string title
         required property string text
         required property bool rich
-        readonly property color fill: pane.colors["surface.panel"]
+        readonly property color fill: Theme.surfacePanel
         // Keep the native-font raster for small labels. Tall text and backgrounds
         // use scene-graph primitives so a long document needs no oversized texture.
         readonly property bool useQuickText: rich || plain.implicitHeight > 512
@@ -201,7 +199,7 @@ Item {
             height: implicitHeight
             text: card.title
             font: pane.labelFont(15)
-            color: pane.colors["text.secondary"]
+            color: Theme.textSecondary
             backgroundColor: pane.surface
             originRoot: pane.originRoot
             rootOrigin: pane.rootOrigin
@@ -238,7 +236,7 @@ Item {
                 text: card.rich ? "" : card.text
                 wrap: true
                 font: pane.controlFont
-                color: pane.colors["text.primary"]
+                color: Theme.textPrimary
                 backgroundColor: card.fill
                 originRoot: pane.originRoot
                 rootOrigin: pane.rootOrigin
@@ -256,7 +254,7 @@ Item {
                 renderType: Text.NativeRendering
                 wrapMode: Text.WordWrap
                 font: pane.controlFont
-                color: pane.colors["text.primary"]
+                color: Theme.textPrimary
             }
         }
     }

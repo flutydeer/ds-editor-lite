@@ -14,9 +14,7 @@
 #include "UI/Quick/ScreenControlRaster.h"
 #include "UI/Utils/EditorQmlEngine.h"
 
-#include <lite/GUI/Theme/ThemeManager.h>
 #include <QFont>
-#include <QGuiApplication>
 #include <QQmlComponent>
 #include <QQuickItem>
 #include <QRectF>
@@ -82,13 +80,6 @@ ClipEditorView::ClipEditorView(QObject *parent) : TabPanelPage(parent) {
     m_quickContent->setParent(this);
     m_editorSlot = m_quickContent->property("editorSlot").value<QQuickItem *>();
     connect(m_quickContent, &QQuickItem::parentChanged, this, &ClipEditorView::refreshPresentation);
-    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
-            &ClipEditorView::updateQuickPlaceholder);
-    connect(&sharedEditorQmlEngine(), &EditorQmlEngine::languageChanged, this,
-            &ClipEditorView::updateQuickPlaceholder);
-    connect(&sharedEditorQmlEngine(), &EditorQmlEngine::interfaceFontChanged, this,
-            &ClipEditorView::updateQuickPlaceholder);
-    updateQuickPlaceholder();
 
     connect(m_toolbarView, &ClipEditorToolBarView::editModeChanged,
             m_pianoRollEditorView->pianoRollView(), &PianoRollView::onEditModeChanged);
@@ -127,18 +118,6 @@ void ClipEditorView::refreshPresentation() {
         m_pianoRollEditorView->attachQuickPresentation(nullptr);
         m_audioView->attachQuickPresentation(audio ? slot : nullptr);
     }
-}
-
-void ClipEditorView::updateQuickPlaceholder() const {
-    if (!m_quickContent)
-        return;
-    const auto *theme = ThemeManager::instance();
-    auto placeholderFont = QGuiApplication::font();
-    placeholderFont.setPixelSize(14);
-    m_quickContent->setProperty("placeholderText", tr("Please select a clip to edit"));
-    m_quickContent->setProperty("placeholderFont", placeholderFont);
-    m_quickContent->setProperty(
-        "placeholderColor", theme->semanticColor(QStringLiteral("control.foreground.disabled")));
 }
 
 PianoRollViewState ClipEditorView::viewState() const {

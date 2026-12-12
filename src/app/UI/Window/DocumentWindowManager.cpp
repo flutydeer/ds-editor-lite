@@ -3,6 +3,7 @@
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
 #include "Automation/Public/PublicAutomationHostAdapter.h"
+#include "Bootstrap/Restarter.h"
 #include "Bootstrap/WindowPlacement.h"
 #include "Controller/DocumentWorkflow/DocumentWorkflowPathUtils.h"
 #include "MainWindow.h"
@@ -574,7 +575,7 @@ TerminationRequestResult DocumentWindowManager::terminate(TerminationMode mode,
         }
         taskManager->terminateAllTasks();
         if (mode == TerminationMode::Restart)
-            QCoreApplication::instance()->setProperty("restart", true);
+            Restarter::requestRestart();
         // Retired windows keep their contexts until outstanding task callbacks have finished.
         if (m_documents.empty())
             QTimer::singleShot(0, this, [] { QCoreApplication::exit(0); });

@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import DsEditor.Options
 import ".."
 import "../options"
@@ -26,7 +27,7 @@ Item {
         height: 8
         form: row.form
         kind: SettingsControlStroke.Divider
-        inactive: row.form.colors["border.subtle"]
+        inactive: Theme.borderSubtle
         visible: row.divider
     }
     ScreenLabel {
@@ -39,8 +40,8 @@ Item {
         mnemonicFlags: platformMnemonicFlags
         elide: Qt.ElideNone
         font: row.form.labelFont(13)
-        color: row.form.colors["text.primary"]
-        backgroundColor: row.form.colors["surface.panel"]
+        color: Theme.textPrimary
+        backgroundColor: Theme.surfacePanel
         originRoot: row.form
         rootOrigin: row.form.rootOrigin
     }
@@ -53,8 +54,8 @@ Item {
         visible: row.description.length > 0
         text: row.description
         font: row.form.labelFont(12)
-        color: row.form.colors["text.secondary"]
-        backgroundColor: row.form.colors["surface.panel"]
+        color: Theme.textSecondary
+        backgroundColor: Theme.surfacePanel
         originRoot: row.form
         rootOrigin: row.form.rootOrigin
         wrap: true

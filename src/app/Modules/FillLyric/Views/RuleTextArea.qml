@@ -1,11 +1,11 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import "qrc:/ui" as Ui
 
 Ui.ScreenControlShape {
     id: frame
-    required property var colors
     required property font controlFont
     property alias editorName: input.objectName
     property alias text: input.text
@@ -13,12 +13,11 @@ Ui.ScreenControlShape {
     property alias placeholderText: input.placeholderText
     property string accessibleName
     signal edited(string value)
-    fill: colors["surface.input"]
-    stroke: colors["control.border.default"]
+    fill: Theme.surfaceInput
+    stroke: Theme.controlBorderDefault
     Ui.FormScrollView {
         anchors.fill: parent
         anchors.margins: 3
-        colors: frame.colors
         Basic.TextArea {
             id: input
             Accessible.name: frame.accessibleName
@@ -29,10 +28,10 @@ Ui.ScreenControlShape {
             wrapMode: TextEdit.Wrap
             textFormat: TextEdit.PlainText
             renderType: Text.NativeRendering
-            color: frame.colors["text.primary"]
+            color: Theme.textPrimary
             placeholderTextColor: Qt.rgba(color.r, color.g, color.b, 0.5)
-            selectedTextColor: frame.colors["selection.text"]
-            selectionColor: frame.colors["selection.textFill"]
+            selectedTextColor: Theme.selectionText
+            selectionColor: Theme.selectionTextFill
             padding: 4; leftPadding: 4
             background: null
             onTextEdited: frame.edited(text)

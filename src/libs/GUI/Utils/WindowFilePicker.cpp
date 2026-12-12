@@ -30,21 +30,20 @@ namespace WindowDialogs {
         QVariantMap pickerColors() {
             const auto *theme = ThemeManager::instance();
             const auto palette = QGuiApplication::palette();
-            const auto color = [&](const char *token, QPalette::ColorRole role,
+            const auto color = [&](ThemeToken token, QPalette::ColorRole role,
                                    QPalette::ColorGroup group = QPalette::Active) {
-                const auto value = theme->semanticColor(QString::fromLatin1(token));
-                return value.isValid() ? value : palette.color(group, role);
+                return theme->semanticColor(token, palette.color(group, role));
             };
-            return {{"window", color("surface.window", QPalette::Window)},
-                    {"base", color("surface.panel", QPalette::Base)},
-                    {"raised", color("surface.raised", QPalette::Light)},
-                    {"button", color("control.fill.default", QPalette::Button)},
-                    {"text", color("text.primary", QPalette::Text)},
-                    {"secondaryText", color("text.secondary", QPalette::PlaceholderText)},
-                    {"disabledText", color("control.foreground.disabled", QPalette::Text, QPalette::Disabled)},
-                    {"border", color("border.default", QPalette::Mid)},
-                    {"shadow", color("shadow.popup", QPalette::Shadow)},
-                    {"selectionFill", color("selection.fill", QPalette::Highlight)}};
+            return {{"window", color(ThemeToken::SurfaceWindow, QPalette::Window)},
+                    {"base", color(ThemeToken::SurfacePanel, QPalette::Base)},
+                    {"raised", color(ThemeToken::SurfaceRaised, QPalette::Light)},
+                    {"button", color(ThemeToken::ControlFillDefault, QPalette::Button)},
+                    {"text", color(ThemeToken::TextPrimary, QPalette::Text)},
+                    {"secondaryText", color(ThemeToken::TextSecondary, QPalette::PlaceholderText)},
+                    {"disabledText", color(ThemeToken::ControlForegroundDisabled, QPalette::Text, QPalette::Disabled)},
+                    {"border", color(ThemeToken::BorderDefault, QPalette::Mid)},
+                    {"shadow", color(ThemeToken::ShadowPopup, QPalette::Shadow)},
+                    {"selectionFill", color(ThemeToken::SelectionFill, QPalette::Highlight)}};
         }
 
         class FilePicker final : public QObject {
@@ -307,8 +306,19 @@ namespace WindowDialogs {
             bool m_done = false;
         };
 
+        QObject *pickerLifetime() {
+            // A queued selection may outlive the event loop. Release any remaining Quick
+            // windows before QGuiApplication tears down its window system.
+            static std::unique_ptr<QObject> owner;
+            if (!owner) {
+                owner = std::make_unique<QObject>();
+                qAddPostRoutine([] { owner.reset(); });
+            }
+            return owner.get();
+        }
+
         void openPicker(FilePicker *picker, std::function<void(const FileSelection &)> callback) {
-            picker->setParent(qGuiApp);
+            picker->setParent(pickerLifetime());
             QObject::connect(picker, &FilePicker::finished, picker, [picker, callback = std::move(callback)] {
                 const SingletonRegistry::Scope scope(picker->context());
                 const auto selection = picker->takeSelection();

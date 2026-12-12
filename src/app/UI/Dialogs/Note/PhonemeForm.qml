@@ -1,5 +1,8 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
+import "qrc:/ui/ScreenGeometry.js" as Geometry
+import DsEditor.Theme
 import QtQuick.Layouts
 import QtQuick.Controls.Basic as Basic
 
@@ -8,10 +11,10 @@ FocusScope {
     objectName: "phonemeForm"
     focus: true
     required property var controller
-    required property font controlFont
+    readonly property font controlFont: ScreenControlStyle.controlFont
     required property string noteLanguage
     required property var languageCodes
-    required property point rootOrigin
+    readonly property point rootOrigin: Geometry.sceneOrigin(form)
     readonly property int formSpacing: 6
     readonly property int preferredRowButtonWidth: 60
     readonly property int rowButtonInset: 1
@@ -19,7 +22,6 @@ FocusScope {
     readonly property string deleteText: qsTranslate("PhonemeNameItemView", "Delete")
     readonly property real insertButtonWidth: rowButtonWidth(insertMetrics)
     readonly property real deleteButtonWidth: rowButtonWidth(deleteMetrics)
-    readonly property var colors: controller.dialogColors
     implicitWidth: 400 + insertButtonWidth + deleteButtonWidth - 2 * preferredRowButtonWidth
     implicitHeight: 192 + formSpacing + 28
     FontMetrics { id: fontMetrics; font: form.controlFont }
@@ -35,10 +37,9 @@ FocusScope {
     }
 
     component FormButton: ThemedTextButton {
-        colors: form.colors
         originRoot: form
         rootOrigin: form.rootOrigin
-        underlyingColor: form.colors["surface.window"]
+        underlyingColor: Theme.surfaceWindow
         underlay: outlined ? "transparent" : fill
         font: form.controlFont
         outlined: false
@@ -55,7 +56,6 @@ FocusScope {
         FormScrollView {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            colors: form.colors
             ListView {
                 id: phones
                 objectName: "phonemeRows"
@@ -89,7 +89,7 @@ FocusScope {
                     Rectangle {
                         anchors.fill: parent
                         radius: 6
-                        color: hover.hovered ? form.colors["control.fill.default"] : "transparent"
+                        color: hover.hovered ? Theme.controlFillDefault : "transparent"
                     }
                     Row {
                         id: fields
@@ -105,10 +105,9 @@ FocusScope {
                             objectName: "phoneLanguage"
                             width: fields.inputWidth - nameField.width
                             height: 24
-                            colors: form.colors
                             originRoot: form
                             rootOrigin: form.rootOrigin
-                            underlyingColor: form.colors["surface.window"]
+                            underlyingColor: Theme.surfaceWindow
                             font: form.controlFont
                             model: form.controller.languageLabels
                             currentIndex: form.languageCodes.indexOf(phone.model.language)
@@ -125,10 +124,9 @@ FocusScope {
                                                                       - language.leftPadding - language.rightPadding
                             width: Math.min(fields.inputWidth, Math.max(48, Math.min(80, spaceAfterLanguage)))
                             height: 24
-                            colors: form.colors
                             originRoot: form
                             rootOrigin: form.rootOrigin
-                            underlyingColor: form.colors["surface.window"]
+                            underlyingColor: Theme.surfaceWindow
                             font: form.controlFont
                             text: phone.model.phoneName
                             onTextEdited: phone.model.phoneName = text
@@ -142,7 +140,6 @@ FocusScope {
                                 objectName: "phoneOnset"
                                 y: Math.floor((parent.height - height) / 2)
                                 text: qsTranslate("PhonemeNameItemView", "Onset")
-                                colors: form.colors
                                 originRoot: form
                                 rootOrigin: form.rootOrigin
                                 font: form.controlFont
@@ -201,7 +198,6 @@ FocusScope {
         id: rowMenu
         objectName: "phoneRowMenu"
         property int phoneIndex: -1
-        colors: form.colors
         controlFont: form.controlFont
         function insert(offset: int) {
             const row = phones.itemAtIndex(phoneIndex)
@@ -210,17 +206,17 @@ FocusScope {
         }
         QuickMenuChoice {
             text: qsTranslate("PhonemeEditorDialog", "Insert Above")
-            colors: form.colors; menuFont: form.controlFont
+            menuFont: form.controlFont
             onTriggered: rowMenu.insert(0)
         }
         QuickMenuChoice {
             text: qsTranslate("PhonemeEditorDialog", "Insert Below")
-            colors: form.colors; menuFont: form.controlFont
+            menuFont: form.controlFont
             onTriggered: rowMenu.insert(1)
         }
         QuickMenuChoice {
             text: qsTranslate("PhonemeNameItemView", "Delete")
-            colors: form.colors; menuFont: form.controlFont
+            menuFont: form.controlFont
             onTriggered: form.controller.phones.removeItem(rowMenu.phoneIndex)
         }
     }

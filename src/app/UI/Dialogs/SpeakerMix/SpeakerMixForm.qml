@@ -1,5 +1,8 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
+import "qrc:/ui/ScreenGeometry.js" as Geometry
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import "qrc:/ui" as Ui
 
@@ -9,11 +12,10 @@ FocusScope {
     focus: true
     required property QtObject editor
     required property var sources
-    required property font controlFont
-    required property point rootOrigin
+    readonly property font controlFont: ScreenControlStyle.controlFont
+    readonly property point rootOrigin: Geometry.sceneOrigin(form)
     readonly property alias mixBarSlot: barSlot
-    readonly property var colors: editor.mixColors
-    readonly property color surface: colors["surface.window"]
+    readonly property color surface: Theme.surfaceWindow
     implicitWidth: 424
     implicitHeight: toolbar.height + tags.height + 36 + 192 + barSlot.height
 
@@ -25,7 +27,6 @@ FocusScope {
     component Button: Ui.ThemedTextButton {
         id: action
         implicitWidth: contentItem.implicitWidth + 24
-        colors: form.colors
         originRoot: form
         rootOrigin: form.rootOrigin
         underlyingColor: Qt.tint(form.surface, fill)
@@ -50,7 +51,6 @@ FocusScope {
             id: presets
             objectName: "mixPresets"
             width: Math.max(0, toolbar.width - save.width - more.width - 12)
-            colors: form.colors
             originRoot: form
             rootOrigin: form.rootOrigin
             underlyingColor: form.surface
@@ -75,9 +75,9 @@ FocusScope {
                 id: menu
                 objectName: "mixMenu"
                 popupType: Basic.Popup.Item
-                palette.window: form.colors["surface.popup"]
-                palette.windowText: form.colors["text.primary"]
-                palette.highlight: form.colors["selection.fill"]
+                palette.window: Theme.surfacePopup
+                palette.windowText: Theme.textPrimary
+                palette.highlight: Theme.selectionFill
                 font: form.controlFont
                 Basic.MenuItem {
                     objectName: "mixInitialize"
@@ -136,16 +136,16 @@ FocusScope {
                     implicitHeight: 30
                     implicitWidth: tagLabel.implicitWidth + 26
                     readonly property color fill: hovered ?
-                        form.colors[selected ? "accent.subtle" : "control.fill.hover"] : "transparent"
+                        (selected ? Theme.accentSubtle : Theme.controlFillHover) : "transparent"
                     contentItem: Ui.ScreenLabel {
                         id: tagLabel
                         text: tag.text
                         font: tag.font
                         horizontalAlignment: Qt.AlignHCenter
                         originRoot: form; rootOrigin: form.rootOrigin
-                        color: form.colors[tag.selected ? (tag.hovered ? "accent.hover" : "accent.default")
-                                                       : "control.foreground.default"]
-                        backgroundColor: Qt.tint(Qt.tint(form.surface, tag.hovered ? form.colors["control.fill.hover"] : "transparent"), tag.fill)
+                        color: tag.selected ? (tag.hovered ? Theme.accentHover : Theme.accentDefault)
+                                                       : Theme.controlForegroundDefault
+                        backgroundColor: Qt.tint(Qt.tint(form.surface, tag.hovered ? Theme.controlFillHover : "transparent"), tag.fill)
                     }
                     background: Item {
                         Repeater {
@@ -154,9 +154,9 @@ FocusScope {
                                 required property int index
                                 anchors.fill: parent
                                 originRoot: form; rootOrigin: form.rootOrigin
-                                fill: index === 0 ? (tag.hovered ? form.colors["control.fill.hover"] : "transparent") : tag.fill
-                                stroke: form.colors[index === 1 && tag.selected ? (tag.hovered ? "accent.hover" : "control.border.checked")
-                                                               : "control.border.default"]
+                                fill: index === 0 ? (tag.hovered ? Theme.controlFillHover : "transparent") : tag.fill
+                                stroke: index === 1 && tag.selected ? (tag.hovered ? Theme.accentHover : Theme.controlBorderChecked)
+                                                               : Theme.controlBorderDefault
                             }
                         }
                     }
@@ -181,7 +181,6 @@ FocusScope {
         Basic.ScrollBar.vertical: Ui.ScrollAreaBar {
             id: rowScroll
             viewport: rows
-            colors: form.colors
         }
         readonly property int rowHeight: 36
         property int dragIndex: -1
@@ -287,7 +286,7 @@ FocusScope {
             width: rows.width
             height: 2
             y: Math.max(0, Math.min(rows.height - height, rows.insertion * rows.rowHeight + rows.originY - rows.contentY - 1))
-            color: form.colors["speakerMix.dividerDragging"]
+            color: Theme.speakerMixDividerDragging
             z: 3
         }
     }

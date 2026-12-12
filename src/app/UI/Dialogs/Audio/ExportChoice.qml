@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import ".."
 
@@ -13,7 +14,6 @@ ThemedChoice {
     signal textCommitted(string value, bool finished)
     originRoot: form
     rootOrigin: form.rootOrigin
-    colors: form.colors
     font: form.controlFont
     implicitWidth: form.editor.choiceWidth(model, acceptsText, font)
     popupType: Basic.Popup.Window
@@ -31,9 +31,9 @@ ThemedChoice {
         topPadding: 0
         bottomPadding: 0
         font: choice.font
-        color: activeFocus || editContext.visible ? choice.colors["control.foreground.default"] : "transparent"
-        selectionColor: choice.colors["selection.textFill"]
-        selectedTextColor: choice.colors["selection.text"]
+        color: activeFocus || editContext.visible ? Theme.controlForegroundDefault : "transparent"
+        selectionColor: Theme.selectionTextFill
+        selectedTextColor: Theme.selectionText
         text: choice.inputText
         validator: choice.inputValidator
         selectByMouse: true

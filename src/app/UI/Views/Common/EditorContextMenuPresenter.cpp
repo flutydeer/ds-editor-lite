@@ -5,7 +5,6 @@
 #include "UI/Utils/QuickIconProvider.h"
 #include "UI/Utils/QuickMenu.h"
 
-#include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/Support/ObjectContext.h>
 #include <QAction>
 #include <QGuiApplication>
@@ -62,17 +61,10 @@ bool EditorContextMenuPresenter::open(QPointF globalPosition) {
     auto &engine = engineFor(*m_anchor);
     installEditorQuickIcons(engine);
     QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/ui/EditorContextMenu.qml")));
-    const auto &theme = *ThemeManager::instance();
     QVariantMap properties{
         {"presenter", QVariant::fromValue(this)},
         {"sourceMenu", QVariant::fromValue(m_menu.data())},
         {"menuFont", QGuiApplication::font()},
-        {"ink", theme.semanticColor(QStringLiteral("text.primary"))},
-        {"disabledInk", theme.semanticColor(QStringLiteral("control.foreground.disabled"))},
-        {"popupSurface", theme.semanticColor(QStringLiteral("surface.popup"))},
-        {"menuHover", theme.semanticColor(QStringLiteral("control.fill.hover"))},
-        {"popupBorder", theme.semanticColor(QStringLiteral("control.border.default"))},
-        {"separatorColor", theme.semanticColor(QStringLiteral("control.fill.disabled"))},
     };
     auto *object = component.createWithInitialProperties(properties);
     m_root = qobject_cast<QQuickItem *>(object);

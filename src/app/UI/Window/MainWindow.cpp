@@ -9,6 +9,7 @@
 #  include <WinUser.h>
 #endif
 
+#include "Bootstrap/Restarter.h"
 #include "Bootstrap/ShutdownMonitor.h"
 #include "Bootstrap/WindowPlacement.h"
 #include "Controller/EditorViewController.h"
@@ -67,8 +68,7 @@
 #include <utility>
 
 MainWindow::MainWindow() {
-    setProperty("dsMainWindow", true);
-    setProperty("dsProjectWindow", QVariant::fromValue<QObject *>(this));
+    WindowDialogs::associateProjectWindow(*this, *this);
     m_useNativeFrame = appOptions->appearance()->effectiveUseNativeFrame();
     m_mainMenu = new MainMenuView(this, this);
     auto sections = TitleBarSections::forMainWindow(m_useNativeFrame);
@@ -927,7 +927,7 @@ bool MainWindow::nativeEvent(const QByteArray &eventType, void *message, qintptr
 }
 
 void MainWindow::restartApp() {
-    qApp->setProperty("restart", true);
+    Restarter::requestRestart();
 }
 
 void MainWindow::dragEnterEvent(QDragEnterEvent *event) {

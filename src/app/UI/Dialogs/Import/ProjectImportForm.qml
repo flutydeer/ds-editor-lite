@@ -1,5 +1,8 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
+import "qrc:/ui/ScreenGeometry.js" as Geometry
+import DsEditor.Theme
 import QtQuick.Layouts
 import QtQuick.Controls.Basic as Basic
 
@@ -10,12 +13,11 @@ FocusScope {
     required property var controller
     required property bool midi
     required property bool batch
-    required property font controlFont
-    required property var colors
-    required property point rootOrigin
+    readonly property font controlFont: ScreenControlStyle.controlFont
+    readonly property point rootOrigin: Geometry.sceneOrigin(form)
     readonly property int controlSpacing: 6
     readonly property int sectionInset: 9
-    readonly property color surface: colors["surface.window"]
+    readonly property color surface: Theme.surfaceWindow
     readonly property bool showPreview: midi && !batch
     readonly property int inset: batch ? 0 : sectionInset
     readonly property string encodingText: batch ? qsTranslate("MidiBatchImportDialog", "Encoding:")
@@ -60,7 +62,6 @@ FocusScope {
     component Check: DialogCheckBox {
         height: implicitHeight
         font: form.controlFont
-        colors: form.colors
         originRoot: form
         rootOrigin: form.rootOrigin
     }
@@ -78,7 +79,7 @@ FocusScope {
             visible: section.title.length > 0
             text: section.title
             font: form.controlFont
-            color: form.colors["text.primary"]
+            color: Theme.textPrimary
             backgroundColor: form.surface
             originRoot: form
             rootOrigin: form.rootOrigin
@@ -89,7 +90,7 @@ FocusScope {
             width: Math.max(0, section.width - x)
             height: 1
             visible: heading.visible
-            color: form.colors["border.default"]
+            color: Theme.borderDefault
         }
         Item {
             id: body
@@ -112,7 +113,7 @@ FocusScope {
                 id: encodingLabel
                 text: form.encodingText
                 font: form.controlFont
-                color: form.colors["text.primary"]
+                color: Theme.textPrimary
                 backgroundColor: form.surface
                 originRoot: form
                 rootOrigin: form.rootOrigin
@@ -122,7 +123,6 @@ FocusScope {
                 Layout.fillWidth: true
                 implicitWidth: form.codecWidth
                 font: form.controlFont
-                colors: form.colors
                 originRoot: form
                 rootOrigin: form.rootOrigin
                 underlyingColor: form.surface
@@ -202,14 +202,13 @@ FocusScope {
                 anchors.fill: parent
                 originRoot: form
                 rootOrigin: form.rootOrigin
-                fill: form.colors["surface.input"]
-                stroke: form.colors["control.border.default"]
+                fill: Theme.surfaceInput
+                stroke: Theme.controlBorderDefault
                 radius: 4
                 FormScrollView {
                     id: scroll
                     anchors.fill: parent
                     anchors.margins: form.previewFrameInset
-                    colors: form.colors
                     Basic.TextArea {
                         id: lyrics
                         objectName: "projectImportLyricsPreview"
@@ -225,10 +224,10 @@ FocusScope {
                         placeholderText: form.controller.currentTrack < 0
                             ? qsTranslate("MidiConfigPage", "Select a track to preview its lyrics")
                             : qsTranslate("MidiConfigPage", "No lyrics in current track")
-                        color: form.colors["text.primary"]
-                        placeholderTextColor: form.colors["text.secondary"]
-                        selectionColor: form.colors["selection.textFill"]
-                        selectedTextColor: form.colors["selection.text"]
+                        color: Theme.textPrimary
+                        placeholderTextColor: Theme.textSecondary
+                        selectionColor: Theme.selectionTextFill
+                        selectedTextColor: Theme.selectionText
                         background: null
                         padding: form.previewTextPadding
                         leftPadding: padding

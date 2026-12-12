@@ -1628,8 +1628,7 @@ void ApplicationGuiTests::captureUiGallery() try {
     TaskDialog task(nullptr, true, true, controls);
     task.setHeading(QStringLiteral("Processing project"));
     task.setDescription(QStringLiteral("Preparing audio resources"));
-    task.setProgressRange(0, 100);
-    task.setProgressValue(45);
+    task.setProgress(0, 100, 45, true);
     gallery.show(task, Module::Diagnostics, QStringLiteral("Task progress"));
     RestartDialog restart(QStringLiteral("Restart the editor to apply the settings."), true, controls);
     gallery.show(restart, Module::Settings, QStringLiteral("Restart prompt"));

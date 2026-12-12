@@ -1,5 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import "qrc:/ui" as Ui
 import "qrc:/ui/ScreenGeometry.js" as Geometry
@@ -7,19 +9,17 @@ import "qrc:/ui/ScreenGeometry.js" as Geometry
 FocusScope {
     id: root
     required property QtObject editor
-    required property font controlFont
+    readonly property font controlFont: ScreenControlStyle.controlFont
     property font gridFont: controlFont
     readonly property point rootOrigin: Geometry.screenOrigin(root, root.Window.contentItem, Qt.point(0, 0))
     property bool showControls: false
     property string foldText
     property string countText
-    readonly property var colors: editor.colors
-    readonly property color surface: colors["surface.window"]
+    readonly property color surface: Theme.surfaceWindow
     Rectangle { anchors.fill: parent; color: root.surface }
 
     component ToolButton: Ui.ThemedTextButton {
         font: root.controlFont
-        colors: root.colors
         underlyingColor: root.surface
         originRoot: root
         rootOrigin: root.rootOrigin
@@ -41,8 +41,8 @@ FocusScope {
         originRoot: root
         rootOrigin: root.rootOrigin
         radius: 6
-        fill: root.colors["surface.input"]
-        stroke: root.colors["border.default"]
+        fill: Theme.surfaceInput
+        stroke: Theme.borderDefault
         Item {
             id: gridViewport
             objectName: "lyricGridViewport"
@@ -107,7 +107,6 @@ FocusScope {
         Ui.ScrollAreaBar {
             id: bar
             viewport: gridViewport
-            colors: root.colors
             orientation: Qt.Vertical
             needed: true
             size: root.editor.contentHeight > 0 ? Math.min(1, gridViewport.height / root.editor.contentHeight) : 1
@@ -123,7 +122,7 @@ FocusScope {
         originRoot: root; rootOrigin: root.rootOrigin
         text: root.countText
         font: root.controlFont
-        color: root.colors["text.primary"]; backgroundColor: root.surface
+        color: Theme.textPrimary; backgroundColor: root.surface
     }
     function openMenu(point) {
         const entries = root.editor.menuAt(point)
@@ -135,7 +134,6 @@ FocusScope {
     Ui.QuickActionMenu {
         id: menu
         objectName: "lyricGridMenu"
-        colors: root.colors
         controlFont: root.controlFont
         popupType: Basic.Popup.Item
         height: Math.min(implicitHeight, root.height - 8)
@@ -157,7 +155,7 @@ FocusScope {
         contentItem: Ui.ThemedTextField {
             id: field
             objectName: "lyricCellText"
-            colors: root.colors; font: root.gridFont
+            font: root.gridFont
             originRoot: root; rootOrigin: root.rootOrigin
             onAccepted: { root.editor.commitEdit(text); edit.close() }
         }
@@ -172,23 +170,23 @@ FocusScope {
         modal: true; focus: true
         closePolicy: Basic.Popup.CloseOnEscape
         standardButtons: Basic.Dialog.Ok | Basic.Dialog.Cancel
-        palette.window: root.colors["surface.popup"]
-        palette.windowText: root.colors["text.primary"]
-        palette.buttonText: root.colors["control.foreground.default"]
-        palette.button: root.colors["control.fill.default"]
+        palette.window: Theme.surfacePopup
+        palette.windowText: Theme.textPrimary
+        palette.buttonText: Theme.controlForegroundDefault
+        palette.button: Theme.controlFillDefault
         contentItem: Column {
             spacing: 8
             Text {
                 id: prompt
                 font: root.controlFont
-                color: root.colors["text.primary"]
+                color: Theme.textPrimary
                 renderType: Text.NativeRendering
             }
             Ui.ThemedTextField {
                 id: syllableText
                 objectName: "lyricSyllableText"
                 width: parent.width
-                font: root.controlFont; colors: root.colors
+                font: root.controlFont
                 originRoot: root; rootOrigin: root.rootOrigin
                 onAccepted: syllable.accept()
             }

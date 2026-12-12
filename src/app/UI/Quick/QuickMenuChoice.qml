@@ -1,11 +1,12 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "qrc:/ui/EditorIcons.js" as Icons
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import DsEditor.Controls
 
 Basic.MenuItem {
     id: choice
-    required property var colors
     required property font menuFont
     property bool marked: false
     property string glyph
@@ -17,7 +18,7 @@ Basic.MenuItem {
     topPadding: 5
     bottomPadding: 5
     Accessible.name: text
-    readonly property color ink: enabled ? colors["text.primary"] : colors["control.foreground.disabled"]
+    readonly property color ink: enabled ? Theme.textPrimary : Theme.controlForegroundDisabled
     arrow: PixelAlignedImage {
         x: choice.mirrored ? 7 : choice.width - width - 7
         y: Math.floor((choice.height - height) / 2)
@@ -25,8 +26,7 @@ Basic.MenuItem {
         height: 14
         visible: choice.subMenu !== null
         mirror: choice.mirrored
-        source: visible ? "image://editor-icons/chevron_right_16_regular/14/"
-                          + choice.ink.toString().slice(1) + "/" + Screen.devicePixelRatio + "/svg" : ""
+        source: visible ? Icons.svg("chevron_right_16_regular", choice.ink, Screen.devicePixelRatio, 14) : ""
     }
     contentItem: Text {
         text: choice.text
@@ -42,11 +42,10 @@ Basic.MenuItem {
         height: 16
         readonly property string iconName: choice.glyph || (choice.marked ? "checkmark_16_filled" : "")
         visible: iconName !== ""
-        source: visible ? "image://editor-icons/" + iconName + "/16/"
-                          + choice.ink.toString().slice(1) + "/" + Screen.devicePixelRatio : ""
+        source: visible ? Icons.source(iconName, choice.ink, Screen.devicePixelRatio) : ""
     }
     background: Rectangle {
         radius: 4
-        color: choice.highlighted ? choice.colors["control.fill.hover"] : "transparent"
+        color: choice.highlighted ? Theme.controlFillHover : "transparent"
     }
 }

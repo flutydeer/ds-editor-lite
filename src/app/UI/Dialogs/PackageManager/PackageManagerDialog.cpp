@@ -7,14 +7,12 @@
 #include "UI/Dialogs/PackageManager/PackageFilterProxyModel.h"
 #include "UI/Dialogs/PackageManager/PackageListModel.h"
 #include "Utils/UiLanguageManager.h"
-#include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/Support/ObjectContext.h>
 
 #include <QCoreApplication>
 #include <QDesktopServices>
 #include <QFile>
 #include <QFileInfo>
-#include <QGuiApplication>
 #include <QItemSelectionModel>
 #include <QTextDocument>
 #include <QTextStream>
@@ -76,16 +74,6 @@ QString PackageManagerDialog::packageCountText() const {
 
 bool PackageManagerDialog::installAvailable() const {
     return canInstall;
-}
-
-QVariantMap PackageManagerDialog::packageColors() const {
-    auto colors = dialogColors();
-    const auto *theme = ThemeManager::instance();
-    for (const auto key : {"accent.subtle", "border.subtle", "selection.fill", "text.emphasis"}) {
-        const auto token = QString::fromLatin1(key);
-        colors.insert(token, theme->semanticColor(token));
-    }
-    return colors;
 }
 
 void PackageManagerDialog::filterPackages(const QString &pattern) {
@@ -202,8 +190,7 @@ void PackageManagerDialog::initUi() {
 
     setFormMargins({});
     setFormSource(QUrl(QStringLiteral("qrc:/ui/packages/PackageManagerForm.qml")),
-                  {{"controller", QVariant::fromValue(this)},
-                   {"controlFont", QGuiApplication::font()}});
+                  {{"controller", QVariant::fromValue(this)}});
 
     connect(selection, &QItemSelectionModel::currentChanged, this,
             &PackageManagerDialog::onSelectionChanged);

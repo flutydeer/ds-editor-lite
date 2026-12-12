@@ -1,5 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "qrc:/ui/EditorIcons.js" as Icons
+import DsEditor.Theme
 import "qrc:/ui" as Controls
 
 SettingsButton {
@@ -11,7 +13,6 @@ SettingsButton {
     height: 28
     Accessible.name: label
     Controls.HoverToolTip {
-        colors: button.form.colors
         text: button.label
         pressed: button.down
     }
@@ -20,7 +21,9 @@ SettingsButton {
             anchors.centerIn: parent
             width: 16
             height: 16
-            source: "image://editor-icons/" + button.glyph + "/16/" + button.form.colors[button.enabled ? "control.foreground.default" : "control.foreground.disabled"].toString().slice(1) + "/" + Screen.devicePixelRatio
+            source: Icons.source(button.glyph,
+                    button.enabled ? Theme.controlForegroundDefault : Theme.controlForegroundDisabled,
+                    Screen.devicePixelRatio)
         }
     }
 }

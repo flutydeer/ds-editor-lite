@@ -1,7 +1,6 @@
 #ifndef PLAYBACKVIEW_H
 #define PLAYBACKVIEW_H
 
-#include <QVariantMap>
 #include <QPointer>
 #include <QObject>
 
@@ -10,9 +9,11 @@
 #include "TitleBarSections.h"
 
 class QQuickItem;
+Q_MOC_INCLUDE(<QQuickItem>)
 class QShortcut;
 class QWindow;
 class AppModel;
+class AppStatus;
 class ToolTipFilter;
 class TempoComboBox;
 class TimeSignatureComboBox;
@@ -22,6 +23,13 @@ using namespace PlaybackGlobal;
 
 class PlaybackView final : public QObject {
     Q_OBJECT
+    Q_PROPERTY(bool playing READ playing NOTIFY playbackChanged)
+    Q_PROPERTY(bool paused READ paused NOTIFY playbackChanged)
+    Q_PROPERTY(bool buffering MEMBER m_engineBuffering NOTIFY bufferingChanged)
+    Q_PROPERTY(bool looping READ looping NOTIFY loopChanged)
+    Q_PROPERTY(bool autoPageTurn READ autoPageTurn NOTIFY autoPageTurnChanged)
+    Q_PROPERTY(bool autoPageTurnAvailable READ autoPageTurnAvailable NOTIFY autoPageTurnChanged)
+
 public:
     explicit PlaybackView(QObject *parent = nullptr);
     ~PlaybackView() override;
@@ -31,6 +39,10 @@ public:
     void retranslate();
 
 signals:
+    void playbackChanged();
+    void bufferingChanged();
+    void loopChanged();
+    void autoPageTurnChanged();
     void setTempoTriggered(int tick, double tempo);
     void setTimeSignatureTriggered(int barIndex, int numerator, int denominator);
     void playTriggered();
@@ -44,16 +56,20 @@ public slots:
     void onPositionChanged(double tick);
     void onPlaybackStatusChanged(PlaybackStatus status);
 
-private slots:
     void toggleLoop();
     void toggleAutoPageTurn();
+    void showHint(const QString &text, QQuickItem *source);
 
 private:
     QList<QShortcut *> installShortcuts(QWindow *surface);
-    [[nodiscard]] QVariantMap transportLabels() const;
+    bool playing() const { return m_status == Playing; }
+    bool paused() const { return m_status == Paused; }
+    bool looping() const;
+    bool autoPageTurn() const;
+    bool autoPageTurnAvailable() const;
+    AppStatus *const m_appStatus;
     AppModel *const m_model;
     QQuickItem *m_transport = nullptr;
-    QQuickItem *m_buttons = nullptr;
     ToolTipFilter *m_hint = nullptr;
     TempoComboBox *m_elTempo = nullptr;
     TimeSignatureComboBox *m_elTimeSignature = nullptr;
@@ -73,7 +89,6 @@ private:
     PlaybackStatus m_status = Stopped;
     bool m_engineBuffering = false;
 
-
     // Format the transport readout currently uses (persisted appearance option).
     [[nodiscard]] AppearanceOption::TimecodeFormat timecodeFormat() const;
     // Persist a format picked in the popup and apply it to the field.
@@ -90,9 +105,6 @@ private:
     void updateTempoView();
     void updateTimeSignatureView();
     void updateTimeView();
-    void updatePlaybackControlView();
-    void updateLoopButtonView();
-    void updateAutoPageTurnButtonView();
 };
 
 #endif // PLAYBACKVIEW_H

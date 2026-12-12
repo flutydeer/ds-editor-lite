@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import DsEditor.Controls
 import DsEditor.Options
@@ -36,11 +37,11 @@ ExportForm {
     component Entry: ExportRow { form: page }
     component Choice: ExportChoice { form: page }
     component ActionButton: ThemedTextButton {
-        originRoot: page; rootOrigin: page.rootOrigin; colors: page.colors; font: page.controlFont
+        originRoot: page; rootOrigin: page.rootOrigin; font: page.controlFont
         onActiveFocusChanged: if (activeFocus) page.reveal(this)
     }
     component Field: ThemedTextField {
-        originRoot: page; rootOrigin: page.rootOrigin; colors: page.colors; font: page.controlFont
+        originRoot: page; rootOrigin: page.rootOrigin; font: page.controlFont
         onActiveFocusChanged: if (activeFocus) page.reveal(this)
     }
     component Tool: Basic.ToolButton {
@@ -52,14 +53,14 @@ ExportForm {
         Accessible.name: hint
         contentItem: ScreenPixmapIcon {
             glyph: tool.glyph; originRoot: page; rootOrigin: page.rootOrigin
-            tint: page.colors["icon.primary"]; nativeSvg: true
+            tint: Theme.iconPrimary; nativeSvg: true
         }
         background: ScreenControlShape {
             originRoot: page; rootOrigin: page.rootOrigin
-            fill: tool.down ? page.colors["control.fill.pressed"]
-                  : tool.hovered ? page.colors["control.fill.hover"] : "transparent"
+            fill: tool.down ? Theme.controlFillPressed
+                  : tool.hovered ? Theme.controlFillHover : "transparent"
         }
-        HoverToolTip { colors: page.colors; text: tool.hint; pressed: tool.down }
+        HoverToolTip { text: tool.hint; pressed: tool.down }
     }
     component Mixing: Choice {
         objectName: "audioExportMixing"
@@ -157,8 +158,8 @@ ExportForm {
                         anchors.right: parent.right; anchors.rightMargin: 8
                         width: implicitWidth; height: parent.height
                         text: page.dataValues.suffix; font: page.labelFont(13)
-                        color: page.colors["text.secondary"]
-                        backgroundColor: Qt.tint(page.colors["surface.panel"], name.surface)
+                        color: Theme.textSecondary
+                        backgroundColor: Qt.tint(Theme.surfacePanel, name.surface)
                         originRoot: page; rootOrigin: page.rootOrigin
                     }
                 }
@@ -177,14 +178,13 @@ ExportForm {
                             padding: 6
                             background: PopupSurface {
                                 popup: tagMenu
-                                color: page.colors["surface.popup"]
-                                outline: page.colors["control.border.default"]
+                                color: Theme.surfacePopup
+                                outline: Theme.controlBorderDefault
                             }
                             Repeater {
                                 model: ["${projectName}","${sampleRate}","${today}","${trackName}","${trackIndex}"]
                                 delegate: QuickMenuChoice {
                                     required property string modelData
-                                    colors: page.colors
                                     menuFont: tagMenu.font
                                     text: modelData
                                     onTriggered: {
@@ -240,7 +240,7 @@ ExportForm {
                     text: preview.text; font: page.labelFont(12)
                     horizontalAlignment: implicitWidth > width ? Qt.AlignLeft : Qt.AlignRight
                     elide: Qt.ElideNone; clipGlyphs: true
-                    color: page.colors["text.secondary"]; backgroundColor: page.colors["surface.panel"]
+                    color: Theme.textSecondary; backgroundColor: Theme.surfacePanel
                     originRoot: page; rootOrigin: page.rootOrigin
                 }
                 TextInput {
@@ -252,13 +252,13 @@ ExportForm {
                     text: preview.text; font: page.labelFont(12)
                     horizontalAlignment: contentWidth > width ? TextInput.AlignLeft : TextInput.AlignRight
                     verticalAlignment: TextInput.AlignVCenter; renderType: Text.NativeRendering
-                    color: activeFocus || selectionMenu.visible ? page.colors["text.secondary"] : "transparent"
-                    selectionColor: page.colors["selection.textFill"]
-                    selectedTextColor: page.colors["selection.text"]
+                    color: activeFocus || selectionMenu.visible ? Theme.textSecondary : "transparent"
+                    selectionColor: Theme.selectionTextFill
+                    selectedTextColor: Theme.selectionText
                     TextEditContext { id: selectionMenu; editor: selection }
                 }
                 ScreenToolTip {
-                    parent: preview; colors: page.colors; pointerPosition: previewHover.point.position
+                    parent: preview; pointerPosition: previewHover.point.position
                     text: preview.text; visible: previewHover.hovered && text.length > 0
                 }
                 HoverHandler { id: previewHover }
@@ -318,10 +318,10 @@ ExportForm {
                 indicator: SettingsStroke {
                     width: 40; height: 28
                     form: page; kind: SettingsControlStroke.Switch
-                    inactive: page.colors["switch.trackOff"]
-                    active: page.colors["switch.trackOn"]
-                    thumb: page.colors["switch.thumbOff"]
-                    thumbOn: page.colors["switch.thumbOn"]
+                    inactive: Theme.switchTrackOff
+                    active: Theme.switchTrackOn
+                    thumb: Theme.switchThumbOff
+                    thumbOn: Theme.switchThumbOn
                     position: muteSolo.visualPosition
                     thumbScale: muteSolo.pressed ? 0.85 : muteSolo.hovered ? 1.25 : 1
                     Behavior on position {
@@ -333,7 +333,7 @@ ExportForm {
                     Rectangle {
                         anchors.fill: parent; anchors.margins: 2
                         color: "transparent"; border.width: 1; radius: 6
-                        border.color: page.colors["control.border.focus"]
+                        border.color: Theme.controlBorderFocus
                         visible: muteSolo.visualFocus
                     }
                 }
@@ -376,9 +376,9 @@ ExportForm {
                 contentItem: ScreenLabel {
                     id: linkText
                     text: advancedLink.text; font: advancedLink.font
-                    color: page.colors[advancedLink.hovered ? "accent.hover" : "text.accent"]
+                    color: advancedLink.hovered ? Theme.accentHover : Theme.textAccent
                     originRoot: page; rootOrigin: page.rootOrigin
-                    backgroundColor: page.colors["surface.window"]
+                    backgroundColor: Theme.surfaceWindow
                 }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 onActiveFocusChanged: if (activeFocus) page.reveal(this)
@@ -431,7 +431,6 @@ ExportForm {
             }
             ViewportOverlayBar {
                 viewport: scroller
-                menuColors: page.colors
                 originRoot: page
                 rootOrigin: page.rootOrigin
             }
@@ -443,8 +442,8 @@ ExportForm {
             visible: page.editor.advanced
             mnemonicText: qsTranslate("Audio::Internal::AudioExportDialog", "&Keep this dialog open after successful export")
             font: page.controlFont
-            originRoot: page; rootOrigin: page.rootOrigin; colors: page.colors
-            underlyingColor: page.colors["surface.window"]
+            originRoot: page; rootOrigin: page.rootOrigin
+            underlyingColor: Theme.surfaceWindow
             checked: page.editor.keepOpen
             onClicked: page.editor.keepOpen = checked
             Shortcut {
@@ -463,14 +462,14 @@ ExportForm {
             ScreenControlShape {
                 anchors.fill: parent
                 radius: 8
-                fill: page.colors["status.warning.surface"]
-                stroke: page.colors["status.warning.border"]
+                fill: Theme.statusWarningSurface
+                stroke: Theme.statusWarningBorder
                 originRoot: page; rootOrigin: page.rootOrigin
             }
             ScreenPixmapIcon {
                 x: 12; y: 10; width: 16; height: 16
                 originRoot: page; rootOrigin: page.rootOrigin
-                glyph: "warning_16_filled"; tint: page.colors["status.warning"]; nativeSvg: true
+                glyph: "warning_16_filled"; tint: Theme.statusWarning; nativeSvg: true
             }
             ScreenLabel {
                 id: warningText
@@ -479,8 +478,8 @@ ExportForm {
                 height: implicitHeight
                 text: page.dataValues.warnings; font: page.controlFont
                 wrap: true; elide: Qt.ElideNone
-                color: page.colors["status.warning.text"]
-                backgroundColor: Qt.tint(page.colors["surface.window"], page.colors["status.warning.surface"])
+                color: Theme.statusWarningText
+                backgroundColor: Qt.tint(Theme.surfaceWindow, Theme.statusWarningSurface)
                 originRoot: page; rootOrigin: page.rootOrigin
             }
         }

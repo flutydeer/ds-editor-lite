@@ -3,11 +3,9 @@
 #include "Controller/TrackController.h"
 #include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickIconProvider.h"
-#include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Utils/IconUtils.h>
 
 #include <QAction>
-#include <QGuiApplication>
 #include <QQmlComponent>
 #include <QQuickItem>
 
@@ -33,7 +31,6 @@ TrackListHeaderView::TrackListHeaderView(QObject *parent)
 
     QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/ui/TrackListHeader.qml")));
     m_root = qobject_cast<QQuickItem *>(component.createWithInitialProperties({
-        {"colors", colors()}, {"controlFont", QGuiApplication::font()},
         {"newTrack", QVariant::fromValue(m_add)}, {"options", QVariant::fromValue(m_options)},
         {"timeLane", QVariant::fromValue(m_time)}, {"tempoLane", QVariant::fromValue(m_tempo)},
         {"signatureLane", QVariant::fromValue(m_signature)}
@@ -41,26 +38,11 @@ TrackListHeaderView::TrackListHeaderView(QObject *parent)
     if (!m_root)
         qFatal("%s", qPrintable(component.errorString()));
     m_root->setParent(this);
-    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
-            &TrackListHeaderView::refreshStyle);
     connect(&engine, &EditorQmlEngine::languageChanged, this, &TrackListHeaderView::updateLabels);
-    connect(&engine, &EditorQmlEngine::interfaceFontChanged, this,
-            &TrackListHeaderView::refreshStyle);
 }
 
 TrackListHeaderView::~TrackListHeaderView() {
     delete m_root;
-}
-
-QVariantMap TrackListHeaderView::colors() const {
-    const auto *theme = ThemeManager::instance();
-    QVariantMap result;
-    for (const auto *key : {"editor.trackListHeader", "accent.subtle", "accent.muted", "surface.popup",
-                            "control.border.default", "control.fill.hover", "text.primary",
-                            "tooltip.background", "tooltip.border", "tooltip.text"})
-        result.insert(QString::fromLatin1(key), theme->semanticColor(QString::fromLatin1(key)));
-    result.insert(QStringLiteral("icon"), IconUtils::defaultActionPalette().normal);
-    return result;
 }
 
 void TrackListHeaderView::updateLabels() {
@@ -74,8 +56,3 @@ void TrackListHeaderView::updateLabels() {
 bool TrackListHeaderView::tempoLaneVisible() const { return m_tempo->isChecked(); }
 bool TrackListHeaderView::timeSignatureLaneVisible() const { return m_signature->isChecked(); }
 bool TrackListHeaderView::timeLaneVisible() const { return m_time->isChecked(); }
-
-void TrackListHeaderView::refreshStyle() {
-    m_root->setProperty("colors", colors());
-    m_root->setProperty("controlFont", QGuiApplication::font());
-}

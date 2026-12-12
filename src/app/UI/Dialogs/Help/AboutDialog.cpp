@@ -5,7 +5,6 @@
 #include "UI/Utils/WindowControlAppearance.h"
 #include <lite/BuildInfo.h>
 #include <lite/ProductMetadata.h>
-#include <lite/GUI/Theme/ThemeManager.h>
 #include <QGuiApplication>
 #include <QKeyEvent>
 #include <QKeySequence>
@@ -56,7 +55,7 @@ AboutDialog::AboutDialog(WindowDialogs::Owner parent)
     const auto iconSource = quickIconSource(icon, iconRequest, devicePixelRatio(), QIcon::Normal);
     const auto iconSize = iconSource.isEmpty() ? QSize(0, 0) : icon.actualSize(iconRequest);
 
-    auto *form = setBodySource(QUrl(QStringLiteral("qrc:/ui/AboutForm.qml")),
+    setBodySource(QUrl(QStringLiteral("qrc:/ui/AboutForm.qml")),
                               {{"html", html},
                                {"links", links},
                                {"iconSource", QUrl(iconSource)},
@@ -64,10 +63,7 @@ AboutDialog::AboutDialog(WindowDialogs::Owner parent)
                                {"naturalWidth", qCeil(document.size().width())},
                                {"naturalHeight", qCeil(document.size().height())},
                                {"controlFont", controlFont},
-                               {"colors", dialogControlColors()},
                                {"okText", tr("OK")}});
-    connect(ThemeManager::instance(), &ThemeManager::themeChanged, form,
-            [form] { form->setProperty("colors", dialogControlColors()); });
     fitContent();
 }
 
@@ -76,8 +72,7 @@ void AboutDialog::fitContent() {
     const int widthLimit = screen()->geometry().width() * 2 / 3;
     const int fittedWidth = qMax(minimumWidth(), qMin(preferredWidth, widthLimit));
     rootObject()->setWidth(fittedWidth);
-    const auto *titleBar = rootObject()->property("titleBar").value<QQuickItem *>();
-    const int contentHeight = qCeil(titleBar->height() + bodyItem()->implicitHeight());
+    const int contentHeight = qCeil(titleBarHeight() + bodyItem()->implicitHeight());
     const int availableHeight =
         screen()->availableGeometry().marginsRemoved(frameMargins()).height();
     resize(fittedWidth, availableHeight > 0 ? qMin(contentHeight, availableHeight) : contentHeight);

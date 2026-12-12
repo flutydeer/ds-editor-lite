@@ -1,14 +1,12 @@
 import QtQuick
+import DsEditor.Controls
+import DsEditor.Theme
 
 Item {
     id: pane
     anchors.fill: parent
     required property int axisWidth
     required property int rulerHeight
-    property color panelColor
-    property color hintColor
-    property font hintFont
-    property string hintText
     property bool hasClip
     readonly property alias timelineSlot: timeline
     readonly property alias axisSlot: axis
@@ -18,7 +16,7 @@ Item {
         id: corner
         width: Math.min(pane.axisWidth, pane.width)
         height: Math.min(pane.rulerHeight, pane.height)
-        color: pane.panelColor
+        color: Theme.surfacePanel
         visible: pane.hasClip
     }
     Item {
@@ -41,9 +39,9 @@ Item {
     ScreenLabel {
         anchors.fill: parent
         visible: !pane.hasClip
-        text: pane.hintText
-        font: pane.hintFont
-        color: pane.hintColor
+        text: qsTranslate("AudioView", "Select a clip to edit")
+        font: ScreenControlStyle.controlFont
+        color: Theme.controlForegroundDisabled
         horizontalAlignment: Qt.AlignHCenter
         originRoot: pane.Window.window ? pane.Window.window.contentItem : pane
         rootOrigin: Qt.point(0, 0)

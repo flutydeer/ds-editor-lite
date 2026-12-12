@@ -18,7 +18,6 @@ class TimelineMarkerEditor : public QObject, public IAnimatable {
     Q_PROPERTY(QString tapText READ tapText NOTIFY tapChanged)
     Q_PROPERTY(qreal tapProgress READ tapProgress NOTIFY tapChanged)
     Q_PROPERTY(bool stable READ stable NOTIFY tapChanged)
-    Q_PROPERTY(QVariantMap colors READ colors NOTIFY appearanceChanged)
     Q_PROPERTY(QFont controlFont READ controlFont NOTIFY appearanceChanged)
     Q_PROPERTY(int stepModifier READ stepModifier NOTIFY appearanceChanged)
     Q_PROPERTY(qreal animationScale READ animationScale NOTIFY appearanceChanged)
@@ -61,7 +60,6 @@ public:
     }
 
     QFont controlFont() const;
-    QVariantMap colors() const;
     int stepModifier() const;
     qreal animationScale() const;
     Q_INVOKABLE bool submitNumber(const QString &text);

@@ -18,7 +18,6 @@ namespace FillLyric {
         Q_PROPERTY(QStringList cellListSelectedFillBrush MEMBER m_cellListSelectedFillBrush)
         Q_PROPERTY(QStringList handleBackgroundBrush MEMBER m_handleBackgroundBrush)
         Q_PROPERTY(QStringList splitterPen MEMBER m_splitterPen)
-        Q_PROPERTY(QVariantMap colors READ colors NOTIFY colorsChanged)
         Q_PROPERTY(qreal contentHeight READ contentHeight NOTIFY metricsChanged)
         Q_PROPERTY(
             qreal scrollOffset READ scrollOffset WRITE setScrollOffset NOTIFY scrollOffsetChanged)
@@ -41,7 +40,6 @@ namespace FillLyric {
         }
 
         void setStyleSheetContent(const QString &qss);
-        QVariantMap colors() const;
         void measureRow(CellList *row);
         QFont syllableFont() const;
         QFont font() const { return m_font; }
@@ -80,7 +78,6 @@ namespace FillLyric {
         void noteCountChanged(int count);
         void metricsChanged();
         void scrollOffsetChanged();
-        void colorsChanged();
         void editRequested(QRectF rect, const QString &text);
         void syllableRequested(const QString &title, const QString &label);
         void foldLeftRequested();

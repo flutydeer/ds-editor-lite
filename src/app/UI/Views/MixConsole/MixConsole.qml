@@ -1,5 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
+import DsEditor.Theme
 import DsEditor.Mixer
 import "ScreenGeometry.js" as Geometry
 
@@ -8,8 +10,7 @@ Item {
     anchors.fill: parent
     anchors.margins: contentInset
     required property MixConsoleModel channels
-    required property font controlFont
-    required property var colors
+    readonly property font controlFont: ScreenControlStyle.controlFont
     property int contentInset: 1
     readonly property point windowOrigin: Geometry.screenOrigin(root, null, Qt.point(0, 0))
     readonly property int channelWidth: 97
@@ -19,7 +20,7 @@ Item {
 
     function stopScrolling() { wheel.stop(); strips.cancelFlick() }
     MixerWheelInput { id: wheel; viewport: strips }
-    Rectangle { anchors.fill: parent; color: root.colors["surface.panel"] }
+    Rectangle { anchors.fill: parent; color: Theme.surfacePanel }
     ListView {
         id: strips
         objectName: "channelListView"
@@ -67,10 +68,9 @@ Item {
         objectName: "mixerScrollBar"
         orientation: Qt.Horizontal
         persistent: true
-        menuColors: root.colors
-        handleFill: root.colors["scrollbar.handle"]
-        handleHover: root.colors["scrollbar.handleHover"]
-        handlePressed: root.colors["scrollbar.handlePressed"]
+        handleFill: Theme.scrollbarHandle
+        handleHover: Theme.scrollbarHandleHover
+        handlePressed: Theme.scrollbarHandlePressed
         x: 0; y: strips.height
         width: strips.width; height: 16
         enabled: maximumValue > 0

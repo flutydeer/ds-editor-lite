@@ -1,12 +1,12 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import QtQml.Models
 
 Basic.DialogButtonBox {
     id: bar
-    required property var colors
     required property font controlFont
     required property Item originRoot
     required property point rootOrigin
@@ -47,7 +47,7 @@ Basic.DialogButtonBox {
     buttonLayout: Qt.platform.os === "osx" ? Basic.DialogButtonBox.MacLayout
                 : Qt.platform.os === "linux" ? Basic.DialogButtonBox.GnomeLayout
                                            : Basic.DialogButtonBox.WinLayout
-    background: Rectangle { color: bar.colors["overlay.scrim"] }
+    background: Rectangle { color: Theme.overlayScrim }
     contentWidth: buttons.implicitWidth
     contentHeight: buttons.implicitHeight
     contentItem: RowLayout {
@@ -119,15 +119,13 @@ Basic.DialogButtonBox {
             font: bar.controlFont
             originRoot: bar.originRoot
             rootOrigin: bar.rootOrigin
-            colors: bar.colors
-            underlyingColor: Qt.tint(bar.colors["surface.window"], bar.colors["overlay.scrim"])
+            underlyingColor: Qt.tint(Theme.surfaceWindow, Theme.overlayScrim)
             underlay: fill
             HoverHandler { id: hintPointer; enabled: commandButton.hint.length > 0 }
             Loader {
                 active: commandButton.hint.length > 0
                 sourceComponent: ScreenToolTip {
                     parent: commandButton
-                    colors: bar.colors
                     text: commandButton.hint
                     pointerPosition: hintPointer.point.position
                     visible: commandButton.enabled && hintPointer.hovered

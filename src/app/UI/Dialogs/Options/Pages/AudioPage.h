@@ -8,11 +8,11 @@ class AudioPage final : public OptionPageModel {
 public:
     explicit AudioPage(AppOptionsDialog *host);
     ~AudioPage() override;
-    QVariantMap values() const override;
-    QVariantMap choices() const override;
-    bool commit(const QString &key, const QVariant &value) override;
-    Q_INVOKABLE void preview(const QString &key, double value);
-    Q_INVOKABLE void trigger(const QString &key);
+    OptionValues values() const override;
+    OptionValues choices() const override;
+    bool commit(Setting::Key key, const QVariant &value) override;
+    Q_INVOKABLE void preview(Setting::Key key, double value);
+    Q_INVOKABLE void trigger(Setting::Key key);
 
 private:
     void refreshDevices();

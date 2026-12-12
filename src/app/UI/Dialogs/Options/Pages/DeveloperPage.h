@@ -9,10 +9,10 @@ class DeveloperPage final : public OptionPageModel {
     Q_PROPERTY(int keyColumnWidth READ keyColumnWidth NOTIFY labelsChanged)
 public:
     explicit DeveloperPage(AppOptionsDialog *host);
-    QVariantMap values() const override;
-    QVariantMap choices() const override;
-    bool commit(const QString &key, const QVariant &value) override;
-    Q_INVOKABLE void trigger(const QString &key);
+    OptionValues values() const override;
+    OptionValues choices() const override;
+    bool commit(Setting::Key key, const QVariant &value) override;
+    Q_INVOKABLE void trigger(Setting::Key key);
 
     QAbstractItemModel *engineState() const {
         return m_state;

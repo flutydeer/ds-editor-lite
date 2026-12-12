@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import "qrc:/ui" as Ui
@@ -19,41 +20,37 @@ Ui.LyricRuleConfig {
         Layout.preferredHeight: implicitHeight
         originRoot: page
         rootOrigin: page.rootOrigin
-        backgroundColor: page.colors["surface.window"]
+        backgroundColor: Theme.surfaceWindow
         font: page.controlFont
-        color: page.colors["text.primary"]
+        color: Theme.textPrimary
     }
     component Info: Caption {
         Layout.fillWidth: true
         font.pointSize: 9
-        color: page.colors["status.info"]
+        color: Theme.statusInfo
         wrap: true
     }
     component Action: Ui.ThemedTextButton {
         originRoot: page
         rootOrigin: page.rootOrigin
-        underlyingColor: page.colors["surface.window"]
-        colors: page.colors
+        underlyingColor: Theme.surfaceWindow
         font: page.controlFont
     }
     component Field: Ui.ThemedTextField {
         originRoot: page
         rootOrigin: page.rootOrigin
-        underlyingColor: page.colors["surface.window"]
-        colors: page.colors
+        underlyingColor: Theme.surfaceWindow
         font: page.controlFont
     }
     component Choice: Ui.ThemedChoice {
         originRoot: page
         rootOrigin: page.rootOrigin
-        underlyingColor: page.colors["surface.window"]
-        colors: page.colors
+        underlyingColor: Theme.surfaceWindow
         font: page.controlFont
     }
     component Area: Ui.RuleTextArea {
         originRoot: page
         rootOrigin: page.rootOrigin
-        colors: page.colors
         controlFont: page.controlFont
     }
 
@@ -221,7 +218,6 @@ Ui.LyricRuleConfig {
                                     objectName: "taggerEntryDiscard" + entry.index
                                     text: qsTranslate("FillLyric::TaggerDetailPanel", "Discard")
                                     font: page.controlFont
-                                    colors: page.colors
                                     originRoot: page
                                     rootOrigin: page.rootOrigin
                                     checked: entry.entryDiscard

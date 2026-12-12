@@ -1,11 +1,12 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "qrc:/ui/ScreenGeometry.js" as Geometry
 
 Item {
     id: form
+    required property QtObject dialog
     required property QtObject appearance
-    property point rootOrigin
-    readonly property alias progressBar: bar
+    readonly property point rootOrigin: Geometry.sceneOrigin(form)
     implicitHeight: bar.implicitHeight
     TaskProgressBar {
         id: bar
@@ -16,6 +17,9 @@ Item {
         appearance: form.appearance
         originRoot: form
         rootOrigin: form.rootOrigin
-        indeterminate: true
+        range: form.dialog.progressRange
+        progressValue: form.dialog.progressValue
+        indeterminate: form.dialog.indeterminate
+        taskStatus: form.dialog.taskStatus
     }
 }

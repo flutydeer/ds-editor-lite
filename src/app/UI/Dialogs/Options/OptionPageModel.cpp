@@ -11,7 +11,14 @@
 #include <QFontMetrics>
 #include <QLocale>
 #include <QPointer>
+#include <qqml.h>
 #include <algorithm>
+
+static void registerSettingsKeys() {
+    qmlRegisterUncreatableMetaObject(Setting::staticMetaObject, "DsEditor.Options", 1, 0,
+                                     "Setting", "Settings page identifiers");
+}
+Q_COREAPP_STARTUP_FUNCTION(registerSettingsKeys)
 
 OptionPageModel::OptionPageModel(AppOptionsDialog *host, AppOptionsGlobal::Option option)
     : QObject(host), m_host(host) {
@@ -29,15 +36,21 @@ QVariantMap OptionPageModel::choice(const QString &text, const QVariant &value) 
     };
 }
 
-int OptionPageModel::choiceWidth(const QString &key) const {
+int OptionPageModel::choiceWidth(Setting::Key key, const QVariantList &entries,
+                                 const QFont &font) const {
     constexpr int emptyChoiceCharacters = 7;
-    const QFontMetrics metrics(m_host->controlFont());
-    const auto entries = choices().value(key).toList();
-    int widest = entries.isEmpty() ? emptyChoiceCharacters * metrics.horizontalAdvance(u'x') : 0;
-    for (const auto &entry : entries)
-        widest =
-            std::max(widest, metrics.boundingRect(entry.toMap().value("text").toString()).width());
-    return widest + 48;
+    const QFontMetrics metrics(font);
+    const bool language = key == Key::SingingLanguage;
+    int widest = 0;
+    for (const auto &entry : entries) {
+        const auto text = entry.toMap().value(QStringLiteral("text")).toString();
+        const int width = language ? metrics.horizontalAdvance(text)
+                                   : metrics.boundingRect(text).width();
+        widest = std::max(widest, width);
+    }
+    if (entries.isEmpty() && !language)
+        widest = emptyChoiceCharacters * metrics.horizontalAdvance(u'x');
+    return widest + (language ? 52 : 48);
 }
 
 double OptionPageModel::decibelsToSlider(double value) const {
@@ -52,19 +65,19 @@ double OptionPageModel::evaluateExpression(QString text) const {
     return NumericExpression::evaluate(std::move(text));
 }
 
-void OptionPageModel::browse(const QString &key) {
+void OptionPageModel::browse(Setting::Key key) {
     WindowDialogs::chooseDirectory(
         m_host, QCoreApplication::translate("SettingsPathList", "Browse directory"), {},
         [page = QPointer(this), key](const QString &path) {
             if (!page)
                 return;
-            auto paths = page->values().value(key).toStringList();
+            auto paths = page->values().get(key).toStringList();
             paths.append(QDir::toNativeSeparators(path));
             page->commit(key, paths);
         });
 }
 
-QStringList OptionPageModel::droppedPaths(const QString &, const QList<QUrl> &urls) const {
+QStringList OptionPageModel::droppedPaths(Setting::Key, const QList<QUrl> &urls) const {
     QStringList entries;
     for (const auto &url : urls) {
         if (url.isLocalFile() && QFileInfo(url.toLocalFile()).isDir())

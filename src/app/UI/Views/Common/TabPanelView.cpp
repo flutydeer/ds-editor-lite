@@ -4,13 +4,11 @@
 #include "UI/Views/Common/TabPanelPage.h"
 #include "UI/Views/Common/TabPanelTitleBar.h"
 
-#include <lite/GUI/Theme/ThemeManager.h>
 
 #include <QQmlComponent>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QEvent>
-#include <QSignalBlocker>
 
 #include <algorithm>
 
@@ -29,28 +27,21 @@ TabPanelView::TabPanelView(AppGlobal::PanelType type, QObject *parent)
     : PanelView(type, parent), m_tabPanelTitleBar(new TabPanelTitleBar(this)) {
     QQmlComponent component(&sharedEditorQmlEngine(),
                             QUrl(QStringLiteral("qrc:/ui/EditorPanel.qml")));
-    m_quickContent = qobject_cast<QQuickItem *>(component.create());
+    m_quickContent = qobject_cast<QQuickItem *>(component.createWithInitialProperties(
+        {{"controller", QVariant::fromValue(this)}}));
     if (!m_quickContent)
         qFatal("%s", qPrintable(component.errorString()));
     m_quickContent->setParent(this);
     auto *headerSlot = m_quickContent->property("headerSlot").value<QQuickItem *>();
     m_pageSlot = m_quickContent->property("pageSlot").value<QQuickItem *>();
     m_tabPanelTitleBar->attachQuickPresentation(headerSlot);
-    const auto updateHeader = [this] {
-        m_quickContent->setProperty("headerHeight", m_tabPanelTitleBar->sizeHint().height());
-        emit layoutHintsChanged();
-    };
     const auto *header = m_tabPanelTitleBar->quickContent();
-    connect(header, &QQuickItem::implicitHeightChanged, this, updateHeader);
+    connect(header, &QQuickItem::implicitHeightChanged, this, &TabPanelView::layoutHintsChanged);
     connect(header, &QQuickItem::implicitWidthChanged, this, &TabPanelView::layoutHintsChanged);
     connect(&sharedEditorQmlEngine(), &EditorQmlEngine::languageChanged, this, &TabPanelView::retranslateUi);
-    updateHeader();
     connect(m_tabPanelTitleBar, &TabPanelTitleBar::currentChanged, this, &TabPanelView::selectPage);
     connect(m_tabPanelTitleBar, &TabPanelTitleBar::detachRequested, this,
             &TabPanelView::detachRequested);
-    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
-            &TabPanelView::updateAppearance);
-    updateAppearance();
 }
 
 TabPanelView::~TabPanelView() {
@@ -60,6 +51,7 @@ TabPanelView::~TabPanelView() {
         disconnect(page.controller, nullptr, this, nullptr);
         delete page.controller;
     }
+    delete m_quickContent;
 }
 
 TabPanelTitleBar *TabPanelView::titleBar() const { return m_tabPanelTitleBar; }
@@ -89,19 +81,11 @@ QSize TabPanelView::layoutSizeHint(bool minimum) const {
 }
 
 void TabPanelView::afterSetActive() {
-    updateAppearance();
+    emit activeChanged();
 }
 
-void TabPanelView::updateAppearance() {
-    if (!m_quickContent)
-        return;
-    auto *theme = ThemeManager::instance();
-    m_quickContent->setProperty("color", theme->semanticColor(QStringLiteral("surface.panel")));
-    const auto divider = theme->semanticColor(QStringLiteral("border.subtle"));
-    m_quickContent->setProperty("dividerColor", divider);
-    m_quickContent->setProperty(
-        "outlineColor",
-        panelActive() ? theme->semanticColor(QStringLiteral("border.strong")) : divider);
+int TabPanelView::headerHeight() const {
+    return m_tabPanelTitleBar->sizeHint().height();
 }
 
 void TabPanelView::updatePresentedPages() {
@@ -115,7 +99,6 @@ void TabPanelView::updatePresentedPages() {
 }
 
 void TabPanelView::registerPage(TabPanelPage *controller) {
-    QSignalBlocker blocker(m_tabPanelTitleBar);
     controller->setParent(this);
     const Page page{controller, pageSlot(m_pageSlot),
                     controller->hasToolBar() ? pageSlot(m_tabPanelTitleBar->toolbarPane()) : nullptr};
@@ -135,7 +118,7 @@ void TabPanelView::registerPage(TabPanelPage *controller) {
 
     updateToolbarHints();
     if (index == 0)
-        selectPage(0);
+        m_tabPanelTitleBar->setCurrentIndex(0);
 }
 
 bool TabPanelView::hasPage(const QString &pageId) const {

@@ -1,10 +1,10 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 
 FocusScope {
     id: readout
     required property QtObject controller
-    required property var colors
     required property font labelFont
     required property font inputFont
     required property string caption
@@ -14,7 +14,7 @@ FocusScope {
     property bool leadingCap: false
     property bool trailingCap: false
     readonly property bool editing: controller.editing
-    readonly property color fill: colors["surface.raised"]
+    readonly property color fill: Theme.surfaceRaised
     implicitWidth: label.implicitWidth + 24
     implicitHeight: 28
     activeFocusOnTab: true
@@ -43,7 +43,7 @@ FocusScope {
         radius: readout.leadingCap ? 4 : 0
         rightRadius: readout.trailingCap ? 4 : 0
         focusColor: readout.activeFocus && !readout.editing && Qt.styleHints.accessibility.contrastPreference === Qt.HighContrast
-                    ? readout.colors["accent.default"] : "transparent"
+                    ? Theme.accentDefault : "transparent"
         originRoot: readout.originRoot
         rootOrigin: readout.rootOrigin
     }
@@ -57,7 +57,7 @@ FocusScope {
         visible: !readout.editing
         font: readout.labelFont
         horizontalAlignment: Qt.AlignHCenter
-        color: readout.colors["text.primary"]
+        color: Theme.textPrimary
         backgroundColor: readout.fill
         layeredBackground: readout.fill.a < 1
         originRoot: readout.originRoot

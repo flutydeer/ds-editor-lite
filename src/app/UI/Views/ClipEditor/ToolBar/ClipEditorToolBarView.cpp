@@ -58,46 +58,6 @@ namespace {
                 .source = Automation::InvocationSource::TrustedGui};
     }
 
-    QVariantMap controlPalette() {
-        QVariantMap result;
-        const auto *theme = ThemeManager::instance();
-        for (const auto *key : {"surface.raised",
-                                "surface.sunken",
-                                "surface.panel",
-                                "surface.popup",
-                                "surface.input",
-                                "text.primary",
-                                "text.secondary",
-                                "text.emphasis",
-                                "icon.primary",
-                                "icon.disabled",
-                                "accent.default",
-                                "accent.muted",
-                                "selection.fill",
-                                "selection.hoverFill",
-                                "selection.text",
-                                "selection.textFill",
-                                "border.subtle",
-                                "border.focus",
-                                "control.fill.default",
-                                "control.fill.hover",
-                                "control.fill.pressed",
-                                "control.fill.disabled",
-                                "control.foreground.disabled",
-                                "control.foreground.default",
-                                "control.border.default",
-                                "text.accent"})
-            result.insert(QString::fromLatin1(key), theme->semanticColor(QString::fromLatin1(key)));
-        result.insert("toolbarFill",
-                      theme->semanticColor(theme->colorType() == ThemeManager::ThemeColorType::Light
-                                               ? QStringLiteral("surface.sunken")
-                                               : QStringLiteral("surface.raised")));
-        result.insert("nameEditorFill",
-                      theme->semanticColor(theme->colorType() == ThemeManager::ThemeColorType::Light
-                                               ? QStringLiteral("surface.sunken")
-                                               : QStringLiteral("surface.input")));
-        return result;
-    }
 }
 
 ClipEditorToolBarView::ClipEditorToolBarView(QObject *parent) : QObject(parent) {
@@ -108,8 +68,6 @@ ClipEditorToolBarView::ClipEditorToolBarView(QObject *parent) : QObject(parent) 
     QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/ui/ClipEditorToolbar.qml")));
     m_content = qobject_cast<QQuickItem *>(component.createWithInitialProperties({
         {"commands", QVariant::fromValue(static_cast<QObject *>(d))},
-        {"colors", controlPalette()},
-        {"controlFont", QGuiApplication::font()},
     }));
     if (!m_content)
         qFatal("%s", qPrintable(component.errorString()));
@@ -135,17 +93,12 @@ ClipEditorToolBarView::ClipEditorToolBarView(QObject *parent) : QObject(parent) 
     connect(m_content, &QQuickItem::enabledChanged, d, &ClipEditorToolBarViewPrivate::updateShortcuts);
     connect(m_content, &QQuickItem::widthChanged, d, &ClipEditorToolBarViewPrivate::arrange);
     connect(&engine, &EditorQmlEngine::languageChanged, d, &ClipEditorToolBarViewPrivate::retranslate);
-    connect(qGuiApp, &QGuiApplication::layoutDirectionChanged, this, [this] {
-        d->updateTheme();
-        d->arrange();
-    });
-    connect(&engine, &EditorQmlEngine::interfaceFontChanged, this, [this] {
-        d->updateTheme();
-        d->arrange();
-    });
+    connect(qGuiApp, &QGuiApplication::layoutDirectionChanged, d,
+            &ClipEditorToolBarViewPrivate::arrange);
+    connect(&engine, &EditorQmlEngine::interfaceFontChanged, d,
+            &ClipEditorToolBarViewPrivate::arrange);
     connect(d, &ClipEditorToolBarViewPrivate::modeChanged, this,
             [this] { emit editModeChanged(editMode()); });
-    d->updateTheme();
     d->arrange();
 }
 
@@ -233,18 +186,7 @@ ClipEditorToolBarViewPrivate::ClipEditorToolBarViewPrivate(ClipEditorToolBarView
             &ClipEditorToolBarViewPrivate::pageTurnChanged);
     connect(appStatus, &AppStatus::pianoRollAutoPageTurnAvailabilityChanged, this,
             &ClipEditorToolBarViewPrivate::pageTurnChanged);
-    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
-            &ClipEditorToolBarViewPrivate::updateTheme);
     retranslate();
-}
-
-void ClipEditorToolBarViewPrivate::updateTheme() {
-    const SingletonRegistry::Scope scope(m_context);
-    if (auto *root = q_ptr->quickContent()) {
-        root->setProperty("controlFont", QGuiApplication::font());
-        root->setProperty("colors", controlPalette());
-        root->setProperty("mirrored", QGuiApplication::layoutDirection() == Qt::RightToLeft);
-    }
 }
 
 void ClipEditorToolBarViewPrivate::retranslate() {
@@ -535,12 +477,14 @@ void ClipEditorToolBarViewPrivate::rename(QQuickItem *item, bool leftRounded, bo
                                    trackController->onClipPropertyChanged(properties);
                                });
     }
-    const auto palette = controlPalette();
-    QuickInlineTextEdit::Style style{palette.value("text.primary").value<QColor>(),
-                                     palette.value("nameEditorFill").value<QColor>(),
-                                     palette.value("border.focus").value<QColor>(),
-                                     palette.value("selection.textFill").value<QColor>(),
-                                     palette.value("selection.text").value<QColor>()};
+    const auto *theme = ThemeManager::instance();
+    const auto fill = theme->colorType() == ThemeManager::ThemeColorType::Light
+                          ? ThemeToken::SurfaceSunken : ThemeToken::SurfaceInput;
+    QuickInlineTextEdit::Style style{theme->semanticColor(ThemeToken::TextPrimary),
+                                     theme->semanticColor(fill),
+                                     theme->semanticColor(ThemeToken::BorderFocus),
+                                     theme->semanticColor(ThemeToken::SelectionTextFill),
+                                     theme->semanticColor(ThemeToken::SelectionText)};
     style.horizontalPadding = 8;
     style.radius = leftRounded ? 4 : 0;
     style.rightRadius = rightRounded ? 4 : 0;

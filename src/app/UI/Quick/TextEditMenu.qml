@@ -1,11 +1,11 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 
 Basic.Menu {
     id: menu
     required property Item editor
-    required property var colors
     required property var shortcuts
     property var step: null
     property bool commandSelected: false
@@ -26,8 +26,8 @@ Basic.Menu {
     }
     background: PopupSurface {
         popup: menu
-        color: menu.colors["surface.popup"]
-        outline: menu.colors["control.border.default"]
+        color: Theme.surfacePopup
+        outline: Theme.controlBorderDefault
     }
     component Entry: QuickMenuChoice {
         id: entry
@@ -37,7 +37,6 @@ Basic.Menu {
         visible: offered
         height: offered ? implicitHeight : 0
         text: label.replace(/&([^&])/g, "$1")
-        colors: menu.colors
         menuFont: menu.font
         implicitWidth: offered ? Math.max(114, actionLabel.implicitWidth + 44
                                           + (shortcutText ? shortcut.implicitWidth + 24 : 0)) : 0
@@ -59,7 +58,7 @@ Basic.Menu {
                 anchors.rightMargin: 6
                 text: entry.shortcutText
                 font: entry.font
-                color: entry.colors[entry.enabled ? "text.secondary" : "control.foreground.disabled"]
+                color: entry.enabled ? Theme.textSecondary : Theme.controlForegroundDisabled
                 renderType: Text.NativeRendering
             }
         }
@@ -76,7 +75,7 @@ Basic.Menu {
         bottomPadding: 3
         leftPadding: 6
         rightPadding: 6
-        contentItem: Rectangle { implicitHeight: 1; color: menu.colors["border.subtle"] }
+        contentItem: Rectangle { implicitHeight: 1; color: Theme.borderSubtle }
     }
     Entry {
         label: qsTranslate("QLineEdit", "&Undo")

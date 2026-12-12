@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import QtQuick.Layouts
 import QtQuick.Controls.Basic as Basic
 import DsEditor.Controls
@@ -28,8 +29,8 @@ ExportForm {
                 height: implicitHeight
                 text: form.exporter.phase
                 font: form.controlFont
-                color: form.colors["text.primary"]
-                backgroundColor: form.colors["surface.window"]
+                color: Theme.textPrimary
+                backgroundColor: Theme.surfaceWindow
                 originRoot: form
                 rootOrigin: form.rootOrigin
                 wrap: true
@@ -50,13 +51,12 @@ ExportForm {
                 background: ScreenControlShape {
                     originRoot: form
                     rootOrigin: form.rootOrigin
-                    fill: warningToggle.down || warningToggle.checked ? form.colors["control.fill.pressed"]
-                          : warningToggle.hovered ? form.colors["control.fill.hover"] : "transparent"
+                    fill: warningToggle.down || warningToggle.checked ? Theme.controlFillPressed
+                          : warningToggle.hovered ? Theme.controlFillHover : "transparent"
                 }
                 ScreenToolTip {
                     parent: warningToggle
                     pointerPosition: hover.point.position
-                    colors: form.colors
                     text: form.exporter.warningCountText
                     visible: hover.hovered
                 }
@@ -77,8 +77,8 @@ ExportForm {
             background: null
             contentItem: null
             readonly property int taskStatus: form.exporter.taskStatus
-            readonly property color statusColor: form.colors[taskStatus === 2 ? "status.error"
-                                                             : taskStatus === 1 ? "status.warning" : "accent.default"]
+            readonly property color statusColor: taskStatus === 2 ? Theme.statusError
+                                                             : taskStatus === 1 ? Theme.statusWarning : Theme.accentDefault
             property real paintedValue: value
             Accessible.role: Accessible.ProgressBar
             Accessible.name: form.exporter.phase
@@ -95,10 +95,10 @@ ExportForm {
                 height: bar.height + 2
                 pixelOffset: Geometry.paintOffset(form.rootOrigin, snap, Screen.devicePixelRatio)
                 progress: bar.paintedValue / 100
-                track: form.colors["control.foreground.disabled"]
+                track: Theme.controlForegroundDisabled
                 total: bar.statusColor
-                secondary: bar.taskStatus === 0 ? form.colors["accent.hover"] : bar.statusColor
-                currentTask: bar.taskStatus === 0 ? form.colors["status.info"] : bar.statusColor
+                secondary: bar.taskStatus === 0 ? Theme.accentHover : bar.statusColor
+                currentTask: bar.taskStatus === 0 ? Theme.statusInfo : bar.statusColor
             }
         }
         ListView {
@@ -114,7 +114,6 @@ ExportForm {
             Basic.ScrollBar.vertical: ScrollAreaBar {
                 id: warningBar
                 viewport: warnings
-                colors: form.colors
             }
             delegate: RowLayout {
                 required property string modelData
@@ -127,8 +126,8 @@ ExportForm {
                     font: form.controlFont
                     originRoot: form
                     rootOrigin: form.rootOrigin
-                    color: form.colors["text.primary"]
-                    backgroundColor: form.colors["surface.window"]
+                    color: Theme.textPrimary
+                    backgroundColor: Theme.surfaceWindow
                     elide: Qt.ElideNone
                     wrap: true
                 }

@@ -16,7 +16,6 @@ class AppOptionsDialog final : public QuickDialogWindow {
     Q_PROPERTY(int currentPage READ currentPage WRITE setCurrentPage NOTIFY currentPageChanged)
     Q_PROPERTY(QVariantList nativePages READ nativePages NOTIFY currentPageChanged)
     Q_PROPERTY(QStringList pageNames READ pageNames NOTIFY pageNamesChanged)
-    Q_PROPERTY(QVariantMap colors READ colors NOTIFY appearanceChanged)
     Q_PROPERTY(qreal animationScale READ animationScale NOTIFY animationScaleChanged)
     Q_PROPERTY(QFont controlFont READ controlFont NOTIFY appearanceChanged)
 public:
@@ -34,7 +33,6 @@ public:
     void setCurrentPage(int page);
     QVariantList nativePages() const;
     QStringList pageNames() const;
-    QVariantMap colors() const;
     QFont controlFont() const;
     Q_INVOKABLE int categoryContentHeight(const QString &text, const QFont &font,
                                           int iconSize) const;

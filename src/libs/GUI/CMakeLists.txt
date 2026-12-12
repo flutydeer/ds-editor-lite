@@ -15,7 +15,8 @@ else()
         ${CMAKE_CURRENT_SOURCE_DIR}/*.h ${CMAKE_CURRENT_SOURCE_DIR}/*.cpp)
 endif()
 
-lite_add_library(GUI STATIC QT_AUTOGEN SOURCES ${_src})
+lite_add_library(GUI STATIC QT_AUTOGEN SOURCES ${_src} "${CMAKE_CURRENT_BINARY_DIR}/ThemeColors.h")
+target_include_directories(GUI PRIVATE "${CMAKE_CURRENT_BINARY_DIR}")
 add_library(lite::GUI ALIAS GUI)
 qt_add_resources(GUI lite_gui_file_picker
     PREFIX "/lite/gui"

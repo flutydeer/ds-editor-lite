@@ -453,23 +453,18 @@ bool TrackCanvasItem::inlineEditorContains(const QPointF &position) const {
 
 void TrackCanvasItem::applyTheme() {
     auto *theme = ThemeManager::instance();
-    const auto load = [theme](QColor &target, const QString &token) {
-        const auto color = theme->semanticColor(token);
-        if (color.isValid())
-            target = color;
-    };
-    load(m_backgroundColor, QStringLiteral("editor.canvasAlternate"));
-    load(m_barLineColor, QStringLiteral("editor.grid.bar"));
-    load(m_beatLineColor, QStringLiteral("editor.grid.beat"));
-    load(m_commonLineColor, QStringLiteral("editor.grid.subdivision"));
-    load(m_playPosIndicatorColor, QStringLiteral("editor.playhead"));
-    load(m_lastPlayPosIndicatorColor, QStringLiteral("editor.lastPlayhead"));
-    load(m_selectedTrackColor, QStringLiteral("surface.raised"));
-    load(m_clipSelectedBorderColor, QStringLiteral("editor.selectedBorder"));
-    load(m_rubberBandBorderColor, QStringLiteral("editor.selection.border"));
-    load(m_rubberBandFillColor, QStringLiteral("editor.selection.fill"));
-    load(m_dropHighlightColor, QStringLiteral("selection.hoverFill"));
-    load(m_dropIndicatorColor, QStringLiteral("editor.playhead"));
+    theme->applyColor(m_backgroundColor, ThemeToken::EditorCanvasAlternate);
+    theme->applyColor(m_barLineColor, ThemeToken::EditorGridBar);
+    theme->applyColor(m_beatLineColor, ThemeToken::EditorGridBeat);
+    theme->applyColor(m_commonLineColor, ThemeToken::EditorGridSubdivision);
+    theme->applyColor(m_playPosIndicatorColor, ThemeToken::EditorPlayhead);
+    theme->applyColor(m_lastPlayPosIndicatorColor, ThemeToken::EditorLastPlayhead);
+    theme->applyColor(m_selectedTrackColor, ThemeToken::SurfaceRaised);
+    theme->applyColor(m_clipSelectedBorderColor, ThemeToken::EditorSelectedBorder);
+    theme->applyColor(m_rubberBandBorderColor, ThemeToken::EditorSelectionBorder);
+    theme->applyColor(m_rubberBandFillColor, ThemeToken::EditorSelectionFill);
+    theme->applyColor(m_dropHighlightColor, ThemeToken::SelectionHoverFill);
+    theme->applyColor(m_dropIndicatorColor, ThemeToken::EditorPlayhead);
     scheduleSnapshot();
 }
 

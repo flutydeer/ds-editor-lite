@@ -1,17 +1,10 @@
 #include "TextContextTarget.h"
 
-#include <lite/GUI/Theme/ThemeManager.h>
 #include <QContextMenuEvent>
 #include <QGuiApplication>
 #include <QKeySequence>
-#include <QPalette>
 #include <QQuickWindow>
 #include <utility>
-
-TextContextTarget::TextContextTarget(QObject *parent) : QObject(parent) {
-    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
-            &TextContextTarget::colorsChanged);
-}
 
 void TextContextTarget::setEditor(QQuickItem *editor) {
     if (m_editor == editor)
@@ -34,29 +27,6 @@ void TextContextTarget::setHitArea(QQuickItem *hitArea) {
     if (m_hitArea && m_hitArea != m_editor)
         m_hitArea->installEventFilter(this);
     emit hitAreaChanged();
-}
-
-QVariantMap TextContextTarget::colors() const {
-    const auto *theme = ThemeManager::instance();
-    const auto palette = QGuiApplication::palette();
-    const std::pair<const char *, QPalette::ColorRole> roles[] = {
-        {"surface.popup", QPalette::Window},
-        {"text.primary", QPalette::WindowText},
-        {"text.secondary", QPalette::PlaceholderText},
-        {"border.subtle", QPalette::Mid},
-        {"control.border.default", QPalette::Mid},
-        {"control.foreground.disabled", QPalette::WindowText},
-        {"control.fill.hover", QPalette::AlternateBase},
-    };
-    QVariantMap result;
-    for (const auto &[name, role] : roles) {
-        const auto key = QString::fromLatin1(name);
-        const auto color = theme->semanticColor(key);
-        const auto group = key == QStringLiteral("control.foreground.disabled")
-                               ? QPalette::Disabled : QPalette::Active;
-        result.insert(key, color.isValid() ? color : palette.color(group, role));
-    }
-    return result;
 }
 
 QVariantMap TextContextTarget::shortcuts() const {

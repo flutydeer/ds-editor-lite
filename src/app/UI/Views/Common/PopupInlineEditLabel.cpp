@@ -2,6 +2,7 @@
 #include "QuickInlineTextEdit.h"
 #include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include "TransportPopupWindow.h"
+#include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/Support/ObjectContext.h>
 #include <QCursor>
 #include <QFontMetricsF>
@@ -90,14 +91,13 @@ void PopupInlineEditLabel::beginEditing(QQuickItem *anchor, const QFont &font, c
         connect(anchor, &QQuickItem::widthChanged, this, resize);
         connect(anchor, &QQuickItem::heightChanged, this, resize);
     }
-    const auto palette = TransportPopupWindow::colors();
-    const auto color = [&](const QString &name) { return palette.value(name).value<QColor>(); };
+    const auto *theme = ThemeManager::instance();
     QuickInlineTextEdit::Style style;
-    style.foreground = color(QStringLiteral("text.primary"));
-    style.background = color(QStringLiteral("surface.input"));
-    style.underline = color(QStringLiteral("control.border.focus"));
-    style.selection = color(QStringLiteral("selection.textFill"));
-    style.selectedText = color(QStringLiteral("selection.text"));
+    style.foreground = theme->semanticColor(ThemeToken::TextPrimary);
+    style.background = theme->semanticColor(ThemeToken::SurfaceInput);
+    style.underline = theme->semanticColor(ThemeToken::ControlBorderFocus);
+    style.selection = theme->semanticColor(ThemeToken::SelectionTextFill);
+    style.selectedText = theme->semanticColor(ThemeToken::SelectionText);
     // Leave two inner pixels per side and space for the caret in the inline editor.
     const int editWidth = qRound(QFontMetricsF(font).horizontalAdvance(m_text)) + 5;
     style.horizontalPadding = qBound(0, qFloor((anchor->width() - editWidth) / 2), 12);

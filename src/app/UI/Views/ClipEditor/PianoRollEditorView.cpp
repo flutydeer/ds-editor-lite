@@ -6,7 +6,6 @@
 #include "PianoRoll/PianoRollView.h"
 #include "UI/Utils/EditorQmlEngine.h"
 
-#include <lite/GUI/Theme/ThemeManager.h>
 #include <QQmlComponent>
 #include <QQuickItem>
 
@@ -82,13 +81,6 @@ void PianoRollEditorView::ensureQuickPresentation() {
                 m_pianoRollView->attachQuickPresentation(parent ? piano : nullptr);
                 m_paramEditorView->attachQuickPresentation(parent ? parameters : nullptr);
             });
-    const auto updateAppearance = [this] {
-        const auto *theme = ThemeManager::instance();
-        m_quickContent->setProperty(
-            "backgroundColor", theme->semanticColor(QStringLiteral("piano.roll.background")));
-    };
-    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this, updateAppearance);
-    updateAppearance();
 }
 
 void PianoRollEditorView::attachQuickPresentation(QQuickItem *slot) {

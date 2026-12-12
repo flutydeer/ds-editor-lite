@@ -16,7 +16,7 @@ SettingsLineEdit {
     }
     Binding on text {
         when: !field.dirty
-        value: String(form.settingValues[setting.key] ?? "")
+        value: String(form.settingValues.get(setting.key) ?? "")
         restoreMode: Binding.RestoreNone
     }
     onTextEdited: dirty = true

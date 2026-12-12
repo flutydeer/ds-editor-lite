@@ -1125,14 +1125,14 @@ public:
     QuickInlineTextEdit::Style inlineStyle(const QString &label) const {
         const auto *theme = ThemeManager::instance();
         QuickInlineTextEdit::Style style;
-        style.foreground = theme->semanticColor(QStringLiteral("control.foreground.default"));
+        style.foreground = theme->semanticColor(ThemeToken::ControlForegroundDefault);
         const auto fill = theme->colorType() == ThemeManager::ThemeColorType::Light
-                              ? QStringLiteral("surface.sunken")
-                              : QStringLiteral("surface.input");
+                              ? ThemeToken::SurfaceSunken
+                              : ThemeToken::SurfaceInput;
         style.background = theme->semanticColor(fill);
-        style.underline = theme->semanticColor(QStringLiteral("border.focus"));
-        style.selection = theme->semanticColor(QStringLiteral("selection.textFill"));
-        style.selectedText = theme->semanticColor(QStringLiteral("selection.text"));
+        style.underline = theme->semanticColor(ThemeToken::BorderFocus);
+        style.selection = theme->semanticColor(ThemeToken::SelectionTextFill);
+        style.selectedText = theme->semanticColor(ThemeToken::SelectionText);
         style.horizontalPadding = 2;
         style.fullBorder = true;
         style.accessibleName = label;
@@ -2600,7 +2600,7 @@ private:
     }
 
     QColor noteErrorMarkColor() const {
-        return ThemeManager::instance()->semanticColor(QStringLiteral("piano.roll.noteErrorMark"));
+        return ThemeManager::instance()->semanticColor(ThemeToken::PianoRollNoteErrorMark);
     }
 
     // The dismiss-circle badge rasterized white so the atlas vertex color tints
@@ -2902,19 +2902,17 @@ private:
         const auto d = bounds.d * pixelsPerTick();
         const auto top = verticalOffset();
         const auto height = q->height();
-        const auto semanticColor = [](const char *name) {
-            return ThemeManager::instance()->semanticColor(QString::fromLatin1(name));
-        };
+        const auto *theme = ThemeManager::instance();
 
-        const auto shoulderColor = semanticColor("editor.transform.shoulderFill");
-        const auto targetColor = semanticColor("editor.transform.targetFill");
+        const auto shoulderColor = theme->semanticColor(ThemeToken::EditorTransformShoulderFill);
+        const auto targetColor = theme->semanticColor(ThemeToken::EditorTransformTargetFill);
         appendLogicalRect(QRectF(c, top, a - c, height), shoulderColor);
         appendLogicalRect(QRectF(a, top, b - a, height), targetColor);
         appendLogicalRect(QRectF(b, top, d - b, height), shoulderColor);
 
         constexpr double boundaryLineWidth = 1.5;
-        const auto boundaryColor = semanticColor("editor.transform.boundary");
-        const auto boundaryHoverColor = semanticColor("editor.transform.boundaryHover");
+        const auto boundaryColor = theme->semanticColor(ThemeToken::EditorTransformBoundary);
+        const auto boundaryHoverColor = theme->semanticColor(ThemeToken::EditorTransformBoundaryHover);
         int boundaryIndex = 0;
         for (const auto x : {c, a, b, d}) {
             appendPixelAlignedVerticalLine(
@@ -2933,10 +2931,10 @@ private:
         const QRectF sceneHandle(viewportHandle.translated(horizontalOffset(), verticalOffset()));
         const QRectF physicalHandle(sceneHandle.topLeft() * dpr, sceneHandle.size() * dpr);
         EditorRhiGeometry::appendRoundedRect(vertices, physicalHandle, 4.0 * dpr,
-                                             semanticColor("editor.transform.handleFill"));
+                                             theme->semanticColor(ThemeToken::EditorTransformHandleFill));
         EditorRhiGeometry::appendRoundedRectStroke(vertices, physicalHandle, 4.0 * dpr,
                                                    boundaryLineWidth * dpr,
-                                                   semanticColor("editor.transform.handleBorder"));
+                                                   theme->semanticColor(ThemeToken::EditorTransformHandleBorder));
 
         const auto text = QString::number(qRound(pitchTransform.factor() * 100.0)) + "%";
         const auto font = q->canvasFont();
@@ -2947,7 +2945,7 @@ private:
                                    physicalHandle.center().y() - textHeight * 0.5);
         const auto span =
             glyphAtlas.appendText(text, font, textPosition,
-                                  semanticColor("editor.transform.handleText"), physicalHandle, dpr,
+                                  theme->semanticColor(ThemeToken::EditorTransformHandleText), physicalHandle, dpr,
                                   rasterCamera, windowPixelOrigin);
         drawList.appendTexture(span, vertices.size());
     }
@@ -4246,35 +4244,30 @@ void PianoRollCanvasItem::notifyViewportChanged() {
 
 void PianoRollCanvasItem::applyTheme() {
     const auto *theme = ThemeManager::instance();
-    const auto load = [theme](QColor &target, const QString &token) {
-        const auto value = theme->semanticColor(token);
-        if (value.isValid())
-            target = value;
-    };
-    load(d->whiteKeyColor, QStringLiteral("editor.canvasAlternate"));
-    load(d->blackKeyColor, QStringLiteral("piano.roll.blackRow"));
-    load(d->octaveDividerColor, QStringLiteral("piano.roll.octaveDivider"));
-    load(d->noteSelectedBorderColor, QStringLiteral("piano.roll.noteSelectedBorder"));
-    load(d->noteHandleFillColor, QStringLiteral("piano.roll.noteHandle.fill"));
-    load(d->noteHandleBorderColor, QStringLiteral("piano.roll.noteHandle.border"));
-    load(d->noteHandleGripColor, QStringLiteral("piano.roll.noteHandle.grip"));
-    load(d->pronunciationTextColor, QStringLiteral("piano.roll.pronunciation"));
-    load(d->clipRangeOverlayColor, QStringLiteral("piano.roll.overlay"));
-    load(d->paramOriginalCurveColor, QStringLiteral("curve.original"));
-    load(d->paramEditedCurveColor, QStringLiteral("curve.edited"));
-    load(d->paramEditedCurveColor, QStringLiteral("pitch.curveEdited"));
-    load(d->barLineColor, QStringLiteral("editor.grid.bar"));
-    load(d->beatLineColor, QStringLiteral("editor.grid.beat"));
-    load(d->commonLineColor, QStringLiteral("editor.grid.subdivision"));
-    load(d->playPosIndicatorColor, QStringLiteral("editor.playhead"));
-    load(d->lastPlayPosIndicatorColor, QStringLiteral("editor.lastPlayhead"));
-    load(d->rubberBandBorderColor, QStringLiteral("editor.selection.border"));
-    load(d->rubberBandFillColor, QStringLiteral("editor.selection.fill"));
-    load(d->anchorColor, QStringLiteral("curve.anchor"));
-    load(d->anchorSelectedColor, QStringLiteral("curve.anchorSelected"));
-    load(d->anchorCurveColor, QStringLiteral("curve.anchor"));
-    load(d->anchorPreviewColor, QStringLiteral("curve.anchorSelected"));
-    load(d->splitLineColor, QStringLiteral("editor.splitLine"));
+    theme->applyColor(d->whiteKeyColor, ThemeToken::EditorCanvasAlternate);
+    theme->applyColor(d->blackKeyColor, ThemeToken::PianoRollBlackRow);
+    theme->applyColor(d->octaveDividerColor, ThemeToken::PianoRollOctaveDivider);
+    theme->applyColor(d->noteSelectedBorderColor, ThemeToken::PianoRollNoteSelectedBorder);
+    theme->applyColor(d->noteHandleFillColor, ThemeToken::PianoRollNoteHandleFill);
+    theme->applyColor(d->noteHandleBorderColor, ThemeToken::PianoRollNoteHandleBorder);
+    theme->applyColor(d->noteHandleGripColor, ThemeToken::PianoRollNoteHandleGrip);
+    theme->applyColor(d->pronunciationTextColor, ThemeToken::PianoRollPronunciation);
+    theme->applyColor(d->clipRangeOverlayColor, ThemeToken::PianoRollOverlay);
+    theme->applyColor(d->paramOriginalCurveColor, ThemeToken::CurveOriginal);
+    theme->applyColor(d->paramEditedCurveColor, ThemeToken::CurveEdited);
+    theme->applyColor(d->paramEditedCurveColor, ThemeToken::PitchCurveEdited);
+    theme->applyColor(d->barLineColor, ThemeToken::EditorGridBar);
+    theme->applyColor(d->beatLineColor, ThemeToken::EditorGridBeat);
+    theme->applyColor(d->commonLineColor, ThemeToken::EditorGridSubdivision);
+    theme->applyColor(d->playPosIndicatorColor, ThemeToken::EditorPlayhead);
+    theme->applyColor(d->lastPlayPosIndicatorColor, ThemeToken::EditorLastPlayhead);
+    theme->applyColor(d->rubberBandBorderColor, ThemeToken::EditorSelectionBorder);
+    theme->applyColor(d->rubberBandFillColor, ThemeToken::EditorSelectionFill);
+    theme->applyColor(d->anchorColor, ThemeToken::CurveAnchor);
+    theme->applyColor(d->anchorSelectedColor, ThemeToken::CurveAnchorSelected);
+    theme->applyColor(d->anchorCurveColor, ThemeToken::CurveAnchor);
+    theme->applyColor(d->anchorPreviewColor, ThemeToken::CurveAnchorSelected);
+    theme->applyColor(d->splitLineColor, ThemeToken::EditorSplitLine);
     d->ghostLayer.markDirty();
     requestSnapshot();
 }

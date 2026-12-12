@@ -1,5 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "qrc:/ui/ScreenGeometry.js" as Geometry
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import DsEditor.Controls
 
@@ -8,9 +10,8 @@ Item {
     required property QtObject editor
     required property bool popup
     property bool nativeBorder: false
-    property point rootOrigin: Qt.point(0, 0)
-    readonly property var colors: editor.colors
-    readonly property color surface: colors[popup ? "surface.popup" : "surface.window"]
+    readonly property point rootOrigin: Geometry.sceneOrigin(form)
+    readonly property color surface: popup ? Theme.surfacePopup : Theme.surfaceWindow
     readonly property int margin: popup ? (nativeBorder ? 12 : 13) : 0
     readonly property int editorHeight: editor.isTempo ? 82 : 64
     readonly property int fieldSpacing: 6
@@ -36,7 +37,7 @@ Item {
         anchors.fill: parent
         color: form.surface
         border.width: form.popup && !form.nativeBorder ? 1 : 0
-        border.color: form.colors["control.border.default"]
+        border.color: Theme.controlBorderDefault
     }
     ScreenLabel {
         id: heading
@@ -46,7 +47,7 @@ Item {
         clipGlyphs: true
         text: form.editor.isTempo ? qsTranslate("TempoPopup", "Tempo") : qsTranslate("TimeSignaturePopup", "Time Signature")
         font: Qt.font({family: form.editor.controlFont.family, pixelSize: 12})
-        color: form.colors["text.secondary"]; backgroundColor: form.surface
+        color: Theme.textSecondary; backgroundColor: form.surface
         originRoot: form; rootOrigin: form.rootOrigin
     }
     Item {
@@ -60,7 +61,7 @@ Item {
             width: form.editor.isTempo ? body.width : Math.max(0, Math.round((body.width - form.meterSeparatorWidth) / 2))
             height: 28
             font: form.editor.controlFont
-            colors: form.colors; originRoot: form; rootOrigin: form.rootOrigin
+            originRoot: form; rootOrigin: form.rootOrigin
             formattedValue: form.editor.numberText
             underlyingColor: form.surface
             popup: form.popup
@@ -78,7 +79,7 @@ Item {
             text: "/"; horizontalAlignment: Qt.AlignHCenter
             clipGlyphs: true
             font: form.popup ? Qt.font({family: form.editor.controlFont.family, pixelSize: 14, bold: true}) : form.editor.controlFont
-            color: form.colors[form.popup ? "text.emphasis" : "text.primary"]; backgroundColor: form.surface
+            color: form.popup ? Theme.textEmphasis : Theme.textPrimary; backgroundColor: form.surface
             originRoot: form; rootOrigin: form.rootOrigin
         }
         ThemedChoice {
@@ -90,7 +91,7 @@ Item {
             model: form.editor.denominators
             currentIndex: form.editor.denominatorIndex
             onActivated: index => form.editor.selectDenominator(index)
-            colors: form.colors; originRoot: form; rootOrigin: form.rootOrigin; underlyingColor: form.surface
+            originRoot: form; rootOrigin: form.rootOrigin; underlyingColor: form.surface
             popup: null
             function showOptions() {
                 if (denominatorMenu.visible) denominatorMenu.close()
@@ -123,11 +124,11 @@ Item {
                 width: denominator.width
                 padding: 4
                 font: denominator.font
-                palette.window: form.colors["surface.popup"]
+                palette.window: Theme.surfacePopup
                 background: PopupSurface {
                     popup: denominatorMenu
-                    color: form.colors["surface.popup"]
-                    outline: form.colors["control.border.default"]
+                    color: Theme.surfacePopup
+                    outline: Theme.controlBorderDefault
                 }
                 Instantiator {
                     model: denominator.model
@@ -140,7 +141,7 @@ Item {
                         checkable: true
                         checked: index === denominator.currentIndex
                         Keys.forwardTo: [navigation]
-                        palette.windowText: form.colors[selected ? "accent.default" : "text.primary"]
+                        palette.windowText: (selected ? Theme.accentDefault : Theme.textPrimary)
                         background: Rectangle {
                             implicitWidth: 200
                             implicitHeight: 40
@@ -148,9 +149,9 @@ Item {
                             width: option.width - 2
                             height: option.height - 2
                             radius: 4
-                            color: option.selected ? form.colors["selection.fill"]
-                                 : option.down ? form.colors["control.fill.pressed"]
-                                 : option.hovered ? form.colors["control.fill.hover"]
+                            color: option.selected ? Theme.selectionFill
+                                 : option.down ? Theme.controlFillPressed
+                                 : option.hovered ? Theme.controlFillHover
                                  : "transparent"
                             border.color: option.palette.dark
                             border.width: Qt.styleHints.accessibility.contrastPreference === Qt.HighContrast && option.highlighted ? 1 : 0
@@ -170,15 +171,15 @@ Item {
             objectName: "btnTapTempo"
             visible: form.editor.isTempo
             y: 34; width: body.width; height: 48
-            colors: form.colors; originRoot: form; rootOrigin: form.rootOrigin; underlyingColor: form.surface
+            originRoot: form; rootOrigin: form.rootOrigin; underlyingColor: form.surface
             text: form.editor.tapText
             font: form.popup && form.editor.stable ? Qt.font({family: form.editor.controlFont.family, bold: true, pixelSize: 18}) : form.editor.controlFont
             Accessible.name: text
             onPressed: form.editor.recordTap()
-            readonly property color baseFill: form.popup ? form.colors["control.fill.default"] : fill
+            readonly property color baseFill: form.popup ? Theme.controlFillDefault : fill
             // The background keeps its hover color while the button face is pressed.
             underlay: !form.popup && enabled && down
-                ? form.colors[hovered ? "control.fill.hover" : "control.fill.default"] : baseFill
+                ? (hovered ? Theme.controlFillHover : Theme.controlFillDefault) : baseFill
             readonly property color surfaceFill: Qt.tint(Qt.tint(form.surface, underlay), baseFill)
             property real progress: 0
             readonly property real requestedProgress: form.editor.tapProgress
@@ -216,20 +217,20 @@ Item {
                     radius: 4; originRoot: form; rootOrigin: form.rootOrigin
                 }
                 TapFill { fill: tap.underlay }
-                TapFill { stroke: tap.visualFocus ? form.colors["accent.default"] : "transparent" }
+                TapFill { stroke: tap.visualFocus ? Theme.accentDefault : "transparent" }
                 Item {
                     width: tap.progress * parent.width; height: parent.height
                     clip: true
                     ScreenControlShape {
                         width: tap.width; height: tap.height
-                        fill: form.popup ? form.colors["selection.fill"] : Qt.rgba(155/255,186/255,1,80/255)
+                        fill: form.popup ? Theme.selectionFill : Qt.rgba(155/255,186/255,1,80/255)
                         radius: 4; originRoot: form; rootOrigin: form.rootOrigin
                     }
                 }
             }
             contentItem: ScreenLabel {
                 text: tap.text; font: tap.font; horizontalAlignment: Qt.AlignHCenter
-                color: form.colors[form.popup && tap.stable ? "text.accent" : "control.foreground.default"]
+                color: form.popup && tap.stable ? Theme.textAccent : Theme.controlForegroundDefault
                 backgroundColor: tap.surfaceFill
                 layeredBackground: tap.progress > 0
                 originRoot: form; rootOrigin: form.rootOrigin
@@ -248,7 +249,7 @@ Item {
                 readonly property real cellWidth: (presets.width - 3 * presets.spacing) / 4
                 width: Math.round((cell + 1) * cellWidth) - Math.round(cell * cellWidth); height: 28
                 font: form.editor.controlFont
-                colors: form.colors; originRoot: form; rootOrigin: form.rootOrigin; underlyingColor: form.surface
+                originRoot: form; rootOrigin: form.rootOrigin; underlyingColor: form.surface
                 onClicked: form.editor.selectPreset(beats, unit)
             }
             Preset { id: preset0; cell: 0; beats: 4; unit: 4 }

@@ -11,12 +11,13 @@ class ParamValueAxis : public QQuickPaintedItem {
     Q_PROPERTY(QFont labelFont MEMBER m_labelFont NOTIFY appearanceChanged)
     Q_PROPERTY(QString upperValue MEMBER m_upperValue NOTIFY appearanceChanged)
     Q_PROPERTY(QString lowerValue MEMBER m_lowerValue NOTIFY appearanceChanged)
-    Q_PROPERTY(QPointF pixelOffset MEMBER m_pixelOffset NOTIFY appearanceChanged)
     Q_PROPERTY(int labelHeight READ labelHeight NOTIFY appearanceChanged)
 
 public:
     explicit ParamValueAxis(QQuickItem *parent = nullptr);
     int labelHeight() const;
+    void setValues(const QString &upper, const QString &lower);
+    void setPixelOffset(QPointF offset);
 
 signals:
     void appearanceChanged();

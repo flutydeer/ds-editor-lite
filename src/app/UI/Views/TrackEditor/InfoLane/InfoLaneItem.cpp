@@ -140,24 +140,19 @@ InfoLaneItem::InfoLaneItem(Kind kind, QQuickItem *parent)
 
 void InfoLaneItem::applyTheme() {
     auto *theme = ThemeManager::instance();
-    const auto load = [theme](QColor &target, const char *token) {
-        const auto value = theme->semanticColor(QString::fromLatin1(token));
-        if (value.isValid())
-            target = value;
-    };
     const bool seconds = m_kind == Kind::Seconds;
-    load(m_backdrop,
-         (seconds || m_kind == Kind::Header) ? "surface.panel" : "editor.canvasAlternate");
-    load(m_separatorColor, "border.subtle");
-    load(m_textColor, seconds ? "editor.playhead" : "text.secondary");
-    load(m_minorTextColor, "timeline.ruler.beatScale");
-    load(m_markerColor, "text.secondary");
-    load(m_hoverFillColor, "control.fill.hover");
-    load(m_barLineColor, seconds ? "timeline.ruler.barTick" : "editor.grid.bar");
-    load(m_beatLineColor, seconds ? "timeline.ruler.beatTick" : "editor.grid.beat");
-    load(m_commonLineColor, seconds ? "timeline.ruler.subdivisionTo" : "editor.grid.subdivision");
-    load(m_playheadColor, "editor.playhead");
-    load(m_lastPlayheadColor, "editor.lastPlayhead");
+    theme->applyColor(m_backdrop,
+         (seconds || m_kind == Kind::Header) ? ThemeToken::SurfacePanel : ThemeToken::EditorCanvasAlternate);
+    theme->applyColor(m_separatorColor, ThemeToken::BorderSubtle);
+    theme->applyColor(m_textColor, seconds ? ThemeToken::EditorPlayhead : ThemeToken::TextSecondary);
+    theme->applyColor(m_minorTextColor, ThemeToken::TimelineRulerBeatScale);
+    theme->applyColor(m_markerColor, ThemeToken::TextSecondary);
+    theme->applyColor(m_hoverFillColor, ThemeToken::ControlFillHover);
+    theme->applyColor(m_barLineColor, seconds ? ThemeToken::TimelineRulerBarTick : ThemeToken::EditorGridBar);
+    theme->applyColor(m_beatLineColor, seconds ? ThemeToken::TimelineRulerBeatTick : ThemeToken::EditorGridBeat);
+    theme->applyColor(m_commonLineColor, seconds ? ThemeToken::TimelineRulerSubdivisionTo : ThemeToken::EditorGridSubdivision);
+    theme->applyColor(m_playheadColor, ThemeToken::EditorPlayhead);
+    theme->applyColor(m_lastPlayheadColor, ThemeToken::EditorLastPlayhead);
     refresh();
 }
 

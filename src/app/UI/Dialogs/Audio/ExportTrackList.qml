@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import ".."
 
 ListView {
@@ -18,7 +19,7 @@ ListView {
     property int selectionAnchor: -1
     readonly property var appearance: form.editor.trackAppearance(Screen.devicePixelRatio,
                                                                   form.controlFont,
-                                                                  form.colors["text.primary"])
+                                                                  Theme.textPrimary)
     function selectRow(row, modifiers, checkbox) {
         if (!enabled || row < 0 || row >= count) return
         const selected = form.dataValues.selectedTracks
@@ -65,8 +66,8 @@ ListView {
         Accessible.onPressAction: list.selectRow(index, Qt.NoModifier, true)
         ScreenControlShape {
             anchors.fill: parent
-            fill: row.selected ? list.form.colors["selection.inactiveFill"]
-                  : hover.hovered ? list.form.colors["control.fill.default"] : "transparent"
+            fill: row.selected ? Theme.selectionInactiveFill
+                  : hover.hovered ? Theme.controlFillDefault : "transparent"
             radius: 6
             originRoot: list.form
             rootOrigin: list.form.rootOrigin
@@ -86,9 +87,9 @@ ListView {
             id: label
             x: list.appearance.textLeft; height: row.height; width: Math.max(0, row.width - x - 8)
             text: row.modelData; font: list.form.controlFont
-            color: list.form.colors["text.primary"]
-            backgroundColor: Qt.tint(list.form.colors["surface.panel"],
-                                     row.selected ? list.form.colors["selection.inactiveFill"] : "transparent")
+            color: Theme.textPrimary
+            backgroundColor: Qt.tint(Theme.surfacePanel,
+                                     row.selected ? Theme.selectionInactiveFill : "transparent")
             originRoot: list.form; rootOrigin: list.form.rootOrigin
         }
         HoverHandler { id: hover; enabled: list.enabled }
@@ -102,7 +103,6 @@ ListView {
     }
     ViewportOverlayBar {
         viewport: list
-        menuColors: list.form.colors
         originRoot: list.form
         rootOrigin: list.form.rootOrigin
     }

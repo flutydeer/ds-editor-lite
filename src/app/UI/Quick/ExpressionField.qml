@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 
 ThemedTextField {
@@ -18,7 +19,7 @@ ThemedTextField {
     verticalAlignment: popup ? TextInput.AlignTop : TextInput.AlignVCenter
     topPadding: popup ? Math.floor((height - Math.round(metrics.height) + 1) / 2) : 0
     FontMetrics { id: metrics; font: field.font }
-    color: readout.visible ? "transparent" : colors["control.foreground.default"]
+    color: readout.visible ? "transparent" : Theme.controlForegroundDefault
     ScreenLabel {
         id: readout
         x: field.leftPadding
@@ -28,7 +29,7 @@ ThemedTextField {
         visible: !field.editingFocus && !field.selectedText.length && !field.preeditText.length
         text: field.displayText
         font: field.font
-        color: field.colors["control.foreground.default"]
+        color: Theme.controlForegroundDefault
         backgroundColor: Qt.tint(field.underlyingColor, field.surface)
         originRoot: field.originRoot
         rootOrigin: field.rootOrigin
@@ -89,12 +90,12 @@ ThemedTextField {
             originRoot: field.originRoot
             rootOrigin: field.rootOrigin
             glyph: arrow.up ? "chevron_up_16_regular" : "chevron_down_16_regular"
-            tint: field.colors["control.foreground.default"]
+            tint: Theme.controlForegroundDefault
             nativeSvg: true
         }
         background: ScreenControlShape {
-            fill: arrow.pressed ? field.colors["control.fill.pressed"] :
-                  arrow.hovered ? field.colors["control.fill.hover"] : "transparent"
+            fill: arrow.pressed ? Theme.controlFillPressed :
+                  arrow.hovered ? Theme.controlFillHover : "transparent"
             radius: 4
             originRoot: field.originRoot; rootOrigin: field.rootOrigin
         }

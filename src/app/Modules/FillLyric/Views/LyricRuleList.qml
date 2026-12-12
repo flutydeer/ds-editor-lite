@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import "qrc:/ui" as Ui
@@ -8,7 +9,6 @@ ColumnLayout {
     id: panel
     required property Item form
     readonly property QtObject editor: form.editor
-    readonly property var colors: form.colors
     property int dragRow: -1
     property int dropRow: -1
     property point dragPoint
@@ -40,17 +40,16 @@ ColumnLayout {
     component ToolButton: Ui.ThemedTextButton {
         id: tool
         required property string hint
-        colors: panel.colors
         originRoot: panel.form
         rootOrigin: panel.form.rootOrigin
-        underlyingColor: panel.colors["surface.window"]
+        underlyingColor: Theme.surfaceWindow
         Layout.preferredWidth: 28
         Layout.preferredHeight: 28
         font.family: panel.form.controlFont.family
         font.pixelSize: 16
         font.bold: true
         Accessible.name: hint
-        Ui.HoverToolTip { colors: panel.colors; text: tool.hint; pressed: tool.down }
+        Ui.HoverToolTip { text: tool.hint; pressed: tool.down }
     }
 
     RowLayout {
@@ -77,8 +76,8 @@ ColumnLayout {
         radius: 4
         originRoot: panel.form
         rootOrigin: panel.form.rootOrigin
-        fill: panel.colors["surface.sunken"]
-        stroke: list.activeFocus ? panel.colors["control.border.focus"] : panel.colors["border.default"]
+        fill: Theme.surfaceSunken
+        stroke: list.activeFocus ? Theme.controlBorderFocus : Theme.borderDefault
 
         ListView {
             id: list
@@ -98,7 +97,6 @@ ColumnLayout {
             Basic.ScrollBar.vertical: Ui.ScrollAreaBar {
                 id: scrollBar
                 viewport: list
-                colors: panel.colors
                 needed: list.contentHeight > list.height
             }
 
@@ -161,8 +159,8 @@ ColumnLayout {
                 required property bool builtinRule
                 required property bool enabledRule
                 readonly property bool selected: index === panel.editor.currentRow
-                readonly property color surface: rowHover.hovered ? panel.colors["control.fill.hover"]
-                    : selected ? panel.colors["selection.fill"] : panel.colors["surface.sunken"]
+                readonly property color surface: rowHover.hovered ? Theme.controlFillHover
+                    : selected ? Theme.selectionFill : Theme.surfaceSunken
                 objectName: "lyricRuleRow" + index
                 width: list.width
                 height: 32
@@ -177,7 +175,7 @@ ColumnLayout {
                     rootOrigin: panel.form.rootOrigin
                     radius: 4
                     fill: row.surface
-                    stroke: panel.colors["border.subtle"]
+                    stroke: Theme.borderSubtle
                     strokeEdges: Qt.BottomEdge
                 }
                 HoverHandler { id: rowHover }
@@ -199,7 +197,7 @@ ColumnLayout {
                         width: 16
                         height: 16
                         glyph: "re_order_dots_vertical_16_regular"
-                        tint: panel.colors["icon.primary"]
+                        tint: Theme.iconPrimary
                         originRoot: panel.form
                         rootOrigin: panel.form.rootOrigin
                     }
@@ -241,7 +239,6 @@ ColumnLayout {
                     anchors.verticalCenterOffset: -1
                     originRoot: panel.form
                     rootOrigin: panel.form.rootOrigin
-                    colors: panel.colors
                     checked: row.enabledRule
                     Accessible.name: row.ruleName
                     onToggled: panel.editor.setRuleEnabled(row.index, checked)
@@ -257,7 +254,7 @@ ColumnLayout {
                     rootOrigin: panel.form.rootOrigin
                     backgroundColor: row.surface
                     font: panel.form.controlFont
-                    color: panel.colors["text.primary"]
+                    color: Theme.textPrimary
                     elide: Qt.ElideRight
                     text: row.ruleName
                 }
@@ -271,11 +268,10 @@ ColumnLayout {
                     height: 16
                     visible: row.builtinRule
                     glyph: "lock_closed_16_regular"
-                    tint: panel.colors["icon.primary"]
+                    tint: Theme.iconPrimary
                     originRoot: panel.form
                     rootOrigin: panel.form.rootOrigin
                     Ui.HoverToolTip {
-                        colors: panel.colors
                         text: qsTranslate("FillLyric::RuleListPanel", "Built-in rule (read-only)")
                     }
                 }
@@ -286,7 +282,7 @@ ColumnLayout {
                     y: panel.dragRow < row.index ? parent.height - height : 0
                     width: parent.width
                     height: 2
-                    color: panel.colors["accent.default"]
+                    color: Theme.accentDefault
                 }
             }
         }

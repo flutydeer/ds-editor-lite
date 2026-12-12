@@ -14,7 +14,6 @@ namespace Audio::Internal {
         void updateMinimumFormHeight();
 
     private:
-        QVariantMap exportColors() const;
         QUrl warningIcon() const;
     };
 }

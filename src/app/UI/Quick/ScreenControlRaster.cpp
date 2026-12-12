@@ -47,13 +47,21 @@ ScreenControlStyle::ScreenControlStyle(QObject *parent) : QObject(parent) {
     QCoreApplication::instance()->installEventFilter(this);
 }
 
+QFont ScreenControlStyle::controlFont() const {
+    return QGuiApplication::font();
+}
+
 int ScreenControlStyle::disabledTextMargin() const {
     return QApplication::style()->styleHint(QStyle::SH_EtchDisabledText) ? 1 : 0;
 }
 
 bool ScreenControlStyle::eventFilter(QObject *watched, QEvent *event) {
-    if (watched == QCoreApplication::instance() && event->type() == QEvent::ApplicationPaletteChange)
-        emit disabledTextMarginChanged();
+    if (watched == QCoreApplication::instance()) {
+        if (event->type() == QEvent::ApplicationPaletteChange)
+            emit disabledTextMarginChanged();
+        else if (event->type() == QEvent::ApplicationFontChange)
+            emit controlFontChanged();
+    }
     return QObject::eventFilter(watched, event);
 }
 

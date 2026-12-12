@@ -15,7 +15,6 @@ enum class SpeakerMixDynamicUiState { Unavailable, NotEnabled, Active, Bypassed 
 
 class ParamEditorToolBarView final : public QObject {
     Q_OBJECT
-    Q_PROPERTY(QVariantMap colors MEMBER m_colors NOTIFY colorsChanged)
     Q_PROPERTY(QFont controlFont MEMBER m_font NOTIFY metricsChanged)
     Q_PROPERTY(QStringList foregroundNames MEMBER m_foregroundNames NOTIFY metricsChanged)
     Q_PROPERTY(QStringList backgroundNames MEMBER m_backgroundNames NOTIFY metricsChanged)
@@ -69,7 +68,6 @@ public slots:
     void openSelectorPopup(QQuickItem *selector);
 
 signals:
-    void colorsChanged();
     void metricsChanged();
     void selectionChanged();
     void speakersChanged();
@@ -102,7 +100,6 @@ private:
     void updateMetrics();
     void updateTheme();
 
-    QVariantMap m_colors;
     QFont m_font;
     QStringList m_foregroundNames;
     QStringList m_backgroundNames;

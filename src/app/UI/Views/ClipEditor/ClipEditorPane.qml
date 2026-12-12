@@ -1,13 +1,12 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
+import DsEditor.Theme
 
 Item {
     id: pane
     anchors.fill: parent
     property bool hasClip
-    property string placeholderText
-    property font placeholderFont
-    property color placeholderColor
     readonly property alias editorSlot: editor
 
     Item {
@@ -23,9 +22,13 @@ Item {
         objectName: "clipEditorPlaceholder"
         anchors.fill: editor
         visible: !pane.hasClip
-        text: pane.placeholderText
-        font: pane.placeholderFont
-        color: pane.placeholderColor
+        text: qsTranslate("ClipEditorView", "Please select a clip to edit")
+        font: {
+            const font = ScreenControlStyle.controlFont
+            font.pixelSize = 14
+            return font
+        }
+        color: Theme.controlForegroundDisabled
         horizontalAlignment: Qt.AlignHCenter
         originRoot: pane.Window.window ? pane.Window.window.contentItem : pane
         rootOrigin: Qt.point(0, 0)

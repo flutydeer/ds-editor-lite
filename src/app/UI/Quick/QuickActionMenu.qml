@@ -1,12 +1,12 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import DsEditor.Controls
 import "MenuContents.js" as MenuContents
 
 Basic.Menu {
     id: menu
-    required property var colors
     required property font controlFont
     property string accessibleTitle
     property Basic.Popup containingPopup
@@ -20,8 +20,8 @@ Basic.Menu {
     background: PopupSurface {
         popup: menu
         initialPosition: menu.openingPosition
-        color: menu.colors["surface.popup"]
-        outline: menu.colors["control.border.default"]
+        color: Theme.surfacePopup
+        outline: Theme.controlBorderDefault
     }
 
     function openBelow(anchor: Item) {
@@ -54,7 +54,7 @@ Basic.Menu {
     }
     function createSubmenu(entry) {
         const factory = Qt.createComponent("QuickActionMenu.qml")
-        const nested = factory.createObject(menu, {colors: colors, controlFont: controlFont,
+        const nested = factory.createObject(menu, {controlFont: controlFont,
                                                    containingPopup: containingPopup,
                                                    title: entry.command.text, accessibleTitle: entry.command.text})
         if (nested)
@@ -71,7 +71,6 @@ Basic.Menu {
     }
 
     delegate: QuickMenuChoice {
-        colors: menu.colors
         menuFont: menu.controlFont
         leftPadding: subMenu?.glyph ? 32 : 28
         glyph: subMenu?.glyph ?? ""
@@ -83,7 +82,7 @@ Basic.Menu {
         Basic.MenuSeparator {
             topPadding: 2
             bottomPadding: 2
-            contentItem: Rectangle { implicitHeight: 1; color: menu.colors["border.subtle"] }
+            contentItem: Rectangle { implicitHeight: 1; color: Theme.borderSubtle }
         }
     }
     Component {
@@ -91,7 +90,6 @@ Basic.Menu {
         QuickMenuChoice {
             required property var command
             objectName: "quickMenuAction"
-            colors: menu.colors
             menuFont: menu.controlFont
             leftPadding: 28
             text: command ? command.text : ""

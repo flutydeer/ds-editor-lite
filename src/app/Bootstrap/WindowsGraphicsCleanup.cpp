@@ -12,6 +12,8 @@
 #    include <rhi/qrhi_platform.h>
 
 namespace {
+    constexpr auto cleanupInstalledKey = "_liteDxgiCleanup";
+
     struct RetiredAdapters {
         QMutex mutex;
         QHash<quint64, qsizetype> references;
@@ -84,8 +86,8 @@ namespace {
                 event->type() != QEvent::Show)
                 return false;
             auto *scene = qobject_cast<QQuickWindow *>(object);
-            if (scene && !scene->property("_liteDxgiCleanup").toBool()) {
-                scene->setProperty("_liteDxgiCleanup", true);
+            if (scene && !scene->property(cleanupInstalledKey).toBool()) {
+                scene->setProperty(cleanupInstalledKey, true);
                 connect(
                     scene, &QQuickWindow::sceneGraphInitialized, scene,
                     [scene] { observeDevice(scene->rhi()); }, Qt::DirectConnection);
@@ -100,9 +102,9 @@ void AppEnvironment::installWindowsGraphicsCleanup() {
 #  if QT_VERSION >= QT_VERSION_CHECK(6, 11, 1) && QT_VERSION <= QT_VERSION_CHECK(6, 11, 3)
     const auto version = QLibraryInfo::version();
     if (version < QVersionNumber(6, 11, 1) || version > QVersionNumber(6, 11, 3) ||
-        qApp->property("_liteDxgiCleanup").toBool())
+        qApp->property(cleanupInstalledKey).toBool())
         return;
-    qApp->setProperty("_liteDxgiCleanup", true);
+    qApp->setProperty(cleanupInstalledKey, true);
     qApp->installEventFilter(new GraphicsCleanup(qApp));
 #  endif
 }

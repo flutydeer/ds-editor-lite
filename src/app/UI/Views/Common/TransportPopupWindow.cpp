@@ -22,9 +22,9 @@ TransportPopupWindow::TransportPopupWindow(QObject *owner)
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             &TransportPopupWindow::appearanceChanged);
     connect(this, &TransportPopupWindow::appearanceChanged, this,
-            [this] { setColor(colors().value(QStringLiteral("surface.popup")).value<QColor>()); });
+            [this] { setColor(ThemeManager::instance()->semanticColor(ThemeToken::SurfacePopup)); });
     connect(this, &TransportPopupWindow::languageChanged, engine(), &QQmlEngine::retranslate);
-    setColor(colors().value(QStringLiteral("surface.popup")).value<QColor>());
+    setColor(ThemeManager::instance()->semanticColor(ThemeToken::SurfacePopup));
 }
 
 QFont TransportPopupWindow::controlFont() const {
@@ -135,35 +135,4 @@ void TransportPopupWindow::keyPressEvent(QKeyEvent *event) {
         return;
     }
     QQuickView::keyPressEvent(event);
-}
-
-QVariantMap TransportPopupWindow::colors() {
-    QVariantMap result;
-    const auto *theme = ThemeManager::instance();
-    for (const auto token : {"surface.window",
-                             "surface.panel",
-                             "surface.popup",
-                             "surface.input",
-                             "text.primary",
-                             "text.secondary",
-                             "accent.subtle",
-                             "surface.raised",
-                             "text.emphasis",
-                             "text.accent",
-                             "selection.fill",
-                             "selection.text",
-                             "selection.textFill",
-                             "border.strong",
-                             "accent.default",
-                             "control.fill.default",
-                             "control.fill.hover",
-                             "control.fill.pressed",
-                             "control.fill.disabled",
-                             "control.border.default",
-                             "control.border.focus",
-                             "control.foreground.default",
-                             "control.foreground.pressed",
-                             "control.foreground.disabled"})
-        result.insert(QString::fromLatin1(token), theme->semanticColor(QString::fromLatin1(token)));
-    return result;
 }

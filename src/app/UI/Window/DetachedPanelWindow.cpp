@@ -5,6 +5,7 @@
 #include "UI/Views/MainTitleBar/MainMenuView.h"
 #include "UI/Views/MainTitleBar/MainTitleBar.h"
 #include "UI/Views/MainTitleBar/TitleBarSections.h"
+#include <lite/GUI/Utils/WindowDialogs.h>
 #include <lite/GUI/Utils/WindowFrameUtils.h>
 
 #include <QCloseEvent>
@@ -21,7 +22,7 @@ namespace {
 
 DetachedPanelWindow::DetachedPanelWindow(MainWindow *mainWindow, const bool useNativeFrame)
     : m_mainWindow(mainWindow) {
-    setProperty("dsProjectWindow", QVariant::fromValue<QObject *>(mainWindow));
+    WindowDialogs::associateProjectWindow(*this, *mainWindow);
     m_menuView = new MainMenuView(mainWindow, this);
     auto sections = TitleBarSections::forDetachedPanel(useNativeFrame);
     sections.mainMenu = !m_menuView->isNativeMenuBar();

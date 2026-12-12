@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 
 Basic.AbstractButton {
@@ -9,12 +10,9 @@ Basic.AbstractButton {
     property url artwork
     property bool closeControl: false
     property point windowOrigin: Qt.point(0, 0)
-    property color ink
-    property color pressedInk
-    property color disabledInk
-    property color closeInk
-    property color hoverFill
-    property color pressedFill
+    readonly property color ink: Theme.controlForegroundDefault
+    readonly property color hoverFill: closeControl ? Theme.windowCloseButtonHover : Theme.controlFillHover
+    readonly property color pressedFill: closeControl ? Theme.windowCloseButtonPressed : Theme.controlFillPressed
     property color glyphSurface: "transparent"
     property int enterDuration: 100
     property int leaveDuration: 300
@@ -38,9 +36,9 @@ Basic.AbstractButton {
             visible: button.symbol.length > 0
             text: button.symbol
             font: button.font
-            color: !button.enabled ? button.disabledInk
-                   : button.closeControl && button.engaged ? button.closeInk
-                   : button.down ? button.pressedInk : button.ink
+            color: !button.enabled ? Theme.controlForegroundDisabled
+                   : button.closeControl && button.engaged ? Theme.windowCloseButtonForeground
+                   : button.down ? Theme.controlForegroundPressed : button.ink
             horizontalAlignment: Qt.AlignHCenter
             originRoot: button
             rootOrigin: button.windowOrigin

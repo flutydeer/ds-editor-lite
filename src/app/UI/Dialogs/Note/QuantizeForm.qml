@@ -1,17 +1,19 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
+import "qrc:/ui/ScreenGeometry.js" as Geometry
+import DsEditor.Theme
 import QtQuick.Layouts
 import QtQuick.Controls.Basic as Basic
 
 ColumnLayout {
     id: form
     required property var controller
-    required property font controlFont
+    readonly property font controlFont: ScreenControlStyle.controlFont
     required property var divisions
     required property int rowSpacing
     required property int columnSpacing
-    property point rootOrigin
-    readonly property var colors: controller.dialogColors
+    readonly property point rootOrigin: Geometry.sceneOrigin(form)
     spacing: rowSpacing
     RowLayout {
         Layout.fillWidth: true
@@ -20,16 +22,15 @@ ColumnLayout {
             id: gridLabel
             text: qsTranslate("QuantizeDialog", "Grid:")
             font: form.controlFont
-            color: form.colors["control.foreground.default"]
-            backgroundColor: form.colors["surface.window"]
+            color: Theme.controlForegroundDefault
+            backgroundColor: Theme.surfaceWindow
             originRoot: form
             rootOrigin: form.rootOrigin
         }
         ThemedChoice {
             objectName: "quantizeGrid"
             Layout.fillWidth: true
-            colors: form.colors
-            underlyingColor: form.colors["surface.window"]
+            underlyingColor: Theme.surfaceWindow
             originRoot: form
             rootOrigin: form.rootOrigin
             font: form.controlFont
@@ -46,7 +47,6 @@ ColumnLayout {
         objectName: "quantizeStart"
         text: qsTranslate("QuantizeDialog", "Quantize start position")
         font: form.controlFont
-        colors: form.colors
         originRoot: form
         rootOrigin: form.rootOrigin
         checked: form.controller.quantizeStart
@@ -56,7 +56,6 @@ ColumnLayout {
         objectName: "quantizeLength"
         text: qsTranslate("QuantizeDialog", "Quantize length")
         font: form.controlFont
-        colors: form.colors
         originRoot: form
         rootOrigin: form.rootOrigin
         checked: form.controller.quantizeLength

@@ -1,5 +1,6 @@
 #include "QuickInlineTextEdit.h"
 #include "QuickInlineTextVisual.h"
+#include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickIconProvider.h"
 #include <lite/GUI/Utils/QuickItemCoordinates.h>
 
@@ -12,7 +13,6 @@
 #include <QQuickItem>
 #include <QWindow>
 #include <QStyleHints>
-#include <QQmlProperty>
 #include <QPalette>
 #include <QTimer>
 #include <QTouchEvent>
@@ -23,8 +23,8 @@ QuickInlineTextEdit::QuickInlineTextEdit(QQuickItem *host) : QObject(host), m_ho
 QuickInlineTextEdit::~QuickInlineTextEdit() {
     m_editing = false;
     m_touching = false;
-    delete m_visual;
     delete m_field.data();
+    delete m_visual;
 }
 
 bool QuickInlineTextEdit::ensureField() {
@@ -33,19 +33,11 @@ bool QuickInlineTextEdit::ensureField() {
     QQmlEngine *engine = nullptr;
     for (auto *item = m_host; item && !engine; item = item->parentItem())
         engine = qmlEngine(item);
-    if (!engine) {
-        // C++ scenes share the Controls component cache while any editor uses it.
-        static std::weak_ptr<QQmlEngine> shared;
-        m_ownedEngine = shared.lock();
-        if (!m_ownedEngine) {
-            m_ownedEngine = std::make_shared<QQmlEngine>();
-            shared = m_ownedEngine;
-        }
-        engine = m_ownedEngine.get();
-    }
+    if (!engine)
+        engine = &sharedEditorQmlEngine();
     installEditorQuickIcons(*engine);
     QQmlComponent component(engine, QUrl(QStringLiteral("qrc:/ui/InlineTextEdit.qml")));
-    auto *object = component.create();
+    auto *object = component.createWithInitialProperties({{"controller", QVariant::fromValue(this)}});
     m_field = qobject_cast<QQuickItem *>(object);
     if (!m_field) {
         qWarning().noquote() << component.errorString();
@@ -61,11 +53,6 @@ bool QuickInlineTextEdit::ensureField() {
     m_visual = new QuickInlineTextVisual(m_host, m_field);
     m_visual->setParent(this);
     m_field->installEventFilter(this);
-    connect(m_field, SIGNAL(accepted()), this, SLOT(submit()));
-    connect(m_field, SIGNAL(cancelRequested()), this, SLOT(cancel()));
-    connect(m_field, SIGNAL(navigateRequested(bool)), this, SLOT(navigate(bool)));
-    connect(m_field, SIGNAL(editedText(QString)), this, SIGNAL(textChanged(QString)));
-    connect(m_field, SIGNAL(menuVisibleChanged()), this, SLOT(menuVisibilityChanged()));
     return true;
 }
 
@@ -75,12 +62,6 @@ bool QuickInlineTextEdit::showAt(const QRectF &rect, const QString &text, const 
         return false;
     ++m_session;
     setGeometry(rect);
-    m_field->setProperty("font", font);
-    if (style.horizontalAlignment)
-        m_field->setProperty("horizontalAlignment", int(style.horizontalAlignment));
-    else
-        QQmlProperty(m_field, QStringLiteral("horizontalAlignment")).reset();
-    m_field->setProperty("fieldName", style.accessibleName);
     const auto palette = QGuiApplication::palette();
     auto colors = style;
     if (!colors.selection.isValid())
@@ -88,15 +69,9 @@ bool QuickInlineTextEdit::showAt(const QRectF &rect, const QString &text, const 
     if (!colors.selectedText.isValid())
         colors.selectedText = palette.highlightedText().color();
     m_visual->configure(font, colors);
-    m_field->setProperty("fieldPadding", style.horizontalPadding + 2 + int(style.fullBorder));
-    m_field->setProperty("fullBorder", style.fullBorder);
-    m_field->setProperty("navigationEnabled", navigationEnabled);
-    m_field->setProperty("text", text);
     m_editing = true;
-    m_field->setVisible(true);
     m_visual->setVisible(true);
-    m_field->forceActiveFocus(Qt::OtherFocusReason);
-    QMetaObject::invokeMethod(m_field, "selectAll");
+    emit editingStarted(text, font, style, navigationEnabled);
     return true;
 }
 
@@ -129,7 +104,7 @@ bool QuickInlineTextEdit::finish(bool commitInputMethod) {
 
 void QuickInlineTextEdit::submit() {
     if (finish(true))
-        emit textSubmitted(m_field->property("text").toString());
+        emit textSubmitted(m_visual->text());
 }
 
 void QuickInlineTextEdit::cancel() {
@@ -139,20 +114,31 @@ void QuickInlineTextEdit::cancel() {
 
 void QuickInlineTextEdit::navigate(bool backwards) {
     if (finish(true))
-        emit navigationRequested(m_field->property("text").toString(), backwards);
+        emit navigationRequested(m_visual->text(), backwards);
 }
 
-void QuickInlineTextEdit::menuVisibilityChanged() {
+void QuickInlineTextEdit::updateInput(const QString &text, const QString &preedit, int cursor,
+                                      int start, int end) {
+    if (!m_visual)
+        return;
+    const bool changed = text != m_visual->text();
+    m_visual->setInput(text, preedit, cursor, start, end);
+    if (changed)
+        emit textChanged(text);
+}
+
+void QuickInlineTextEdit::menuVisibilityChanged(bool visible) {
+    m_menuVisible = visible;
     if (!m_editing)
         return;
-    if (m_field->property("menuVisible").toBool()) {
+    if (m_menuVisible) {
         m_menuOwnsFocus = true;
         return;
     }
     if (!m_menuOwnsFocus)
         return;
     QTimer::singleShot(0, this, [this, session = m_session] {
-        if (m_session != session || !m_editing || m_field->property("menuVisible").toBool())
+        if (m_session != session || !m_editing || m_menuVisible)
             return;
         auto *owner = quickItemWindow(m_field);
         auto *active = QGuiApplication::focusWindow();
@@ -167,7 +153,7 @@ void QuickInlineTextEdit::menuVisibilityChanged() {
 }
 
 bool QuickInlineTextEdit::menuVisible() const {
-    return isEditing() && (m_menuOwnsFocus || m_field->property("menuVisible").toBool());
+    return isEditing() && (m_menuOwnsFocus || m_menuVisible);
 }
 
 bool QuickInlineTextEdit::contains(const QPointF &globalPosition) const {
@@ -212,8 +198,7 @@ void QuickInlineTextEdit::relayTouchEnd(const QPointF &globalPosition) {
     m_touchPosition = globalPosition;
     relayTouchCancel();
     if (showMenu && m_editing) {
-        const auto local = QVariant::fromValue(m_field->mapFromGlobal(globalPosition));
-        QMetaObject::invokeMethod(m_field, "popupAt", Q_ARG(QVariant, local));
+        emit contextMenuRequested(m_field->mapFromGlobal(globalPosition));
     }
 }
 
@@ -265,9 +250,8 @@ bool QuickInlineTextEdit::eventFilter(QObject *watched, QEvent *event) {
                 const auto reason = static_cast<QFocusEvent *>(event)->reason();
                 if (reason != Qt::ActiveWindowFocusReason && reason != Qt::PopupFocusReason) {
                     QTimer::singleShot(0, this, [this, session = m_session] {
-                        if (session == m_session && m_editing && !m_menuOwnsFocus &&
-                            !m_field->hasActiveFocus() &&
-                            !m_field->property("menuVisible").toBool())
+                        if (session == m_session && m_editing && !menuVisible() &&
+                            !m_field->hasActiveFocus())
                             submit();
                     });
                 }

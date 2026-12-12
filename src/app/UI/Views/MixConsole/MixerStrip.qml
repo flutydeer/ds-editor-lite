@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import DsEditor.Mixer
 import DsEditor.Controls
@@ -11,9 +12,8 @@ Item {
     required property Item sceneRoot
     required property int number
     readonly property point rootOrigin: sceneRoot.windowOrigin
-    readonly property var colors: sceneRoot.colors
-    readonly property color panelColor: colors["surface.panel"]
-    readonly property color readoutColor: colors["control.foreground.disabled"]
+    readonly property color panelColor: Theme.surfacePanel
+    readonly property color readoutColor: Theme.controlForegroundDisabled
     readonly property real labelHeight: panText.implicitHeight
     readonly property real controlsWidth: width - 21
     readonly property real valueWidth: (controlsWidth - 4) / 2
@@ -57,7 +57,7 @@ Item {
     component ControlSurface: ScreenControlShape {
         originRoot: strip.sceneRoot
         rootOrigin: strip.rootOrigin
-        fill: strip.colors["surface.sunken"]
+        fill: Theme.surfaceSunken
         radius: 4
     }
 
@@ -72,10 +72,10 @@ Item {
         pixelOffset: Geometry.paintOffset(strip.rootOrigin, snap, Screen.devicePixelRatio)
         readonly property bool isPan: kind === MixerSliderItem.Pan
         readonly property color active: strip.channel ? strip.channel.activeColor : "transparent"
-        trackInactiveColor: strip.colors["mix.fader.trackInactive"]
+        trackInactiveColor: Theme.mixFaderTrackInactive
         trackActiveColor: isPan ? Qt.rgba(active.r, active.g, active.b, 64 / 255) : active
-        thumbFillColor: isPan ? active : strip.colors["mix.fader.thumbFill"]
-        thumbBorderColor: strip.colors["mix.fader.thumbBorder"]
+        thumbFillColor: isPan ? active : Theme.mixFaderThumbFill
+        thumbBorderColor: Theme.mixFaderThumbBorder
         modelValue: strip.channel ? (isPan ? strip.channel.pan : strip.channel.gain) : 0
         Accessible.role: Accessible.Slider
         Accessible.name: (strip.channel ? strip.channel.name + " " : "") + (isPan ? qsTranslate("ChannelView", "Pan") : qsTranslate("ChannelView", "Gain"))
@@ -107,7 +107,7 @@ Item {
         originRoot: strip.sceneRoot
         rootOrigin: strip.rootOrigin
         fill: strip.panelColor
-        stroke: strip.colors["border.subtle"]
+        stroke: Theme.borderSubtle
         strokeEdges: strip.channel && strip.channel.master ? Qt.LeftEdge : Qt.RightEdge
         radius: 0
     }
@@ -151,15 +151,15 @@ Item {
             inputOffset: snap
             viewModel: strip.channel ? strip.channel.levels : null
             meterFont: strip.sceneRoot.controlFont
-            surfaceUnderlay: strip.colors["surface.sunken"]
-            dimmedColor: strip.colors["meter.dimmed"]
-            clippedColor: strip.colors["meter.clipped"]
-            safeColor: strip.colors["meter.safe"]
-            warnColor: strip.colors["meter.warning"]
-            criticalColor: strip.colors["meter.critical"]
-            currentValueColor: strip.colors["meter.readout"]
-            peakHoldColor: strip.colors["meter.peakHold"]
-            valueBackColor: strip.colors["meter.readoutBack"]
+            surfaceUnderlay: Theme.surfaceSunken
+            dimmedColor: Theme.meterDimmed
+            clippedColor: Theme.meterClipped
+            safeColor: Theme.meterSafe
+            warnColor: Theme.meterWarning
+            criticalColor: Theme.meterCritical
+            currentValueColor: Theme.meterReadout
+            peakHoldColor: Theme.meterPeakHold
+            valueBackColor: Theme.meterReadoutBack
             onClipResetRequested: if (strip.channel) strip.channel.resetClip()
         }
     }
@@ -184,7 +184,7 @@ Item {
         width: 28; height: 28
         visible: strip.channel && !strip.channel.master
         originRoot: strip.sceneRoot; rootOrigin: strip.rootOrigin
-        colors: strip.colors; font: strip.sceneRoot.controlFont; rowFill: strip.panelColor
+        font: strip.sceneRoot.controlFont; rowFill: strip.panelColor
         muteButton: true; active: strip.channel && strip.channel.muted
         onClicked: if (strip.channel) strip.channel.toggleMute()
     }
@@ -193,7 +193,7 @@ Item {
         x: mute.x + mute.width + 8; y: mute.y
         width: 28; height: 28; visible: mute.visible
         originRoot: strip.sceneRoot; rootOrigin: strip.rootOrigin
-        colors: strip.colors; font: strip.sceneRoot.controlFont; rowFill: strip.panelColor
+        font: strip.sceneRoot.controlFont; rowFill: strip.panelColor
         muteButton: false; active: strip.channel && strip.channel.solo
         onClicked: if (strip.channel) strip.channel.toggleSolo()
     }

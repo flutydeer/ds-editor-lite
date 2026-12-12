@@ -1,4 +1,5 @@
 import QtQuick
+import DsEditor.Theme
 import "ScreenGeometry.js" as Geometry
 
 Item {
@@ -8,7 +9,7 @@ Item {
     property int trailingInset: 6
     property int elide: Qt.ElideRight
     property font titleFont
-    property color ink
+    property color ink: Theme.textPrimary
     property color surface
     property bool documentCaption: false
     property point windowOrigin: Qt.point(0, 0)

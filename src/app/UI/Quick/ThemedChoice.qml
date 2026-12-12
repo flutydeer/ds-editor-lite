@@ -1,15 +1,15 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import DsEditor.Controls
 import "ScreenGeometry.js" as Geometry
 
 Basic.ComboBox {
     id: choice
-    required property var colors
     required property Item originRoot
     property point rootOrigin: Qt.point(0, 0)
-    property color underlyingColor: colors["surface.panel"]
+    property color underlyingColor: Theme.surfacePanel
     property bool showIndicator: true
     property int excludedIndex: -1
     property string enabledRole
@@ -24,8 +24,8 @@ Basic.ComboBox {
         return Math.max(0, y - choicePopup.topMargin,
                         content.height - y - choice.height - choicePopup.bottomMargin)
     }
-    readonly property color fill: colors[!enabled ? "control.fill.disabled"
-                                                  : hovered ? "control.fill.hover" : "control.fill.default"]
+    readonly property color fill: !enabled ? Theme.controlFillDisabled
+                                                  : hovered ? Theme.controlFillHover : Theme.controlFillDefault
     implicitHeight: 28
     implicitWidth: Math.ceil(implicitContentWidth) + 46
     implicitContentWidthPolicy: Basic.ComboBox.WidestTextWhenCompleted
@@ -45,7 +45,7 @@ Basic.ComboBox {
     contentItem: ScreenLabel {
         text: choice.displayText
         font: choice.font
-        color: choice.colors[choice.enabled ? "control.foreground.default" : "control.foreground.disabled"]
+        color: choice.enabled ? Theme.controlForegroundDefault : Theme.controlForegroundDisabled
         originRoot: choice.originRoot
         rootOrigin: choice.rootOrigin
         clipGlyphs: true
@@ -60,13 +60,13 @@ Basic.ComboBox {
         originRoot: choice.originRoot
         rootOrigin: choice.rootOrigin
         glyph: "chevron_down_16_regular"
-        tint: choice.colors["control.foreground.default"]
+        tint: Theme.controlForegroundDefault
         nativeSvg: true
     }
     background: ScreenControlShape {
         radius: 4
         fill: choice.fill
-        stroke: choice.colors[choice.visualFocus ? "accent.default" : "control.border.default"]
+        stroke: choice.visualFocus ? Theme.accentDefault : Theme.controlBorderDefault
         originRoot: choice.originRoot
         rootOrigin: choice.rootOrigin
     }
@@ -75,9 +75,9 @@ Basic.ComboBox {
         required property int index
         required property var modelData
         readonly property bool selected: index === navigation.displayedIndex
-        readonly property color fill: selected ? choice.colors["selection.fill"]
+        readonly property color fill: selected ? Theme.selectionFill
                                       : enabled && hovered
-                                      ? choice.colors["control.fill.hover"] : "transparent"
+                                      ? Theme.controlFillHover : "transparent"
         width: choice.popup.availableWidth
         height: choice.optionMetrics.rowHeight
         leftPadding: choice.optionMetrics.labelInset
@@ -91,8 +91,8 @@ Basic.ComboBox {
             id: optionLabel
             text: option.text
             font: option.font
-            color: choice.colors[!option.enabled ? "control.foreground.disabled"
-                                 : option.selected ? "accent.default" : "text.primary"]
+            color: !option.enabled ? Theme.controlForegroundDisabled
+                                 : option.selected ? Theme.accentDefault : Theme.textPrimary
             verticalAlignment: Text.AlignVCenter
             renderType: Text.NativeRendering
         }
@@ -131,8 +131,8 @@ Basic.ComboBox {
             popup: choicePopup
             initialPosition: Window.window && choicePopup.popupType === Basic.Popup.Window
                            ? choice.mapToGlobal(choicePopup.placement()) : null
-            color: choice.colors["surface.popup"]
-            outline: choice.colors["control.border.default"]
+            color: Theme.surfacePopup
+            outline: Theme.controlBorderDefault
         }
         contentItem: ListView {
             id: options
@@ -144,7 +144,6 @@ Basic.ComboBox {
             ViewportOverlayBar {
                 viewport: options
                 geometryHost: options.parent
-                menuColors: choice.colors
             }
         }
     }

@@ -32,8 +32,6 @@ void TaskDialog::showForTask(Task &task, WindowDialogs::Owner owner, std::functi
 void TaskDialog::onStatusUpdated(const TaskStatus &status) {
     setHeading(status.title);
     setDescription(status.message);
-    setProgressRange(status.minimum, status.maximum);
-    setProgressValue(status.progress);
-    setProgressIndeterminate(status.isIndetermine);
-    setProgressStatus(status.runningStatus);
+    setProgress(status.minimum, status.maximum, status.progress, status.isIndetermine,
+                status.runningStatus);
 }

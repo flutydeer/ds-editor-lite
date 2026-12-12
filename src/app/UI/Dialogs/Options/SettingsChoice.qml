@@ -1,5 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "qrc:/ui/EditorIcons.js" as Icons
+import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import "qrc:/ui" as Controls
 
@@ -11,23 +13,20 @@ Basic.ComboBox {
     objectName: setting.name
     textRole: "text"
     valueRole: "value"
-    readonly property var entries: form.controller.choices[setting.key] || []
+    readonly property var entries: form.settingChoices.get(setting.key) || []
     readonly property var selectedValue: currentIndex >= 0 && currentIndex < entries.length ? entries[currentIndex].value : null
     function settingValueAt(index: int): var {
         return index >= 0 && index < entries.length ? entries[index].value : null
     }
     function storedIndex(): int {
-        const saved = form.settingValues[setting.key]
+        const saved = form.settingValues.get(setting.key)
         return entries.length ? Math.max(0, entries.findIndex(row => row.value === saved)) : -1
     }
     model: entries
     currentIndex: storedIndex()
-    implicitWidth: {
-        const currentFont = form.panel.controlFont
-        const entries = choice.entries
-        return setting.width || Math.max(form.controller.choiceWidth(setting.key),
-                                         displayLabel.implicitWidth + leftPadding + rightPadding)
-    }
+    implicitWidth: setting.width || Math.max(
+        form.controller.choiceWidth(setting.key, entries, font),
+        displayLabel.implicitWidth + leftPadding + rightPadding)
     implicitHeight: 28
     leftPadding: 9
     rightPadding: 29
@@ -52,10 +51,10 @@ Basic.ComboBox {
         currentIndex: choice.currentIndex
         highlightedIndex: choice.highlightedIndex
     }
-    readonly property color surface: form.colors[!enabled ? "control.fill.disabled"
-                                                 : hovered ? "control.fill.hover" : "control.fill.default"]
-    readonly property color foreground: form.colors[enabled ? "control.foreground.default"
-                                                              : "control.foreground.disabled"]
+    readonly property color surface: !enabled ? Theme.controlFillDisabled
+                                                 : hovered ? Theme.controlFillHover : Theme.controlFillDefault
+    readonly property color foreground: enabled ? Theme.controlForegroundDefault
+                                                              : Theme.controlForegroundDisabled
     contentItem: Item {
         Controls.ScreenLabel {
             id: displayLabel
@@ -64,7 +63,7 @@ Basic.ComboBox {
             text: choice.displayText
             font: choice.font
             color: choice.foreground
-            backgroundColor: Qt.tint(choice.form.colors["surface.panel"], choice.surface)
+            backgroundColor: Qt.tint(Theme.surfacePanel, choice.surface)
             originRoot: choice.form
             rootOrigin: choice.form.screenOrigin
         }
@@ -78,8 +77,8 @@ Basic.ComboBox {
             renderType: Text.NativeRendering
             font: choice.font
             color: choice.foreground
-            selectionColor: choice.form.colors["selection.textFill"]
-            selectedTextColor: choice.form.colors["selection.text"]
+            selectionColor: Theme.selectionTextFill
+            selectedTextColor: Theme.selectionText
             Accessible.name: choice.setting.label
             background: Item {}
             Controls.TextEditContext {
@@ -90,7 +89,7 @@ Basic.ComboBox {
             property bool editing: false
             Binding on text {
                 when: !input.editing
-                value: Number(choice.form.settingValues[choice.setting.key]).toLocaleString(Qt.locale(), "f", 0)
+                value: Number(choice.form.settingValues.get(choice.setting.key)).toLocaleString(Qt.locale(), "f", 0)
                 restoreMode: Binding.RestoreNone
             }
             onActiveFocusChanged: if (activeFocus) choice.form.revealControl(choice)
@@ -112,25 +111,25 @@ Basic.ComboBox {
         anchors.verticalCenter: parent.verticalCenter
         width: 16
         height: 16
-        source: "image://editor-icons/chevron_down_16_regular/16/" +
-                (choice.enabled ? choice.form.colors["text.secondary"] : choice.foreground)
-                    .toString().slice(1) + "/" + Screen.devicePixelRatio + "/svg"
+        source: Icons.svg("chevron_down_16_regular",
+                choice.enabled ? Theme.textSecondary : choice.foreground,
+                Screen.devicePixelRatio)
     }
     background: Controls.ScreenControlShape {
         originRoot: choice.form
         rootOrigin: choice.form.screenOrigin
         radius: 4
         fill: choice.surface
-        stroke: choice.form.colors[choice.visualFocus ? "accent.default" : "control.border.default"]
+        stroke: choice.visualFocus ? Theme.accentDefault : Theme.controlBorderDefault
     }
     delegate: Basic.ItemDelegate {
         id: entry
         required property int index
         required property var modelData
         readonly property bool selected: index === navigation.displayedIndex
-        readonly property color fill: selected ? choice.form.colors["selection.fill"]
+        readonly property color fill: selected ? Theme.selectionFill
                                       : enabled && hovered
-                                      ? choice.form.colors["control.fill.hover"] : "transparent"
+                                      ? Theme.controlFillHover : "transparent"
         width: ListView.view ? ListView.view.width : choice.width
         implicitHeight: rowLabel.implicitHeight + 8
         leftPadding: 7
@@ -145,8 +144,8 @@ Basic.ComboBox {
             id: rowLabel
             text: entry.text
             font: choice.font
-            color: choice.form.colors[entry.selected ? "accent.default" : "text.primary"]
-            backgroundColor: Qt.tint(choice.form.colors["surface.popup"], entry.fill)
+            color: entry.selected ? Theme.accentDefault : Theme.textPrimary
+            backgroundColor: Qt.tint(Theme.surfacePopup, entry.fill)
             originRoot: entry.Window.contentItem || entry
             rootOrigin: Qt.point(0,0)
         }
@@ -180,13 +179,12 @@ Basic.ComboBox {
             Controls.ViewportOverlayBar {
                 viewport: items
                 geometryHost: items.parent
-                menuColors: choice.form.colors
             }
         }
         background: Rectangle {
             radius: 6
-            color: choice.form.colors["surface.popup"]
-            border.color: choice.form.colors["control.border.default"]
+            color: Theme.surfacePopup
+            border.color: Theme.controlBorderDefault
         }
     }
 }

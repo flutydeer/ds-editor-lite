@@ -8,13 +8,11 @@
 class TransportPopupWindow : public EditorPopupWindow {
     Q_OBJECT
     Q_PROPERTY(QFont controlFont READ controlFont NOTIFY appearanceChanged)
-    Q_PROPERTY(QVariantMap colors READ colors NOTIFY appearanceChanged)
 public:
     explicit TransportPopupWindow(QObject *owner);
     void setPresentationAnchor(QQuickItem *anchor);
     void restoreOwnerFocus();
     QFont controlFont() const;
-    static QVariantMap colors();
 signals:
     void appearanceChanged();
     void languageChanged();
