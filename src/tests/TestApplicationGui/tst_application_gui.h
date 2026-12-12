@@ -327,6 +327,7 @@ private slots:
     void cleanupTestCase();
 
 private:
+    void profileEditorFrames(const QString &profilePath, const QString &pitchProfilePath);
     void createPianoRollProject();
     void openPianoRoll();
     void createExportTracks();

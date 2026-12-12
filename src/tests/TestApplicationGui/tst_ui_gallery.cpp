@@ -10,7 +10,6 @@
 #  include <QtGui/private/qguiapplication_p.h>
 #endif
 #include "QuickParameterInputs.h"
-#include "EditorFrameProfile.h"
 
 #include "../TestSupport/MainWindowFixture.h"
 #include "../TestSupport/MainMenuControls.h"
@@ -876,6 +875,11 @@ void ApplicationGuiTests::captureUiGallery() try {
         windows->setWindowActivationBehavior(WindowsApplication::AlwaysActivateWindow);
 #endif
     QVERIFY(QDir().mkpath(output));
+    const auto profile = qEnvironmentVariable("LITE_EDITOR_FRAME_PROFILE");
+    const auto pitchProfile = qEnvironmentVariable("LITE_EDITOR_PITCH_FRAME_PROFILE");
+    if (!profile.isEmpty() || !pitchProfile.isEmpty())
+        return profileEditorFrames(profile, pitchProfile);
+
     Gallery gallery(output);
 
     const auto capturePackages = [&gallery](MainWindow &window) {
@@ -896,21 +900,17 @@ void ApplicationGuiTests::captureUiGallery() try {
         QTRY_COMPARE(packages->currentPackageRow(), 0);
         gallery.take(*packages, Module::Packages, QStringLiteral("Package details"));
     };
-    const auto profilePath = qEnvironmentVariable("LITE_EDITOR_FRAME_PROFILE");
-    const auto pitchProfilePath = qEnvironmentVariable("LITE_EDITOR_PITCH_FRAME_PROFILE");
-    const bool profiling = !profilePath.isEmpty() || !pitchProfilePath.isEmpty();
     const auto nativeReference = QStringLiteral("modules/01-workspace/title-bar-native-frame.png");
     const auto framelessReference = QStringLiteral("modules/01-workspace/title-bar-frameless.png");
-    if (!profiling && (qEnvironmentVariableIsSet("LITE_SCREENSHOT_DESKTOP_CAPTURE") ||
-                       QFileInfo::exists(QDir(output).filePath(nativeReference)))) {
+    if (qEnvironmentVariableIsSet("LITE_SCREENSHOT_DESKTOP_CAPTURE") ||
+        QFileInfo::exists(QDir(output).filePath(nativeReference))) {
         gallery.addReference(Module::Workspace, QStringLiteral("Main window - system frame"),
                              nativeReference);
         gallery.addReference(Module::Workspace, QStringLiteral("Main window - frameless"),
                              framelessReference);
     }
 
-    if (!profiling)
-        captureProjectWindows(gallery, *context);
+    captureProjectWindows(gallery, *context);
     TestSupport::MainWindowFixture host(
         TestSupport::MainWindowFixture::MenuPlacement::PlatformDefault, false);
     createLyricSelection(480, true);
@@ -1085,93 +1085,6 @@ void ApplicationGuiTests::captureUiGallery() try {
                     *std::min_element(curve->values().cbegin(), curve->values().cend()) >
                 30000);
     };
-
-    if (profiling) {
-        QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
-        constexpr int noteCount = 1536, spacing = 30;
-        constexpr int clipLength = noteCount * spacing;
-        Automation::ClipDraftDto dense;
-        dense.type = Automation::ClipDraftDto::Type::Singing;
-        dense.properties.name = QStringLiteral("Keyboard and pitch");
-        dense.properties.length = dense.properties.clipLen = clipLength;
-        dense.notes.reserve(noteCount);
-        for (int index = 0; index < noteCount; ++index) {
-            Automation::NoteDraftDto note;
-            note.localStart = index * spacing;
-            note.length = spacing - 3;
-            note.keyIndex = 48 + index % 24;
-            note.lyric = index % 2 ? QStringLiteral("la") : QStringLiteral("na");
-            note.language = QStringLiteral("eng");
-            dense.notes.append(note);
-        }
-        Automation::TrackDraftDto track;
-        track.clips.append(std::move(dense));
-        const auto trackIndex = context->m_appModel->tracks().size();
-        QVERIFY(runtime.project().insertTrack(commandContext(), trackIndex, track));
-        const auto &clips = context->m_appModel->tracks().last()->clips();
-        QCOMPARE(clips.count(), 1);
-        auto *clip = qobject_cast<SingingClip *>(*clips.begin());
-        QVERIFY(clip);
-        QCOMPARE(clip->notes().count(), noteCount);
-        QVERIFY(window.setEditorPanelVisibility(false, true));
-        editor->onActiveClipChanged(clip->id());
-        QVERIFY(editor->setRegionVisibility(true, false));
-        auto *canvas = editor->findChild<PianoRollCanvasItem *>();
-        QTRY_VERIFY(canvas && canvas->isVisible());
-        auto *surface = canvas->window();
-        QVERIFY(surface && surface->isVisible());
-        std::unique_ptr<QQuickWindow> nativeWindow;
-        if (qEnvironmentVariableIntValue("LITE_EDITOR_FRAME_PROFILE_NATIVE_WINDOW")) {
-            nativeWindow = std::make_unique<QQuickWindow>();
-            nativeWindow->setTitle(QStringLiteral("Editor frame profile"));
-            nativeWindow->setScreen(surface->screen());
-            nativeWindow->setFlags(Qt::Window | Qt::FramelessWindowHint);
-            const auto size = canvas->size();
-            nativeWindow->setGeometry(QRect(canvas->mapToGlobal(QPointF()).toPoint(),
-                                            size.toSize()));
-            canvas = new PianoRollCanvasItem(nativeWindow->contentItem());
-            canvas->setSize(size);
-            canvas->setCanvasFont(QGuiApplication::font());
-            canvas->setDataContext(clip);
-            canvas->setTrackColorIndex(context->m_appModel->tracks().last()->colorIndex());
-            window.hide();
-            nativeWindow->show();
-            QVERIFY(QTest::qWaitForWindowExposed(nativeWindow.get()));
-            nativeWindow->requestActivate();
-        }
-        QVERIFY(canvas->accessibleLabel().contains(clip->name()));
-        const auto surfaceType = QStringLiteral("QQuickWindow");
-        if (!profilePath.isEmpty()) {
-            recordEditorFrameProfile(*canvas, profilePath, clipLength,
-                                     {{"notes", noteCount}, {"surface", surfaceType}});
-        }
-        if (!pitchProfilePath.isEmpty()) {
-            Automation::CurveDraftDto contour;
-            for (int tick = 0; tick < clipLength; tick += contour.step) {
-                const auto phase = 2 * std::numbers::pi * tick / 1440.0;
-                contour.values.append(qRound(6000 + 420 * std::sin(phase) +
-                                             36 * std::sin(13 * phase)));
-            }
-            Automation::CurveDraftDto guide;
-            guide.type = Automation::CurveDraftDto::Type::Anchor;
-            for (int tick = 0; tick < clipLength; tick += 240)
-                guide.nodes.append({tick, contour.values.at(tick / contour.step) + 50,
-                                    AnchorNode::Hermite});
-            const auto denseId = Automation::ClipId(clip->id());
-            QVERIFY(runtime.parameters().replaceParameter(commandContext(), denseId,
-                                                          ParamInfo::Pitch, Param::Original,
-                                                          {contour}));
-            QVERIFY(runtime.parameters().replaceParameter(commandContext(), denseId,
-                                                          ParamInfo::Pitch, Param::Edited,
-                                                          {guide}));
-            canvas->setEditMode(ClipEditorGlobal::DrawPitch);
-            recordEditorFrameProfile(*canvas, pitchProfilePath, clipLength,
-                                     {{"notes", noteCount}, {"surface", surfaceType},
-                                      {"pitchSamples", contour.values.size()},
-                                      {"anchorNodes", guide.nodes.size()}});
-        }
-        return;
-    }
 
     QVERIFY(window.setEditorPanelVisibility(true, false));
     const auto laneActions = {"actionTimeLane", "actionTempoLane", "actionTimeSignatureLane"};

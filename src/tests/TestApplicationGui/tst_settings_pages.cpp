@@ -294,6 +294,242 @@ void ApplicationGuiTests::generalSettingsKeepSeparateDefaultLyricsForEachLanguag
     QVERIFY(!historyManager->canUndo());
 }
 
+namespace {
+    struct PackagePathInputs {
+        AppOptionsDialog &panel;
+        QQuickItem *viewport;
+        QQuickItem *paths;
+        QQuickItem *list;
+        const QStringList &initial;
+        const QString &a = initial[0], &b = initial[1], &c = initial[2], &d = initial[3];
+
+        QRectF visibleViewport() const {
+            return viewport->mapRectToScene(viewport->boundingRect())
+                .intersected(QRectF(QPointF{}, panel.size()));
+        }
+
+        qreal offset() const { return viewport->property("contentY").toReal(); }
+        QStringList storedPaths() const { return appOptions->general()->packageSearchPaths; }
+
+        QQuickItem *control(const QString &suffix) const {
+            return TestSupport::settingsItem(paths, QStringLiteral("generalPackagePaths") + suffix);
+        }
+
+        QQuickItem *row(int index) const { return control(QStringLiteral("Row%1").arg(index)); }
+
+        static QPoint center(const QQuickItem *item) {
+            return TestSupport::visibleSettingBounds(*item).center().toPoint();
+        }
+
+        void clickRow(int index, Qt::KeyboardModifiers modifiers = Qt::NoModifier) const {
+            auto *item = row(index);
+            QVERIFY(item && item->isVisible());
+            QTest::mouseClick(&panel, Qt::LeftButton, modifiers, center(item));
+        }
+
+        void verifyWheelScroll() const {
+            auto *lastPath =
+                TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("generalLibreSvipPath"));
+            QVERIFY(lastPath);
+            auto *theme = ThemeManager::instance();
+            const auto pathBounds = [&] { return lastPath->mapRectToScene(lastPath->boundingRect()); };
+            const auto restoreAnimation = qScopeGuard([theme] {
+                const auto *appearance = appOptions->appearance();
+                theme->setAnimationSettings(appearance->animationEnabled, appearance->animationTimeScale);
+            });
+            theme->setAnimationSettings(true, 1.0);
+            panel.resize(900, 600);
+            QTRY_VERIFY(viewport->mapToScene({0, viewport->height()}).y() <= panel.height());
+            QTRY_VERIFY(pathBounds().top() > visibleViewport().bottom());
+            QCOMPARE(offset(), 0.0);
+            const auto position = viewport->mapToScene({8, 80}).toPoint();
+            QWheelEvent burst(position, panel.mapToGlobal(position), {}, {0, -360},
+                              Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(&panel, &burst);
+            QTRY_VERIFY(visibleViewport().contains(pathBounds()));
+        }
+
+        void verifySelection() const {
+            auto *up = control(QStringLiteral("Up"));
+            auto *down = control(QStringLiteral("Down"));
+            auto *remove = control(QStringLiteral("Remove"));
+            QVERIFY(up && down && remove);
+            TestSupport::revealSetting(panel, list);
+            if (QTest::currentTestFailed())
+                return;
+            clickRow(1);
+            clickRow(2, Qt::ShiftModifier);
+            QVERIFY(list->hasActiveFocus());
+            const auto blank = viewport->mapToScene({8, 32}).toPoint();
+            QTest::mouseClick(&panel, Qt::LeftButton, {}, blank);
+            QTRY_VERIFY(!list->hasActiveFocus());
+            QVERIFY(row(1)->property("selected").toBool());
+            QVERIFY(row(2)->property("selected").toBool());
+            QTest::keyClick(&panel, Qt::Key_Delete);
+            QCOMPARE(storedPaths(), initial);
+            TestSupport::clickSetting(panel, up);
+            QCOMPARE(storedPaths(), (QStringList{b, c, a, d}));
+            TestSupport::clickSetting(panel, up);
+            QCOMPARE(storedPaths(), (QStringList{b, c, a, d}));
+            TestSupport::clickSetting(panel, down);
+            QCOMPARE(storedPaths(), initial);
+            TestSupport::clickSetting(panel, remove);
+            QCOMPARE(storedPaths(), (QStringList{a, d}));
+            TestSupport::clickSetting(panel, remove);
+            QCOMPARE(storedPaths(), (QStringList{a, d}));
+            clickRow(1);
+            const auto listBlank = list->mapToScene({list->width() / 2, list->height() - 10}).toPoint();
+            QTest::mouseClick(&panel, Qt::LeftButton, {}, listBlank);
+            QTRY_VERIFY(!list->hasActiveFocus() && !row(1)->property("selected").toBool());
+        }
+
+        void verifyEditingAndDrops(const QTemporaryDir &roots) const {
+            const auto blank = viewport->mapToScene({8, 32}).toPoint();
+            const auto editPath = [&](int index, const QString &value, std::optional<Qt::Key> finish) {
+                TestSupport::revealSetting(panel, list);
+                auto *item = index >= 0 ? row(index) : list;
+                QVERIFY(item);
+                const auto position = index >= 0
+                                          ? center(item)
+                                          : list->mapToScene({list->width() / 2, list->height() - 10})
+                                                .toPoint();
+                QTest::mouseDClick(&panel, Qt::LeftButton, {}, position);
+                QTest::mouseRelease(&panel, Qt::LeftButton, {}, position);
+                QPointer<QQuickItem> editor;
+                QTRY_VERIFY((editor = control(QStringLiteral("Edit"))) && editor->hasActiveFocus());
+                if (!finish) {
+                    const auto selected = editor->property("selectedText").toString();
+                    QVERIFY(!selected.isEmpty());
+                    QGuiApplication::clipboard()->clear();
+                    TestSupport::clickTextEditAction(
+                        *editor, QCoreApplication::translate("QLineEdit", "&Copy").remove(u'&'));
+                    if (QTest::currentTestFailed())
+                        return;
+                    QCOMPARE(QGuiApplication::clipboard()->text(), selected);
+                    QTRY_VERIFY(editor && editor->hasActiveFocus());
+                }
+                QTest::keySequence(&panel, QKeySequence::SelectAll);
+                if (value.isEmpty())
+                    QTest::keyClick(&panel, Qt::Key_Backspace);
+                else
+                    TestSupport::typeSettingText(panel, value);
+                QCOMPARE(editor->property("text").toString(), value);
+                if (finish)
+                    QTest::keyClick(&panel, *finish);
+                else
+                    QTest::mouseClick(&panel, Qt::LeftButton, {}, blank);
+                QTRY_VERIFY(!control(QStringLiteral("Edit")));
+                QVERIFY(panel.isVisible());
+                QCOMPARE(list->hasActiveFocus(), finish.has_value());
+            };
+            editPath(1, {}, Qt::Key_Escape);
+            QCOMPARE(storedPaths(), (QStringList{a, d}));
+            editPath(1, c, {});
+            QCOMPARE(storedPaths(), (QStringList{a, c}));
+            editPath(-1, b, Qt::Key_Return);
+            QCOMPARE(storedPaths(), (QStringList{a, c, b}));
+            editPath(-1, {}, Qt::Key_Escape);
+            QCOMPARE(storedPaths(), (QStringList{a, c, b}));
+            editPath(1, {}, Qt::Key_Return);
+            QCOMPARE(storedPaths(), (QStringList{a, b}));
+            if (QTest::currentTestFailed())
+                return;
+
+            dropSettingPaths(panel, center(list),
+                             {QUrl(QStringLiteral("https://example.invalid/packages")),
+                              QUrl::fromLocalFile(c), QUrl::fromLocalFile(roots.filePath("missing")),
+                              QUrl::fromLocalFile(d)});
+            QCOMPARE(storedPaths(), initial);
+        }
+
+        void verifyTouchGestures() const {
+            const auto expandedHeight = viewport->height();
+            panel.resize(920, 520);
+            QTRY_VERIFY(viewport->height() < expandedHeight);
+            const auto revealListRows = [&] {
+                TestSupport::revealSetting(panel, list);
+                const auto visibleList =
+                    visibleViewport().intersected(list->mapRectToScene(list->boundingRect()));
+                for (int index : {0, 1, 2}) {
+                    const auto *item = row(index);
+                    if (!item || !visibleList.contains(center(item)))
+                        return false;
+                }
+                return true;
+            };
+            QTRY_VERIFY(!viewport->property("moving").toBool() && revealListRows());
+            auto *device = QTest::createTouchDevice();
+            const auto selectedPoint = center(row(1));
+            auto tap = QTest::touchEvent(&panel, device, false);
+            tap.press(0, selectedPoint).commit();
+            tap.release(0, selectedPoint).commit();
+            QTRY_VERIFY(row(1) && row(1)->property("selected").toBool());
+
+            const auto scrollStart = center(row(0));
+            const int dragDistance = QGuiApplication::styleHints()->startDragDistance();
+            const int endY = std::min(scrollStart.y() + std::max(64, dragDistance + 40),
+                                      static_cast<int>(visibleViewport().bottom()) - 4);
+            QVERIFY(endY - scrollStart.y() > dragDistance + 20);
+            const auto beforeScroll = offset();
+            QVERIFY(beforeScroll > 20);
+            {
+                auto scroll = QTest::touchEvent(&panel, device, false);
+                scroll.press(1, scrollStart).commit();
+                QPoint point = scrollStart;
+                const auto release = qScopeGuard([&] { scroll.release(1, point).commit(); });
+                QSignalSpy frames(&panel, &QQuickWindow::afterAnimating);
+                // Keep each touch update on a separate frame so Qt Quick delivers the full swipe.
+                for (int step = 1; step <= 5; ++step) {
+                    point.setY(scrollStart.y() + (endY - scrollStart.y()) * step / 5);
+                    const auto frameCount = frames.size();
+                    scroll.move(1, point).commit();
+                    panel.requestUpdate();
+                    QVERIFY(frames.size() > frameCount || frames.wait());
+                }
+                QTRY_VERIFY(offset() < beforeScroll - 15);
+            }
+            QTRY_VERIFY(!viewport->property("moving").toBool());
+            QCOMPARE(storedPaths(), initial);
+            QVERIFY(row(1) && row(1)->property("selected").toBool());
+
+            QTRY_VERIFY(revealListRows());
+            const auto dragGrip = [&](int touchId, bool cancel) {
+                auto *source = control(QStringLiteral("Grip0"));
+                auto *target = control(QStringLiteral("Grip2"));
+                auto *indicator = control(QStringLiteral("DropIndicator2"));
+                QVERIFY(source && target && indicator);
+                const auto from = center(source);
+                const auto to = center(target);
+                QVERIFY(visibleViewport().contains(from) && visibleViewport().contains(to));
+                const auto beforeDrag = offset();
+                auto drag = QTest::touchEvent(&panel, device, false);
+                drag.press(touchId, from).commit();
+                const auto release = qScopeGuard([&] { drag.release(touchId, to).commit(); });
+                drag.move(touchId, to).commit();
+                QTRY_VERIFY(indicator->isVisible());
+                QCOMPARE(offset(), beforeDrag);
+                QCOMPARE(storedPaths(), initial);
+                if (cancel) {
+                    QTouchEvent event(QEvent::TouchCancel, device);
+                    QCoreApplication::sendEvent(&panel, &event);
+                    QTRY_VERIFY(!indicator->isVisible());
+                }
+            };
+            dragGrip(2, true);
+            QCOMPARE(storedPaths(), initial);
+            dragGrip(3, false);
+            QTRY_COMPARE(storedPaths(), (QStringList{b, c, a, d}));
+            QCOMPARE(optionPaths(paths), storedPaths());
+            const auto *indicator = control(QStringLiteral("DropIndicator2"));
+            QVERIFY(!indicator || !indicator->isVisible());
+            clickRow(1);
+            QTest::keyClick(&panel, Qt::Key_Delete);
+            QCOMPARE(storedPaths(), (QStringList{b, a, d}));
+            QCOMPARE(AppOptions().general()->packageSearchPaths, storedPaths());
+        }
+    };
+}
+
 void ApplicationGuiTests::generalPathInputsCanBeEditedReorderedAndDropped() {
     auto &runtime = *context->m_coreRuntime;
     const auto original = runtime.settings().getSettings();
@@ -302,11 +538,8 @@ void ApplicationGuiTests::generalPathInputsCanBeEditedReorderedAndDropped() {
         qScopeGuard([&] { QVERIFY(runtime.settings().updateGeneral({}, original.get().general)); });
     QTemporaryDir roots;
     QVERIFY(roots.isValid());
-    const auto a = roots.filePath(QStringLiteral("a"));
-    const auto b = roots.filePath(QStringLiteral("b"));
-    const auto c = roots.filePath(QStringLiteral("c"));
-    const auto d = roots.filePath(QStringLiteral("d"));
-    const QStringList initial{a, b, c, d};
+    const QStringList initial{roots.filePath("a"), roots.filePath("b"), roots.filePath("c"),
+                              roots.filePath("d")};
     for (const auto &path : initial)
         QVERIFY(QDir().mkpath(path));
     QVERIFY(runtime.settings().setPackageSearchPaths({}, initial));
@@ -317,221 +550,24 @@ void ApplicationGuiTests::generalPathInputsCanBeEditedReorderedAndDropped() {
         return;
     auto *viewport =
         TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("optionsPageViewport"));
-    auto *lastPath =
-        TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("generalLibreSvipPath"));
-    QVERIFY(viewport && lastPath);
-    auto *theme = ThemeManager::instance();
-    const auto visibleViewport = [&] {
-        return viewport->mapRectToScene(viewport->boundingRect())
-            .intersected(QRectF(QPointF{}, panel.size()));
-    };
-    const auto pathBounds = [&] { return lastPath->mapRectToScene(lastPath->boundingRect()); };
-    const auto offset = [&] { return viewport->property("contentY").toReal(); };
-    {
-        const auto restoreAnimation = qScopeGuard([theme] {
-            const auto *appearance = appOptions->appearance();
-            theme->setAnimationSettings(appearance->animationEnabled, appearance->animationTimeScale);
-        });
-        theme->setAnimationSettings(true, 1.0);
-        panel.resize(900, 600);
-        QTRY_VERIFY(viewport->mapToScene({0, viewport->height()}).y() <= panel.height());
-        QTRY_VERIFY(pathBounds().top() > visibleViewport().bottom());
-        QCOMPARE(offset(), 0.0);
-        const auto position = viewport->mapToScene({8, 80}).toPoint();
-        QWheelEvent burst(position, panel.mapToGlobal(position), {}, {0, -360},
-                          Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
-        QCoreApplication::sendEvent(&panel, &burst);
-        QTRY_VERIFY(visibleViewport().contains(pathBounds()));
-    }
     auto *paths = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("generalPackagePaths"));
-    QVERIFY(paths);
-    const auto control = [paths](const QString &suffix) {
-        return TestSupport::settingsItem(paths, QStringLiteral("generalPackagePaths") + suffix);
-    };
-    auto *list = control(QStringLiteral("List"));
-    auto *up = control(QStringLiteral("Up"));
-    auto *down = control(QStringLiteral("Down"));
-    auto *remove = control(QStringLiteral("Remove"));
-    QVERIFY(list && up && down && remove);
-    const auto row = [&](int index) { return control(QStringLiteral("Row%1").arg(index)); };
-    const auto center = [](const QQuickItem *item) {
-        return TestSupport::visibleSettingBounds(*item).center().toPoint();
-    };
-    const auto clickRow = [&](int index, Qt::KeyboardModifiers modifiers = Qt::NoModifier) {
-        auto *item = row(index);
-        QVERIFY(item && item->isVisible());
-        QTest::mouseClick(&panel, Qt::LeftButton, modifiers, center(item));
-    };
-    const auto storedPaths = [] { return appOptions->general()->packageSearchPaths; };
-    TestSupport::revealSetting(panel, list);
+    QVERIFY(viewport && paths);
+    auto *list = TestSupport::settingsItem(paths, QStringLiteral("generalPackagePathsList"));
+    QVERIFY(list);
+    const PackagePathInputs inputs{panel, viewport, paths, list, initial};
+    inputs.verifyWheelScroll();
     if (QTest::currentTestFailed())
         return;
-    clickRow(1);
-    clickRow(2, Qt::ShiftModifier);
-    QVERIFY(list->hasActiveFocus());
-    const auto blank = viewport->mapToScene({8, 32}).toPoint();
-    QTest::mouseClick(&panel, Qt::LeftButton, {}, blank);
-    QTRY_VERIFY(!list->hasActiveFocus());
-    QVERIFY(row(1)->property("selected").toBool());
-    QVERIFY(row(2)->property("selected").toBool());
-    QTest::keyClick(&panel, Qt::Key_Delete);
-    QCOMPARE(storedPaths(), initial);
-    TestSupport::clickSetting(panel, up);
-    QCOMPARE(storedPaths(), (QStringList{b, c, a, d}));
-    TestSupport::clickSetting(panel, up);
-    QCOMPARE(storedPaths(), (QStringList{b, c, a, d}));
-    TestSupport::clickSetting(panel, down);
-    QCOMPARE(storedPaths(), initial);
-    TestSupport::clickSetting(panel, remove);
-    QCOMPARE(storedPaths(), (QStringList{a, d}));
-    TestSupport::clickSetting(panel, remove);
-    QCOMPARE(storedPaths(), (QStringList{a, d}));
-    clickRow(1);
-    const auto listBlank = list->mapToScene({list->width() / 2, list->height() - 10}).toPoint();
-    QTest::mouseClick(&panel, Qt::LeftButton, {}, listBlank);
-    QTRY_VERIFY(!list->hasActiveFocus() && !row(1)->property("selected").toBool());
-
-    const auto editPath = [&](int index, const QString &value, std::optional<Qt::Key> finish) {
-        TestSupport::revealSetting(panel, list);
-        auto *item = index >= 0 ? row(index) : list;
-        QVERIFY(item);
-        const auto position = index >= 0
-                                  ? center(item)
-                                  : list->mapToScene({list->width() / 2, list->height() - 10})
-                                        .toPoint();
-        QTest::mouseDClick(&panel, Qt::LeftButton, {}, position);
-        QTest::mouseRelease(&panel, Qt::LeftButton, {}, position);
-        QPointer<QQuickItem> editor;
-        QTRY_VERIFY((editor = control(QStringLiteral("Edit"))) && editor->hasActiveFocus());
-        if (!finish) {
-            const auto selected = editor->property("selectedText").toString();
-            QVERIFY(!selected.isEmpty());
-            QGuiApplication::clipboard()->clear();
-            TestSupport::clickTextEditAction(
-                *editor, QCoreApplication::translate("QLineEdit", "&Copy").remove(u'&'));
-            if (QTest::currentTestFailed())
-                return;
-            QCOMPARE(QGuiApplication::clipboard()->text(), selected);
-            QTRY_VERIFY(editor && editor->hasActiveFocus());
-        }
-        QTest::keySequence(&panel, QKeySequence::SelectAll);
-        if (value.isEmpty())
-            QTest::keyClick(&panel, Qt::Key_Backspace);
-        else
-            TestSupport::typeSettingText(panel, value);
-        QCOMPARE(editor->property("text").toString(), value);
-        if (finish)
-            QTest::keyClick(&panel, *finish);
-        else
-            QTest::mouseClick(&panel, Qt::LeftButton, {}, blank);
-        QTRY_VERIFY(!control(QStringLiteral("Edit")));
-        QVERIFY(panel.isVisible());
-        QCOMPARE(list->hasActiveFocus(), finish.has_value());
-    };
-    editPath(1, {}, Qt::Key_Escape);
-    QCOMPARE(storedPaths(), (QStringList{a, d}));
-    editPath(1, c, {});
-    QCOMPARE(storedPaths(), (QStringList{a, c}));
-    editPath(-1, b, Qt::Key_Return);
-    QCOMPARE(storedPaths(), (QStringList{a, c, b}));
-    editPath(-1, {}, Qt::Key_Escape);
-    QCOMPARE(storedPaths(), (QStringList{a, c, b}));
-    editPath(1, {}, Qt::Key_Return);
-    QCOMPARE(storedPaths(), (QStringList{a, b}));
+    inputs.verifySelection();
     if (QTest::currentTestFailed())
         return;
-
-    dropSettingPaths(panel, center(list),
-                     {QUrl(QStringLiteral("https://example.invalid/packages")),
-                      QUrl::fromLocalFile(c), QUrl::fromLocalFile(roots.filePath("missing")),
-                      QUrl::fromLocalFile(d)});
-    QCOMPARE(storedPaths(), initial);
-
-    const auto expandedHeight = viewport->height();
-    panel.resize(920, 520);
-    QTRY_VERIFY(viewport->height() < expandedHeight);
-    const auto revealListRows = [&] {
-        TestSupport::revealSetting(panel, list);
-        const auto visibleList =
-            visibleViewport().intersected(list->mapRectToScene(list->boundingRect()));
-        for (int index : {0, 1, 2}) {
-            const auto *item = row(index);
-            if (!item || !visibleList.contains(center(item)))
-                return false;
-        }
-        return true;
-    };
-    QTRY_VERIFY(!viewport->property("moving").toBool() && revealListRows());
-    auto *device = QTest::createTouchDevice();
-    const auto selectedPoint = center(row(1));
-    auto tap = QTest::touchEvent(&panel, device, false);
-    tap.press(0, selectedPoint).commit();
-    tap.release(0, selectedPoint).commit();
-    QTRY_VERIFY(row(1) && row(1)->property("selected").toBool());
-
-    const auto scrollStart = center(row(0));
-    const int dragDistance = QGuiApplication::styleHints()->startDragDistance();
-    const int endY = std::min(scrollStart.y() + std::max(64, dragDistance + 40),
-                              static_cast<int>(visibleViewport().bottom()) - 4);
-    QVERIFY(endY - scrollStart.y() > dragDistance + 20);
-    const auto beforeScroll = offset();
-    QVERIFY(beforeScroll > 20);
-    {
-        auto scroll = QTest::touchEvent(&panel, device, false);
-        scroll.press(1, scrollStart).commit();
-        QPoint point = scrollStart;
-        const auto release = qScopeGuard([&] { scroll.release(1, point).commit(); });
-        QSignalSpy frames(&panel, &QQuickWindow::afterAnimating);
-        // Keep each touch update on a separate frame so Qt Quick delivers the full swipe.
-        for (int step = 1; step <= 5; ++step) {
-            point.setY(scrollStart.y() + (endY - scrollStart.y()) * step / 5);
-            const auto frameCount = frames.size();
-            scroll.move(1, point).commit();
-            panel.requestUpdate();
-            QVERIFY(frames.size() > frameCount || frames.wait());
-        }
-        QTRY_VERIFY(offset() < beforeScroll - 15);
-    }
-    QTRY_VERIFY(!viewport->property("moving").toBool());
-    QCOMPARE(storedPaths(), initial);
-    QVERIFY(row(1) && row(1)->property("selected").toBool());
-
-    QTRY_VERIFY(revealListRows());
-    const auto dragGrip = [&](int touchId, bool cancel) {
-        auto *source = control(QStringLiteral("Grip0"));
-        auto *target = control(QStringLiteral("Grip2"));
-        auto *indicator = control(QStringLiteral("DropIndicator2"));
-        QVERIFY(source && target && indicator);
-        const auto from = center(source);
-        const auto to = center(target);
-        QVERIFY(visibleViewport().contains(from) && visibleViewport().contains(to));
-        const auto beforeDrag = offset();
-        auto drag = QTest::touchEvent(&panel, device, false);
-        drag.press(touchId, from).commit();
-        const auto release = qScopeGuard([&] { drag.release(touchId, to).commit(); });
-        drag.move(touchId, to).commit();
-        QTRY_VERIFY(indicator->isVisible());
-        QCOMPARE(offset(), beforeDrag);
-        QCOMPARE(storedPaths(), initial);
-        if (cancel) {
-            QTouchEvent event(QEvent::TouchCancel, device);
-            QCoreApplication::sendEvent(&panel, &event);
-            QTRY_VERIFY(!indicator->isVisible());
-        }
-    };
-    dragGrip(2, true);
-    QCOMPARE(storedPaths(), initial);
-    dragGrip(3, false);
-    QTRY_COMPARE(storedPaths(), (QStringList{b, c, a, d}));
-    QCOMPARE(optionPaths(paths), storedPaths());
-    const auto *indicator = control(QStringLiteral("DropIndicator2"));
-    QVERIFY(!indicator || !indicator->isVisible());
-    clickRow(1);
-    QTest::keyClick(&panel, Qt::Key_Delete);
-    QCOMPARE(storedPaths(), (QStringList{b, a, d}));
-    QCOMPARE(AppOptions().general()->packageSearchPaths, storedPaths());
-
-    verifyModelPathDrops(panel, roots, a);
+    inputs.verifyEditingAndDrops(roots);
+    if (QTest::currentTestFailed())
+        return;
+    inputs.verifyTouchGestures();
+    if (QTest::currentTestFailed())
+        return;
+    verifyModelPathDrops(panel, roots, initial.front());
     QCOMPARE(runtime.documentVersion(), before);
     QVERIFY(!historyManager->canUndo());
 }

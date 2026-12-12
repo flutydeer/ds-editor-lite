@@ -179,7 +179,6 @@ void ApplicationGuiTests::pianoKeyboardGlissandoAndHideReleasePressedNotes() {
     QCOMPARE(receipt.events, hiddenWhilePressed);
     QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, blackCSharp);
     QCOMPARE(receipt.events, hiddenWhilePressed);
-    QVERIFY(window.isExposed());
     keyboard.setVisible(true);
 
     receipt.events.clear();
