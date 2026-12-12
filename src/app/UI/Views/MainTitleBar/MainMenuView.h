@@ -66,10 +66,6 @@ public:
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
-private slots:
-    void openQuickMenu(int index, bool whileOpen);
-    void openKeyboardMenu(int index);
-
 private:
     friend class MainMenuPopupPresenter;
     Q_DECLARE_PRIVATE(MainMenuView)
@@ -80,7 +76,6 @@ private:
     void updateQuickStrip();
     [[nodiscard]] QSize menuItemSize(const QAction *action) const;
     [[nodiscard]] int mnemonicIndex(const QKeySequence &shortcut) const;
-    void showQuickMenu(int index, bool keyboard);
     bool handleMenuBarPointer(QPointF globalPosition, bool pressed);
 
     QFont m_font;

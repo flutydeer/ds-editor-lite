@@ -8,6 +8,7 @@
 #include <lite/GUI/Utils/WindowDialogs.h>
 #include <lite/Support/ObjectContext.h>
 #include <QAction>
+#include <QCursor>
 #include <QGuiApplication>
 #include <QMouseEvent>
 #include <QQuickItem>
@@ -15,6 +16,35 @@
 #include <utility>
 
 MainMenuPopupPresenter::MainMenuPopupPresenter(MainMenuView &bar) : QObject(&bar), m_bar(bar) {
+}
+
+bool MainMenuPopupPresenter::request(int index, bool keyboard, bool hover) {
+    const auto *strip = m_bar.quickStrip();
+    if (!strip || !strip->isVisible() || !strip->isEnabled() ||
+        index < 0 || index >= m_bar.m_quickActions.size())
+        return false;
+    if (auto *window = m_bar.commandWindow()) {
+        if (auto *blocker = WindowDialogs::blockingWindow(*window); blocker && !ownsPopup(blocker))
+            return false;
+    }
+    auto *action = m_bar.m_quickActions.at(index);
+    auto *menu = QuickMenu::fromAction(action);
+    if (!menu || !action->isEnabled() || !action->isVisible() ||
+        (hover && (m_open.isEmpty() || m_open.contains(menu))))
+        return false;
+    setKeyboardNavigation(keyboard);
+    emit menuRequested(index, menu);
+    return true;
+}
+
+void MainMenuPopupPresenter::setKeyboardNavigation(bool keyboard) {
+    const bool changed = keyboard != keyboardNavigation();
+    if (keyboard)
+        m_keyboardCursor = QCursor::pos();
+    else
+        m_keyboardCursor.reset();
+    if (changed)
+        emit keyboardNavigationChanged();
 }
 
 QVariantMap MainMenuPopupPresenter::prepare(QObject *source) {
@@ -115,6 +145,12 @@ bool MainMenuPopupPresenter::eventFilter(QObject *watched, QEvent *event) {
         static_cast<QMouseEvent *>(event)->button() != Qt::LeftButton)
         return false;
     const auto position = static_cast<QPointerEvent *>(event)->point(0).globalPosition();
+    // Exposing a popup can send a move at the stationary cursor over a different row.
+    if (m_keyboardCursor) {
+        if (type == QEvent::MouseMove && position.toPoint() == *m_keyboardCursor)
+            return false;
+        setKeyboardNavigation(false);
+    }
     for (const auto &item : std::as_const(m_open)) {
         if (item && item->contains(item->mapFromGlobal(position)))
             return false;
@@ -134,7 +170,7 @@ bool MainMenuPopupPresenter::eventFilter(QObject *watched, QEvent *event) {
         // The native grab still delivers this press to the first document.
         m_previousQuickFocus.clear();
         m_hasFocusSnapshot = false;
-        QMetaObject::invokeMethod(m_bar.quickStrip(), "dismissMenu");
+        emit dismissRequested();
         underPointer->raise();
         underPointer->requestActivate();
         other->handleMenuBarPointer(position, true);

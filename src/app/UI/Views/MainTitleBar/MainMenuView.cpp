@@ -247,14 +247,10 @@ QSize MainMenuView::minimumSizeHint() const {
 
 void MainMenuView::bindQuickStrip(QQuickItem &strip) {
     m_quickStrip = &strip;
-    m_popupPresenter = new MainMenuPopupPresenter(*this);
+    if (!m_popupPresenter)
+        m_popupPresenter = new MainMenuPopupPresenter(*this);
     strip.setProperty("presenter", QVariant::fromValue(m_popupPresenter));
-    connect(&strip, &QQuickItem::windowChanged, this, [&strip] {
-        QMetaObject::invokeMethod(&strip, "dismissMenu");
-    });
     connect(&strip, &QQuickItem::widthChanged, this, &MainMenuView::updateQuickStrip);
-    connect(&strip, SIGNAL(menuRequested(int, bool)), this, SLOT(openQuickMenu(int, bool)));
-    connect(&strip, SIGNAL(keyboardMenuRequested(int)), this, SLOT(openKeyboardMenu(int)));
     updateAppearance();
 }
 
@@ -298,24 +294,21 @@ void MainMenuView::setPresentationWindow(QWindow *surface) {
 bool MainMenuView::eventFilter(QObject *watched, QEvent *event) {
     if (watched == commandWindow() && m_quickStrip &&
         (event->type() == QEvent::WindowBlocked || event->type() == QEvent::WindowUnblocked)) {
-        const bool blocked = event->type() == QEvent::WindowBlocked;
-        m_quickStrip->setProperty("windowBlocked", blocked);
-        if (blocked)
-            QMetaObject::invokeMethod(m_quickStrip, "dismissMenu");
+        m_quickStrip->setProperty("windowBlocked", event->type() == QEvent::WindowBlocked);
     }
     if (watched == commandWindow() && event->type() == QEvent::PlatformSurface && m_native) {
         const auto *surface = static_cast<QPlatformSurfaceEvent *>(event);
         if (surface->surfaceEventType() == QPlatformSurfaceEvent::SurfaceCreated)
             m_native->attach(commandWindow());
     }
-    if (m_presentationWindow && watched == m_presentationWindow && isInWindowMenu() &&
+    if (m_quickStrip && watched == m_presentationWindow && isInWindowMenu() &&
         (event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress) &&
         !WindowDialogs::blocks(*m_presentationWindow)) {
         const auto *keyEvent = static_cast<QKeyEvent *>(event);
         const int index = mnemonicIndex(QKeySequence(keyEvent->keyCombination()));
         if (index >= 0) {
             if (event->type() == QEvent::KeyPress)
-                showQuickMenu(index, true);
+                m_popupPresenter->request(index, true);
             event->accept();
             return true;
         }
@@ -342,40 +335,7 @@ bool MainMenuView::handleMenuBarPointer(QPointF globalPosition, bool pressed) {
     if (!strip->contains(local))
         return false;
     const int index = m_quickActions.indexOf(actionAt(local.toPoint()));
-    if (index < 0 || (!pressed && index == strip->property("activeIndex").toInt()))
-        return false;
-    openQuickMenu(index, !pressed);
-    return true;
-}
-
-void MainMenuView::openQuickMenu(int index, bool whileOpen) {
-    const bool open = m_quickStrip && m_quickStrip->property("menuOpen").toBool();
-    if (whileOpen && !open)
-        return;
-    if (open && index == m_quickStrip->property("activeIndex").toInt()) {
-        if (!whileOpen)
-            QMetaObject::invokeMethod(m_quickStrip, "dismissMenu");
-        return;
-    }
-    showQuickMenu(index, false);
-}
-
-void MainMenuView::openKeyboardMenu(int index) { showQuickMenu(index, true); }
-
-void MainMenuView::showQuickMenu(int index, bool keyboard) {
-    if (!m_quickStrip || !m_quickStrip->isEnabled() || index < 0 || index >= m_quickActions.size())
-        return;
-    if (auto *window = commandWindow()) {
-        if (auto *blocker = WindowDialogs::blockingWindow(*window);
-            blocker && !m_popupPresenter->ownsPopup(blocker))
-            return;
-    }
-    const auto *action = m_quickActions.at(index);
-    if (action->isEnabled() && action->isVisible()) {
-        if (auto *menu = QuickMenu::fromAction(action))
-            QMetaObject::invokeMethod(m_quickStrip, "showMenu", Q_ARG(int, index),
-                                      Q_ARG(QObject *, menu), Q_ARG(bool, keyboard));
-    }
+    return m_popupPresenter->request(index, false, !pressed);
 }
 
 void MainMenuView::updateAppearance() {
@@ -413,7 +373,6 @@ void MainMenuView::updateQuickStrip() {
     if (!shown) {
         if (auto *overflow = overflowMenu())
             overflow->clear();
-        QMetaObject::invokeMethod(strip, "dismissMenu");
         return;
     }
 

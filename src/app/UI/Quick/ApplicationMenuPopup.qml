@@ -9,11 +9,11 @@ Basic.Menu {
     required property Item strip
     required property QtObject presenter
     required property QtObject sourceMenu
-    property bool topLevel: false
-    property bool replacing: false
+    property int anchorIndex: -1
+    readonly property bool topLevel: anchorIndex >= 0
     property var openingPosition: null
     property bool prepared: false
-    property bool selectFirst: false
+    property bool keyboardNavigation: false
     property var spec: ({})
     readonly property point contentOrigin: Qt.point(leftPadding, topPadding)
     popupType: Basic.Popup.Window
@@ -62,7 +62,8 @@ Basic.Menu {
     function createSubmenu(row) {
         const component = Qt.createComponent("ApplicationMenuPopup.qml")
         return component.createObject(menu, {
-            strip: strip, presenter: presenter, sourceMenu: row.children, title: row.label
+            strip: strip, presenter: presenter, sourceMenu: row.children, title: row.label,
+            keyboardNavigation: Qt.binding(() => menu.keyboardNavigation)
         })
     }
     function firstEnabled() {
@@ -85,12 +86,12 @@ Basic.Menu {
     onAboutToShow: if (!prepared) rebuild()
     onOpened: {
         presenter.presented(sourceMenu, contentItem)
-        if (selectFirst)
+        if (topLevel && keyboardNavigation)
             firstEnabled()
     }
     onClosed: {
         if (topLevel)
-            presenter.dismissed(sourceMenu, contentItem, !replacing)
+            presenter.dismissed(sourceMenu, contentItem, strip.liveMenu === menu)
         else
             presenter.dismissed(sourceMenu, contentItem)
         prepared = false

@@ -25,48 +25,50 @@ Item {
     property bool windowBlocked: false
     property var liveMenu: null
     property var sessionMenus: []
-    property int activeIndex: -1
-    property bool menuOpen: false
+    readonly property int activeIndex: liveMenu ? liveMenu.anchorIndex : -1
     property bool showMnemonics: false
-    signal menuRequested(int index, bool whileOpen)
-    signal keyboardMenuRequested(int index)
     Accessible.role: Accessible.MenuBar
+    onWindowBlockedChanged: if (windowBlocked) dismissMenu()
+    onVisibleChanged: if (!visible) dismissMenu()
+    onWindowChanged: dismissMenu()
+    Connections {
+        target: strip.presenter
+        function onMenuRequested(index, source) { strip.showMenu(index, source) }
+        function onDismissRequested() { strip.dismissMenu() }
+    }
 
-    function showMenu(index: int, source: QtObject, keyboard: bool) {
+    function showMenu(index: int, source: QtObject) {
         const anchor = buttons.itemAt(index)
         if (!anchor || !source || !presenter)
             return
         if (liveMenu && liveMenu.sourceMenu === source) {
-            if (keyboard)
+            if (presenter.keyboardNavigation)
                 liveMenu.firstEnabled()
+            else
+                dismissMenu()
             return
         }
         const previous = liveMenu
         let popup = sessionMenus.find(menu => menu.sourceMenu === source)
         if (!popup) {
             popup = tree.createObject(strip, {
-                strip: strip, presenter: presenter, sourceMenu: source, topLevel: true
+                strip: strip, presenter: presenter, sourceMenu: source
             })
             sessionMenus.push(popup)
         }
         popup.title = anchor.text
-        popup.selectFirst = keyboard
-        popup.replacing = false
+        popup.anchorIndex = index
         popup.rebuild()
         liveMenu = popup
-        menuOpen = true
-        activeIndex = index
-        if (previous) {
-            previous.replacing = true
+        if (previous)
             previous.dismiss()
-        }
         popup.openAt(anchor, PopupWindowStyle.below(anchor, Qt.size(popup.width, popup.height)))
     }
     function adjacent(direction: int) {
         for (let step = 1; step <= entries.length; ++step) {
             const index = (activeIndex + entries.length + direction * step) % entries.length
             if (entries[index].enabled) {
-                keyboardMenuRequested(index)
+                presenter.request(index, true)
                 return
             }
         }
@@ -74,8 +76,6 @@ Item {
     function finishedMenu(popup: QtObject) {
         if (liveMenu === popup) {
             liveMenu = null
-            menuOpen = false
-            activeIndex = -1
             for (const menu of sessionMenus)
                 menu.destroy()
             sessionMenus = []
@@ -85,7 +85,10 @@ Item {
         if (liveMenu)
             liveMenu.close()
     }
-    Component { id: tree; ApplicationMenuPopup {} }
+    Component {
+        id: tree
+        ApplicationMenuPopup { keyboardNavigation: presenter.keyboardNavigation }
+    }
     Repeater {
         id: buttons
         model: strip.entries
@@ -103,11 +106,11 @@ Item {
             focusPolicy: Qt.NoFocus
             padding: 0
             readonly property bool highlighted: !strip.windowBlocked && (strip.activeIndex === index
-                || (hovered && !strip.menuOpen && strip.Window.active))
+                || (hovered && !strip.liveMenu && strip.Window.active))
             Accessible.role: Accessible.MenuItem
             Accessible.name: modelData.accessibleText
-            Accessible.onPressAction: strip.menuRequested(index, false)
-            onPressed: strip.menuRequested(index, false)
+            Accessible.onPressAction: strip.presenter.request(index, false)
+            onPressed: strip.presenter.request(index, false)
             background: ScreenControlShape {
                 originRoot: strip
                 rootOrigin: strip.windowOrigin
@@ -126,7 +129,6 @@ Item {
                     originRoot: strip.Window.contentItem || strip
                     rootOrigin: Geometry.originOffset(strip, strip.windowOrigin)
                     backgroundColor: "transparent"
-                    screenMaskOnAlpha: true
                     alignToScenePixelCenters: true
                 }
                 PixelAlignedImage {

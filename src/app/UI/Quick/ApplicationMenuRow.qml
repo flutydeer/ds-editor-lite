@@ -17,7 +17,7 @@ Basic.MenuItem {
     enabled: modelAction ? modelAction.enabled : true
     checkable: modelAction ? modelAction.checkable : false
     checked: modelAction ? modelAction.checked : false
-    hoverEnabled: true
+    hoverEnabled: !menuOwner.keyboardNavigation
     padding: 0
     indicator: null
     arrow: null
