@@ -8,6 +8,7 @@
 #include "Utils/UiLanguageManager.h"
 #include <lite/Support/StringUtils.h>
 #include "Utils/AppDumpDirectory.h"
+#include "Utils/AppAutoRecoverDirectory.h"
 #include "Utils/AppLogDirectory.h"
 
 #include <synthrt/Core/Core/Runtime.h>
@@ -55,6 +56,7 @@ DeveloperPage::DeveloperPage(AppOptionsDialog *host)
 
 QVariantMap DeveloperPage::values() const {
     const auto *settings = appOptions->developer();
+    const int days = settings->autoRecoveryRetentionDays;
     return {
         {"diagnostics", settings->enableDiagnostics    },
         {"logWindow",   settings->showLogWindow        },
@@ -62,8 +64,15 @@ QVariantMap DeveloperPage::values() const {
         {"clip",        settings->showClipDebugInfo    },
         {"touch",       settings->logTouchEvents       },
         {"detach",      settings->enablePanelDetach    },
-        {"hideMenu",    settings->hideMainMenuInWindow }
+        {"hideMenu",    settings->hideMainMenuInWindow },
+        {"retentionDays", days == 0 || days == 7 || days == 90 ? days : 30}
     };
+}
+
+QVariantMap DeveloperPage::choices() const {
+    return {{"retentionDays", QVariantList{choice(tr("7 days"), 7), choice(tr("30 days"), 30),
+                                          choice(tr("90 days"), 90),
+                                          choice(tr("Keep until the size limit"), 0)}}};
 }
 
 bool DeveloperPage::commit(const QString &key, const QVariant &value) {
@@ -89,6 +98,8 @@ bool DeveloperPage::commit(const QString &key, const QVariant &value) {
         settings.enablePanelDetach = enabled;
     else if (key == QStringLiteral("hideMenu"))
         settings.hideMainMenuInWindow = enabled;
+    else if (key == QStringLiteral("retentionDays"))
+        settings.autoRecoveryRetentionDays = value.toInt();
     else
         return false;
     const auto result = runtime->settings().updateDeveloper({}, settings);
@@ -102,6 +113,8 @@ void DeveloperPage::trigger(const QString &key) {
         AppLogDirectory::openLogDirectory();
     else if (key == QStringLiteral("dumps"))
         AppDumpDirectory::openDumpDirectory();
+    else if (key == QStringLiteral("recoveryFolder"))
+        AppAutoRecoverDirectory::openAutoRecoverDirectory();
 }
 
 int DeveloperPage::keyColumnWidth() const {

@@ -51,6 +51,7 @@ namespace Automation {
                 .libreSvipPath = value->libreSVIPPath,
                 .drawParamWithFinger = value->drawParamWithFinger,
                 .projectWindowMode = value->projectWindowMode,
+                .autoRecoveryEnabled = value->autoRecoveryEnabled,
             };
         }
 
@@ -66,6 +67,7 @@ namespace Automation {
             target->libreSVIPPath = value.libreSvipPath;
             target->drawParamWithFinger = value.drawParamWithFinger;
             target->projectWindowMode = value.projectWindowMode;
+            target->autoRecoveryEnabled = value.autoRecoveryEnabled;
         }
 
         AppearanceSettingsDto captureAppearance(AppOptions *options) {
@@ -153,6 +155,7 @@ namespace Automation {
                 .logTouchEvents = value->logTouchEvents,
                 .enablePanelDetach = value->enablePanelDetach,
                 .hideMainMenuInWindow = value->hideMainMenuInWindow,
+                .autoRecoveryRetentionDays = value->autoRecoveryRetentionDays,
             };
         }
 
@@ -165,6 +168,7 @@ namespace Automation {
             target->logTouchEvents = value.logTouchEvents;
             target->enablePanelDetach = value.enablePanelDetach;
             target->hideMainMenuInWindow = value.hideMainMenuInWindow;
+            target->autoRecoveryRetentionDays = value.autoRecoveryRetentionDays;
         }
 
         G2pLanguageSettingsDto captureG2pLanguage(AppOptions *options) {

@@ -2028,6 +2028,46 @@ Right drag: Erase</source>
         <source>InferEngine is not created (null pointer)</source>
         <translation>推理引擎未创建（空指针）</translation>
     </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="73"/>
+        <source>7 days</source>
+        <translation>7 天</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="73"/>
+        <source>30 days</source>
+        <translation>30 天</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="74"/>
+        <source>90 days</source>
+        <translation>90 天</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="75"/>
+        <source>Keep until the size limit</source>
+        <translation>保留到容量上限</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/DeveloperSettings.qml" line="27"/>
+        <source>Document Recovery</source>
+        <translation>文档恢复</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/DeveloperSettings.qml" line="28"/>
+        <source>Keep unhandled backups</source>
+        <translation>未处理备份的保留时长</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/DeveloperSettings.qml" line="29"/>
+        <source>Backups of documents that were not closed normally are kept this long. Entries you handle in the recovery dialog are deleted immediately.</source>
+        <translation>未正常关闭的文档备份会保留这么久。在恢复对话框中处理过的条目会立即删除。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/DeveloperSettings.qml" line="30"/>
+        <source>Backup Folder</source>
+        <translation>备份目录</translation>
+    </message>
 </context>
 <context>
     <name>DocumentImportController</name>
@@ -2083,11 +2123,124 @@ Right drag: Erase</source>
     </message>
 </context>
 <context>
+    <name>DocumentRecoveryDialog</name>
+    <message>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="22"/>
+        <source>Untitled project</source>
+        <translation>未命名工程</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="29"/>
+        <source>%1 (just now)</source>
+        <translation>%1（刚刚）</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="31"/>
+        <source>%1 (%2 min ago)</source>
+        <translation>%1（%2 分钟前）</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="33"/>
+        <source>%1 (%2 h ago)</source>
+        <translation>%1（%2 小时前）</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="42"/>
+        <source>Document Recovery</source>
+        <translation>文档恢复</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="43"/>
+        <source>Found %1 unsaved document(s)</source>
+        <translation>发现 %1 个未保存的文档</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="44"/>
+        <source>These documents were not closed normally. You can restore them from the last automatic backup.</source>
+        <translation>这些文档未正常关闭，可以从上一次自动备份恢复。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="47"/>
+        <source>Backups you keep here are offered again the next time the application starts.</source>
+        <translation>保留在这里的备份会在下次启动程序时再次提示。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="54"/>
+        <source>Entries whose file was modified after the backup are restored without that file, so saving asks for a new location.</source>
+        <translation>文件在备份之后被修改过的条目，恢复时不关联该文件，保存时会要求另选位置。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="60"/>
+        <source>Project</source>
+        <translation>工程</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="60"/>
+        <source>Location</source>
+        <translation>位置</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="47"/>
+        <source>Backup</source>
+        <translation>备份时间</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="144"/>
+        <source>Recover</source>
+        <translation>恢复</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="147"/>
+        <source>Ignore and Delete</source>
+        <translation>忽略并删除</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="146"/>
+        <source>Remind Me Later</source>
+        <translation>稍后处理</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="97"/>
+        <source>The file changed after this backup</source>
+        <translation>文件在此备份之后被修改过</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="97"/>
+        <source>Not saved to a file</source>
+        <translation>未保存为文件</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="130"/>
+        <source>Delete automatic backups</source>
+        <translation>删除自动备份</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="131"/>
+        <source>Delete %1 automatic backup(s)? Their unsaved content will be lost.</source>
+        <translation>删除 %1 个自动备份？其中未保存的内容将会丢失。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="135"/>
+        <source>Cancel</source>
+        <translation type="unfinished">取消</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="130"/>
+        <source>Delete</source>
+        <translation type="unfinished">删除</translation>
+    </message>
+</context>
+<context>
     <name>DocumentWindowManager</name>
     <message>
         <location filename="../../UI/Window/DocumentWindowManager.cpp" line="313"/>
         <source>Failed to save project</source>
         <translation>工程保存失败</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Window/DocumentWindowManager.cpp" line="199"/>
+        <source>Restored from automatic backup</source>
+        <translation>已从自动备份恢复</translation>
     </message>
 </context>
 <context>
@@ -3068,6 +3221,41 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
         <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="115"/>
         <source>When off, a finger on the parameter panel or the piano roll&apos;s pitch tools only scrolls the timeline. Pen and mouse are unaffected.</source>
         <translation>关闭时，单指在参数面板与钢琴卷帘的音高工具上只滚动时间轴。笔和鼠标不受影响。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="81"/>
+        <source>Disable automatic recovery</source>
+        <translation>关闭自动恢复</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="82"/>
+        <source>Disabling automatic recovery deletes the %1 existing backup(s). Their unsaved content cannot be recovered.</source>
+        <translation>关闭自动恢复会删除现有的 %1 个备份，其中未保存的内容将无法找回。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="86"/>
+        <source>Cancel</source>
+        <translation type="unfinished">取消</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="87"/>
+        <source>Disable and Delete</source>
+        <translation>关闭并删除</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/GeneralSettings.qml" line="30"/>
+        <source>Recovery</source>
+        <translation>恢复</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/GeneralSettings.qml" line="31"/>
+        <source>Enable automatic recovery</source>
+        <translation>启用自动恢复</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/GeneralSettings.qml" line="32"/>
+        <source>Unsaved changes are backed up periodically and can be restored after the application closes unexpectedly.</source>
+        <translation>未保存的改动会定期备份，程序意外退出后可以恢复。</translation>
     </message>
 </context>
 <context>

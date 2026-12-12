@@ -26,6 +26,8 @@ namespace Automation {
         bool drawParamWithFinger = false;
         AppOptionsGlobal::ProjectWindowMode projectWindowMode =
             AppOptionsGlobal::ProjectWindowMode::Ask;
+        // Appended last so existing designated initializers keep compiling.
+        bool autoRecoveryEnabled = true;
 
         friend bool operator==(const GeneralSettingsDto &, const GeneralSettingsDto &) = default;
     };
@@ -89,6 +91,7 @@ namespace Automation {
         bool hideMainMenuInWindow = false;
         // Older clients can still send their stored renderer preference.
         EditorRenderBackend editorRenderBackend = EditorRenderBackend::QtQuick;
+        int autoRecoveryRetentionDays = 30;
 
         friend bool operator==(const DeveloperSettingsDto &,
                                const DeveloperSettingsDto &) = default;

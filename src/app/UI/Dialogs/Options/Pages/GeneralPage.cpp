@@ -4,7 +4,10 @@
 #include "Automation/CoreRuntime.h"
 #include "Global/AppGlobal.h"
 #include "Model/AppOptions/AppOptions.h"
+#include "Modules/AutoRecover/AutoRecoverStore.h"
+#include "UI/Dialogs/Base/MessageDialog.h"
 #include "UI/Dialogs/Options/AppOptionsDialog.h"
+#include "UI/Window/DocumentWindowManager.h"
 #include "Utils/LanguageDisplayUtils.h"
 #include "Utils/UiLanguageManager.h"
 #include <lite/GUI/Utils/WindowDialogs.h>
@@ -30,6 +33,7 @@ QVariantMap GeneralPage::values() const {
         {"singingLanguage", settings->defaultSingingLanguage                                   },
         {"lyric",           settings->defaultLyricForLanguage(settings->defaultSingingLanguage)},
         {"fingerDraw",      settings->drawParamWithFinger                                      },
+        {"autoRecovery",    settings->autoRecoveryEnabled                                     },
         {"packagePaths",    settings->packageSearchPaths                                       },
         {"gameDirectory",   settings->gameDir                                                  },
         {"pitchModelPath",  settings->rmvpePath                                                },
@@ -69,6 +73,21 @@ int GeneralPage::choiceWidth(const QString &key) const {
     return width + 52;
 }
 
+bool GeneralPage::confirmDisablingAutoRecovery() const {
+    // Include backups the recovery scan could not parse, as removeAll also deletes them.
+    const int pending = AutoRecover::storedBackupCount();
+    if (!pending)
+        return true;
+    MessageDialog dialog(tr("Disable automatic recovery"),
+                         tr("Disabling automatic recovery deletes the %1 existing backup(s). Their "
+                            "unsaved content cannot be recovered.").arg(pending),
+                         m_host);
+    dialog.setProjectModal();
+    dialog.addButton(tr("Cancel"), -1, QDialogButtonBox::RejectRole);
+    dialog.addButton(tr("Disable and Delete"), 1, QDialogButtonBox::DestructiveRole);
+    return dialog.exec() == 1;
+}
+
 bool GeneralPage::commit(const QString &key, const QVariant &value) {
     auto *runtime = AppContext::instance<Automation::CoreRuntime>();
     if (!runtime)
@@ -94,6 +113,8 @@ bool GeneralPage::commit(const QString &key, const QVariant &value) {
         general.defaultLyrics[general.defaultSingingLanguage] = value.toString();
     else if (key == QStringLiteral("fingerDraw"))
         general.drawParamWithFinger = value.toBool();
+    else if (key == QStringLiteral("autoRecovery"))
+        general.autoRecoveryEnabled = value.toBool();
     else if (key == QStringLiteral("gameDirectory"))
         general.gameDirectory = value.toString();
     else if (key == QStringLiteral("pitchModelPath"))
@@ -102,9 +123,20 @@ bool GeneralPage::commit(const QString &key, const QVariant &value) {
         general.libreSvipPath = value.toString();
     else
         return false;
+    const bool disabling = snapshot.get().general.autoRecoveryEnabled && !general.autoRecoveryEnabled;
+    if (disabling && !confirmDisablingAutoRecovery())
+        return false;
     const auto result = runtime->settings().updateGeneral({}, general);
     if (!result)
         return fail(result.getError().message);
+    if (disabling) {
+        // Only remove backups after the setting has been saved, including any pending writes.
+        if (auto *manager = DocumentWindowManager::instance()) {
+            manager->dismissRecoveryDialog();
+            manager->discardRecoveryBackups();
+        }
+        AutoRecover::removeAll();
+    }
     if (key == QStringLiteral("uiLanguage") &&
         general.uiLanguage != snapshot.get().general.uiLanguage) {
         if (auto *manager = UiLanguageManager::instance())

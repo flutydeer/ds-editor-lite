@@ -26,6 +26,10 @@ OptionsForm {
             {name: "generalGameDirectory", key: "gameDirectory", kind: "file", label: qsTranslate("GeneralPage", "Game Model Dir")},
             {name: "generalPitchModelPath", key: "pitchModelPath", kind: "file", label: qsTranslate("GeneralPage", "Rmvpe Model Path")},
             {name: "generalLibreSvipPath", key: "libreSvipPath", kind: "file", label: qsTranslate("GeneralPage", "LibreSVIP Path")}
+        ]},
+        {title: qsTranslate("GeneralPage", "Recovery"), rows: [
+            {name: "generalAutoRecovery", key: "autoRecovery", kind: "toggle", label: qsTranslate("GeneralPage", "Enable automatic recovery"),
+             help: qsTranslate("GeneralPage", "Unsaved changes are backed up periodically and can be restored after the application closes unexpectedly.")}
         ]}
     ]
 }

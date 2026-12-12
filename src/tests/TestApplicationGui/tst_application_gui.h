@@ -122,6 +122,8 @@ private slots:
     void generalSettingsKeepSeparateDefaultLyricsForEachLanguage();
     void generalPathInputsCanBeEditedReorderedAndDropped();
     void switchingUiLanguagePreservesSettingsAndTheOpenDocument();
+    void enablingRecoveryProtectsUnsavedWork();
+    void undoToSavePointKeepsTheSavedFileBaseline();
     void automationAccessInputsPersistAndRejectMissingFolders();
     void automationCustomToolsetInputsPersistAndExportPermissions();
     void automationServerReconfigurationUpdatesAccessAndConnectionDetails();

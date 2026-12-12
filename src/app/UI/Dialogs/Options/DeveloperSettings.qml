@@ -24,6 +24,11 @@ OptionsForm {
             {name: "developerLogTouch", key: "touch", kind: "toggle", label: qsTranslate("DeveloperPage", "Log touch events"),
              help: qsTranslate("DeveloperPage", "Record every touch event the editor receives, with point states and gesture phase. Filter the log window by the EditorTouchController tag")}
         ]},
+        {title: qsTranslate("DeveloperPage", "Document Recovery"), rows: [
+            {name: "developerRecoveryRetention", key: "retentionDays", kind: "choice", label: qsTranslate("DeveloperPage", "Keep unhandled backups"),
+             help: qsTranslate("DeveloperPage", "Backups of documents that were not closed normally are kept this long. Entries you handle in the recovery dialog are deleted immediately.")},
+            {name: "developerRecoveryFolder", key: "recoveryFolder", kind: "action", label: qsTranslate("DeveloperPage", "Backup Folder"), text: folderButton}
+        ]},
         {title: qsTranslate("DeveloperPage", "Experimental"), rows: [
             {name: "developerDetachPanels", key: "detach", kind: "toggle", label: qsTranslate("DeveloperPage", "Enable panel detach"),
              help: qsTranslate("DeveloperPage", "Show the detach button on panel title bars to separate panels into standalone windows")},

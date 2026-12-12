@@ -318,6 +318,7 @@ int main(int argc, char *argv[]) {
                 coordinator.enableAdmission();
                 logStage(QStringLiteral("event_loop_ready"));
             });
+            windows.offerRecoveredDocuments();
             WindowChromeCapture::armIfRequested(w, windows);
 
             const auto time = static_cast<double>(mstimer.nsecsElapsed()) / 1000000.0;

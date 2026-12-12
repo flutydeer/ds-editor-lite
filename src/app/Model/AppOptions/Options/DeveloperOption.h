@@ -20,6 +20,9 @@ public:
     // Hides the in-window main menu bar so the title bar chrome of a platform
     // that owns the menu bar (macOS) can be inspected everywhere.
     LITE_OPTION_ITEM(bool, hideMainMenuInWindow, false)
+    // How long an unhandled recovery backup is kept before the scan reclaims it. Zero keeps them
+    // until the size quota does.
+    LITE_OPTION_ITEM(int, autoRecoveryRetentionDays, 30)
 
 };
 

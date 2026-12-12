@@ -13,4 +13,7 @@ public:
     bool commit(const QString &key, const QVariant &value) override;
     void browse(const QString &key) override;
     QStringList droppedPaths(const QString &key, const QList<QUrl> &urls) const override;
+
+private:
+    bool confirmDisablingAutoRecovery() const;
 };
