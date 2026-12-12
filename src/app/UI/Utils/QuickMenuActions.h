@@ -9,8 +9,8 @@ struct QuickMenuEntry {
     Q_GADGET
     Q_PROPERTY(QAction *command READ command)
     Q_PROPERTY(bool separator READ separator)
-    Q_PROPERTY(bool hasChildren MEMBER hasChildren)
-    Q_PROPERTY(QList<QuickMenuEntry> children MEMBER children)
+    Q_PROPERTY(bool hasChildren MEMBER hasChildren CONSTANT)
+    Q_PROPERTY(QList<QuickMenuEntry> children MEMBER children CONSTANT)
 public:
     QPointer<QAction> action;
     bool hasChildren = false;
@@ -18,7 +18,6 @@ public:
 
     QAction *command() const { return action; }
     bool separator() const { return !action || action->isSeparator(); }
-    bool operator==(const QuickMenuEntry &) const = default;
 };
 
 inline QList<QuickMenuEntry> quickMenuActions(const QuickMenu &menu) {
