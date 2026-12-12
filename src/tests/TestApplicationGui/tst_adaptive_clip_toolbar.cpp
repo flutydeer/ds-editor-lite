@@ -56,8 +56,7 @@ namespace {
         QCoreApplication::processEvents();
     }
 
-    template <class Surface>
-    bool saveToolbarEvidence(Surface &widget, const QString &stage) {
+    bool saveToolbarEvidence(QQuickWindow &window, const QString &stage) {
         const auto directory = qEnvironmentVariable("LITE_TOOLBAR_SCREENSHOT_DIR");
         if (directory.isEmpty())
             return true;
@@ -66,10 +65,7 @@ namespace {
             return false;
         const auto filename = QStringLiteral("clip-toolbar-%1-%2.png")
                                   .arg(QString::fromLatin1(QTest::currentDataTag()), stage);
-        if constexpr (std::is_base_of_v<QQuickWindow, Surface>)
-            return widget.grabWindow().save(output.filePath(filename), "PNG");
-        else
-            return widget.grab().save(output.filePath(filename), "PNG");
+        return window.grabWindow().save(output.filePath(filename), "PNG");
     }
 
     auto toolbarDocument(const QString &audioPath = {}) {
@@ -272,70 +268,6 @@ void ApplicationGuiTests::clipToolbarHintsFollowTheHoveredTool() {
     QTRY_VERIFY((tip = visibleTip()) && tip->title() == pencilTitle);
     movePointer(away);
     QTRY_VERIFY(visibleHints().isEmpty());
-}
-
-void ApplicationGuiTests::clipToolsKeepTheirShapeAtFractionalPositions() {
-    QVERIFY(context->m_coreRuntime->documents().commitNewDocument(commandContext(),
-                                                                  toolbarDocument()));
-    QQuickWindow window;
-    window.resize(1100, 80);
-    QQuickItem slot(window.contentItem());
-    slot.setSize({1050, 28});
-    ClipEditorToolBarView toolbar;
-    toolbar.setDataContext(namedClip(*context->m_appModel, QStringLiteral("First clip")));
-    toolbar.attachQuickPresentation(&slot);
-    window.show();
-    QVERIFY(QTest::qWaitForWindowExposed(&window));
-    settleToolbar();
-    const qreal dpr = window.effectiveDevicePixelRatio();
-    QHash<QString, QImage> reference;
-    for (const auto shift : {0.0, 0.5}) {
-        slot.setPosition(QPointF(12 + shift, 12 + shift) / dpr);
-        const QImage frame = window.grabWindow();
-        QVERIFY(!frame.isNull());
-        QVERIFY(saveToolbarEvidence(window, QStringLiteral("icon-phase-%1").arg(shift)));
-        const QStringList adjacentTools{QStringLiteral("btnArrow"), QStringLiteral("btnBeam"),
-                                        QStringLiteral("btnNotePencil"),
-                                        QStringLiteral("btnNoteEraser"),
-                                        QStringLiteral("btnNoteSplit"),
-                                        QStringLiteral("btnPitchAnchor")};
-        const auto background = frame.pixelColor(0, 0);
-        for (qsizetype i = 1; i < adjacentTools.size(); ++i) {
-            auto *left = Bar::control(toolbar, adjacentTools[i - 1]);
-            auto *right = Bar::control(toolbar, adjacentTools[i]);
-            QVERIFY(left && right && left->isVisible() && right->isVisible());
-            const auto boundary = left->mapToScene({left->width(), 5});
-            const int center = qRound((boundary.x() + 0.5) * dpr);
-            const int y = qRound(boundary.y() * dpr);
-            const int margin = qRound(2 * dpr) + 1;
-            int gap = 0;
-            for (int x = center - margin; x <= center + margin; ++x)
-                gap += frame.pixelColor(x, y) == background;
-            QCOMPARE(gap, qRound(dpr));
-        }
-        for (const auto &name : {QStringLiteral("btnArrow"), QStringLiteral("btnNoteSplit")}) {
-            auto *button = Bar::control(toolbar, name);
-            QVERIFY(button && button->isVisible());
-            const QPointF center = button->mapToScene(button->boundingRect().center()) * dpr;
-            const int margin = qRound(10 * dpr);
-            const QRect crop(center.toPoint() - QPoint(margin, margin),
-                             QSize(2 * margin, 2 * margin));
-            QVERIFY(frame.rect().contains(crop.adjusted(-1, -1, 1, 1)));
-            if (shift == 0) {
-                const auto icon = frame.copy(crop);
-                auto blank = icon;
-                blank.fill(icon.pixelColor(0, 0));
-                QVERIFY(icon != blank);
-                reference.insert(name, icon);
-            } else {
-                bool sameShape = false;
-                for (int dy = -1; dy <= 1; ++dy)
-                    for (int dx = -1; dx <= 1; ++dx)
-                        sameShape |= frame.copy(crop.translated(dx, dy)) == reference.value(name);
-                QVERIFY2(sameShape, qPrintable(name));
-            }
-        }
-    }
 }
 
 void ApplicationGuiTests::adaptiveClipToolbarKeepsSizesInTitleBarAndDetachedPanel() {

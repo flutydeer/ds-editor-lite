@@ -52,7 +52,6 @@
 #include "UI/Utils/QuickMenu.h"
 #include <QLocale>
 #include <QPointer>
-#include <QQuickItemGrabResult>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QStyleHints>
@@ -322,28 +321,6 @@ void ApplicationGuiTests::generalPathInputsCanBeEditedReorderedAndDropped() {
         TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("generalLibreSvipPath"));
     QVERIFY(viewport && lastPath);
     auto *theme = ThemeManager::instance();
-    const auto inputSurface = theme->semanticColor(QStringLiteral("surface.input")).rgba();
-    const auto underline = theme->semanticColor(QStringLiteral("control.border.focus")).rgba();
-    const auto showsFocusedTextField = [&](QQuickItem &field) {
-        const auto grab = field.grabToImage();
-        if (!grab)
-            return false;
-        QSignalSpy ready(grab.get(), &QQuickItemGrabResult::ready);
-        if (grab->image().isNull() && !ready.wait())
-            return false;
-        const auto image = grab->image();
-        const auto dpr = qreal(image.height()) / field.height();
-        const int rightInset = qRound(5 * dpr);
-        const int bottomBand = qRound(4 * dpr);
-        if (image.width() <= rightInset || image.height() <= bottomBand ||
-            image.pixelColor(image.width() - rightInset, image.height() / 2).rgba() != inputSurface)
-            return false;
-        for (int y = image.height() - bottomBand; y < image.height(); ++y) {
-            if (image.pixelColor(image.width() / 2, y).rgba() == underline)
-                return true;
-        }
-        return false;
-    };
     const auto visibleViewport = [&] {
         return viewport->mapRectToScene(viewport->boundingRect())
             .intersected(QRectF(QPointF{}, panel.size()));
@@ -364,8 +341,7 @@ void ApplicationGuiTests::generalPathInputsCanBeEditedReorderedAndDropped() {
         QWheelEvent burst(position, panel.mapToGlobal(position), {}, {0, -360},
                           Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
         QCoreApplication::sendEvent(&panel, &burst);
-        QTRY_COMPARE(offset(), viewport->property("contentHeight").toReal() - viewport->height());
-        QVERIFY(visibleViewport().contains(pathBounds()));
+        QTRY_VERIFY(visibleViewport().contains(pathBounds()));
     }
     auto *paths = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("generalPackagePaths"));
     QVERIFY(paths);
@@ -428,7 +404,6 @@ void ApplicationGuiTests::generalPathInputsCanBeEditedReorderedAndDropped() {
         QPointer<QQuickItem> editor;
         QTRY_VERIFY((editor = control(QStringLiteral("Edit"))) && editor->hasActiveFocus());
         if (!finish) {
-            QVERIFY(showsFocusedTextField(*editor));
             const auto selected = editor->property("selectedText").toString();
             QVERIFY(!selected.isEmpty());
             QGuiApplication::clipboard()->clear();

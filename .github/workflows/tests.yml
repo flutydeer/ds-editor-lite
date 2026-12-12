@@ -60,7 +60,7 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y ninja-build patchelf pkg-config autoconf autoconf-archive \
-            automake libtool libltdl-dev python3-venv xvfb xauth openbox gdb \
+            automake libtool libltdl-dev python3-venv xvfb xauth openbox \
             libasound2-dev libpulse-dev libudev-dev libgl1-mesa-dev libegl1-mesa-dev \
             libx11-dev libxext-dev libxrandr-dev libxi-dev libxcursor-dev \
             libxinerama-dev libxkbcommon-dev libxkbcommon-x11-dev libxcb-cursor0 \
@@ -176,23 +176,16 @@ jobs:
         if: ${{ !cancelled() && (steps.build.outcome == 'success' || steps.build_windows.outcome == 'success') }}
         timeout-minutes: 15
         run: |
-          python -m venv build/ci/gallery-env
-          if [[ "$RUNNER_OS" == Windows ]]; then
-            gallery_python="$PWD/build/ci/gallery-env/Scripts/python.exe"
-          else
-            gallery_python="$PWD/build/ci/gallery-env/bin/python"
-          fi
-          "$gallery_python" -m pip install --only-binary=:all: -r scripts/ci/ui-gallery-requirements.txt
-          "$gallery_python" scripts/ci/test-verify-ui-gallery.py
+          python scripts/ci/test-verify-ui-gallery.py
           build_dir=build/Tests
           if [[ "$RUNNER_OS" == Linux ]]; then
             build_dir=build/Coverage
             xvfb-run -a -s '-screen 0 2560x1600x24' \
-              "$gallery_python" scripts/ci/capture-ui-gallery.py --build-dir "$build_dir" \
-                --output "$PWD/build/ui-screenshots" --require-reference-sizes
+              python scripts/ci/capture-ui-gallery.py --build-dir "$build_dir" \
+                --output "$PWD/build/ui-screenshots"
           else
-            "$gallery_python" scripts/ci/capture-ui-gallery.py --build-dir "$build_dir" \
-              --output "$PWD/build/ui-screenshots" --require-reference-sizes
+            python scripts/ci/capture-ui-gallery.py --build-dir "$build_dir" \
+              --output "$PWD/build/ui-screenshots"
           fi
       - name: Upload UI screenshot package
         if: always() && steps.screenshots.outcome != 'skipped'

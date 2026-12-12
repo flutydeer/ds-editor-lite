@@ -101,7 +101,6 @@ private slots:
     void pronunciationMenuChangesOnlyTheClickedNote_data();
     void pronunciationMenuChangesOnlyTheClickedNote();
     void phonemeBoundaryDragCommitsAndUndoRestoresOffsets();
-    void quickPhonemePlayheadStaysClippedAfterMovingToAnotherWindow();
     void phonemeWaveformsLoadAndDiscardResultsAfterChangingClips();
     void inferenceErrorBadgesExplainOverlapsAndFollowUndo_data();
     void inferenceErrorBadgesExplainOverlapsAndFollowUndo();
@@ -180,7 +179,6 @@ private slots:
     void clipToolbarNameEditingKeepsTheOriginalTarget_data();
     void clipToolbarNameEditingKeepsTheOriginalTarget();
     void audioDbAxisTickLadderFollowsTheLaneHeight();
-    void quickAudioChannelAxisMovesChannelLabelsToTheirLaneOrigins();
     void audioWaveformSamplerUsesTheRequestedChannelLane();
     void audioViewDrawsThePlaybackPosition();
     void audioLoadHintMapsTheLoadStates();
@@ -207,7 +205,6 @@ private slots:
     void dialogTitleBarFollowsFrameMode_data();
     void dialogTitleBarFollowsFrameMode();
     void titleBarLayoutFollowsThePlatformMenuBar();
-    void titleTextPreservesNeutralEdgesOverTheWindow();
     void titleBarDropsTheLeadingDividerWhenTheMenuLeavesTheWindow();
     void titleBarComboBoxCapsAndSqueezesTheProjectTitle();
     void titleBarSelectorYieldsBeforeTheMenuBar_data();
@@ -286,8 +283,6 @@ private slots:
     void trackHeaderInputsCommitAndUndo();
     void trackAppendSlotRemainsTheLastRow();
     void trackHeaderLaneMenuTogglesBothLanes();
-    void trackSeparatorsFollowTheClientPixelGrid_data();
-    void trackSeparatorsFollowTheClientPixelGrid();
     void trackHeaderAndInfoLaneWheelsKeepTheCanvasAligned_data();
     void trackHeaderAndInfoLaneWheelsKeepTheCanvasAligned();
     void playbackPopupsEditTheMarkerChosenWhenTheyOpen();
@@ -300,7 +295,6 @@ private slots:
     void playbackTextInputsValidateCommitAndCancel();
     void loopControlsCommitAndUndoTheSelectedRange_data();
     void loopControlsCommitAndUndoTheSelectedRange();
-    void nativeTransportSupportsAccessibleKeyboardAndPointerActions();
     void tapTempoMeasuresASequenceAndResetsAfterInactivity();
     void mixerChannelInputsAndLevelsStayScoped_data();
     void mixerChannelInputsAndLevelsStayScoped();
@@ -326,7 +320,6 @@ private slots:
     void adaptiveClipToolbarNameMigrationKeepsTargetAndUndo();
     void adaptiveClipToolbarOverflowKeepsTheNoteShortcut();
     void adaptiveClipToolbarKeepsSizesInTitleBarAndDetachedPanel();
-    void clipToolsKeepTheirShapeAtFractionalPositions();
     void clipToolbarHintsFollowTheHoveredTool();
     void audioCanvasFollowsTheWindowTheme_data();
     void audioCanvasFollowsTheWindowTheme();
@@ -334,8 +327,6 @@ private slots:
     void cleanupTestCase();
 
 private:
-    void captureTitleBarTransportStates(const QString &output);
-    void captureProjectTitleStates(const QString &output);
     void createPianoRollProject();
     void openPianoRoll();
     void createExportTracks();

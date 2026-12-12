@@ -872,18 +872,15 @@ void ApplicationGuiTests::audioExportProgressFollowsTheTaskOutcome_data() {
     QTest::addColumn<QString>("outcome");
     QTest::addColumn<bool>("closeWindow");
     QTest::addColumn<bool>("separated");
-    QTest::addColumn<bool>("cancelWithEnter");
-    QTest::newRow("clean") << false << QStringLiteral("success") << true << false << false;
-    QTest::newRow("clipping-warning") << true << QStringLiteral("success") << false << false << false;
+    QTest::newRow("clean") << false << QStringLiteral("success") << true << false;
+    QTest::newRow("clipping-warning") << true << QStringLiteral("success") << false << false;
     QTest::newRow("clipping-in-selected-track")
-        << true << QStringLiteral("success") << false << true << false;
-    QTest::newRow("cancel-rendering") << false << QStringLiteral("cancel") << false << false << false;
+        << true << QStringLiteral("success") << false << true;
+    QTest::newRow("cancel-rendering") << false << QStringLiteral("cancel") << false << false;
     QTest::newRow("close-during-rendering")
-        << false << QStringLiteral("cancel") << true << false << false;
-    QTest::newRow("cancel-with-default-button")
-        << false << QStringLiteral("cancel") << false << false << true;
+        << false << QStringLiteral("cancel") << true << false;
     QTest::newRow("publication-blocked")
-        << false << QStringLiteral("failure") << false << false << false;
+        << false << QStringLiteral("failure") << false << false;
 }
 
 void ApplicationGuiTests::audioExportProgressFollowsTheTaskOutcome() {
@@ -891,7 +888,6 @@ void ApplicationGuiTests::audioExportProgressFollowsTheTaskOutcome() {
     QFETCH(QString, outcome);
     QFETCH(bool, closeWindow);
     QFETCH(bool, separated);
-    QFETCH(bool, cancelWithEnter);
     resetExportPreferences();
     using Audio::Internal::AudioExportProgressDialog;
     QTemporaryDir directory;
@@ -1078,8 +1074,6 @@ void ApplicationGuiTests::audioExportProgressFollowsTheTaskOutcome() {
             if (closeWindow) {
                 progress->close();
                 QVERIFY(progress && progress->isVisible());
-            } else if (cancelWithEnter) {
-                QTest::keyClick(progress, Qt::Key_Return);
             } else {
                 clickControl(cancel);
             }

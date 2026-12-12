@@ -36,11 +36,10 @@ namespace {
         bool serviceFailure = false;
     };
 
-    QByteArray captureCompositedWindow(NSWindow *window, QString &reason,
-                                       bool includeShadow = true, bool matchReference = false) {
+    QByteArray captureCompositedWindow(NSWindow *window, QString &reason) {
         // A failed service must not add a timeout for every gallery item.
         static QString unavailableReason;
-        if (!matchReference && !unavailableReason.isEmpty()) {
+        if (!unavailableReason.isEmpty()) {
             reason = unavailableReason;
             return {};
         }
@@ -84,9 +83,9 @@ namespace {
                     auto config = [[[SCStreamConfiguration alloc] init] autorelease];
                     // Leave space for the compositor's real shadow. This is
                     // capture padding, not a synthesized border or shadow.
-                    const double shadowPadding = includeShadow ? 64.0 : 0.0;
-                    const auto extent = matchReference ? filter.contentRect.size : frameSize;
-                    const auto pixelScale = matchReference ? filter.pointPixelScale : scale;
+                    constexpr double shadowPadding = 64.0;
+                    const auto extent = filter.contentRect.size;
+                    const auto pixelScale = filter.pointPixelScale;
                     if (extent.width <= 0 || extent.height <= 0 || pixelScale <= 0) {
                         state->error = QStringLiteral("ScreenCaptureKit has no drawable content rectangle");
                         state->finished.store(true, std::memory_order_release);
@@ -97,8 +96,8 @@ namespace {
                     const auto pixels = [pixelScale](CGFloat points) {
                         return std::ceil(points * pixelScale);
                     };
-                    if (matchReference && (pixels(extent.width) != pixels(frameSize.width) ||
-                                           pixels(extent.height) != pixels(frameSize.height))) {
+                    if (pixels(extent.width) != pixels(frameSize.width) ||
+                        pixels(extent.height) != pixels(frameSize.height)) {
                         state->error =
                             QStringLiteral("ScreenCaptureKit frame %1x%2 differs from AppKit %3x%4")
                                 .arg(extent.width).arg(extent.height)
@@ -116,9 +115,7 @@ namespace {
                     config.showsCursor = NO;
                     config.capturesAudio = NO;
                     config.includeChildWindows = NO;
-                    config.ignoreShadowsSingleWindow = !includeShadow;
-                    if (!includeShadow)
-                        config.colorSpaceName = kCGColorSpaceSRGB;
+                    config.ignoreShadowsSingleWindow = NO;
                     config.ignoreGlobalClipSingleWindow = YES;
                     config.shouldBeOpaque = NO;
                     config.backgroundColor = CGColorGetConstantColor(kCGColorClear);
@@ -129,7 +126,7 @@ namespace {
                                  @autoreleasepool {
                                      if (state->abandoned.load())
                                          return;
-                                     if (image && !captureError && matchReference &&
+                                     if (image && !captureError &&
                                          (CGImageGetWidth(image) != requestedWidth ||
                                           CGImageGetHeight(image) != requestedHeight)) {
                                          state->error = QStringLiteral(
@@ -174,13 +171,12 @@ namespace {
             if (!state->finished.load(std::memory_order_acquire)) {
                 state->abandoned.store(true);
                 reason = QStringLiteral("ScreenCaptureKit timed out after 3000 ms");
-                if (!matchReference)
-                    unavailableReason = reason;
+                unavailableReason = reason;
             } else {
                 reason = state->error;
                 if (!state->png.isEmpty())
                     return state->png;
-                if (state->serviceFailure && !matchReference)
+                if (state->serviceFailure)
                     unavailableReason = reason;
             }
         } else {
@@ -189,55 +185,6 @@ namespace {
         return {};
     }
 #  endif
-}
-
-static QImage captureNativeClient(QWindow &targetWindow, QString &reason) {
-#  if __MAC_OS_X_VERSION_MAX_ALLOWED >= 140400
-    if (![NSThread isMainThread] || !targetWindow.isTopLevel() || !targetWindow.isVisible() ||
-        targetWindow.windowStates().testFlag(Qt::WindowMinimized) ||
-        QGuiApplication::platformName() != QStringLiteral("cocoa")) {
-        reason = QStringLiteral("Capture requires a visible Cocoa window on the GUI thread");
-        return {};
-    }
-    const QPointer<QWindow> target(&targetWindow);
-    const auto id = targetWindow.handle() ? targetWindow.winId() : WId{};
-    NSView *view = reinterpret_cast<NSView *>(id);
-    NSWindow *window = view.window;
-    if (!window) {
-        reason = QStringLiteral("The test window has no native view");
-        return {};
-    }
-    const NSRect frame = window.frame;
-    const auto clientRect = [view, window] {
-        return [window convertRectToScreen:[view convertRect:view.bounds toView:nil]];
-    };
-    const NSRect client = clientRect();
-    const auto scale = window.backingScaleFactor;
-    const auto png = captureCompositedWindow(window, reason, false);
-    if (png.isEmpty())
-        return {};
-    const auto image = QImage::fromData(png, "PNG");
-    const QRect crop(qRound((NSMinX(client) - NSMinX(frame)) * scale),
-                     qRound((NSMaxY(frame) - NSMaxY(client)) * scale),
-                     qRound(NSWidth(client) * scale), qRound(NSHeight(client) * scale));
-    if (!target || !target->handle() || target->winId() != id || view.window != window ||
-        !NSEqualRects(window.frame, frame) || !NSEqualRects(clientRect(), client) ||
-        image.size() != QSize(qRound(NSWidth(frame) * scale), qRound(NSHeight(frame) * scale)) ||
-        crop.size() != target->size() * target->devicePixelRatio() ||
-        !image.rect().contains(crop)) {
-        reason = QStringLiteral("The ScreenCaptureKit frame does not match the client geometry");
-        return {};
-    }
-    return image.copy(crop);
-#  else
-    Q_UNUSED(targetWindow);
-    reason = QStringLiteral("Built without own-window ScreenCaptureKit capture");
-    return {};
-#  endif
-}
-
-QImage WindowFrameUtils::capturePresentedClient(QQuickWindow &window, QString &reason) {
-    return captureNativeClient(window, reason);
 }
 
 // ReSharper disable once CppParameterMayBeConstPtrOrRef
@@ -284,15 +231,12 @@ void WindowFrameUtils::mergeTitleBarIntoContent(QWindow &surface) {
 
 bool WindowFrameUtils::captureChrome(QQuickWindow *target, const std::function<QImage()> &client,
                                      const QString &filePath, QString *captureMethod,
-                                     CaptureBounds, const QString &requiredSource) {
+                                     CaptureBounds) {
     if (captureMethod)
         *captureMethod = QStringLiteral("failed");
     if (!target)
         return false;
-    const bool qtClient = requiredSource == QStringLiteral("qt-client-fallback");
-    if (qtClient || QGuiApplication::platformName() != QStringLiteral("cocoa")) {
-        if (!qtClient && !requiredSource.isEmpty())
-            return false;
+    if (QGuiApplication::platformName() != QStringLiteral("cocoa")) {
         const bool saved = client().save(filePath);
         if (saved && captureMethod)
             *captureMethod = QStringLiteral("qt-client-fallback");
@@ -317,47 +261,39 @@ bool WindowFrameUtils::captureChrome(QQuickWindow *target, const std::function<Q
     };
     QString fallbackReason;
 #  if __MAC_OS_X_VERSION_MAX_ALLOWED >= 140400
-    const bool requireCompositor = requiredSource == QStringLiteral("screencapturekit-window");
-    if (requiredSource.isEmpty() || requireCompositor) {
-        const int attempts = requireCompositor ? 3 : 1;
-        for (int attempt = 0; attempt < attempts; ++attempt) {
-            if (attempt) {
-                auto *next = [NSDate dateWithTimeIntervalSinceNow:0.15 * attempt];
-                [[NSRunLoop currentRunLoop] runUntilDate:next];
+    constexpr int attempts = 3;
+    for (int attempt = 0; attempt < attempts; ++attempt) {
+        if (attempt) {
+            auto *next = [NSDate dateWithTimeIntervalSinceNow:0.15 * attempt];
+            [[NSRunLoop currentRunLoop] runUntilDate:next];
+        }
+        if (!sameWindow())
+            return false;
+        const auto frameSize = window.frame.size;
+        const auto png = WindowCapture::capturePresentedFrame(*target, [&]() -> QByteArray {
+            if (!sameWindow()) {
+                fallbackReason = QStringLiteral("Window changed during ScreenCaptureKit capture");
+                return {};
             }
-            if (!sameWindow())
-                return false;
-            const auto frameSize = window.frame.size;
-            const auto png = WindowCapture::capturePresentedFrame(*target, [&]() -> QByteArray {
-                if (!sameWindow()) {
-                    fallbackReason = QStringLiteral("Window changed during ScreenCaptureKit capture");
-                    return {};
-                }
-                return captureCompositedWindow(window, fallbackReason, true, requireCompositor);
-            }, fallbackReason);
-            if (!sameWindow())
-                return false;
-            if (!NSEqualSizes(frameSize, window.frame.size)) {
-                fallbackReason = QStringLiteral("The window resized during compositor capture");
-                continue;
-            }
-            if (!png.isEmpty()) {
-                const bool saved = writePng(png, filePath);
-                if (saved && captureMethod)
-                    *captureMethod = QStringLiteral("screencapturekit-window");
-                qInfo("Window capture: %s", saved ? "screencapturekit-window" : "failed to write PNG");
-                return saved;
-            }
+            return captureCompositedWindow(window, fallbackReason);
+        }, fallbackReason);
+        if (!sameWindow())
+            return false;
+        if (!NSEqualSizes(frameSize, window.frame.size)) {
+            fallbackReason = QStringLiteral("The window resized during compositor capture");
+            continue;
+        }
+        if (!png.isEmpty()) {
+            const bool saved = writePng(png, filePath);
+            if (saved && captureMethod)
+                *captureMethod = QStringLiteral("screencapturekit-window");
+            qInfo("Window capture: %s", saved ? "screencapturekit-window" : "failed to write PNG");
+            return saved;
         }
     }
 #  else
     fallbackReason = QStringLiteral("built without the macOS 14.4 capture API");
 #  endif
-    if (!requiredSource.isEmpty() && requiredSource != QStringLiteral("appkit-frame-fallback")) {
-        qWarning("Required capture source %s unavailable: %s", qPrintable(requiredSource),
-                 qPrintable(fallbackReason));
-        return false;
-    }
     qWarning(
         "Window capture fallback: %s; AppKit frame cache has no compositor shadow/corner guarantee",
         qPrintable(fallbackReason));

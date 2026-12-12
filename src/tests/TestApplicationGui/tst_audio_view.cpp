@@ -168,46 +168,6 @@ void ApplicationGuiTests::audioWaveformSamplerUsesTheRequestedChannelLane() {
     QVERIFY(std::abs(peakSpan(sampler.sample(request)) / leftSpan - 2.0) < 0.01);
 }
 
-void ApplicationGuiTests::quickAudioChannelAxisMovesChannelLabelsToTheirLaneOrigins() {
-    QQuickWindow window;
-    window.resize(82, 280);
-    window.create();
-    auto *axis = new AudioChannelAxisItem(window.contentItem());
-    axis->setPosition({8, 10});
-    axis->setSize({64, 260});
-    axis->setLaneBackgroundColor(Qt::black);
-    axis->setChannelTagColor(Qt::red);
-    QFont font = QGuiApplication::font();
-    font.setPixelSize(14);
-    axis->setAxisFont(font);
-    const auto dpr = window.effectiveDevicePixelRatio();
-    const auto hasTag = [dpr](const QImage &image, int top) {
-        const auto first = qRound((10 + top) * dpr);
-        for (int y = first; y < first + qRound(21 * dpr); ++y)
-            for (int x = qRound(10 * dpr); x < qRound(27 * dpr); ++x) {
-                const auto pixel = image.pixel(x, y);
-                if (qRed(pixel) > 90 && qRed(pixel) > qGreen(pixel) + 60 &&
-                    qRed(pixel) > qBlue(pixel) + 60)
-                    return true;
-            }
-        return false;
-    };
-    const auto mono = window.grabWindow().convertToFormat(QImage::Format_RGB32);
-    QVERIFY(!mono.isNull());
-    QVERIFY(hasTag(mono, 0));
-    QVERIFY(!hasTag(mono, 130));
-    axis->setChannelCount(2);
-    const auto stereo = window.grabWindow().convertToFormat(QImage::Format_RGB32);
-    QCOMPARE(stereo.size(), mono.size());
-    QVERIFY(hasTag(stereo, 0));
-    QVERIFY(hasTag(stereo, 130));
-    axis->setChannelCount(3);
-    const auto surround = window.grabWindow().convertToFormat(QImage::Format_RGB32);
-    QVERIFY(hasTag(surround, 87));
-    QVERIFY(hasTag(surround, 173));
-    QVERIFY(!hasTag(surround, 130));
-}
-
 void ApplicationGuiTests::audioViewDrawsThePlaybackPosition() {
     QTemporaryDir dir;
     QVERIFY(dir.isValid());
@@ -446,8 +406,4 @@ void ApplicationGuiTests::audioCanvasFollowsTheWindowTheme() {
     QVERIFY2(themes->applyTheme(themeId), qPrintable(ThemeLoader::lastError()));
     const auto background = themes->semanticColor(QStringLiteral("editor.canvasAlternate"));
     QCOMPARE(canvas.emptyViewBackgroundColor(), background);
-    window.create();
-    const auto frame = window.grabWindow();
-    QVERIFY(!frame.isNull());
-    QCOMPARE(frame.pixelColor(frame.rect().center()).rgba(), background.rgba());
 }

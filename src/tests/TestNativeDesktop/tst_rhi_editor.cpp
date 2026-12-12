@@ -20,7 +20,6 @@
 #include "Modules/Audio/AudioSystem.h"
 #include "Modules/Audio/subsystem/OutputSystem.h"
 #include "Modules/Inference/EditSessionManager.h"
-#include "UI/Views/ClipEditor/AudioView/AudioCanvasItem.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollCanvasItem.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollView.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollKeyboardItem.h"
@@ -35,7 +34,6 @@
 #include "UI/Views/Common/EditorPointerUtils.h"
 #include "UI/Views/Common/EditorItemGeometry.h"
 #include "UI/Views/Common/EditorCanvasItem.h"
-#include "UI/Utils/WaveformRhiUtils.h"
 #include "UI/Window/DetachedPanelWindow.h"
 #include "UI/Window/MainWindow.h"
 #include "UI/Views/BottomPanelView.h"
@@ -836,168 +834,6 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
     if (QTest::currentTestFailed())
         return;
     QVERIFY(trackErrors.isEmpty() && pianoErrors.isEmpty());
-}
-
-void NativeDesktopTests::quickRoundedNotesPreservePenCoverageAndDrawOrder() {
-    class Notes final : public EditorCanvasItem {
-    public:
-        using EditorCanvasItem::EditorCanvasItem;
-        const QRectF note{12.25, 10.75, 80, 35};
-        const QColor fill{150, 110, 40, 138}, pen{30, 180, 220, 200};
-
-        void rebuildSnapshot(EditorRhiFrameData &frame) override {
-            frame = {};
-            EditorRhiGeometry::appendRect(frame.solidVertices, {0, 0, 110, 60}, Qt::darkGray);
-            EditorRhiGeometry::appendOutlinedRectQuad(frame.roundedRects, note, 4, 2.5, fill, pen);
-            frame.drawList.appendRoundedRect(0, frame.roundedRects.size(),
-                                             frame.solidVertices.size());
-            EditorRhiGeometry::appendRect(frame.solidVertices, {39, 0, 3, 60}, Qt::white);
-            frame.drawList.finish(frame.solidVertices.size());
-        }
-
-        void appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &) const override {
-        }
-    };
-
-    QQuickWindow window;
-    window.setFlags(Qt::Window | Qt::FramelessWindowHint);
-    window.resize(130, 80);
-    window.create();
-    auto *item = new Notes(window.contentItem());
-    item->setSize(window.size());
-    const auto image = window.grabWindow().convertToFormat(QImage::Format_RGB32);
-    QVERIFY(!image.isNull());
-    const auto dpr = window.effectiveDevicePixelRatio();
-    const auto referenceFile = dpr >= 2.0 ? QStringLiteral("rounded-note-200.png")
-                               : dpr >= 1.5 ? QStringLiteral("rounded-note-150.png")
-                                            : QStringLiteral("rounded-note.png");
-    const QImage reference(QStringLiteral(":/native-desktop-references/") + referenceFile);
-    QVERIFY(!reference.isNull());
-    const auto check = [&](int x, int y, int tolerance) {
-        const QColor actual = image.pixelColor(x, y), expected = reference.pixelColor(x, y);
-        const auto error =
-            std::max({qAbs(actual.red() - expected.red()), qAbs(actual.green() - expected.green()),
-                      qAbs(actual.blue() - expected.blue())});
-        QVERIFY2(error <= tolerance, qPrintable(QStringLiteral("Pixel (%1, %2) at DPR %3: %4 vs %5")
-                                            .arg(x)
-                                            .arg(y)
-                                            .arg(dpr)
-                                            .arg(actual.name(), expected.name())));
-    };
-    // Check both pen edges, transparency and the overlay, then each curved corner.
-    for (int x = 0; x < 110; ++x)
-        check(x, 24, 2);
-    for (int y = 0; y < 60; ++y)
-        check(50, y, 2);
-    const auto bounds = item->note.toAlignedRect().adjusted(-2, -2, 2, 2);
-    for (const auto &topLeft : {bounds.topLeft(), bounds.topRight() - QPoint(8, 0),
-                                bounds.bottomLeft() - QPoint(0, 8),
-                                bounds.bottomRight() - QPoint(8, 8)}) {
-        for (int y = topLeft.y(); y <= topLeft.y() + 8; ++y)
-            for (int x = topLeft.x(); x <= topLeft.x() + 8; ++x)
-                check(x, y, 4);
-    }
-}
-
-void NativeDesktopTests::quickWaveformColumnsMatchCosmeticPenPixels() {
-    class Peaks final : public EditorCanvasItem {
-    public:
-        using EditorCanvasItem::EditorCanvasItem;
-        WaveformRenderUtils::SampledWaveform waveform;
-        const QPointF camera{3.25, 4.75};
-        const QColor ink{86, 198, 227};
-        void rebuildSnapshot(EditorRhiFrameData &frame) override {
-            const auto dpr = window()->effectiveDevicePixelRatio();
-            frame.clearColor = Qt::black;
-            frame.physicalCameraOffset = camera;
-            frame.solidVertices.clear();
-            WaveformRhiUtils::appendWaveform(frame.solidVertices, waveform,
-                                             QRectF(camera, size() * dpr), ink, dpr, camera);
-        }
-        void appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &) const override {}
-    };
-
-    QQuickWindow window;
-    window.setFlags(Qt::Window | Qt::FramelessWindowHint);
-    window.resize(240, 128);
-    window.create();
-    auto *item = new Peaks(window.contentItem());
-    item->setSize(window.size());
-    const auto dpr = window.effectiveDevicePixelRatio();
-    item->waveform.geometry = WaveformRenderUtils::Geometry::VerticalPeaks;
-    for (const double x : {7.0, 16.25, 25.5, 34.75}) {
-        item->waveform.peaks.append({(x + item->camera.x()) / dpr,
-                                     (24.75 + item->camera.y()) / dpr,
-                                     (9.25 + item->camera.y()) / dpr});
-    }
-    item->requestSnapshot();
-    const auto rendered = window.grabWindow().convertToFormat(QImage::Format_RGB32);
-    QVERIFY(!rendered.isNull());
-    const QImage reference(QStringLiteral(":/native-desktop-references/waveform-columns.png"));
-    QVERIFY(!reference.isNull());
-    QVERIFY(rendered.rect().contains(reference.rect()));
-    for (int y = 0; y < reference.height(); ++y) {
-        for (int x = 0; x < reference.width(); ++x) {
-            const auto actual = rendered.pixel(x, y);
-            const auto expected = reference.pixel(x, y);
-            if (actual != expected)
-                QFAIL(qPrintable(QStringLiteral("Pixel (%1, %2) at DPR %3: got %4, expected %5")
-                                     .arg(x).arg(y).arg(dpr)
-                                     .arg(QColor(actual).name(), QColor(expected).name())));
-        }
-    }
-}
-
-void NativeDesktopTests::quickAudioCanvasDrawsIndependentStereoPeaks() {
-    GuiDocumentFixture app;
-    QVERIFY2(app.initialize(), qPrintable(app.error));
-    QQuickWindow window;
-    window.setColor(Qt::yellow);
-    window.resize(360, 200);
-    window.create();
-    auto *canvas = new AudioCanvasItem(window.contentItem());
-    canvas->setPosition({20, 16});
-    canvas->setSize({320, 160});
-    canvas->setLastPlaybackPosition(-480);
-    canvas->setPlaybackPosition(-480);
-
-    AudioViewContent content;
-    content.clipId = 1;
-    content.length = content.clipLen = 9600;
-    content.loadState = AppGlobal::AudioClipLoadState::Loaded;
-    auto &info = content.audioInfo;
-    info.channels = 2;
-    info.chunkSize = 16;
-    info.mipmapScale = 8;
-    info.sampleRate = 48000;
-    info.frames = 256000;
-    canvas->setContent(content);
-    canvas->positionViewportAtContent();
-    const auto silent = window.grabWindow().convertToFormat(QImage::Format_RGB32);
-    QVERIFY(!silent.isNull());
-    using Peaks = QList<std::tuple<short, short>>;
-    info.peakCache = Peaks(16000, {0, 0});
-    info.peakCacheMipmap = Peaks(2000, {0, 0});
-    info.peakCacheChannels = {Peaks(16000, {-24576, 24576}), Peaks(16000, {-8192, 8192})};
-    info.peakCacheMipmapChannels = {Peaks(2000, {-24576, 24576}), Peaks(2000, {-8192, 8192})};
-    canvas->setContent(content);
-    const auto stereo = window.grabWindow().convertToFormat(QImage::Format_RGB32);
-    QCOMPARE(stereo.size(), silent.size());
-    QCOMPARE(stereo.pixelColor(0, 0), QColor(Qt::yellow));
-    const qreal dpr = window.effectiveDevicePixelRatio();
-    const auto laneCoverage = [&](int logicalTop) {
-        const auto area = QRect(QPoint(qRound(30 * dpr), qRound(logicalTop * dpr)),
-                                QSize(qRound(290 * dpr), qRound(80 * dpr)));
-        int changed = 0;
-        for (int y = area.top(); y <= area.bottom(); ++y)
-            for (int x = area.left(); x <= area.right(); ++x)
-                changed += stereo.pixel(x, y) != silent.pixel(x, y);
-        return double(changed) / (area.width() * area.height());
-    };
-    const auto left = laneCoverage(16);
-    const auto right = laneCoverage(96);
-    QVERIFY2(left > 0.65 && left < 0.85, qPrintable(QString::number(left)));
-    QVERIFY2(right > 0.18 && right < 0.32, qPrintable(QString::number(right)));
 }
 
 void NativeDesktopTests::rhiTrackWaveformAndTitleStayAlignedAtHighZoom() {

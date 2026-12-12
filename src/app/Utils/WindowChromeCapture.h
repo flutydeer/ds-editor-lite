@@ -19,8 +19,7 @@ class DocumentWindowManager;
 namespace WindowChromeCapture {
     void movePointerAway(QQuickWindow &window);
     bool prepareFrame(QQuickWindow &window);
-    bool save(QQuickWindow &window, const QString &filePath, const QString &module,
-              const QString &caption, QString &captureMethod,
+    bool save(QQuickWindow &window, const QString &filePath, QString &captureMethod,
               WindowFrameUtils::CaptureBounds bounds = WindowFrameUtils::CaptureBounds::Default);
     // Arms the harness for window. Does nothing when the variable is unset.
     void armIfRequested(EditorWorkspaceHost &window, DocumentWindowManager &documents);

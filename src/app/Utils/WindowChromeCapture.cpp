@@ -11,7 +11,6 @@
 #include <QFileInfo>
 #include <QLoggingCategory>
 #include <QTimer>
-#include <QFile>
 #include <QSaveFile>
 #include <QGuiApplication>
 #include <QJsonArray>
@@ -106,44 +105,17 @@ bool WindowChromeCapture::prepareFrame(QQuickWindow &window) {
     return presented && target && target->isExposed();
 }
 
-bool WindowChromeCapture::save(QQuickWindow &window, const QString &filePath, const QString &module,
-                               const QString &caption, QString &captureMethod,
+bool WindowChromeCapture::save(QQuickWindow &window, const QString &filePath, QString &captureMethod,
                                WindowFrameUtils::CaptureBounds bounds) {
-    const auto profile = qEnvironmentVariable("LITE_UI_CAPTURE_PROFILE");
-    QString requiredSource;
-    if (!profile.isEmpty()) {
-        QFile file(profile);
-        if (!file.open(QIODevice::ReadOnly)) {
-            qWarning() << "Could not read capture profile" << profile << file.errorString();
-            return false;
-        }
-        const auto catalog = QJsonDocument::fromJson(file.readAll()).object();
-        const auto modules = catalog.value("modules").toObject();
-        if (modules.isEmpty() ||
-            catalog.value("theme").toString() != qEnvironmentVariable("LITE_CAPTURE_THEME")) {
-            qWarning() << "Invalid capture profile for this theme:" << profile;
-            return false;
-        }
-        const auto entry = modules.value(module).toObject().value(caption);
-        if (!entry.isUndefined()) {
-            requiredSource = entry.toObject().value("captureMethod").toString();
-            if (requiredSource.isEmpty()) {
-                qWarning() << "Missing reference capture source for" << module << caption;
-                return false;
-            }
-        }
-    }
     const QPointer<QQuickWindow> target(&window);
-    if (QGuiApplication::platformName() == QStringLiteral("cocoa") &&
-        requiredSource != QStringLiteral("qt-client-fallback")) {
+    if (QGuiApplication::platformName() == QStringLiteral("cocoa")) {
         // Cocoa frame capture observes the marker appear and disappear in the native pixels.
         movePointerAway(window);
     } else if (!prepareFrame(window)) {
         return false;
     }
     return target && target->isExposed() &&
-           WindowFrameUtils::captureWindowChrome(*target, filePath, &captureMethod, bounds,
-                                                 requiredSource);
+           WindowFrameUtils::captureWindowChrome(*target, filePath, &captureMethod, bounds);
 }
 
 void WindowChromeCapture::armIfRequested(EditorWorkspaceHost &window, DocumentWindowManager &documents) {
@@ -212,29 +184,11 @@ void WindowChromeCapture::armIfRequested(EditorWorkspaceHost &window, DocumentWi
         };
         const auto imagePath = basePath + QStringLiteral(".png");
         QString captureMethod;
-        const auto caption = nativeFrame ? QStringLiteral("Main window - system frame")
-                                         : QStringLiteral("Main window - frameless");
-        const bool captured = save(window, imagePath, QStringLiteral("01-workspace"), caption,
-                                   captureMethod);
+        const bool captured = save(window, imagePath, captureMethod);
         if (!captured) {
             qCritical("Chrome capture failed: %s", qPrintable(imagePath));
             QCoreApplication::exit(2);
             return;
-        }
-        if (qEnvironmentVariableIntValue("LITE_CAPTURE_GALLERY_CLIENTS")) {
-            const auto clientFile =
-                QStringLiteral("clients/modules/01-workspace/title-bar-%1.png").arg(mode);
-            const auto clientPath = QDir(directory).filePath(clientFile);
-            const auto clientImage = window.grabWindow();
-            if (!QDir().mkpath(QFileInfo(clientPath).absolutePath()) || !clientImage.save(clientPath)) {
-                qCritical("Could not save the editor client: %s", qPrintable(clientPath));
-                QCoreApplication::exit(2);
-                return;
-            }
-            geometry.insert(QStringLiteral("clientFile"), clientFile);
-            geometry.insert(QStringLiteral("clientCaptureMethod"), QStringLiteral("qt-quick-client"));
-            geometry.insert(QStringLiteral("clientSize"),
-                            QJsonArray{clientImage.width(), clientImage.height()});
         }
         geometry.insert(QStringLiteral("captureMethod"), captureMethod);
         const auto json = QJsonDocument(geometry).toJson();

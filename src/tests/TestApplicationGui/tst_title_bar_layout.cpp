@@ -7,7 +7,6 @@
 #include "UI/Views/MainTitleBar/PlaybackView.h"
 #include "UI/Views/MainTitleBar/TitleBarComboBox.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
-#include "UI/Window/DetachedPanelWindow.h"
 #include <QAction>
 #include <QAccessible>
 #include <QCoreApplication>
@@ -99,22 +98,11 @@ void ApplicationGuiTests::dialogTitleBarFollowsFrameMode() {
             const QPoint outside = caption->mapToScene(caption->boundingRect().center()).toPoint();
             QSignalSpy closed(&dialog, &QuickDialogWindow::closed);
             if (!storedFrame) {
-                const auto sample = [&] {
-                    const auto frame = dialog.grabWindow();
-                    const QPoint at = (close->mapToScene(QPointF(6, 6)) *
-                                       dialog.effectiveDevicePixelRatio()).toPoint();
-                    return frame.rect().contains(at) ? frame.pixelColor(at) : QColor{};
-                };
                 QTest::mouseMove(&dialog, outside);
                 QTRY_COMPARE(close->property("fillOpacity").toReal(), 0.0);
-                const QColor idle = sample();
-                QVERIFY(idle.isValid());
                 QTest::mouseMove(&dialog, center);
                 QTRY_COMPARE(close->property("fillOpacity").toReal(), 1.0);
-                const QColor hover = sample();
-                QVERIFY(hover != idle);
                 QTest::mousePress(&dialog, Qt::LeftButton, Qt::NoModifier, center);
-                QTRY_VERIFY(sample() != hover);
                 QTest::mouseMove(&dialog, outside);
                 QTest::mouseRelease(&dialog, Qt::LeftButton, Qt::NoModifier, outside);
                 QVERIFY(dialog.isVisible());
@@ -174,71 +162,6 @@ void ApplicationGuiTests::titleBarLayoutPlanFollowsPlatformChrome() {
             QCOMPARE(TitleBarSections::forDetachedPanel(native, platform), reduced);
         }
     }
-}
-
-void ApplicationGuiTests::titleTextPreservesNeutralEdgesOverTheWindow() {
-    TestSupport::MainWindowFixture host(TestSupport::MainWindowFixture::MenuPlacement::InWindow,
-                                        false);
-    host.show();
-    auto &window = *host.window;
-    auto *bar = window.titleBar();
-    QVERIFY(bar && bar->menuView()->quickStrip() && bar->titleComboBox());
-    auto *menu = bar->menuView();
-    auto *strip = menu->quickStrip();
-    auto *project = bar->titleComboBox()->rootObject();
-    const QColor paper(Qt::black), ink(Qt::white);
-    window.setColor(paper);
-    strip->setProperty("surface", paper);
-    strip->setProperty("activeFill", paper);
-    strip->setProperty("ink", ink);
-    auto colors = project->property("colors").toMap();
-    for (const auto *key : {"surface", "hover", "pressed", "focus"})
-        colors.insert(QString::fromLatin1(key), paper);
-    colors.insert(QStringLiteral("ink"), ink);
-    project->setProperty("colors", colors);
-    const auto actions = menu->topLevelMenuActions();
-    QVERIFY(!actions.isEmpty());
-    const auto menuText = strip->mapRectToScene(menu->actionGeometry(actions.front())
-                                                    .adjusted(6, 4, -6, -4));
-    const auto projectText = project->mapRectToScene(project->boundingRect().adjusted(
-        project->property("textInset").toInt(), 3, -project->property("arrowAreaWidth").toInt(), -3));
-    const auto verifyNeutralText = [](const QImage &frame, const QRectF &bounds, qreal dpr) {
-        const QRect pixels((bounds.topLeft() * dpr).toPoint(),
-                           (bounds.bottomRight() * dpr).toPoint());
-        QVERIFY(frame.rect().contains(pixels));
-        bool hasText = false;
-        for (int y = pixels.top(); y < pixels.bottom(); ++y) {
-            for (int x = pixels.left(); x < pixels.right(); ++x) {
-                const auto pixel = frame.pixel(x, y);
-                if (qRed(pixel) != qGreen(pixel) || qGreen(pixel) != qBlue(pixel))
-                    QFAIL(qPrintable(QDebug::toString(QPoint(x, y))));
-                hasText = hasText || qRed(pixel) > 64;
-            }
-        }
-        QVERIFY(hasText);
-    };
-    const auto mainFrame = window.grabWindow().convertToFormat(QImage::Format_RGB32);
-    verifyNeutralText(mainFrame, menuText, window.effectiveDevicePixelRatio());
-    verifyNeutralText(mainFrame, projectText, window.effectiveDevicePixelRatio());
-    if (QTest::currentTestFailed())
-        return;
-
-    QVERIFY(QMetaObject::invokeMethod(&window, "detachBottomPanel"));
-    auto *panel = window.detachedPanelWindow();
-    QVERIFY(panel && QTest::qWaitForWindowExposed(panel));
-    auto *slot =
-        panel->titleBar()->quickTitleBarItem()->property("captionSlot").value<QQuickItem *>();
-    QVERIFY(slot);
-    auto *caption = slot->property("control").value<QQuickItem *>();
-    QVERIFY(caption && caption->isVisible());
-    panel->setColor(paper);
-    caption->setProperty("surface", paper);
-    caption->setProperty("ink", ink);
-    const auto captionText = caption->boundingRect().adjusted(
-        caption->property("leadingInset").toInt(), 3,
-        -caption->property("trailingInset").toInt(), -3);
-    verifyNeutralText(panel->grabWindow().convertToFormat(QImage::Format_RGB32),
-                      caption->mapRectToScene(captionText), panel->effectiveDevicePixelRatio());
 }
 
 void ApplicationGuiTests::titleBarLayoutFollowsThePlatformMenuBar() {

@@ -43,20 +43,15 @@ public:
     // client grab (windows-printwindow-frame-qt-client) when desktop capture is
     // unavailable. This mixed-source image does not guarantee DWM effects. The
     // final fallback is Qt client content. captureMethod reports the source.
-    // A required source must succeed on its own. An empty source permits fallbacks.
     // WindowsVisibleFrame captures the on-screen DWM frame and requires the complete client.
     // No screen-recording permission is requested.
     [[nodiscard]] static bool captureWindowChrome(QQuickWindow &window, const QString &filePath,
                                                  QString *captureMethod = nullptr,
-                                                 CaptureBounds bounds = CaptureBounds::Default,
-                                                 const QString &requiredSource = {});
-    // Screenshot harness only. Returns native client pixels at the window's device scale.
-    [[nodiscard]] static QImage capturePresentedClient(QQuickWindow &window, QString &reason);
+                                                 CaptureBounds bounds = CaptureBounds::Default);
 
 private:
     static bool captureChrome(QQuickWindow *window, const std::function<QImage()> &client,
-                              const QString &filePath, QString *captureMethod, CaptureBounds bounds,
-                              const QString &requiredSource);
+                              const QString &filePath, QString *captureMethod, CaptureBounds bounds);
 };
 
 #if !defined(Q_OS_WIN) && !defined(Q_OS_MAC)

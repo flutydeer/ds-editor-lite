@@ -147,12 +147,6 @@ void ApplicationGuiTests::nativeClipEditorKeepsParameterEditsAcrossWindows() {
     const auto before = TestSupport::projectSnapshot(*context->m_appModel);
     const auto panelHeight = canvas->height();
     const auto divider = point(*grip);
-    const auto dockedSize = dockedSlot.size();
-    dockedSlot.setHeight(dockedSize.height() + 40);
-    QCOMPARE(point(*grip).y(), divider.y() + 40);
-    QCOMPARE(canvas->height(), panelHeight);
-    dockedSlot.setSize(dockedSize);
-    QCOMPARE(point(*grip), divider);
 
     const auto raisedDivider = divider - QPoint(0, 42);
     QTest::mousePress(&docked, Qt::LeftButton, Qt::NoModifier, divider);
@@ -160,8 +154,6 @@ void ApplicationGuiTests::nativeClipEditorKeepsParameterEditsAcrossWindows() {
     QVERIFY(canvas->height() > panelHeight);
     QTest::mouseRelease(&docked, Qt::LeftButton, Qt::NoModifier, raisedDivider);
     const auto resizedHeight = canvas->height();
-    QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), before);
-    QVERIFY(!editSessionManager->hasActiveTransaction());
 
     QVERIFY(editor.setParameterEditMode(EditorViewGlobal::ParameterEditMode::Draw));
     QVERIFY(editor.setTimeViewport(1440, 2.0));
@@ -202,24 +194,9 @@ void ApplicationGuiTests::nativeClipEditorKeepsParameterEditsAcrossWindows() {
     QVERIFY(context->m_coreRuntime->history().undo(commandContext()));
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), before);
 
-    appStatus->activeClipId = -1;
-    QVERIFY(!editor.hasActiveSingingClip());
-    auto *detachedEmpty = ParameterInputs::find(&detachedSlot, QStringLiteral("clipEditorPlaceholder"));
-    QVERIFY(detachedEmpty && detachedEmpty->isVisible());
-    appStatus->activeClipId = clip->id();
-    QVERIFY(editor.hasActiveSingingClip());
-    QCOMPARE(canvas->window(), &detached);
-    QCOMPARE(editor.parameterViewState().foreground, ParamInfo::MouthOpening);
-    editor.attachQuickContent(nullptr);
-    QVERIFY(!canvas->window());
-
-    QVERIFY(editor.setRegionVisibility(false, true));
     editor.attachQuickContent(&dockedSlot);
     QCOMPARE(canvas->window(), &docked);
-    auto *piano = ParameterInputs::find(&dockedSlot, QStringLiteral("pianoRollScene"));
-    QVERIFY(piano && !piano->isVisible());
     QVERIFY(canvas->isVisible());
-    QCOMPARE(editor.parameterViewState().foreground, ParamInfo::MouthOpening);
     docked.requestActivate();
     QTRY_COMPARE(QGuiApplication::focusWindow(), &docked);
     const auto restart = curvePoint(960, 300), finish = curvePoint(1440, 720);

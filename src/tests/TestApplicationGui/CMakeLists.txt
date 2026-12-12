@@ -45,8 +45,7 @@ lite_add_test(${PROJECT_NAME} SOURCES
 )
 target_link_libraries(${PROJECT_NAME} PRIVATE EditorRuntime AutomationTestSupport)
 if(WIN32)
-    target_sources(${PROJECT_NAME} PRIVATE PresentedClientCapture_win.cpp)
-    target_link_libraries(${PROJECT_NAME} PRIVATE ole32 psapi windowsapp d3d11 dwmapi)
+    target_link_libraries(${PROJECT_NAME} PRIVATE ole32 psapi dwmapi)
 endif()
 # Reuse the workflow suite's external conversion subprocess fixture.
 add_dependencies(${PROJECT_NAME} DsEditorLite TestApplicationWorkflows)

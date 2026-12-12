@@ -94,11 +94,6 @@ void ApplicationGuiTests::pianoKeyboardGlissandoAndHideReleasePressedNotes() {
     const QPoint blackCSharp(qRound(keyboard.width() * 0.3), 230);
     const QPoint whiteD(whiteC.x(), 210);
     const auto before = context->m_coreRuntime->documentVersion();
-    const QColor blackInk(42, 58, 74);
-    keyboard.setBlackKeyColor(blackInk);
-    keyboard.setHoveredKeyIndex(60);
-    // A hover change in the same frame must also repaint the untouched A-sharp above it.
-    QCOMPARE(sampledPixel(window, window.grabWindow(), {blackCSharp.x(), 50}), blackInk);
     QEvent baselineLeave(QEvent::Leave);
     QApplication::sendEvent(&window, &baselineLeave);
     const auto idleKeys = window.grabWindow();

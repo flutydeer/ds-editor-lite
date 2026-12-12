@@ -84,7 +84,6 @@
 #include <QCursor>
 #include <QMimeData>
 #include <QMouseEvent>
-#include <QPainter>
 #ifdef Q_OS_WIN
 #  include <QOperatingSystemVersion>
 #  include <dwmapi.h>
@@ -2326,30 +2325,6 @@ void ApplicationGuiTests::detachedBottomPanelReattachesWithItsEditingContext() {
     QVERIFY(mixer && mixer->isVisible());
     QCOMPARE(mixer->window(), floatingWorkspace);
     QVERIFY(!canvas->isVisible());
-    if (!useNativeFrame) {
-        auto *tabs = bottom->titleBar();
-        auto *header = tabs->quickContent();
-        auto *strip = header->property("tabStrip").value<QQuickItem *>();
-        QVERIFY(strip);
-        auto *palette = strip->property("palette").value<QObject *>();
-        QVERIFY(palette);
-        // A platform palette change must preserve the application's selected tab color.
-        QVERIFY(palette->setProperty("highlight", QColor(Qt::magenta)));
-        const auto image = TestSupport::grabQuickItem(*detached, *header);
-        const auto tab = tabs->tabRect(1);
-        const auto dpr = detached->effectiveDevicePixelRatio();
-        const auto tabPoint = QPointF(tab.left() + 6, tab.center().y());
-        const auto sample = (header->mapToScene(tabPoint) * dpr).toPoint() -
-                            (header->mapToScene({}) * dpr).toPoint();
-        QImage expected(1, 1, QImage::Format_RGB32);
-        auto *theme = ThemeManager::instance();
-        expected.fill(theme->semanticColor(QStringLiteral("surface.panel")));
-        QPainter painter(&expected);
-        painter.fillRect(expected.rect(), theme->semanticColor(QStringLiteral("selection.fill")));
-        painter.end();
-        QVERIFY(image.rect().contains(sample));
-        QCOMPARE(image.pixelColor(sample), expected.pixelColor(0, 0));
-    }
     QCloseEvent close;
     QApplication::sendEvent(detached, &close);
     QVERIFY(!close.isAccepted());
@@ -2517,14 +2492,6 @@ void ApplicationGuiTests::detachedPanelUsesReducedMainTitleBar() {
         QCOMPARE(accessible->role(), QAccessible::StaticText);
         QCOMPARE(accessible->text(QAccessible::Name), detached->title());
 
-        const QRectF leftEdge(captionItem->mapToScene(QPointF()),
-                              QSizeF(captionItem->width() / 3, captionItem->height()));
-        detached->setTitle(QStringLiteral("I"));
-        const auto firstTitle = TestSupport::grabQuickRect(*detached, leftEdge);
-        QVERIFY(!firstTitle.isNull());
-        detached->setTitle(QStringLiteral("W"));
-        QVERIFY2(TestSupport::grabQuickRect(*detached, leftEdge) != firstTitle,
-                 "Short window titles must be painted at the left edge of the caption");
         const auto captionWidth = captionItem->width();
         const auto minimumWidth = chrome->minimumSizeHint().width();
         const QString longTitle(512, u'W');

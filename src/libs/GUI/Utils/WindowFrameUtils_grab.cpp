@@ -4,11 +4,10 @@
 #include <QQuickWindow>
 
 bool WindowFrameUtils::captureWindowChrome(QQuickWindow &window, const QString &filePath,
-                                           QString *captureMethod, CaptureBounds bounds,
-                                           const QString &requiredSource) {
+                                           QString *captureMethod, CaptureBounds bounds) {
     const QPointer<QQuickWindow> target(&window);
     return captureChrome(&window, [target] { return target ? target->grabWindow() : QImage(); },
-                         filePath, captureMethod, bounds, requiredSource);
+                         filePath, captureMethod, bounds);
 }
 
 // Windows and X11 share the isolated-CI desktop capture path. macOS has its own
@@ -246,7 +245,7 @@ namespace {
 #  endif
 
 #  if defined(LITE_HAS_X11_CAPTURE)
-    QPixmap captureX11WithoutCompositor(QWindow *window, QString &reason, bool clientOnly) {
+    QPixmap captureX11WithoutCompositor(QWindow *window, QString &reason) {
         // This deliberately captures the real Openbox frame without shadows.
         // Do not read redirected root contents or retain an overlay fallback.
         if (!window->screen() || QGuiApplication::screens().size() != 1 ||
@@ -436,8 +435,6 @@ namespace {
             reason = QStringLiteral("X11 frame capture returned no complete client image");
             return {};
         }
-        if (clientOnly)
-            return capture.copy(client);
         // Retain the regression guard for the observed black-window failure,
         // excluding all window-manager decorations from the sampled rectangle.
         int black = 0, count = 0;
@@ -462,7 +459,7 @@ namespace {
 #  endif
 
     QPixmap captureDesktopWindow(QWindow *window, WindowFrameUtils::CaptureBounds bounds,
-                                 QString &reason, bool clientOnly = false) {
+                                 QString &reason) {
         // Root capture can contain overlapping windows. It is deliberately
         // opt-in for the isolated screenshot CI process, never a local default.
         if (qEnvironmentVariable("LITE_SCREENSHOT_DESKTOP_CAPTURE") != QStringLiteral("1")) {
@@ -496,9 +493,9 @@ namespace {
         const auto available = screen->availableGeometry();
         const bool cropWindow =
             platform == QStringLiteral("windows") &&
-            (clientOnly || bounds == WindowFrameUtils::CaptureBounds::WindowsVisibleFrame);
+            bounds == WindowFrameUtils::CaptureBounds::WindowsVisibleFrame;
         const QMargins padding(shadowMargin, shadowMargin, shadowMargin, shadowMargin);
-        // A frame or client crop needs the entire client on screen. Its surrounding
+        // A visible frame crop needs the entire client on screen. Its surrounding
         // desktop pixels are discarded, so they need not fit in the work area.
         const QRect required = cropWindow ? window->geometry() : window->frameGeometry() + padding;
         if (required.width() > available.width() || required.height() > available.height()) {
@@ -521,7 +518,7 @@ namespace {
         }
         if (platform == QStringLiteral("xcb")) {
 #  if defined(LITE_HAS_X11_CAPTURE)
-            return captureX11WithoutCompositor(target, reason, clientOnly);
+            return captureX11WithoutCompositor(target, reason);
 #  else
             reason = QStringLiteral("built without X11 capture headers");
             return {};
@@ -601,7 +598,7 @@ namespace {
             return {};
         }
 #  if defined(Q_OS_WIN)
-        if (clientOnly || bounds == WindowFrameUtils::CaptureBounds::WindowsVisibleFrame) {
+        if (bounds == WindowFrameUtils::CaptureBounds::WindowsVisibleFrame) {
             const auto hwnd = reinterpret_cast<HWND>(target->winId());
             const auto frame = visibleWindowsFrame(hwnd);
             MONITORINFO monitor{};
@@ -625,13 +622,13 @@ namespace {
                                      QSize(client.right - client.left, client.bottom - client.top));
             const QRect nativeFrame = frame.translated(-desktopOrigin);
             // DWM can extend a native border beyond a client that fills the screen.
-            const QRect crop = (clientOnly ? clientPixels : nativeFrame).intersected(image.rect());
+            const QRect crop = nativeFrame.intersected(image.rect());
             if (clientPixels.size() != window->size() * image.devicePixelRatio() ||
                 !crop.contains(clientPixels)) {
                 reason = QStringLiteral("desktop capture does not contain the complete Windows client");
                 return {};
             }
-            if (!clientOnly && crop != nativeFrame)
+            if (crop != nativeFrame)
                 qInfo() << "Windows frame clipped at the desktop edge:" << nativeFrame
                         << "visible" << crop << "client" << clientPixels;
             qInfo("Windows desktop frame: (%d,%d %dx%d) within %dx%d capture", crop.x(), crop.y(),
@@ -643,17 +640,9 @@ namespace {
     }
 }
 
-QImage WindowFrameUtils::capturePresentedClient(QQuickWindow &window, QString &reason) {
-    if (!qApp || QThread::currentThread() != qApp->thread()) {
-        reason = QStringLiteral("Window capture requires a window on the GUI thread");
-        return {};
-    }
-    return captureDesktopWindow(&window, CaptureBounds::Default, reason, true).toImage();
-}
-
 bool WindowFrameUtils::captureChrome(QQuickWindow *window, const std::function<QImage()> &client,
                                     const QString &filePath, QString *captureMethod,
-                                    CaptureBounds bounds, const QString &requiredSource) {
+                                    CaptureBounds bounds) {
     if (captureMethod)
         *captureMethod = QStringLiteral("failed");
     if (!window || !qApp || QThread::currentThread() != qApp->thread()) {
@@ -665,24 +654,20 @@ bool WindowFrameUtils::captureChrome(QQuickWindow *window, const std::function<Q
     const auto desktopMethod = QGuiApplication::platformName() == QStringLiteral("windows")
                                    ? QStringLiteral("windows-desktop-window")
                                    : QStringLiteral("x11-window-without-compositor");
-    if (requiredSource.isEmpty() || requiredSource == desktopMethod) {
-        const auto desktopImage = captureDesktopWindow(window, bounds, reason);
-        if (!desktopImage.isNull()) {
-            const bool saved = desktopImage.save(filePath);
-            if (saved && captureMethod)
-                *captureMethod = desktopMethod;
-            qInfo("Window capture: %s (actual desktop pixels, available system effects only)",
-                  saved ? qPrintable(desktopMethod) : "failed to write PNG");
-            return saved;
-        }
-        qWarning("Desktop capture unavailable: %s", qPrintable(reason));
+    const auto desktopImage = captureDesktopWindow(window, bounds, reason);
+    if (!desktopImage.isNull()) {
+        const bool saved = desktopImage.save(filePath);
+        if (saved && captureMethod)
+            *captureMethod = desktopMethod;
+        qInfo("Window capture: %s (actual desktop pixels, available system effects only)",
+              saved ? qPrintable(desktopMethod) : "failed to write PNG");
+        return saved;
     }
+    qWarning("Desktop capture unavailable: %s", qPrintable(reason));
 #  if defined(Q_OS_WIN)
     const auto printMethod = QStringLiteral("windows-printwindow-frame-qt-client");
     if (target && QGuiApplication::platformName() == QStringLiteral("windows") &&
-        (requiredSource == printMethod ||
-         (requiredSource.isEmpty() &&
-          qEnvironmentVariable("LITE_SCREENSHOT_DESKTOP_CAPTURE") == QStringLiteral("1")))) {
+        qEnvironmentVariable("LITE_SCREENSHOT_DESKTOP_CAPTURE") == QStringLiteral("1")) {
         const auto printedImage = capturePrintedWindow(target, client, reason);
         if (!printedImage.isNull()) {
             const bool saved = printedImage.save(filePath);
@@ -695,11 +680,6 @@ bool WindowFrameUtils::captureChrome(QQuickWindow *window, const std::function<Q
         qWarning("PrintWindow capture fallback: %s", qPrintable(reason));
     }
 #  endif
-    if (!requiredSource.isEmpty() && requiredSource != QStringLiteral("qt-client-fallback")) {
-        qWarning("Required capture source %s unavailable: %s", qPrintable(requiredSource),
-                 qPrintable(reason));
-        return false;
-    }
     const bool saved = target && client().save(filePath);
     if (captureMethod)
         *captureMethod = saved ? QStringLiteral("qt-client-fallback") : QStringLiteral("failed");

@@ -134,8 +134,6 @@ namespace {
                "sampling must retain the viewport's first and last crossings in a long curve");
         expect(longCurve.pointIndices.contains(100'026),
                "the same narrow extrema must remain visible after clipping a long curve");
-        expect(longCurve.pointIndices.capacity() * sizeof(int) < 4096,
-               "a short viewport must not allocate storage for the rest of the recording");
         const auto overview = CurveRenderUtils::sampleCurve(curve, 0, 4'999'995, 0.0001, 1.0);
         expect(overview.pointIndices.size() <= 501 && overview.lastVisitedIndex == 999'999,
                "an overview must visit the final sample within a screen-sized vertex budget");

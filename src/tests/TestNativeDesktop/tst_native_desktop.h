@@ -47,7 +47,6 @@ private slots:
     void rhiGhostReferencesUpdateFramesWithoutOwningEdits_data();
     void rhiGhostReferencesUpdateFramesWithoutOwningEdits();
     void rhiThemeAndDockingPreserveBothEditorsAndTheirDocument();
-    void quickRoundedNotesPreservePenCoverageAndDrawOrder();
     void rhiNoteDrawingCommitsAndUndoUpdatesInteraction_data();
     void rhiNoteDrawingCommitsAndUndoUpdatesInteraction();
     void rhiNoteMoveCanBeCanceledAndThenCommitted_data();
@@ -76,8 +75,6 @@ private slots:
     void rhiTrackNavigationKeepsTheCanvasAndTrackListAligned();
     void trackRubberBandScrollsPastPartiallyVisibleClips();
     void rhiTrackWaveformAndTitleStayAlignedAtHighZoom();
-    void quickWaveformColumnsMatchCosmeticPenPixels();
-    void quickAudioCanvasDrawsIndependentStereoPeaks();
     void rhiTrackClipTitleRenamesInline();
     void rhiTrackClipTitleSurvivesDocumentReplacement();
     void rhiPitchModulationUsesTheInferredBaseline();

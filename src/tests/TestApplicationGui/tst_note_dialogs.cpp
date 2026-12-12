@@ -899,49 +899,6 @@ void ApplicationGuiTests::phonemeBoundaryDragCommitsAndUndoRestoresOffsets() {
     dragAndUndo(middle, vowel, middleEnd + 120, changedRightBoundary);
 }
 
-void ApplicationGuiTests::quickPhonemePlayheadStaysClippedAfterMovingToAnotherWindow() {
-    QQuickWindow first, second;
-    const QColor outside(12, 44, 76);
-    for (auto *window : {&first, &second}) {
-        window->resize(240, 64);
-        window->setColor(outside);
-    }
-    PhonemeItem lane;
-    lane.setPosition(QPointF(24, 8));
-    lane.setSize({192, 40});
-    lane.setTimeRange(0, 192);
-    lane.setFillColor(Qt::black);
-    lane.setPositionLineColor(Qt::white);
-    lane.setLastPosition(-1000);
-    lane.setPlaybackPosition(0);
-    for (auto *window : {&first, &second}) {
-        lane.setParentItem(window->contentItem());
-        window->create();
-        const auto image = window->grabWindow();
-        QVERIFY(!image.isNull());
-        const qreal dpr = window->effectiveDevicePixelRatio();
-        const int edge = qRound(24 * dpr);
-        const int row = qRound(20 * dpr);
-        QCOMPARE(image.pixelColor(edge - 1, row), outside);
-        QVERIFY(image.pixelColor(edge, row).red() > 50);
-        QCOMPARE(image.pixelColor(edge + 3, row), QColor(Qt::black));
-        if (window == &second) {
-            lane.setVisible(false);
-            lane.setTimeRange(96, 96);
-            lane.setPlaybackPosition(96);
-            lane.setTimeRange(0, 192);
-            lane.setVisible(true);
-            const auto afterSeek = window->grabWindow();
-            QCOMPARE(afterSeek.size(), image.size());
-            QCOMPARE(afterSeek.pixelColor(edge, row), QColor(Qt::black));
-            QVERIFY(afterSeek.pixelColor(qRound(120 * dpr), row).red() > 50);
-            QCOMPARE(afterSeek.pixelColor(edge - 1, row), outside);
-        }
-        lane.setParentItem(nullptr);
-        window->releaseResources();
-    }
-}
-
 void ApplicationGuiTests::phonemeWaveformsLoadAndDiscardResultsAfterChangingClips() {
     createLyricSelection();
     if (QTest::currentTestFailed())

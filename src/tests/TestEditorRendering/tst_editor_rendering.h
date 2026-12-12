@@ -20,13 +20,10 @@ private slots:
     void clipTitleBandGeometry();
     void triangleClipping();
     void roundedStrokeClipping();
-    void croppedPitchDashesRemainContinuous_data();
-    void croppedPitchDashesRemainContinuous();
     void hairlineDeduplication();
     void shortStrokeEndCaps();
     void subpixelOverlayCoverage();
     void presentsGeometryTextAndPlaybackInDrawOrder();
-    void largeCanvasRetainsLayerCoverageAcrossAllRows_data();
     void largeCanvasRetainsLayerCoverageAcrossAllRows();
     void antialiasedCircle();
     void audioLoadHintRing();
