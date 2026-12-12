@@ -33,11 +33,11 @@ namespace {
     }
 }
 
-EditorScrollBar::EditorScrollBar(QQuickItem *parent)
+EditorScrollBar::EditorScrollBar(QQuickItem *parent, Qt::Orientation orientation)
     : QQuickPaintedItem(parent), OverlayScrollBarVisual(this, [this] {
           setOpacity(m_persistent || handleVisibility() > 0 ? 1 : 0);
           update();
-      }) {
+      }), m_orientation(orientation) {
     setImplicitSize(thickness, thickness);
     auto *theme = ThemeManager::instance();
     const auto updateInk = [this, theme] {
@@ -436,8 +436,7 @@ EditorScrollBars::EditorScrollBars(QQuickItem &viewport)
             qobject_cast<EditorScrollBar *>(component.createWithInitialProperties(properties));
         if (!bar) {
             qWarning() << component.errors();
-            bar = new EditorScrollBar(&viewport);
-            bar->setProperty("orientation", QVariant::fromValue(orientation));
+            bar = new EditorScrollBar(&viewport, orientation);
         }
         bar->setParent(this);
         bar->setVisible(false);

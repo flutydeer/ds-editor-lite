@@ -1,9 +1,10 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 
 SettingsLineEdit {
     id: field
-    readonly property bool settingsTabStop: true
+    DialogFocus.tabStop: true
     required property var setting
     objectName: setting.name
     implicitWidth: setting.width || 80

@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Options
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
@@ -79,7 +80,7 @@ OptionsForm {
             }
             TreeView {
                 id: tree
-                readonly property bool settingsTabStop: true
+                DialogFocus.tabStop: true
                 objectName: "developerEngineState"
                 anchors.top: header.bottom
                 anchors.bottom: parent.bottom

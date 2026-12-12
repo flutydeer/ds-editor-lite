@@ -115,14 +115,20 @@ Toast::Toast(QObject *parent) : QObject(parent) {
     m_keepOnScreenTimer.setSingleShot(true);
     connect(&m_keepOnScreenTimer, &QTimer::timeout, this, &Toast::hideToast);
 
-    m_opacityAnimation.setPropertyName("opacity");
+    connect(&m_opacityAnimation, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
+        if (m_toastWindow && m_opacityAnimation.state() == QAbstractAnimation::Running)
+            m_toastWindow->setOpacity(value.toReal());
+    });
     m_opacityAnimation.setEasingCurve(QEasingCurve::InOutCubic);
-    connect(&m_opacityAnimation, &QPropertyAnimation::finished, this, [this] {
+    connect(&m_opacityAnimation, &QVariantAnimation::finished, this, [this] {
         if (m_hiding)
             finishCurrentToast();
     });
 
-    m_posAnimation.setPropertyName("y");
+    connect(&m_posAnimation, &QVariantAnimation::valueChanged, this, [this](const QVariant &value) {
+        if (m_toastWindow && m_posAnimation.state() == QAbstractAnimation::Running)
+            m_toastWindow->setY(value.toInt());
+    });
     m_posAnimation.setEasingCurve(QEasingCurve::OutQuart);
     initializeAnimation();
 }
@@ -235,13 +241,11 @@ void Toast::showNextToast() {
     window->setPosition(start);
     window->show();
 
-    m_posAnimation.setTargetObject(window);
     m_posAnimation.setStartValue(start.y());
     m_posAnimation.setEndValue(position.y());
     if (m_posAnimation.duration() != 0)
         m_posAnimation.start();
 
-    m_opacityAnimation.setTargetObject(window);
     m_opacityAnimation.setStartValue(0.0);
     m_opacityAnimation.setEndValue(1.0);
     if (m_opacityAnimation.duration() == 0)
@@ -300,20 +304,21 @@ void Toast::afterSetTimeScale(double) {
 
 void Toast::updateAnimationSettings() {
     const auto duration = getEffectiveAnimationTime(animationTime);
-    for (auto *animation : {&m_posAnimation, &m_opacityAnimation}) {
-        const bool running = animation->state() == QAbstractAnimation::Running;
-        animation->stop();
-        animation->setDuration(duration);
-        if (!running || !m_toastWindow)
-            continue;
-        const auto current = m_toastWindow->property(animation->propertyName().constData());
-        if (duration == 0) {
-            m_toastWindow->setProperty(animation->propertyName().constData(), animation->endValue());
-            continue;
+    const auto finishImmediately = [duration](QVariantAnimation &animation) {
+        const bool running = animation.state() == QAbstractAnimation::Running;
+        const auto current = animation.currentValue();
+        animation.stop();
+        animation.setDuration(duration);
+        if (running && duration > 0) {
+            animation.setStartValue(current);
+            animation.start();
         }
-        animation->setStartValue(current);
-        animation->start();
-    }
+        return running && duration == 0;
+    };
+    if (finishImmediately(m_posAnimation) && m_toastWindow)
+        m_toastWindow->setY(m_posAnimation.endValue().toInt());
+    if (finishImmediately(m_opacityAnimation) && m_toastWindow)
+        m_toastWindow->setOpacity(m_opacityAnimation.endValue().toReal());
     if (m_hiding && duration == 0)
         finishCurrentToast();
 }

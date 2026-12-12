@@ -18,9 +18,11 @@ class Clip;
 class SingingClip;
 class AudioClip;
 class QQuickItem;
+Q_MOC_INCLUDE(<QQuickItem>)
 
 class ClipEditorView final : public TabPanelPage {
     Q_OBJECT
+    Q_PROPERTY(bool hasClip READ isToolBarVisible NOTIFY toolBarChanged)
 
 public:
     [[nodiscard]] QString tabId() const override;
@@ -32,6 +34,7 @@ public:
     [[nodiscard]] ClipEditorToolBarView *toolbarView() const;
     [[nodiscard]] QQuickItem *quickContent() const;
     void attachQuickContent(QQuickItem *slot) override;
+    Q_INVOKABLE void attachEditor(QQuickItem *slot) { m_editorSlot = slot; }
     void attachQuickToolBar(QQuickItem *slot) override;
     [[nodiscard]] bool isToolBarVisible() const override;
 

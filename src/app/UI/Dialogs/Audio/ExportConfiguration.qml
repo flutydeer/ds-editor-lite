@@ -11,7 +11,6 @@ ExportForm {
     id: page
     objectName: "audioExportCards"
     required property QtObject editor
-    readonly property var dataValues: editor.values
     readonly property point screenOrigin: rootOrigin
     readonly property int sectionGap: 12
     implicitWidth: Math.max(minimumContentWidth, editor.advanced ? 1000 : 512)
@@ -40,232 +39,6 @@ ExportForm {
         originRoot: page; rootOrigin: page.rootOrigin; font: page.controlFont
         onActiveFocusChanged: if (activeFocus) page.reveal(this)
     }
-    component Field: ThemedTextField {
-        originRoot: page; rootOrigin: page.rootOrigin; font: page.controlFont
-        onActiveFocusChanged: if (activeFocus) page.reveal(this)
-    }
-    component Tool: Basic.ToolButton {
-        id: tool
-        required property string glyph
-        property string hint
-        implicitWidth: 24; implicitHeight: 24
-        padding: 4
-        Accessible.name: hint
-        contentItem: ScreenPixmapIcon {
-            glyph: tool.glyph; originRoot: page; rootOrigin: page.rootOrigin
-            tint: Theme.iconPrimary; nativeSvg: true
-        }
-        background: ScreenControlShape {
-            originRoot: page; rootOrigin: page.rootOrigin
-            fill: tool.down ? Theme.controlFillPressed
-                  : tool.hovered ? Theme.controlFillHover : "transparent"
-        }
-        HoverToolTip { text: tool.hint; pressed: tool.down }
-    }
-    component Mixing: Choice {
-        objectName: "audioExportMixing"
-        model: [qsTranslate("Audio::Internal::AudioExportDialog", "Mixed"), qsTranslate("Audio::Internal::AudioExportDialog", "Separated"), qsTranslate("Audio::Internal::AudioExportDialog", "Separated (through master track)")]
-        currentIndex: page.dataValues.mixing
-        onActivated: index => page.editor.setMixing(index)
-    }
-    component FormatCard: Card {
-        title: qsTranslate("Audio::Internal::AudioExportDialog", "Output Format")
-        Entry {
-            label: qsTranslate("Audio::Internal::AudioExportDialog", "&Format"); divider: false
-            control: Choice {
-                objectName: "audioExportFileType"
-                model: [qsTranslate("Audio::Internal::AudioExportDialog", "WAV"), qsTranslate("Audio::Internal::AudioExportDialog", "FLAC"), qsTranslate("Audio::Internal::AudioExportDialog", "Ogg Vorbis"), qsTranslate("Audio::Internal::AudioExportDialog", "MP3")]
-                currentIndex: page.dataValues.fileType
-                onActivated: index => page.editor.setFileType(index)
-            }
-        }
-        Entry {
-            label: qsTranslate("Audio::Internal::AudioExportDialog", "&Sample rate")
-            mnemonicTarget: sampleRate.editor
-            control: Choice {
-                id: sampleRate
-                objectName: "audioExportSampleRate"; acceptsText: true
-                model: page.editor.sampleRates
-                currentIndex: model.indexOf(page.dataValues.sampleRate)
-                inputText: page.dataValues.sampleRate
-                inputValidator: DoubleValidator { bottom: 0.01; decimals: 2 }
-                onTextCommitted: (text, finished) => { if (!finished) page.editor.setSampleRate(text) }
-                onActivated: index => page.editor.setSampleRate(model[index])
-            }
-        }
-        Entry {
-            label: qsTranslate("Audio::Internal::AudioExportDialog", "C&hannel")
-            control: Choice {
-                objectName: "audioExportChannel"
-                model: [qsTranslate("Audio::Internal::AudioExportDialog", "Mono"), qsTranslate("Audio::Internal::AudioExportDialog", "Stereo")]
-                currentIndex: page.dataValues.channel
-                onActivated: index => page.editor.setChannel(index)
-            }
-        }
-        Entry {
-            label: page.dataValues.encoderTitle
-            mnemonicTarget: encoder.acceptsText ? encoder.editor : encoder
-            control: Choice {
-                id: encoder
-                objectName: "audioExportFormatOption"
-                model: page.dataValues.encoderChoices
-                acceptsText: page.dataValues.fileType === 2
-                currentIndex: page.dataValues.encoderIndex
-                inputText: page.dataValues.quality
-                inputValidator: IntValidator { bottom: 0; top: 10 }
-                onActivated: index => page.editor.setEncoderOption(index)
-                onTextCommitted: (text, finished) => page.editor.setQuality(text, finished)
-            }
-        }
-        Entry {
-            visible: page.dataValues.fileType === 1
-            label: qsTranslate("Audio::Internal::AudioExportDialog", "Compression &level")
-            description: qsTranslate("Audio::Internal::AudioExportDialog", "Trades file size against encoding time. The decoded audio is unaffected.")
-            control: Choice {
-                objectName: "audioExportCompression"
-                model: ["0","1","2","3","4","5","6","7","8"]
-                currentIndex: page.dataValues.compression
-                onActivated: index => page.editor.setCompression(index)
-            }
-        }
-    }
-    component OutputCard: Card {
-        title: qsTranslate("Audio::Internal::AudioExportDialog", "Output File")
-        Entry {
-            label: qsTranslate("Audio::Internal::AudioExportDialog", "File &name"); divider: false; expand: true
-            gap: page.editor.advanced ? 40 : 0
-            mnemonicTarget: name
-            control: Item {
-                id: nameArea
-                implicitWidth: page.editor.advanced ? 118 : 72
-                implicitHeight: name.height
-                Field {
-                    id: name
-                    objectName: "audioExportFileName"
-                    y: 0
-                    x: page.editor.advanced ? 0 : 6 + Math.max(40, Math.floor((parent.width - 6) / 2))
-                    width: Math.max(0, parent.width - x - (tools.visible ? tools.width + 6 : 0))
-                    height: 28; rightPadding: 8 + suffix.implicitWidth
-                    placeholderText: page.editor.projectName
-                    text: page.dataValues.fileName
-                    onTextEdited: {
-                        const position = cursorPosition, original = text
-                        page.editor.setFileName(original)
-                        if (text !== original) cursorPosition = Math.max(0, position - original.length + text.length)
-                    }
-                    ScreenLabel {
-                        id: suffix; objectName: "audioExportFileNameSuffix"
-                        anchors.right: parent.right; anchors.rightMargin: 8
-                        width: implicitWidth; height: parent.height
-                        text: page.dataValues.suffix; font: page.labelFont(13)
-                        color: Theme.textSecondary
-                        backgroundColor: Qt.tint(Theme.surfacePanel, name.surface)
-                        originRoot: page; rootOrigin: page.rootOrigin
-                    }
-                }
-                Row {
-                    id: tools; visible: page.editor.advanced
-                    anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                    spacing: 6
-                    Tool {
-                        id: tags; objectName: "audioExportTemplateButton"; glyph: "chevron_down_16_regular"
-                        hint: qsTranslate("Audio::Internal::AudioExportDialog", "Insert a template tag")
-                        onClicked: tagMenu.popup(tags, PopupWindowStyle.below(tags, Qt.size(tagMenu.width, tagMenu.height)))
-                        Basic.Menu {
-                            id: tagMenu
-                            popupType: Basic.Popup.Window
-                            font: page.controlFont
-                            padding: 6
-                            background: PopupSurface {
-                                popup: tagMenu
-                                color: Theme.surfacePopup
-                                outline: Theme.controlBorderDefault
-                            }
-                            Repeater {
-                                model: ["${projectName}","${sampleRate}","${today}","${trackName}","${trackIndex}"]
-                                delegate: QuickMenuChoice {
-                                    required property string modelData
-                                    menuFont: tagMenu.font
-                                    text: modelData
-                                    onTriggered: {
-                                        const at = Math.min(name.selectionStart, name.selectionEnd)
-                                        if (name.selectedText.length) name.remove(name.selectionStart, name.selectionEnd)
-                                        name.insert(at, modelData)
-                                        page.editor.setFileName(name.text)
-                                        name.forceActiveFocus(Qt.PopupFocusReason)
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Tool {
-                        objectName: "audioExportTemplateHelpButton"; glyph: "question_circle_16_regular"
-                        hint: qsTranslate("Audio::Internal::AudioExportDialog", "<p>Template tags in the file name are replaced with the corresponding text:</p><ul><li><b>${projectName}</b>: the base name of the project file</li><li><b>${sampleRate}</b>: the sample rate of the export configuration</li><li><b>${today}</b>: today's date in \"yyyyMMdd\" format</li><li><b>${$}</b>: a single \"$\" character</li></ul><p>When the mixing option is not \"mixed\", the following tags are available as well:</p><ul><li><b>${trackName}</b>: the name of the track</li><li><b>${trackIndex}</b>: the index of the track (starting from 1)</li></ul><p>The file extension follows the format and the track tags are appended automatically unless the name already contains them.</p>")
-                    }
-                }
-            }
-        }
-        Entry {
-            label: qsTranslate("Audio::Internal::AudioExportDialog", "Save &to"); expand: true
-            mnemonicTarget: path
-            control: Item {
-                implicitWidth: browse.implicitWidth + 36; implicitHeight: 28
-                Field {
-                    id: path; objectName: "audioExportDirectory"
-                    anchors.left: parent.left; anchors.right: browse.left; anchors.rightMargin: 6
-                    height: parent.height; placeholderText: page.editor.projectDirectory
-                    text: page.dataValues.directory
-                    onTextEdited: page.editor.setDirectory(text)
-                }
-                ActionButton {
-                    id: browse; objectName: "audioExportBrowse"; anchors.right: parent.right
-                    text: qsTranslate("Audio::Internal::AudioExportDialog", "&Browse..."); onClicked: page.editor.browseFile()
-                }
-            }
-        }
-        Entry {
-            visible: !page.editor.advanced
-            label: qsTranslate("Audio::Internal::AudioExportDialog", "&Mixing option")
-            control: Mixing {}
-        }
-        Entry {
-            label: qsTranslate("Audio::Internal::AudioExportDialog", "Preview"); expand: true
-            control: Item {
-                id: preview; objectName: "audioExportFileNamePreview"
-                readonly property string text: page.dataValues.preview
-                implicitWidth: 0; implicitHeight: previewLabel.implicitHeight
-                clip: true
-                ScreenLabel {
-                    id: previewLabel; anchors.fill: parent; visible: !selection.activeFocus && !selectionMenu.visible
-                    text: preview.text; font: page.labelFont(12)
-                    horizontalAlignment: implicitWidth > width ? Qt.AlignLeft : Qt.AlignRight
-                    elide: Qt.ElideNone; clipGlyphs: true
-                    color: Theme.textSecondary; backgroundColor: Theme.surfacePanel
-                    originRoot: page; rootOrigin: page.rootOrigin
-                }
-                TextInput {
-                    id: selection
-                    objectName: "audioExportFileNamePreviewSelection"
-                    anchors.fill: parent; readOnly: true; selectByMouse: true
-                    activeFocusOnTab: true
-                    onActiveFocusChanged: if (activeFocus) page.reveal(this)
-                    text: preview.text; font: page.labelFont(12)
-                    horizontalAlignment: contentWidth > width ? TextInput.AlignLeft : TextInput.AlignRight
-                    verticalAlignment: TextInput.AlignVCenter; renderType: Text.NativeRendering
-                    color: activeFocus || selectionMenu.visible ? Theme.textSecondary : "transparent"
-                    selectionColor: Theme.selectionTextFill
-                    selectedTextColor: Theme.selectionText
-                    TextEditContext { id: selectionMenu; editor: selection }
-                }
-                ScreenToolTip {
-                    parent: preview; pointerPosition: previewHover.point.position
-                    text: preview.text; visible: previewHover.hovered && text.length > 0
-                }
-                HoverHandler { id: previewHover }
-            }
-        }
-    }
-
     component PresetCard: Card {
         Entry {
             label: qsTranslate("Audio::Internal::AudioExportDialog", "&Preset")
@@ -276,8 +49,8 @@ ExportForm {
                 Choice {
                     id: presets
                     objectName: "audioExportPreset"
-                    model: page.dataValues.presetNames
-                    currentIndex: page.dataValues.presetIndex
+                    model: page.editor.presetNames
+                    currentIndex: page.editor.presetIndex
                     implicitWidth: Math.max(180, page.editor.choiceWidth(model, false, font))
                     onActivated: index => page.editor.selectPreset(index)
                 }
@@ -289,7 +62,7 @@ ExportForm {
                 ActionButton {
                     objectName: "audioExportDeletePreset"
                     text: qsTranslate("Audio::Internal::AudioExportDialog", "&Delete")
-                    enabled: page.dataValues.customPreset
+                    enabled: page.editor.customPreset
                     onClicked: page.editor.deletePreset()
                 }
             }
@@ -300,7 +73,7 @@ ExportForm {
         Entry {
             label: qsTranslate("Audio::Internal::AudioExportDialog", "&Mixing option")
             divider: false
-            control: Mixing {}
+            control: ExportMixingChoice { form: page }
         }
         Entry {
             label: qsTranslate("Audio::Internal::AudioExportDialog", "Enable m&ute/solo")
@@ -311,7 +84,7 @@ ExportForm {
                 implicitWidth: 40; implicitHeight: 28
                 padding: 0
                 hoverEnabled: true
-                checked: page.dataValues.muteSolo
+                checked: page.editor.mix.muteSolo
                 Accessible.name: qsTranslate("Audio::Internal::AudioExportDialog", "Enable m&ute/solo").replace("&", "")
                 onClicked: page.editor.setMuteSolo(checked)
                 onActiveFocusChanged: if (activeFocus) page.reveal(this)
@@ -346,8 +119,8 @@ ExportForm {
             control: Choice {
                 objectName: "audioExportSource"
                 model: [qsTranslate("Audio::Internal::AudioExportDialog", "All tracks"), qsTranslate("Audio::Internal::AudioExportDialog", "Selected tracks"), qsTranslate("Audio::Internal::AudioExportDialog", "Custom")]
-                excludedIndex: 1
-                currentIndex: page.dataValues.source
+                excludedIndex: page.editor.selectionOnlySource
+                currentIndex: page.editor.mix.source
                 onActivated: index => page.editor.setSourceOption(index)
             }
         }
@@ -361,8 +134,8 @@ ExportForm {
             implicitHeight: advancedLink.y + advancedLink.height
             readonly property real minimumWidth: Math.max(format.minimumWidth, output.minimumWidth,
                                                           advancedLink.implicitWidth)
-            FormatCard { id: format; width: parent.width }
-            OutputCard { id: output; width: parent.width; y: format.height + page.sectionGap }
+            ExportFormatCard { form: page; id: format; width: parent.width }
+            ExportOutputCard { form: page; id: output; width: parent.width; y: format.height + page.sectionGap }
             Basic.Button {
                 id: advancedLink
                 y: output.y + output.height + page.sectionGap
@@ -405,8 +178,8 @@ ExportForm {
                     width: Math.max(minimumWidth, Math.min(Math.ceil(columns.usableWidth / 2),
                                                           columns.usableWidth - advanced.rightMinimum))
                 }
-                FormatCard { id: format; x: mixer.width + page.sectionGap; width: parent.width - x }
-                OutputCard { id: output; x: format.x; width: format.width; y: format.height + page.sectionGap }
+                ExportFormatCard { form: page; id: format; x: mixer.width + page.sectionGap; width: parent.width - x }
+                ExportOutputCard { form: page; id: output; x: format.x; width: format.width; y: format.height + page.sectionGap }
             }
         }
     }
@@ -458,7 +231,7 @@ ExportForm {
             x: page.sectionGap; anchors.bottom: parent.bottom
             width: Math.max(0, parent.width - 2 * page.sectionGap)
             height: Math.max(16, warningText.implicitHeight) + 20
-            visible: page.dataValues.warnings.length > 0
+            visible: page.editor.warnings.length > 0
             ScreenControlShape {
                 anchors.fill: parent
                 radius: 8
@@ -476,7 +249,7 @@ ExportForm {
                 objectName: "audioExportWarningText"
                 x: 36; y: 10; width: Math.max(0, parent.width - x - 12)
                 height: implicitHeight
-                text: page.dataValues.warnings; font: page.controlFont
+                text: page.editor.warnings; font: page.controlFont
                 wrap: true; elide: Qt.ElideNone
                 color: Theme.statusWarningText
                 backgroundColor: Qt.tint(Theme.surfaceWindow, Theme.statusWarningSurface)

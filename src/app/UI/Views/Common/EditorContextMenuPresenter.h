@@ -4,7 +4,7 @@
 #include <QColor>
 #include <QPointer>
 #include <QQuickItem>
-#include <QVariantMap>
+#include "UI/Utils/ApplicationMenuSpec.h"
 #include <memory>
 
 class QuickMenu;
@@ -17,11 +17,15 @@ class EditorContextMenuPresenter final : public QObject {
 public:
     static void popup(std::unique_ptr<QuickMenu> menu, QQuickItem *anchor, QPointF globalPosition);
 
-    Q_INVOKABLE QVariantMap prepare(QObject *source);
+    Q_INVOKABLE ApplicationMenuSpec prepare(QObject *source);
     Q_INVOKABLE void presented(QObject *source, QQuickItem *content);
     Q_INVOKABLE void dismissed(QObject *source, QQuickItem *content);
     Q_INVOKABLE void currentActionChanged(QObject *source, QObject *action);
     Q_INVOKABLE void trigger(QObject *action);
+
+signals:
+    void openRequested(QPointF position);
+    void closeRequested();
 
 private:
     explicit EditorContextMenuPresenter(QQuickItem &anchor, std::unique_ptr<QuickMenu> menu);

@@ -4,8 +4,13 @@
 #include "UI/Views/Common/TimelineMarkerEditor.h"
 
 class TimelineMarkerDialog : public OKCancelDialog {
+    Q_OBJECT
 public:
     void accept() override;
+    Q_INVOKABLE void confirmInput() { OKCancelDialog::accept(); }
+
+signals:
+    void submitRequested();
 
 protected:
     TimelineMarkerDialog(TimelineMarkerEditor::Kind kind, const QString &title,

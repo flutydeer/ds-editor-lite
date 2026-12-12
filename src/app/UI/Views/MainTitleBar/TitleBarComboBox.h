@@ -11,6 +11,9 @@ class ToolTipFilter;
 
 class TitleBarComboBox : public QObject {
     Q_OBJECT
+    Q_PROPERTY(QString title MEMBER m_title NOTIFY titleChanged)
+    Q_PROPERTY(QFont labelFont READ font NOTIFY fontChanged)
+    Q_PROPERTY(bool expanded READ expanded NOTIFY expandedChanged)
 
 public:
     explicit TitleBarComboBox(QObject *parent = nullptr);
@@ -29,11 +32,15 @@ public:
 
     void showPopup(bool keyboard = false);
     void hidePopup();
+    bool expanded() const;
 
 signals:
     void fontChanged();
 
-private slots:
+    void titleChanged();
+    void expandedChanged();
+
+public slots:
     void togglePopup(bool keyboard);
     void showTitleHint(bool hovered);
 

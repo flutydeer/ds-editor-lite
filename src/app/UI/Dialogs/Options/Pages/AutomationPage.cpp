@@ -156,28 +156,20 @@ bool AutomationPage::eventFilter(QObject *watched, QEvent *event) {
     return QObject::eventFilter(watched, event);
 }
 
-QVariantList AutomationPage::groups() const {
-    QVariantList result;
+QList<ToolPermissionGroup> AutomationPage::groups() const {
+    QList<ToolPermissionGroup> result;
     if (m_operations.isEmpty())
         return result;
     for (const auto &name : m_categoryOrder) {
-        QVariantList tools;
+        QList<ToolPermission> tools;
         int editable = 0;
         for (const auto &id : m_categoryTools.value(name)) {
             const bool intrinsic = m_intrinsic.contains(id);
-            tools.append(QVariantMap{
-                {"id",        id       },
-                {"intrinsic", intrinsic}
-            });
+            tools.append(ToolPermission{id, intrinsic});
             if (!intrinsic)
                 ++editable;
         }
-        result.append(QVariantMap{
-            {"id",       name                     },
-            {"name",     categoryDisplayName(name)},
-            {"tools",    tools                    },
-            {"editable", editable                 }
-        });
+        result.append(ToolPermissionGroup{name, categoryDisplayName(name), tools, editable});
     }
     return result;
 }

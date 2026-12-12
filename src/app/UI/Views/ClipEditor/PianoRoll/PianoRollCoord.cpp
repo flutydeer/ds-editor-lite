@@ -1,7 +1,12 @@
 #include "PianoRollCoord.h"
+#include <cmath>
 #include "UI/Views/ClipEditor/ClipEditorGlobal.h"
 
 #include <algorithm>
+
+int PianoRollCoord::keyForRow(double row) {
+    return std::clamp(127 - int(std::floor(row)), 0, 127);
+}
 
 double PianoRollCoord::keyIndexToSceneY(const double index, const double keyHeight) {
     return (127 - index) * keyHeight;

@@ -11,11 +11,34 @@ class QItemSelectionModel;
 class PackageFilterProxyModel;
 class PackageListModel;
 
+struct PackageDetails {
+    Q_GADGET
+    Q_PROPERTY(QString id MEMBER id)
+    Q_PROPERTY(QString vendor MEMBER vendor)
+    Q_PROPERTY(QString version MEMBER version)
+    Q_PROPERTY(bool websiteAvailable MEMBER websiteAvailable)
+    Q_PROPERTY(QString description MEMBER description)
+    Q_PROPERTY(bool descriptionRich MEMBER descriptionRich)
+    Q_PROPERTY(QString readme MEMBER readme)
+    Q_PROPERTY(bool readmeRich MEMBER readmeRich)
+public:
+    QString id;
+    QString vendor;
+    QString version;
+    bool websiteAvailable = false;
+    QString description;
+    bool descriptionRich = false;
+    QString readme;
+    bool readmeRich = false;
+
+    bool operator==(const PackageDetails &) const = default;
+};
+
 class PackageManagerDialog : public QuickFormDialog {
     Q_OBJECT
     Q_PROPERTY(QAbstractItemModel *packages READ packages CONSTANT)
     Q_PROPERTY(int currentPackageRow READ currentPackageRow NOTIFY currentPackageChanged)
-    Q_PROPERTY(QVariantMap packageDetails READ packageDetails NOTIFY packageDetailsChanged)
+    Q_PROPERTY(PackageDetails packageDetails MEMBER details NOTIFY packageDetailsChanged)
     Q_PROPERTY(QString packageCountText READ packageCountText NOTIFY packageCountChanged)
     Q_PROPERTY(bool installAvailable READ installAvailable NOTIFY installAvailabilityChanged)
 
@@ -25,7 +48,6 @@ public:
 
     QAbstractItemModel *packages() const;
     int currentPackageRow() const;
-    QVariantMap packageDetails() const;
     QString packageCountText() const;
     bool installAvailable() const;
     Q_INVOKABLE void filterPackages(const QString &pattern);
@@ -52,7 +74,7 @@ private:
     QItemSelectionModel *selection = nullptr;
     PackageListModel *listModel = nullptr;
     PackageFilterProxyModel *proxyModel = nullptr;
-    QVariantMap details;
+    PackageDetails details;
     int packageCount = -1;
     bool canInstall = false;
 };

@@ -76,6 +76,9 @@ class LogWindow final : public QQuickView {
 public:
     explicit LogWindow(QWindow *owner = nullptr);
 
+signals:
+    void scrollRestoreRequested();
+
 public slots:
     bool close();
     void selectLevel(int index);

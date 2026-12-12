@@ -636,8 +636,7 @@ void ApplicationGuiTests::pianoEditControlsFollowTheVisibleSelectionAndUndo() {
         window.requestActivate();
         QTRY_VERIFY(window.isActive());
         if (quantize->property("overflow").toBool() && !quantize->isVisible()) {
-            const int group = quantize->property("spec").toMap().value("group").toInt();
-            auto *more = TestSupport::ClipBar::more(*toolbar, group);
+            auto *more = quantize->property("group").value<QQuickItem *>();
             QVERIFY(more && more->isVisible());
             TestSupport::ClipBar::click(*toolbar, more);
         }

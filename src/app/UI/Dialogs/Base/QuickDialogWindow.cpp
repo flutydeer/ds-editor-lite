@@ -1,10 +1,10 @@
 #include "QuickDialogWindow.h"
+#include "UI/Quick/DialogFocus.h"
 
 #include "Model/AppOptions/AppOptions.h"
 #include "UI/Quick/ScreenControlRaster.h"
 #include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickIconProvider.h"
-#include "UI/Utils/WindowControlAppearance.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Utils/WindowDialogs.h>
 #include <lite/GUI/Utils/WindowFrameUtils.h>
@@ -59,54 +59,48 @@ void QuickDialogWindow::initialize(WindowDialogs::Owner owner, Frame frame) {
 void QuickDialogWindow::initializeScene() {
     // Window.window exposes this object to QML. Load the shell after the derived
     // dialog's meta-object is available, including its form properties and slots.
+    m_frameActive = QGuiApplication::focusWindow() == this;
     setInitialProperties({{QStringLiteral("nativeFrame"), m_nativeFrame},
                           {QStringLiteral("showCloseButton"), flags().testFlag(Qt::WindowCloseButtonHint)},
-                          {QStringLiteral("windowActive"), QGuiApplication::focusWindow() == this}});
+                          {"frame", QVariant::fromValue(this)}});
     setSource(QUrl(QStringLiteral("qrc:/ui/DialogWindow.qml")));
-    if (!rootObject())
+    if (!rootObject() || !m_bodyPane || !m_titleBar)
         qFatal("The dialog window could not be loaded");
-    connect(rootObject(), SIGNAL(closeRequested()), this, SLOT(close()), Qt::QueuedConnection);
     if (!m_nativeFrame && QGuiApplication::platformName() != QStringLiteral("windows"))
         installCustomFrame();
     updateAppearance();
 }
 
-QQuickItem *QuickDialogWindow::titleBarItem() const {
-    return rootObject() ? rootObject()->property("titleBar").value<QQuickItem *>() : nullptr;
-}
-
 qreal QuickDialogWindow::titleBarHeight() const {
-    const auto *bar = titleBarItem();
-    return bar ? bar->height() : 0;
+    return m_titleBar ? m_titleBar->height() : 0;
 }
 
 int QuickDialogWindow::focusedCommand(int fallback) const {
-    const auto *focus = activeFocusItem();
-    const auto id = focus ? focus->property("commandId") : QVariant{};
-    return id.isValid() ? id.toInt() : fallback;
+    const auto *focus = DialogFocus::of(activeFocusItem());
+    return focus ? focus->command.value_or(fallback) : fallback;
+}
+
+void QuickDialogWindow::attachFrame(QQuickItem *pane, QQuickItem *titleBar, QQuickItem *systemArea) {
+    m_bodyPane = pane;
+    m_titleBar = titleBar;
+    m_systemArea = systemArea;
 }
 
 void QuickDialogWindow::installCustomFrame() {
     auto *agent = new QWK::QuickWindowAgent(this);
     agent->setup(this);
-    agent->setTitleBar(titleBarItem());
+    agent->setTitleBar(m_titleBar);
 #ifdef Q_OS_MAC
     agent->setParent(rootObject());
-    agent->setSystemButtonArea(rootObject()->property("trafficArea").value<QQuickItem *>());
+    agent->setSystemButtonArea(m_systemArea);
     WindowFrameUtils::mergeTitleBarIntoContent(*this);
 #else
-    agent->setSystemButton(QWK::WindowAgentBase::Close,
-                           rootObject()->property("closeButton").value<QQuickItem *>());
+    agent->setSystemButton(QWK::WindowAgentBase::Close, m_systemArea);
 #endif
 }
 
 void QuickDialogWindow::updateAppearance() {
-    auto *shell = rootObject();
-    if (!shell)
-        return;
-    setColor(updateDialogTitleAppearance(*shell, QGuiApplication::font(),
-                                         animationEnabled() ? animationTimeScale() : 0,
-                                         devicePixelRatio()));
+    setColor(ThemeManager::instance()->semanticColor(ThemeToken::SurfaceWindow));
     if (handle())
         WindowFrameUtils::applyFrameEffects(*this);
 }
@@ -118,8 +112,7 @@ QQuickItem *QuickDialogWindow::setBodySource(const QUrl &source, const QVariantM
         return nullptr;
     if (!rootObject())
         initializeScene();
-    auto *pane = rootObject()->property("bodyPane").value<QQuickItem *>();
-    m_body = createEditorSceneItem(*engine(), *pane, source, properties);
+    m_body = createEditorSceneItem(*engine(), *m_bodyPane, source, properties);
     return m_body;
 }
 
@@ -191,8 +184,7 @@ void QuickDialogWindow::placeInitialWindow() {
 }
 
 void QuickDialogWindow::setShowWithoutActivating() {
-    // This platform hint suppresses initial activation while keeping the window focusable.
-    setProperty("_q_showWithoutActivating", true);
+    WindowFrameUtils::setShowWithoutActivating(*this);
 }
 
 void QuickDialogWindow::setProjectModal(bool enabled) {
@@ -227,8 +219,10 @@ bool QuickDialogWindow::event(QEvent *event) {
         return result;
     if (event->type() == QEvent::WindowActivate || event->type() == QEvent::WindowDeactivate) {
         const bool active = event->type() == QEvent::WindowActivate;
-        if (auto *shell = rootObject())
-            shell->setProperty("windowActive", active);
+        if (m_frameActive != active) {
+            m_frameActive = active;
+            emit frameActiveChanged();
+        }
         if (active && !m_nativeFrame)
             WindowFrameUtils::mergeTitleBarIntoContent(*this);
     }

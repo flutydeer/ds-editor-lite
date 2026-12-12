@@ -101,11 +101,9 @@ bool ProjectPopupWindow::isCurrentPath(const QString &path) const {
 void ProjectPopupWindow::refreshRecentProjects() {
     const SingletonRegistry::Scope scope(ObjectContext::of(this));
     const auto paths = m_workflow ? m_workflow->recentProjectFiles() : QStringList();
-    QVariantList projects;
+    QList<RecentProject> projects;
     for (const auto &path : paths.first(std::min(qsizetype{5}, paths.size()))) {
-        projects.append(QVariantMap{{"path", path},
-                                    {"name", QFileInfo(path).completeBaseName()},
-                                    {"current", isCurrentPath(path)}});
+        projects.append(RecentProject{path, QFileInfo(path).completeBaseName(), isCurrentPath(path)});
     }
     if (projects == m_recentProjects)
         return;
@@ -128,7 +126,7 @@ void ProjectPopupWindow::showAt(QQuickItem &anchor, bool keyboard) {
     raise();
     if (nativePopupFrame())
         WindowFrameUtils::applyPopupEffects(*this);
-    QMetaObject::invokeMethod(content, "focusInitialControl", Q_ARG(bool, keyboard));
+    emit focusRequested(keyboard);
 }
 
 void ProjectPopupWindow::syncGeometry() {
@@ -179,8 +177,7 @@ bool ProjectPopupWindow::eventFilter(QObject *receiver, QEvent *event) {
 }
 
 void ProjectPopupWindow::hideEvent(QHideEvent *event) {
-    if (auto *content = rootObject())
-        QMetaObject::invokeMethod(content, "closeMoreMenu");
+    emit closingPopup();
     EditorPopupWindow::hideEvent(event);
     if (m_restoreFocus)
         QMetaObject::invokeMethod(this, &ProjectPopupWindow::restoreEditorFocus,
@@ -189,10 +186,7 @@ void ProjectPopupWindow::hideEvent(QHideEvent *event) {
 
 void ProjectPopupWindow::keyPressEvent(QKeyEvent *event) {
     if (event->key() == Qt::Key_Escape) {
-        bool closedMore = false;
-        QMetaObject::invokeMethod(rootObject(), "closeMoreMenu", Q_RETURN_ARG(bool, closedMore));
-        if (!closedMore)
-            dismiss();
+        emit escapePressed();
         event->accept();
         return;
     }

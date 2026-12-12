@@ -22,7 +22,7 @@ Item {
         return controls.itemAt(index);
     }
     function moreAt(group) {
-        return [metadataGroup, toolGroup, quantizeGroup, pageGroup][group];
+        return groups.itemAt(group);
     }
     function closeGroup(group) {
         const anchor = moreAt(group);
@@ -35,7 +35,7 @@ Item {
             if (item)
                 item.closeMenu();
         }
-        for (let i = 0; i < 4; ++i)
+        for (let i = 0; i < groups.count; ++i)
             closeGroup(i);
     }
     Connections {
@@ -246,26 +246,15 @@ Item {
             }
         }
     }
-    OverflowGroup {
-        id: metadataGroup
-        index: 0
+    Repeater {
+        id: groups
+        model: strip.geometry.groups.length
+        delegate: OverflowGroup {}
     }
-    OverflowGroup {
-        id: toolGroup
-        index: 1
-    }
-    OverflowGroup {
-        id: quantizeGroup
-        index: 2
-    }
-    OverflowGroup {
-        id: pageGroup
-        index: 3
-    }
-
+    // Delegates resolve their overflow parent when they are created.
+    Component.onCompleted: controls.model = Qt.binding(() => strip.specs.length)
     Repeater {
         id: controls
-        model: strip.specs.length
         Item {
             id: cell
             required property int index

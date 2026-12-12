@@ -11,7 +11,7 @@ ListView {
     implicitWidth: 180
     implicitHeight: 192
     clip: true
-    enabled: form.dataValues.source === 2
+    enabled: form.editor.mix.customSelection
     model: form.editor.trackNames
     keyNavigationEnabled: true
     activeFocusOnTab: enabled
@@ -22,7 +22,7 @@ ListView {
                                                                   Theme.textPrimary)
     function selectRow(row, modifiers, checkbox) {
         if (!enabled || row < 0 || row >= count) return
-        const selected = form.dataValues.selectedTracks
+        const selected = form.editor.mix.selectedTracks
         const additive = !!(modifiers & (Qt.ControlModifier | Qt.MetaModifier))
         let next = []
         if ((modifiers & Qt.ShiftModifier) && selectionAnchor >= 0) {
@@ -56,7 +56,7 @@ ListView {
         id: row
         required property int index
         required property string modelData
-        readonly property bool selected: list.form.dataValues.selectedTracks.indexOf(index) >= 0
+        readonly property bool selected: list.form.editor.mix.selectedTracks.indexOf(index) >= 0
         objectName: "audioExportTrack-" + index
         width: list.width
         height: list.appearance.height
@@ -81,7 +81,7 @@ ListView {
             y: bounds.y
             width: bounds.width
             height: bounds.height
-            source: list.appearance["image" + Number(list.enabled) + Number(row.selected)]
+            source: list.appearance.icon(list.enabled, row.selected)
         }
         ScreenLabel {
             id: label

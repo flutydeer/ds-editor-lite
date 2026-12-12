@@ -43,9 +43,12 @@ AudioView::AudioView(QObject *parent)
     QQmlComponent component(&engine,
                             QUrl(QStringLiteral("qrc:/ui/AudioEditorPane.qml")));
     m_quickContent = qobject_cast<QQuickItem *>(component.createWithInitialProperties(
-        {{"axisWidth", audioChannelAxisWidth}, {"rulerHeight", timelineViewHeight}}));
+        {{"controller", QVariant::fromValue(this)},
+         {"axisWidth", audioChannelAxisWidth}, {"rulerHeight", timelineViewHeight}}));
     if (!m_quickContent)
         qFatal("%s", qPrintable(component.errorString()));
+    if (!m_timelinePane || !m_axisPane || !m_canvasPane)
+        qFatal("Incomplete audio editor panes");
     m_quickContent->setParent(this);
     connect(m_quickContent, &QQuickItem::windowChanged, this, [this] {
         m_canvas->setPresentationEnabled(m_quickContent->window() != nullptr);
@@ -63,7 +66,6 @@ AudioView::AudioView(QObject *parent)
                     refreshContent();
             });
     connectCanvas();
-    updateContentVisibility();
 }
 
 AudioView::~AudioView() {
@@ -71,17 +73,20 @@ AudioView::~AudioView() {
     delete m_quickContent;
 }
 
+void AudioView::registerPanes(QQuickItem *timeline, QQuickItem *axis, QQuickItem *canvas) {
+    m_timelinePane = timeline;
+    m_axisPane = axis;
+    m_canvasPane = canvas;
+}
+
 void AudioView::attachQuickPresentation(QQuickItem *slot) {
     m_quickContent->setParentItem(slot);
-    if (slot && !m_canvas->parentItem()) {
-        // Resolve the axis inset before the viewport fits the clip to its available width.
-        const auto pane = [this](const char *name) {
-            return m_quickContent->property(name).value<QQuickItem *>();
-        };
-        fillQuickSlot(*m_timelineView, *pane("timelineSlot"));
-        fillQuickSlot(*m_axisView, *pane("axisSlot"));
-        fillQuickSlot(*m_canvas, *pane("canvasSlot"));
-    }
+    if (!slot || m_canvas->parentItem())
+        return;
+    // The first nonempty canvas width sets the zoom. Let the axis anchors settle first.
+    fillQuickSlot(*m_timelineView, *m_timelinePane);
+    fillQuickSlot(*m_axisView, *m_axisPane);
+    fillQuickSlot(*m_canvas, *m_canvasPane);
 }
 
 void AudioView::connectCanvas() {
@@ -96,6 +101,7 @@ void AudioView::connectCanvas() {
 void AudioView::setDataContext(AudioClip *clip) {
     if (m_clip)
         disconnect(m_clip, nullptr, this, nullptr);
+    const bool wasVisible = hasClip();
     m_clip = clip;
     if (m_clip) {
         connect(m_clip, &Clip::propertyChanged, this, &AudioView::refreshContent);
@@ -105,7 +111,8 @@ void AudioView::setDataContext(AudioClip *clip) {
                 [this](AudioClip::PathStatus) { refreshContent(); });
     }
     applyContent();
-    updateContentVisibility();
+    if (wasVisible != hasClip())
+        emit hasClipChanged();
 }
 
 void AudioView::refreshContent() {
@@ -140,10 +147,6 @@ void AudioView::applyContent() {
     const auto content = buildContent();
     m_axisView->setChannelCount(content.isValid() ? content.channels() : 1);
     m_canvas->setContent(content);
-}
-
-void AudioView::updateContentVisibility() const {
-    m_quickContent->setProperty("hasClip", m_clip != nullptr);
 }
 
 PianoRollViewState AudioView::viewState() const {

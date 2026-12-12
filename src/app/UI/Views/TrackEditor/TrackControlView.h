@@ -1,6 +1,7 @@
 #pragma once
 
 #include <lite/Core/SingletonRegistry.h>
+#include "UI/Utils/QuickMenuActions.h"
 #include <lite/GUI/Controls/LevelMeterViewModel.h>
 #include <lite/ProjectModel/AppModel/Track.h>
 #include <QColor>
@@ -40,7 +41,7 @@ public:
     [[nodiscard]] LevelMeterViewModel *levels() const;
     void setLevels(LevelMeterViewModel *model);
     SingerMenuActions *singerActions();
-    Q_INVOKABLE QVariantList singerMenu();
+    Q_INVOKABLE QList<QuickMenuEntry> singerMenu();
     void updateTrackColor();
     void refreshSingerComboPresentation();
 

@@ -1,6 +1,5 @@
 #include "ClipEditorToolBarLayout.h"
 
-#include <lite/GUI/Controls/AdaptiveToolBarLayout.h>
 #include <QCoreApplication>
 #include <algorithm>
 
@@ -9,6 +8,9 @@ using namespace ClipEditorGlobal;
 namespace ClipToolBar {
     namespace {
         constexpr int itemSpacing = 1;
+        constexpr int groupSpacing = 18;
+        constexpr int controlHeight = 28;
+        constexpr int moreWidth = 28;
 
         constexpr Entry controls[] = {
             {Control::Name, "leClipName", QT_TRANSLATE_NOOP("ClipEditorToolBarView", "Clip Name"),
@@ -62,13 +64,13 @@ namespace ClipToolBar {
         QSize controlSize(Control control, int singerWidth, int quantizeWidth) {
             switch (control) {
                 case Control::Name:
-                    return {128, 28};
+                    return {128, controlHeight};
                 case Control::Singer:
-                    return {singerWidth, 28};
+                    return {singerWidth, controlHeight};
                 case Control::Quantize:
-                    return {quantizeWidth, 28};
+                    return {quantizeWidth, controlHeight};
                 default:
-                    return {36, 28};
+                    return {36, controlHeight};
             }
         }
 
@@ -78,15 +80,9 @@ namespace ClipToolBar {
             return rect;
         }
 
-        QVariantMap cell(QRect box, bool shown, bool overflow, bool first, bool last,
+        Cell cell(QRect box, bool shown, bool overflow, bool first, bool last,
                          bool mirrored) {
-            return {
-                {"box",        box                    },
-                {"applicable", shown                  },
-                {"overflow",   overflow               },
-                {"roundLeft",  mirrored ? last : first},
-                {"roundRight", mirrored ? first : last}
-            };
+            return {box, shown, overflow, mirrored ? last : first, mirrored ? first : last};
         }
     }
 
@@ -94,17 +90,23 @@ namespace ClipToolBar {
         return controls;
     }
 
-    QVariantMap arrange(int width, int popupWidth, bool mirrored, bool hasClip, bool singing,
-                        int singerWidth, int quantizeWidth) {
-        QList<AdaptiveToolBarLayout::Entry> sizes;
+    Measurements measure(bool hasClip, bool singing, int singerWidth, int quantizeWidth) {
+        Measurements sizes;
+        sizes.reserve(std::size(controls));
         for (const auto &entry : controls)
             sizes.append({controlSize(entry.control, singerWidth, quantizeWidth), entry.group,
                           int(sizes.size()), entry.priority,
                           entry.control == Control::Name ? hasClip : singing});
-        const auto plan = AdaptiveToolBarLayout::calculate(sizes, width, QSize(28, 28), itemSpacing,
-                                                           18);
-        QVariantList cells(sizes.size()), groups;
-        constexpr int groupCount = 4;
+        return sizes;
+    }
+
+    Layout arrange(const Measurements &sizes, int width, int popupWidth, bool mirrored) {
+        const auto plan = AdaptiveToolBarLayout::calculate(
+            sizes, width, QSize(moreWidth, controlHeight), itemSpacing, groupSpacing);
+        QList<Cell> cells(sizes.size());
+        QList<Group> groups;
+        constexpr int groupCount = std::ranges::max(controls, {}, &Entry::group).group + 1;
+        groups.reserve(groupCount);
         for (int group = 0; group < groupCount; ++group) {
             QList<int> inlineItems, overflow;
             for (const int index : plan.inlineItems)
@@ -124,11 +126,11 @@ namespace ClipToolBar {
                 const int itemWidth = sizes[index].size.width();
                 if (right && right + itemSpacing + itemWidth > popupWidth) {
                     right = 0;
-                    rowY += 32;
+                    rowY += controlHeight + 4;
                 }
                 if (right)
                     right += itemSpacing;
-                boxes.append(QRect(right, rowY, itemWidth, 28));
+                boxes.append(QRect(right, rowY, itemWidth, controlHeight));
                 right += itemWidth;
                 widest = qMax(widest, right);
             }
@@ -138,23 +140,12 @@ namespace ClipToolBar {
                 cells[overflow[n]] = cell(visualRect(boxes[n], widest, mirrored), true, true,
                                           firstInRow, lastInRow, mirrored);
             }
-            groups.append(QVariantMap{
-                {"box", visualRect(plan.moreRects.value(group), width, mirrored)},
-                {"hasInline", !inlineItems.isEmpty()},
-                {"hasMore", hasMore},
-                {"popupSize", QSize(widest, hasMore ? rowY + 28 : 0)}
-            });
+            groups.append(Group{visualRect(plan.moreRects.value(group), width, mirrored),
+                                !inlineItems.isEmpty(), hasMore,
+                                QSize(widest, hasMore ? rowY + controlHeight : 0)});
         }
-        for (auto &item : cells)
-            if (!item.isValid())
-                item = cell({}, false, false, false, false, mirrored);
         const int count = int(plan.groupRects.size());
-        return {
-            {"cells", cells},
-            {"groups", groups},
-            {"itemSpacing", itemSpacing},
-            {"fullWidth", plan.fullSize.width()},
-            {"minWidth", 28 * count + 18 * qMax(0, count - 1)}
-        };
+        const int minimum = moreWidth * count + groupSpacing * qMax(0, count - 1);
+        return {cells, groups, itemSpacing, plan.fullSize.width(), minimum};
     }
 }

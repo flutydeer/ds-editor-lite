@@ -12,8 +12,10 @@ public:
     explicit TransportPopupWindow(QObject *owner);
     void setPresentationAnchor(QQuickItem *anchor);
     void restoreOwnerFocus();
+    Q_INVOKABLE void cancelEditing();
     QFont controlFont() const;
 signals:
+    void escapePressed();
     void appearanceChanged();
     void languageChanged();
 

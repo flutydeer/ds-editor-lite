@@ -6,6 +6,7 @@
 class TabPanelPage;
 class TabPanelTitleBar;
 class QQuickItem;
+Q_MOC_INCLUDE(<QQuickItem>)
 
 class TabPanelView : public PanelView {
     Q_OBJECT
@@ -28,6 +29,7 @@ public:
 
     [[nodiscard]] TabPanelTitleBar *titleBar() const;
     void attachQuickPresentation(QQuickItem *slot);
+    Q_INVOKABLE void attachPanes(QQuickItem *header, QQuickItem *page);
     [[nodiscard]] QQuickItem *quickContent() const { return m_quickContent; }
     [[nodiscard]] bool panelVisible() const override;
     QSize sizeHint() const override;

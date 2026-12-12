@@ -1,7 +1,11 @@
 #include "ScreenControlRaster.h"
+#include "DialogFocus.h"
 #include "FocusTapObserver.h"
 #include "TextContextTarget.h"
 #include "UI/Utils/ScreenTextImage.h"
+#include "UI/Utils/QuickIconSource.h"
+#include <lite/GUI/Utils/IconUtils.h>
+#include <QSysInfo>
 #include <lite/GUI/Controls/LevelMeterItem.h>
 
 #include <private/qcssutil_p.h>
@@ -28,6 +32,9 @@ void registerScreenControls() {
         qmlRegisterType<ScreenProgressRaster>("DsEditor.Controls", 1, 0, "ScreenProgressRaster");
     static const int textContextTarget =
         qmlRegisterType<TextContextTarget>("DsEditor.Controls", 1, 0, "TextContextTarget");
+    static const int dialogFocus = qmlRegisterUncreatableType<DialogFocus>(
+        "DsEditor.Controls", 1, 0, "DialogFocus", QStringLiteral("Attached properties only"));
+    Q_UNUSED(dialogFocus)
     static const int focusTapObserver =
         qmlRegisterType<FocusTapObserver>("DsEditor.Controls", 1, 0, "FocusTapObserver");
     static const int style =
@@ -49,6 +56,21 @@ ScreenControlStyle::ScreenControlStyle(QObject *parent) : QObject(parent) {
 
 QFont ScreenControlStyle::controlFont() const {
     return QGuiApplication::font();
+}
+
+QFont ScreenControlStyle::windowSymbolFont() const {
+    QFont symbol(QSysInfo::productVersion() == QStringLiteral("11")
+                     ? QStringLiteral("Segoe Fluent Icons")
+                     : QStringLiteral("Segoe MDL2 Assets"));
+    symbol.setPointSizeF(7.2);
+    return symbol;
+}
+
+QString ScreenControlStyle::windowIcon(const QString &name, const QColor &tint, qreal dpr) const {
+    const QSize size(14, 14);
+    const auto path = QStringLiteral(":/svg/title-bar/%1_16_filled_white.svg").arg(name);
+    const auto icon = IconUtils::createTintedSvgIcon(path, size, tint, tint);
+    return quickIconSource(icon, size, dpr, QIcon::Normal);
 }
 
 int ScreenControlStyle::disabledTextMargin() const {
@@ -132,6 +154,20 @@ ScreenLabelRaster::ScreenLabelRaster(QQuickItem *parent) : QQuickPaintedItem(par
     setSmooth(false);
     connect(this, &ScreenLabelRaster::labelChanged, this, &ScreenLabelRaster::updateMetrics);
     connect(this, &ScreenLabelRaster::appearanceChanged, this, &QQuickItem::update);
+}
+
+void ScreenLabelRaster::setLabel(const QString &text, const QFont &font, const QColor &ink,
+                                 Qt::Alignment horizontalAlignment) {
+    if (m_text != text || m_font != font) {
+        m_text = text;
+        m_font = font;
+        emit labelChanged();
+    }
+    if (m_color != ink || m_alignment != horizontalAlignment) {
+        m_color = ink;
+        m_alignment = horizontalAlignment;
+        emit appearanceChanged();
+    }
 }
 
 int ScreenLabelRaster::platformMnemonicFlags() const {

@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import "ScreenGeometry.js" as Geometry
 import "qrc:/ui/EditorIcons.js" as Icons
 import DsEditor.Controls
 import DsEditor.Theme
@@ -13,7 +14,7 @@ Item {
     required property var timeLane
     required property var tempoLane
     required property var signatureLane
-    property point windowOrigin
+    readonly property point windowOrigin: Geometry.sceneOrigin(root)
 
     Rectangle {
         anchors.fill: parent

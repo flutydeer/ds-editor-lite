@@ -7,13 +7,14 @@ import "ScreenGeometry.js" as Geometry
 
 Basic.ProgressBar {
     id: bar
-    required property QtObject appearance
+    required property int motionDuration
+    property bool presented: true
     property Item originRoot: bar
     property point range: Qt.point(0, 100)
     property real progressValue: 0
-    property int taskStatus: 0
-    readonly property color statusColor: taskStatus === 2 ? Theme.statusError
-                                                 : taskStatus === 1 ? Theme.statusWarning
+    property int taskStatus: ScreenProgressRaster.Normal
+    readonly property color statusColor: taskStatus === ScreenProgressRaster.Error ? Theme.statusError
+                                                 : taskStatus === ScreenProgressRaster.Warning ? Theme.statusWarning
                                                                     : Theme.accentDefault
     property point rootOrigin: Qt.point(0, 0)
     property real paintedPosition: 0
@@ -31,13 +32,13 @@ Basic.ProgressBar {
 
     function updatePaintedPosition() {
         motion.stop()
-        if (!appearance.motionDuration || paintedPosition === position) {
+        if (!motionDuration || paintedPosition === position) {
             paintedPosition = position
             return
         }
         motion.from = paintedPosition
         motion.to = position
-        motion.duration = appearance.motionDuration
+        motion.duration = motionDuration
         motion.start()
     }
 
@@ -46,13 +47,7 @@ Basic.ProgressBar {
         motionReady = true
     }
     onPositionChanged: if (motionReady) updatePaintedPosition()
-    Connections {
-        target: bar.appearance
-        function onMotionChanged() {
-            if (motion.running)
-                bar.updatePaintedPosition()
-        }
-    }
+    onMotionDurationChanged: if (motionReady && motion.running) updatePaintedPosition()
     NumberAnimation {
         id: motion
         target: bar
@@ -61,7 +56,7 @@ Basic.ProgressBar {
     }
 
     NumberAnimation on busyTime {
-        running: bar.indeterminate && bar.visible && bar.appearance.presented
+        running: bar.indeterminate && bar.visible && bar.presented
         // The motion and length complete a joint cycle after 20 seconds.
         from: 0
         to: 20
@@ -83,7 +78,7 @@ Basic.ProgressBar {
         indeterminateTime: bar.indeterminate ? bar.busyTime : -1
         track: Theme.controlForegroundDisabled
         total: bar.statusColor
-        secondary: bar.taskStatus === 0 ? Theme.accentHover : bar.statusColor
-        currentTask: bar.taskStatus === 0 ? Theme.statusInfo : bar.statusColor
+        secondary: bar.taskStatus === ScreenProgressRaster.Normal ? Theme.accentHover : bar.statusColor
+        currentTask: bar.taskStatus === ScreenProgressRaster.Normal ? Theme.statusInfo : bar.statusColor
     }
 }

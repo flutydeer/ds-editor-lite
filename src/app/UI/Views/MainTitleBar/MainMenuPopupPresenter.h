@@ -4,7 +4,7 @@
 #include <QObject>
 #include <QPointer>
 #include <QQuickItem>
-#include <QVariantMap>
+#include "UI/Utils/ApplicationMenuSpec.h"
 #include <optional>
 
 class QuickMenu;
@@ -18,7 +18,7 @@ public:
     explicit MainMenuPopupPresenter(MainMenuView &bar);
     bool keyboardNavigation() const { return m_keyboardCursor.has_value(); }
     Q_INVOKABLE bool request(int index, bool keyboard, bool hover = false);
-    Q_INVOKABLE QVariantMap prepare(QObject *source);
+    Q_INVOKABLE ApplicationMenuSpec prepare(QObject *source);
     Q_INVOKABLE void presented(QObject *source, QQuickItem *content);
     Q_INVOKABLE void dismissed(QObject *source, QQuickItem *content, bool closing = true);
     Q_INVOKABLE void trigger(QObject *action);

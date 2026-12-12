@@ -54,9 +54,8 @@ TrackListView::TrackListView(QObject *parent)
     connect(m_model, &TrackListModel::scrollOffsetChanged, this,
             &TrackListView::scrollOffsetChanged);
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
-            &TrackListView::updateStyle);
+            &TrackListView::paletteChanged);
     connect(&engine, &EditorQmlEngine::languageChanged, this, &TrackListView::retranslate);
-    updateStyle();
 }
 
 TrackListView::~TrackListView() {
@@ -66,12 +65,12 @@ TrackListView::~TrackListView() {
     delete m_root;
 }
 
-void TrackListView::updateStyle() {
+QList<QColor> TrackListView::trackColors() const {
     const SingletonRegistry::Scope scope(m_context);
-    QVariantList tracks;
+    QList<QColor> tracks;
     for (int index = 0; index < AppColorPalette::colorCount; ++index)
         tracks.append(AppColorPalette::instance()->baseColor(index));
-    m_root->setProperty("trackColors", tracks);
+    return tracks;
 }
 
 void TrackListView::retranslate() {
@@ -98,9 +97,8 @@ bool TrackListView::openContextMenu(bool keyboard, const QPointF &position) {
     if (!root || !track)
         return false;
     const auto point = keyboard ? rowRect(index).center() : position;
-    QMetaObject::invokeMethod(root, "openTrackMenu", Q_ARG(QVariant, QVariant::fromValue(track)),
-                              Q_ARG(QVariant, QVariant::fromValue(point)));
-    return true;
+    emit menuRequested(track, point);
+    return m_trackMenuVisible;
 }
 
 void TrackListView::restoreSingerFocus(QQuickItem *opener) {

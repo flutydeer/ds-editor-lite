@@ -11,7 +11,7 @@ Item {
     required property point rootOrigin
     readonly property color surface: Theme.surfaceWindow
     readonly property var selectedPackage: controller.packageDetails
-    readonly property bool hasPackage: selectedPackage.id !== undefined
+    readonly property bool hasPackage: controller.currentPackageRow >= 0
     readonly property real minimumWidth: Math.max(240, actions.implicitWidth + 152)
 
     function labelFont(pixelSize) {
@@ -59,7 +59,7 @@ Item {
                     objectName: "packageId"
                     width: parent.width
                     height: implicitHeight
-                    text: pane.selectedPackage.id ?? ""
+                    text: pane.selectedPackage.id
                     font: pane.labelFont(24)
                     color: Theme.textEmphasis
                     backgroundColor: pane.surface
@@ -76,14 +76,14 @@ Item {
                         id: vendor
                         objectName: "packageVendor"
                         width: Math.min(implicitWidth, Math.max(0, parent.width - version.width - 16))
-                        text: pane.selectedPackage.vendor ?? ""
+                        text: pane.selectedPackage.vendor
                     }
                     DescriptionLabel {
                         id: version
                         objectName: "packageVersion"
                         x: vendor.width + 16
                         width: implicitWidth
-                        text: pane.selectedPackage.version ?? ""
+                        text: pane.selectedPackage.version
                     }
                 }
             }
@@ -96,7 +96,7 @@ Item {
                 spacing: 8
                 ActionButton {
                     objectName: "openPackageWebsite"
-                    visible: pane.selectedPackage.websiteAvailable === true
+                    visible: pane.selectedPackage.websiteAvailable
                     text: qsTranslate("PackageDetailsHeader", "Open Website...")
                     onClicked: pane.controller.openPackageWebsite()
                 }
@@ -139,15 +139,15 @@ Item {
                     objectName: "packageDescription"
                     width: parent.width
                     title: qsTranslate("DescriptionCard", "Description")
-                    text: pane.selectedPackage.description ?? ""
-                    rich: pane.selectedPackage.descriptionRich === true
+                    text: pane.selectedPackage.description
+                    rich: pane.selectedPackage.descriptionRich
                 }
                 TextCard {
                     objectName: "packageReadme"
                     width: parent.width
                     title: qsTranslate("ReadMeCard", "ReadMe")
-                    text: pane.selectedPackage.readme ?? ""
-                    rich: pane.selectedPackage.readmeRich === true
+                    text: pane.selectedPackage.readme
+                    rich: pane.selectedPackage.readmeRich
                 }
             }
         }

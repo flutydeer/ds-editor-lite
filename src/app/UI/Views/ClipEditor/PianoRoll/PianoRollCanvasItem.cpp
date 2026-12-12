@@ -1,4 +1,5 @@
 #include "PianoRollCanvasItem.h"
+#include "PianoRollNoteRenderer.h"
 #include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Views/Common/EditorScrollBars.h"
 
@@ -28,7 +29,7 @@
 #include "UI/Views/ClipEditor/CurveTransform/PitchCurveTransformContext.h"
 #include "UI/Views/ClipEditor/CurveRenderUtils.h"
 #include "UI/Views/ClipEditor/DrawCurveEditUtils.h"
-#include "UI/Utils/OverlappingHandleResolver.h"
+#include "UI/Views/ClipEditor/CurveTransform/CurveTransformOverlay.h"
 #include "UI/Views/Common/AutoPageTurnUtils.h"
 #include "UI/Views/Common/EdgeAutoScroller.h"
 #include "UI/Views/Common/EditorItemGeometry.h"
@@ -47,7 +48,6 @@
 #include "UI/Views/Common/EditorWheelController.h"
 #include "Modules/Inference/EditSessionManager.h"
 
-#include <lite/GUI/Utils/IconUtils.h>
 #include <lite/ProjectModel/AppModel/AnchorCurve.h>
 #include <lite/ProjectModel/AppModel/DrawCurve.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
@@ -686,9 +686,8 @@ public:
     }
 
     int keyAt(const QPointF &viewportPosition) const {
-        const auto row = static_cast<int>(
-            std::floor(viewport.sceneYToUnit(viewport.viewportToScene(viewportPosition).y())));
-        return std::clamp(127 - row, 0, 127);
+        const auto scene = viewport.viewportToScene(viewportPosition);
+        return PianoRollCoord::keyForRow(viewport.sceneYToUnit(scene.y()));
     }
 
     double localTickAt(const QPointF &viewportPosition) const {
@@ -1074,18 +1073,12 @@ public:
         return noteSceneRect(note).translated(-viewport.offset());
     }
 
-    static QRectF pronunciationBounds(const QRectF &modelRect) {
-        const auto noteBounds = EditorItemGeometry::noteItemBounds(modelRect);
-        return EditorItemGeometry::noteItemBounds(
-            {modelRect.x(), modelRect.y() + noteBounds.height(), noteBounds.width(), 20.0});
-    }
-
     Note *pronunciationAt(const QPointF &viewportPosition) const {
         if (!clip)
             return nullptr;
         for (auto iterator = clip->notes().rbegin(); iterator != clip->notes().rend(); ++iterator) {
             auto *note = *iterator;
-            if (pronunciationBounds(noteViewportRect(note)).contains(viewportPosition) &&
+            if (NoteLyricPresentation::pronunciationBounds(noteViewportRect(note)).contains(viewportPosition) &&
                 !note->pronunciation().result().isEmpty()) {
                 return note;
             }
@@ -1171,7 +1164,7 @@ public:
         finishInlineEditing();
         inlineEditField = InlineEditField::Pronunciation;
         inlineEditingNoteId = note->id();
-        const auto pronunciationRect = pronunciationBounds(noteViewportRect(note));
+        const auto pronunciationRect = NoteLyricPresentation::pronunciationBounds(noteViewportRect(note));
         QFont font = q->canvasFont();
         font.setPixelSize(q->noteFontPixelSize());
         const auto pronunciation = note->pronunciation();
@@ -1262,86 +1255,21 @@ public:
         return pitchTransform.phase() != CurveTransform::Phase::Idle;
     }
 
-    [[nodiscard]] double pitchTransformViewportX(const int tick) const {
-        return viewport.tickToSceneX(tick) - horizontalOffset();
-    }
-
-    [[nodiscard]] QRectF pitchTransformFactorHandleRect() const {
-        const auto &bounds = pitchTransform.bounds();
-        constexpr double width = 54.0;
-        constexpr double height = 24.0;
-        const auto center =
-            (pitchTransformViewportX(bounds.a) + pitchTransformViewportX(bounds.b)) * 0.5;
-        return {center - width * 0.5, 8.0, width, height};
-    }
-
-    [[nodiscard]] QVector<double> pitchTransformBoundaryPositions() const {
-        const auto &bounds = pitchTransform.bounds();
-        return {pitchTransformViewportX(bounds.c), pitchTransformViewportX(bounds.a),
-                pitchTransformViewportX(bounds.b), pitchTransformViewportX(bounds.d)};
-    }
-
-    [[nodiscard]] int pitchTransformBoundaryIndexAt(const double viewportX) const {
-        if (pitchTransform.phase() != CurveTransform::Phase::Adjusting ||
-            !pitchTransform.bounds().isValid()) {
-            return -1;
-        }
-        const auto positions = pitchTransformBoundaryPositions();
-        constexpr double hitRadius = 5.0;
-        int nearestIndex = -1;
-        double nearestDistance = hitRadius + 1.0;
-        for (int i = 0; i < positions.size(); ++i) {
-            const auto distance = std::abs(viewportX - positions.at(i));
-            if (distance <= hitRadius && distance < nearestDistance) {
-                nearestIndex = i;
-                nearestDistance = distance;
-            }
-        }
-        return nearestIndex;
-    }
-
-    [[nodiscard]] bool pitchTransformVerticalDragAreaContains(
-        const QPointF &viewportPosition) const {
-        if (pitchTransform.phase() != CurveTransform::Phase::Adjusting ||
-            !pitchTransform.bounds().isValid()) {
-            return false;
-        }
-        if (pitchTransformFactorHandleRect().contains(viewportPosition))
-            return true;
-        const auto &bounds = pitchTransform.bounds();
-        const auto left = pitchTransformViewportX(bounds.a);
-        const auto right = pitchTransformViewportX(bounds.b);
-        return QRectF(QPointF(left, 0.0), QPointF(right, q->height()))
-            .normalized()
-            .contains(viewportPosition);
+    [[nodiscard]] CurveTransform::Overlay pitchTransformOverlay() const {
+        return CurveTransform::overlay(pitchTransform.bounds(), 0., q->height(), [this](int tick) {
+            return viewport.tickToSceneX(tick) - horizontalOffset();
+        });
     }
 
     void updatePitchTransformCursor(const QPointF &viewportPosition) {
-        if (!pitchTransformEnabled() || pitchTransform.phase() == CurveTransform::Phase::Idle ||
-            pitchTransform.phase() == CurveTransform::Phase::Selecting) {
-            setPitchTransformHover(-1);
-            q->setCursor(Qt::ArrowCursor);
-            return;
-        }
-        if (pitchTransform.phase() == CurveTransform::Phase::Transforming) {
-            setPitchTransformHover(-1);
-            q->setCursor(Qt::SizeVerCursor);
-            return;
-        }
-        if (pitchTransformFactorHandleRect().contains(viewportPosition)) {
-            setPitchTransformHover(-1);
-            q->setCursor(Qt::SizeVerCursor);
-            return;
-        }
-        const auto boundaryIndex = pitchTransformBoundaryIndexAt(viewportPosition.x());
-        if (pitchTransformBoundaryDragging || boundaryIndex >= 0) {
-            setPitchTransformHover(boundaryIndex);
-            q->setCursor(Qt::SizeHorCursor);
-            return;
-        }
-        setPitchTransformHover(-1);
-        q->setCursor(pitchTransformVerticalDragAreaContains(viewportPosition) ? Qt::SizeVerCursor
-                                                                             : Qt::ArrowCursor);
+        CurveTransform::Hit hit;
+        if (pitchTransformEnabled() && pitchTransform.phase() == CurveTransform::Phase::Transforming)
+            hit.cursor = Qt::SizeVerCursor;
+        else if (pitchTransformEnabled() && pitchTransform.phase() == CurveTransform::Phase::Adjusting &&
+                 pitchTransform.bounds().isValid())
+            hit = pitchTransformOverlay().hitTest(viewportPosition, pitchBoundaryDrag.active());
+        setPitchTransformHover(hit.boundary);
+        q->setCursor(hit.cursor);
     }
 
     void setPitchTransformHover(const int boundaryIndex) {
@@ -1351,27 +1279,8 @@ public:
         scheduleSnapshot();
     }
 
-    [[nodiscard]] static CurveTransform::Boundary pitchTransformBoundaryAt(const int index) {
-        switch (index) {
-            case 0:
-                return CurveTransform::Boundary::C;
-            case 1:
-                return CurveTransform::Boundary::A;
-            case 2:
-                return CurveTransform::Boundary::B;
-            case 3:
-                return CurveTransform::Boundary::D;
-            default:
-                return CurveTransform::Boundary::None;
-        }
-    }
-
     void resetPitchTransformDrag() {
-        pitchTransform.endBoundaryDrag();
-        pitchTransformBoundaryDragging = false;
-        pitchTransformBoundaryResolved = false;
-        pitchTransformBoundaryInitialIndex = -1;
-        pitchTransformBoundary = CurveTransform::Boundary::None;
+        pitchBoundaryDrag.end(pitchTransform);
         pitchTransformMouseDown = false;
         setPitchTransformHover(-1);
     }
@@ -1473,46 +1382,15 @@ public:
         if (phase != CurveTransform::Phase::Adjusting)
             return;
 
-        if (pitchTransformFactorHandleRect().contains(viewportPosition)) {
-            if (!pitchTransform.beginTransform())
-                return;
-            if (!beginPitchTransformEditSession()) {
-                pitchTransform.cancel();
-                clearPitchPreview();
-                scheduleSnapshot();
-                return;
-            }
+        const auto overlay = pitchTransformOverlay();
+        const auto hit = overlay.hitTest(viewportPosition);
+        if (hit.boundary >= 0) {
             pitchTransformMouseDown = true;
-            pitchTransformDragStartViewportPos = viewportPosition;
-            q->setCursor(Qt::SizeVerCursor);
-            scheduleSnapshot();
-            return;
-        }
-
-        const auto positions = pitchTransformBoundaryPositions();
-        const auto nearestIndex = pitchTransformBoundaryIndexAt(viewportPosition.x());
-        if (nearestIndex >= 0) {
-            pitchTransformMouseDown = true;
-            pitchTransformBoundaryDragging = true;
-            pitchTransformBoundaryInitialIndex = nearestIndex;
-            pitchTransformBoundaryStartPositions = positions;
-            pitchTransformDragStartViewportPos = viewportPosition;
-            const auto position = positions.at(nearestIndex);
-            auto overlapCount = 0;
-            for (const auto candidate : positions) {
-                if (qFuzzyCompare(candidate + 1.0, position + 1.0))
-                    ++overlapCount;
-            }
-            pitchTransformBoundaryResolved = overlapCount == 1;
-            if (pitchTransformBoundaryResolved) {
-                pitchTransformBoundary = pitchTransformBoundaryAt(nearestIndex);
-                pitchTransform.beginBoundaryDrag(pitchTransformBoundary);
-            }
+            pitchBoundaryDrag.begin(pitchTransform, overlay, hit.boundary, viewportPosition.x());
             q->setCursor(Qt::SizeHorCursor);
             return;
         }
-
-        if (pitchTransformVerticalDragAreaContains(viewportPosition)) {
+        if (hit.cursor == Qt::SizeVerCursor) {
             if (!pitchTransform.beginTransform())
                 return;
             if (!beginPitchTransformEditSession()) {
@@ -1527,10 +1405,7 @@ public:
             scheduleSnapshot();
             return;
         }
-
-        const auto &bounds = pitchTransform.bounds();
-        const auto x = viewportPosition.x();
-        if (x < pitchTransformViewportX(bounds.c) || x > pitchTransformViewportX(bounds.d))
+        if (overlay.outside(viewportPosition.x()))
             cancelPitchTransform();
     }
 
@@ -1543,20 +1418,10 @@ public:
             applyPitchTransformPreview();
             return;
         }
-        if (phase == CurveTransform::Phase::Adjusting && pitchTransformBoundaryDragging) {
-            const auto delta = viewportPosition.x() - pitchTransformDragStartViewportPos.x();
-            if (!pitchTransformBoundaryResolved) {
-                constexpr double dragThreshold = 3.0;
-                if (std::abs(delta) <= dragThreshold)
-                    return;
-                const auto resolved =
-                    OverlappingHandleResolver::resolve(pitchTransformBoundaryStartPositions,
-                                                       pitchTransformBoundaryInitialIndex, delta);
-                pitchTransformBoundary = pitchTransformBoundaryAt(resolved);
-                pitchTransformBoundaryResolved = true;
-                pitchTransform.beginBoundaryDrag(pitchTransformBoundary);
-            }
-            pitchTransform.updateBoundaryDrag(qRound(localTickAt(viewportPosition)));
+        if (phase == CurveTransform::Phase::Adjusting && pitchBoundaryDrag.active()) {
+            if (!pitchBoundaryDrag.update(pitchTransform, viewportPosition.x(),
+                                          qRound(localTickAt(viewportPosition))))
+                return;
             q->setCursor(Qt::SizeHorCursor);
             applyPitchTransformPreview();
             return;
@@ -1573,7 +1438,7 @@ public:
         if (!pitchTransformMouseDown)
             return;
         const auto phase = pitchTransform.phase();
-        if ((phase == CurveTransform::Phase::Adjusting && pitchTransformBoundaryDragging) ||
+        if ((phase == CurveTransform::Phase::Adjusting && pitchBoundaryDrag.active()) ||
             phase == CurveTransform::Phase::Transforming) {
             mouseMovePitchTransform(viewportPosition);
         }
@@ -1581,7 +1446,7 @@ public:
         if (phase == CurveTransform::Phase::Selecting) {
             pitchTransform.finishSelection(qRound(localTickAt(viewportPosition)));
             applyPitchTransformPreview();
-        } else if (phase == CurveTransform::Phase::Adjusting && pitchTransformBoundaryDragging) {
+        } else if (phase == CurveTransform::Phase::Adjusting && pitchBoundaryDrag.active()) {
             resetPitchTransformDrag();
             scheduleSnapshot();
         } else if (phase == CurveTransform::Phase::Transforming) {
@@ -2303,14 +2168,21 @@ public:
                 &ghostNotes, clip->start(), viewport.tickToSceneX(0.0), pixelsPerTick(),
                 noteHeight * verticalScale(), dpr, localStart, localEnd, sceneTop,
                 sceneBottom));
-            appendNotes(localStart, localEnd);
-            appendCopyGhosts(localStart, localEnd);
-            appendPastePreview(localStart, localEnd);
+            const PianoRollNoteRenderer renderer{
+                vertices, roundedRects, drawList, glyphAtlas, viewport, dpr, rasterCamera,
+                windowPixelOrigin, lyricFont(), q->canvasFont(), q->whiteKeyColor(), q->blackKeyColor()};
+            QList<QPointF> errorBadges;
+            appendNotes(renderer, localStart, localEnd, errorBadges);
             appendPitch(localStart, localEnd);
             appendAnchors(localStart, localEnd);
             appendClipMask(localStart, localEnd, sceneTop, sceneBottom);
-            appendNoteErrorBadges(localStart, localEnd);
-            appendNoteHandles();
+            if (!errorBadges.isEmpty()) {
+                const auto ink = ThemeManager::instance()->semanticColor(ThemeToken::PianoRollNoteErrorMark);
+                renderer.appendErrorBadges(errorBadges, noteErrorMarkIcon, ink);
+            }
+            if (const auto *note = framedNote())
+                renderer.appendHandles(noteDrawSceneRect(note), q->noteHandleFillColor(),
+                                       q->noteHandleBorderColor(), q->noteHandleGripColor());
             const auto lastX = (lastPlaybackPosition - clip->start()) * pixelsPerTick();
             q->appendPreviousPlayhead(vertices, lastX * dpr, viewport.offset() * dpr,
                                       q->lastPlayPosIndicatorColor());
@@ -2390,21 +2262,8 @@ private:
                          static_cast<float>(color.blueF()) * alpha, alpha, coverage});
     }
 
-    void appendPhysicalRect(const double left, const double top, const double right,
-                            const double bottom, const QColor &color) {
-        if (right <= left || bottom <= top || color.alpha() == 0)
-            return;
-        appendVertex(left, top, color);
-        appendVertex(right, top, color);
-        appendVertex(right, bottom, color);
-        appendVertex(left, top, color);
-        appendVertex(right, bottom, color);
-        appendVertex(left, bottom, color);
-    }
-
     void appendLogicalRect(const QRectF &rect, const QColor &color) {
-        appendPhysicalRect(rect.left() * dpr, rect.top() * dpr, rect.right() * dpr,
-                           rect.bottom() * dpr, color);
+        EditorRhiGeometry::appendRect(vertices, EditorItemGeometry::scaledRect(rect, dpr), color);
     }
 
     void appendPixelAlignedVerticalLine(const double x, const double top, const double bottom,
@@ -2484,172 +2343,6 @@ private:
             });
     }
 
-    void appendFullNoteShape(const QRectF &rect, const QColor &fill, const QColor &border) {
-        if (rect.isEmpty())
-            return;
-        const auto bounds = EditorItemGeometry::noteItemBounds(rect);
-        const auto physical =
-            EditorItemGeometry::scaledRect(EditorItemGeometry::notePaintRect(bounds), dpr);
-        const auto radius = EditorItemGeometry::adaptiveCornerRadius(
-            physical, EditorItemGeometry::noteCornerRadius * dpr);
-        const auto offset = roundedRects.size();
-        EditorRhiGeometry::appendOutlinedRectQuad(roundedRects, physical, radius,
-                                                  EditorItemGeometry::noteBorderWidth * dpr, fill,
-                                                  border);
-        drawList.appendRoundedRect(offset, roundedRects.size() - offset, vertices.size());
-    }
-
-    void appendCompactNoteShape(const QRectF &rect, const QColor &fill) {
-        const auto bounds = EditorItemGeometry::noteItemBounds(rect);
-        const auto width = std::max(2.0, bounds.width() - EditorItemGeometry::noteBorderWidth);
-        const auto height = std::max(2.0, bounds.height() - EditorItemGeometry::noteBorderWidth);
-        appendLogicalRect(QRectF(bounds.left() + EditorItemGeometry::noteBorderWidth * 0.5,
-                                 bounds.top() + EditorItemGeometry::noteBorderWidth * 0.5, width,
-                                 height),
-                          fill);
-    }
-
-    // The resize handle frame on the selected note. Shares NoteHandleGeometry's
-    // shape contract with the Legacy backend: the frame is a ring — a rounded
-    // rectangle with a note-sized hole whose four edges land on the note's visible
-    // edges; the left/right vertical bands are far thicker than the top/bottom
-    // horizontal ones, and only the outer edge gets a thin outline.
-    void appendNoteHandles() {
-        const auto *note = framedNote();
-        if (!note)
-            return;
-        const auto modelRect = noteDrawSceneRect(note);
-        // Same convention as the geometry helpers: the rectangle is already in the
-        // target unit and scale only multiplies the constants proportionally (the
-        // same usage as EditorItemGeometry::notePaintRect)
-        const auto physicalRect = QRectF(modelRect.topLeft() * dpr, modelRect.size() * dpr);
-        const auto inner = NoteHandleGeometry::innerRect(physicalRect, dpr);
-        if (inner.isEmpty())
-            return;
-
-        const auto fill = q->noteHandleFillColor();
-        const auto border = q->noteHandleBorderColor();
-        const auto logicalToPhysical = [this](const double logical) { return logical * dpr; };
-
-        EditorRhiGeometry::appendRoundedRectRing(
-            vertices, inner, NoteHandleGeometry::innerRadius(physicalRect, dpr),
-            logicalToPhysical(NoteHandleGeometry::sideBandWidth),
-            logicalToPhysical(NoteHandleGeometry::capBandWidth), fill, 0.5);
-
-        // Stroke only the outer edge
-        const auto outlineInset = logicalToPhysical(NoteHandleGeometry::outlineWidth) * 0.5;
-        const auto outer = NoteHandleGeometry::outerRect(physicalRect, dpr);
-        EditorRhiGeometry::appendRoundedRectStroke(
-            vertices, outer.adjusted(outlineInset, outlineInset, -outlineInset, -outlineInset),
-            NoteHandleGeometry::outerRadius(physicalRect, dpr) - outlineInset,
-            logicalToPhysical(NoteHandleGeometry::outlineWidth), border);
-
-        // The grip indicator line centered in each vertical band
-        const auto gripColor = q->noteHandleGripColor();
-        for (const auto right : {false, true}) {
-            const auto grip = NoteHandleGeometry::gripRect(physicalRect, right, dpr);
-            if (grip.isEmpty())
-                continue;
-            EditorRhiGeometry::appendAntialiasedVerticalLine(
-                vertices, grip.center().x(), grip.top(), grip.bottom(), grip.width(), gripColor,
-                rasterCamera.x());
-        }
-    }
-
-    void appendNoteText(const QRectF &rect, const QString &lyric, const QString &pronunciation,
-                        const QColor &foreground, const QColor &background,
-                        const QColor &pronunciationColor, const bool editingLyric,
-                        const bool editingPronunciation) {
-        if (editingLyric)
-            return;
-
-        const auto font = lyricFont();
-        const QFontMetricsF metrics(font);
-        const auto bounds = EditorItemGeometry::noteItemBounds(rect);
-        const auto layout = NoteLyricPresentation::layout(bounds, lyric, font, horizontalScale());
-
-        const auto physicalTextRect =
-            QRectF(layout.textRect.topLeft() * dpr, layout.textRect.size() * dpr);
-        const auto textTop =
-            physicalTextRect.top() + (physicalTextRect.height() - metrics.height() * dpr) * 0.5;
-        if (layout.isVisible()) {
-            const auto lyricSpan = glyphAtlas.appendText(
-                layout.displayText, font, QPointF(physicalTextRect.left(), textTop), foreground,
-                physicalTextRect, dpr, rasterCamera, windowPixelOrigin, background);
-            drawList.appendTexture(lyricSpan, vertices.size());
-        }
-
-        if (pronunciation.isEmpty() || editingPronunciation ||
-            metrics.horizontalAdvance(pronunciation) >= layout.textRect.width() ||
-            metrics.height() >= layout.textRect.height()) {
-            return;
-        }
-        QFont pronunciationFont = q->canvasFont();
-        const double inset = EditorItemGeometry::noteBorderWidth + 2.0;
-        const auto pronunciationRect = EditorItemGeometry::scaledRect(
-            pronunciationBounds(rect).adjusted(inset, 0.0, -inset, 0.0), dpr);
-        const auto textCenterY =
-            pronunciationRect.top() / dpr + QFontMetricsF(pronunciationFont).height() / 2;
-        const auto key = keyAt({0.0, textCenterY - verticalOffset()});
-        const auto rowColor =
-            PianoPaintUtils::isWhiteKey(key) ? q->whiteKeyColor() : q->blackKeyColor();
-        const auto pronunciationSpan = glyphAtlas.appendText(
-            pronunciation, pronunciationFont, pronunciationRect.topLeft(), pronunciationColor,
-            pronunciationRect, dpr, rasterCamera, windowPixelOrigin, rowColor);
-        drawList.appendTexture(pronunciationSpan, vertices.size());
-    }
-
-    QColor noteErrorMarkColor() const {
-        return ThemeManager::instance()->semanticColor(ThemeToken::PianoRollNoteErrorMark);
-    }
-
-    // The dismiss-circle badge rasterized white so the atlas vertex color tints
-    // it, matching the glyph coverage convention
-    const QImage &noteErrorMarkImage() {
-        const auto physicalSize = qRound(
-            PianoRollUtils::noteErrorBadgeSize().width() * dpr);
-        if (noteErrorMarkIconPhysicalSize != physicalSize || noteErrorMarkIcon.isNull()) {
-            noteErrorMarkIconPhysicalSize = physicalSize;
-            noteErrorMarkIcon =
-                IconUtils::renderTintedSvgPixmap(QStringLiteral(":svg/icons/dismiss_circle_16_regular.svg"),
-                                                  QSize(physicalSize, physicalSize), Qt::white, 1.0)
-                    .toImage()
-                    .convertToFormat(QImage::Format_ARGB32_Premultiplied);
-        }
-        return noteErrorMarkIcon;
-    }
-
-    void appendNoteErrorBadges(const double localStart, const double localEnd) {
-        if (!clip)
-            return;
-        const auto &errors = clip->noteInferenceErrors();
-        if (errors.isEmpty())
-            return;
-        const auto markColor = noteErrorMarkColor();
-        if (!markColor.isValid() || markColor.alpha() == 0)
-            return;
-        const auto &icon = noteErrorMarkImage();
-        if (icon.isNull())
-            return;
-        const auto imageKey = QStringLiteral("noteErrorMark\n%1").arg(noteErrorMarkIconPhysicalSize);
-        for (const auto *note : clip->notes()) {
-            if (erasedNoteIds.contains(note->id()))
-                continue;
-            if (!errors.contains(note->id()))
-                continue;
-            double draggedStart = 0.0;
-            double draggedEnd = 0.0;
-            const auto rect = noteDrawSceneRect(note, &draggedStart, &draggedEnd);
-            if (draggedEnd < localStart || draggedStart > localEnd)
-                continue;
-            const auto badgeRect = PianoRollUtils::noteErrorBadgeRect(rect);
-            const auto span = glyphAtlas.appendImage(
-                imageKey, icon, QPointF(badgeRect.left() * dpr, badgeRect.top() * dpr), markColor,
-                {}, rasterCamera);
-            drawList.appendTexture(span, vertices.size());
-        }
-    }
-
     // Geometry of the note being dragged (**scene** logical pixels, without the
     // camera offset: the projection matrix subtracts the offset from the vertices).
     // The handle frame must follow the same geometry, or it would stay at the
@@ -2691,19 +2384,24 @@ private:
                 noteLength * pixelsPerTick(), noteHeight * verticalScale()};
     }
 
-    void appendNotes(const double localStart, const double localEnd) {
-        const auto *palette = AppColorPalette::instance();
-        const auto normalFill = palette->noteBackground(trackColorIndex);
-        const auto normalBorder = palette->noteBorder(trackColorIndex);
-        const auto selectedFill = palette->noteBackgroundSelected(trackColorIndex);
-        const auto selectedBorder = q->noteSelectedBorderColor();
-        const auto overlappedFill = palette->noteBackgroundOverlapped(trackColorIndex);
-        const auto overlappedBorder = palette->noteBorderOverlapped(trackColorIndex);
-        const auto editingFill = palette->noteBackgroundEditingPitch(trackColorIndex);
-        const auto editingBorder = palette->noteBorderEditingPitch(trackColorIndex);
-        const auto normalForeground = palette->noteForeground(trackColorIndex);
-        const auto overlappedForeground = palette->noteForegroundOverlapped(trackColorIndex);
-        const auto editingForeground = palette->noteForegroundEditingPitch(trackColorIndex);
+    void appendNotes(const PianoRollNoteRenderer &renderer, double localStart, double localEnd,
+                     QList<QPointF> &errorBadges) const {
+        const auto &palette = *AppColorPalette::instance();
+        const auto normalFill = palette.noteBackground(trackColorIndex);
+        const auto selectedFill = palette.noteBackgroundSelected(trackColorIndex);
+        const auto overlappedBorder = palette.noteBorderOverlapped(trackColorIndex);
+        const auto editingBorder = palette.noteBorderEditingPitch(trackColorIndex);
+        const NoteColors normal{normalFill, palette.noteBorder(trackColorIndex),
+                                palette.noteForeground(trackColorIndex), normalFill};
+        const NoteColors selectedStyle{selectedFill, q->noteSelectedBorderColor(),
+                                       normal.foreground, selectedFill};
+        const NoteColors overlap{palette.noteBackgroundOverlapped(trackColorIndex), overlappedBorder,
+                                 palette.noteForegroundOverlapped(trackColorIndex), overlappedBorder};
+        const NoteColors editing{palette.noteBackgroundEditingPitch(trackColorIndex), editingBorder,
+                                 palette.noteForegroundEditingPitch(trackColorIndex), editingBorder};
+        const auto &errors = clip->noteInferenceErrors();
+        const auto pronunciationColor = q->pronunciationTextColor();
+        const auto editedColor = palette.phonemeEdited(trackColorIndex);
         const auto editingPitch = EditorViewGlobal::isPitchEditMode(editMode);
         const auto selectedNotes = appStatus->selectedNotes.get();
         for (const auto *note : clip->notes()) {
@@ -2717,78 +2415,41 @@ private:
                 continue;
             if (draggedStart > localEnd)
                 continue;
-            const auto overlapped = note->overlapped();
-            const auto fill = selected       ? selectedFill
-                              : overlapped   ? overlappedFill
-                              : editingPitch ? editingFill
-                                             : normalFill;
-            const auto border = selected       ? selectedBorder
-                                : overlapped   ? overlappedBorder
-                                : editingPitch ? editingBorder
-                                               : normalBorder;
-            const auto foreground = selected       ? normalForeground
-                                    : overlapped   ? overlappedForeground
-                                    : editingPitch ? editingForeground
-                                                   : normalForeground;
-            if (NoteLyricPresentation::usesCompactRendering(horizontalScale())) {
-                appendCompactNoteShape(rect, selected       ? selectedFill
-                                             : overlapped   ? overlappedBorder
-                                             : editingPitch ? editingBorder
-                                                            : normalFill);
+            if (errors.contains(note->id()))
+                errorBadges.append(PianoRollUtils::noteErrorBadgeRect(rect).topLeft());
+            const auto &colors = selected ? selectedStyle : note->overlapped() ? overlap
+                                                               : editingPitch ? editing : normal;
+            renderer.appendShape(rect, colors);
+            const auto field = inlineEditingNoteId == note->id() ? inlineEditField : InlineEditField::None;
+            if (renderer.compact() || field == InlineEditField::Lyric)
                 continue;
-            }
-            appendFullNoteShape(rect, fill, border);
-
             const auto pronunciation = note->pronunciation();
-            const auto editingLyric =
-                inlineEditField == InlineEditField::Lyric && inlineEditingNoteId == note->id();
-            const auto editingPronunciation = inlineEditField == InlineEditField::Pronunciation &&
-                                              inlineEditingNoteId == note->id();
-            appendNoteText(rect, note->lyric(), pronunciation.result(), foreground, fill,
-                           pronunciation.isEdited() ? palette->phonemeEdited(trackColorIndex)
-                                                    : q->pronunciationTextColor(),
-                           editingLyric, editingPronunciation);
+            const auto text = field == InlineEditField::Pronunciation ? QString() : pronunciation.result();
+            renderer.appendText(rect, note->lyric(), text, colors,
+                                pronunciation.isEdited() ? editedColor : pronunciationColor);
         }
+
         if (interaction == Interaction::Draw && drawEnd > drawStart) {
             const QRectF rect(
                 viewport.tickToSceneX(drawStart), viewport.unitToSceneY(127 - drawKey),
                 (drawEnd - drawStart) * pixelsPerTick(), noteHeight * verticalScale());
-            if (NoteLyricPresentation::usesCompactRendering(horizontalScale())) {
-                appendCompactNoteShape(rect, selectedFill);
-            } else {
-                appendFullNoteShape(rect, selectedFill, selectedBorder);
-                appendNoteText(rect, PianoRollUtils::defaultLyricForNewNote(clip), {},
-                               normalForeground, selectedFill, q->pronunciationTextColor(), false,
-                               false);
-            }
+            renderer.appendShape(rect, selectedStyle);
+            if (!renderer.compact())
+                renderer.appendText(rect, PianoRollUtils::defaultLyricForNewNote(clip), {},
+                                    selectedStyle, pronunciationColor);
         }
+        if (copyDrag && interactionMoved && interaction == Interaction::Move)
+            appendCopyGhosts(renderer, localStart, localEnd, normal.preview(),
+                             NoteColors::previewColor(pronunciationColor));
+        if (!pastePreviewNotes.isEmpty())
+            appendPastePreview(renderer, localStart, localEnd, normal.preview(), overlap.preview(),
+                               NoteColors::previewColor(pronunciationColor),
+                               NoteColors::previewColor(editedColor));
     }
 
-    void appendPastePreview(const double localStart, const double localEnd) {
-        if (pastePreviewNotes.isEmpty())
-            return;
-        const auto *palette = AppColorPalette::instance();
-        auto fill = palette->noteBackground(trackColorIndex);
-        auto border = palette->noteBorder(trackColorIndex);
-        auto foreground = palette->noteForeground(trackColorIndex);
-        auto overlappedFill = palette->noteBackgroundOverlapped(trackColorIndex);
-        auto overlappedBorder = palette->noteBorderOverlapped(trackColorIndex);
-        auto overlappedForeground = palette->noteForegroundOverlapped(trackColorIndex);
-        auto pronunciationEdited = palette->phonemeEdited(trackColorIndex);
-        auto pronunciationNormal = q->pronunciationTextColor();
-        constexpr double opacity = 0.35;
-        const auto applyOpacity = [opacity](QColor &color) {
-            color.setAlphaF(color.alphaF() * opacity);
-        };
-        applyOpacity(fill);
-        applyOpacity(border);
-        applyOpacity(foreground);
-        applyOpacity(overlappedFill);
-        applyOpacity(overlappedBorder);
-        applyOpacity(overlappedForeground);
-        applyOpacity(pronunciationEdited);
-        applyOpacity(pronunciationNormal);
-
+    void appendPastePreview(const PianoRollNoteRenderer &renderer, double localStart, double localEnd,
+                            const NoteColors &normal, const NoteColors &overlap,
+                            const QColor &pronunciationNormal, const QColor &pronunciationEdited) const {
         for (const auto &note : pastePreviewNotes) {
             const auto noteEnd = note.localStart + note.length;
             if (noteEnd < localStart || note.localStart > localEnd)
@@ -2796,34 +2457,17 @@ private:
             const QRectF rect(viewport.tickToSceneX(note.localStart),
                               viewport.unitToSceneY(127 - note.keyIndex),
                               note.length * pixelsPerTick(), noteHeight * verticalScale());
-            const auto noteFill = note.overlapped ? overlappedFill : fill;
-            const auto noteBorder = note.overlapped ? overlappedBorder : border;
-            const auto noteForeground = note.overlapped ? overlappedForeground : foreground;
-            if (NoteLyricPresentation::usesCompactRendering(horizontalScale())) {
-                appendCompactNoteShape(rect, note.overlapped ? noteBorder : noteFill);
-                continue;
-            }
-            appendFullNoteShape(rect, noteFill, noteBorder);
-            appendNoteText(rect, note.lyric, note.pronunciation, noteForeground, noteFill,
-                           note.pronunciationEdited ? pronunciationEdited : pronunciationNormal,
-                           false, false);
+            const auto &colors = note.overlapped ? overlap : normal;
+            renderer.appendShape(rect, colors);
+            if (!renderer.compact())
+                renderer.appendText(rect, note.lyric, note.pronunciation, colors,
+                                    note.pronunciationEdited ? pronunciationEdited : pronunciationNormal);
         }
     }
 
-    // The duplicates a Ctrl drag paints under the pointer. They have no model
-    // identity: the copies only exist once the gesture commits.
-    void appendCopyGhosts(const double localStart, const double localEnd) {
-        if (!copyDrag || !interactionMoved || interaction != Interaction::Move)
-            return;
-        const auto *palette = AppColorPalette::instance();
-        auto fill = palette->noteBackground(trackColorIndex);
-        auto border = palette->noteBorder(trackColorIndex);
-        auto foreground = palette->noteForeground(trackColorIndex);
-        auto pronunciation = q->pronunciationTextColor();
-        constexpr double opacity = 0.35;
-        for (auto *color : {&fill, &border, &foreground, &pronunciation})
-            color->setAlphaF(color->alphaF() * opacity);
-        const auto compact = NoteLyricPresentation::usesCompactRendering(horizontalScale());
+    // The duplicates have no model identity until the drag commits.
+    void appendCopyGhosts(const PianoRollNoteRenderer &renderer, double localStart, double localEnd,
+                          const NoteColors &colors, const QColor &pronunciation) const {
         for (const auto id : appStatus->selectedNotes.get()) {
             const auto *note = clip->findNoteById(id);
             if (!note)
@@ -2834,13 +2478,10 @@ private:
             const QRectF rect(viewport.tickToSceneX(start),
                               viewport.unitToSceneY(127 - note->keyIndex() - interactionDeltaKey),
                               note->length() * pixelsPerTick(), noteHeight * verticalScale());
-            if (compact) {
-                appendCompactNoteShape(rect, fill);
-                continue;
-            }
-            appendFullNoteShape(rect, fill, border);
-            appendNoteText(rect, note->lyric(), note->pronunciation().result(), foreground, fill,
-                           pronunciation, false, false);
+            renderer.appendShape(rect, colors);
+            if (!renderer.compact())
+                renderer.appendText(rect, note->lyric(), note->pronunciation().result(), colors,
+                                    pronunciation);
         }
     }
 
@@ -2895,13 +2536,11 @@ private:
             return;
         }
 
-        const auto &bounds = pitchTransform.bounds();
-        const auto c = bounds.c * pixelsPerTick();
-        const auto a = bounds.a * pixelsPerTick();
-        const auto b = bounds.b * pixelsPerTick();
-        const auto d = bounds.d * pixelsPerTick();
         const auto top = verticalOffset();
         const auto height = q->height();
+        const auto overlay = CurveTransform::overlay(pitchTransform.bounds(), top, height,
+                                                     [this](int tick) { return tick * pixelsPerTick(); });
+        const auto &[c, a, b, d] = overlay.x;
         const auto *theme = ThemeManager::instance();
 
         const auto shoulderColor = theme->semanticColor(ThemeToken::EditorTransformShoulderFill);
@@ -2910,7 +2549,7 @@ private:
         appendLogicalRect(QRectF(a, top, b - a, height), targetColor);
         appendLogicalRect(QRectF(b, top, d - b, height), shoulderColor);
 
-        constexpr double boundaryLineWidth = 1.5;
+        constexpr double boundaryLineWidth = CurveTransform::Overlay::strokeWidth;
         const auto boundaryColor = theme->semanticColor(ThemeToken::EditorTransformBoundary);
         const auto boundaryHoverColor = theme->semanticColor(ThemeToken::EditorTransformBoundaryHover);
         int boundaryIndex = 0;
@@ -2927,12 +2566,11 @@ private:
             return;
         }
 
-        const auto viewportHandle = pitchTransformFactorHandleRect();
-        const QRectF sceneHandle(viewportHandle.translated(horizontalOffset(), verticalOffset()));
+        const auto sceneHandle = overlay.factorHandle();
         const QRectF physicalHandle(sceneHandle.topLeft() * dpr, sceneHandle.size() * dpr);
-        EditorRhiGeometry::appendRoundedRect(vertices, physicalHandle, 4.0 * dpr,
+        EditorRhiGeometry::appendRoundedRect(vertices, physicalHandle, CurveTransform::Overlay::handleRadius * dpr,
                                              theme->semanticColor(ThemeToken::EditorTransformHandleFill));
-        EditorRhiGeometry::appendRoundedRectStroke(vertices, physicalHandle, 4.0 * dpr,
+        EditorRhiGeometry::appendRoundedRectStroke(vertices, physicalHandle, CurveTransform::Overlay::handleRadius * dpr,
                                                    boundaryLineWidth * dpr,
                                                    theme->semanticColor(ThemeToken::EditorTransformHandleBorder));
 
@@ -3396,13 +3034,9 @@ public:
     CurveTransform::Session pitchTransform;
     CurveTransform::PitchContext pitchTransformContext;
     bool pitchTransformMouseDown = false;
-    bool pitchTransformBoundaryDragging = false;
-    bool pitchTransformBoundaryResolved = false;
     bool pitchTransformCommitting = false;
-    int pitchTransformBoundaryInitialIndex = -1;
-    CurveTransform::Boundary pitchTransformBoundary = CurveTransform::Boundary::None;
+    CurveTransform::BoundaryDrag pitchBoundaryDrag;
     QPointF pitchTransformDragStartViewportPos;
-    QVector<double> pitchTransformBoundaryStartPositions;
     int pitchTransformHoveredBoundary = -1;
     bool noteErasing = false;
     QList<int> erasedNoteIds;
@@ -3462,7 +3096,6 @@ public:
     std::unique_ptr<NoteLyricToolTipController> lyricToolTip;
     std::unique_ptr<NoteErrorToolTipController> errorToolTip;
     QImage noteErrorMarkIcon;
-    int noteErrorMarkIconPhysicalSize = 0;
     InlineEditField inlineEditField = InlineEditField::None;
     int inlineEditingNoteId = -1;
 };

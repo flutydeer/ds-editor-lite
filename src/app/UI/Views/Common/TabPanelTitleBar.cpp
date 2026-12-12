@@ -83,7 +83,7 @@ QSize TabPanelTitleBar::sizeHint() const {
 }
 
 QSize TabPanelTitleBar::minimumSizeHint() const {
-    return {m_header->property("minimumHeaderWidth").toInt(), sizeHint().height()};
+    return {m_minimumWidth, sizeHint().height()};
 }
 
 void TabPanelTitleBar::setToolbarHints(QSize preferred, QSize minimum) {

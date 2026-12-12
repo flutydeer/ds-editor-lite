@@ -14,7 +14,8 @@ Item {
         y: Math.floor((parent.height - height) / 2)
         width: parent.width
         height: implicitHeight
-        appearance: form.appearance
+        motionDuration: form.appearance.motionDuration
+        presented: form.appearance.presented
         originRoot: form
         rootOrigin: form.rootOrigin
         range: form.dialog.progressRange

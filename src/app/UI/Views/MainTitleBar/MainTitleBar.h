@@ -8,9 +8,9 @@
 #include <QRect>
 
 class QQuickItem;
+Q_MOC_INCLUDE(<QQuickItem>)
 class QWindow;
 class QVariantAnimation;
-class WindowTitleLayout;
 class TitleBarComboBox;
 class ActionButtonsView;
 class PlaybackView;
@@ -18,6 +18,11 @@ class MainMenuView;
 
 class MainTitleBar : public QObject, public IAnimatable {
     Q_OBJECT
+    Q_PROPERTY(bool menuShown READ menuShown NOTIFY menuShownChanged)
+    Q_PROPERTY(QString title MEMBER m_title NOTIFY titleChanged)
+    Q_PROPERTY(QFont captionFont READ font NOTIFY captionFontChanged)
+    Q_PROPERTY(bool maximized MEMBER m_maximized NOTIFY maximizedChanged)
+    Q_PROPERTY(double motionScale READ motionScale NOTIFY motionScaleChanged)
 
 public:
     explicit MainTitleBar(MainMenuView *menuView, QWindow *owner, const TitleBarSections &sections);
@@ -45,7 +50,11 @@ public:
     [[nodiscard]] ActionButtonsView *actionButtonsView() const { return m_actionButtonsView; }
     [[nodiscard]] PlaybackView *playbackView() const { return m_playbackView; }
     [[nodiscard]] TitleBarComboBox *titleComboBox() const { return m_titleComboBox; }
-    void setTitle(const QString &title) const;
+    void setTitle(const QString &title);
+    Q_INVOKABLE void attachChrome(QQuickItem *traffic, QQuickItem *menu, QQuickItem *minimize,
+                                  QQuickItem *maximize, QQuickItem *close,
+                                  const QList<QQuickItem *> &dividers);
+    Q_INVOKABLE void updateWidths(qreal minimum, qreal preferred);
 
 signals:
     void minimizeTriggered();
@@ -53,6 +62,11 @@ signals:
     void closeTriggered();
     void doubleClicked();
     void layoutHintsChanged();
+    void menuShownChanged();
+    void captionFontChanged();
+    void titleChanged();
+    void maximizedChanged();
+    void motionScaleChanged();
 
 protected:
     void afterSetAnimationEnabled(bool enabled) override;
@@ -60,8 +74,8 @@ protected:
 
 private:
     bool eventFilter(QObject *watched, QEvent *event) override;
-    void createSystemButtons();
-    void refreshSystemButtons();
+    bool menuShown() const { return m_sections.mainMenu; }
+    double motionScale() const { return animationEnabled() ? animationTimeScale() : 0.; }
     void setActiveStyle(bool active);
     void updatePresentationWindow();
     void updateAnimationSettings();
@@ -70,7 +84,17 @@ private:
     QPointer<MainMenuView> m_menuView;
     TitleBarSections m_sections;
     QFont m_font;
-    WindowTitleLayout *m_layout;
+    QString m_title;
+    bool m_maximized = false;
+    QQuickItem *m_root = nullptr;
+    QQuickItem *m_traffic = nullptr;
+    QQuickItem *m_menu = nullptr;
+    QQuickItem *m_minimize = nullptr;
+    QQuickItem *m_maximize = nullptr;
+    QQuickItem *m_close = nullptr;
+    QList<QQuickItem *> m_dividers;
+    int m_minimumWidth = 0;
+    int m_preferredWidth = 0;
     ActionButtonsView *m_actionButtonsView = nullptr;
     PlaybackView *m_playbackView = nullptr;
     TitleBarComboBox *m_titleComboBox = nullptr;

@@ -20,9 +20,13 @@ FocusScope {
     implicitHeight: scroll.y + Math.max(naturalHeight, Math.ceil(description.contentHeight))
                     + 12 + commands.height
 
-    function prepareForShow() {
-        commands.prepareForShow()
-        description.forceActiveFocus(Qt.OtherFocusReason)
+    Connections {
+        target: form.Window.window
+        function onVisibleChanged() {
+            if (!form.Window.window?.visible) return
+            commands.prepareForShow()
+            description.forceActiveFocus(Qt.OtherFocusReason)
+        }
     }
 
     PixelAlignedImage {

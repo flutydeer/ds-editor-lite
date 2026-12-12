@@ -1,4 +1,5 @@
 #include "SpeakerMixList.h"
+#include <algorithm>
 #include "SpeakerMixBar.h"
 
 #include "UI/Utils/SpeakerMixColorResolver.h"
@@ -19,15 +20,10 @@ SpeakerMixList::SpeakerMixList(const QList<SpeakerInfo> &speakers, SpeakerMixBar
     const auto languages = UiLanguageManager::currentBcp47Candidates();
     for (const auto &speaker : speakers) {
         const auto &id = speaker.id();
-        if (id.isEmpty() || m_ids.contains(id))
+        if (id.isEmpty() || speakerIndex(id) >= 0)
             continue;
         const auto name = speaker.name().isEmpty() ? id : speaker.displayName(languages);
-        m_ids.append(id);
-        m_names.append(name);
-        m_speakers.append(QVariantMap{
-            {"sourceId", id  },
-            {"name",     name}
-        });
+        m_speakers.append(MixSpeaker{id, name});
     }
     connect(&bar, &SpeakerMixBar::valuesChanged, this, &SpeakerMixList::syncPositions);
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
@@ -56,22 +52,20 @@ QVariant SpeakerMixList::data(const QModelIndex &index, int role) const {
         case SpeakerId:
             return id;
         case OptionIndex:
-            return m_ids.indexOf(id);
+            return speakerIndex(id);
         case SpeakerColor:
             return speakerColor(id);
         case Position:
             return m_positions.value(index.row());
         case Options: {
-            QVariantList options;
-            options.reserve(m_ids.size());
-            for (int i = 0; i < m_ids.size(); ++i) {
-                const bool used = m_ids[i] != id && m_labels.contains(m_ids[i]);
-                options.append(QVariantMap{
-                    {"name",      used ? m_names[i] + tr(" (used)") : m_names[i]},
-                    {"available", !used                                         }
-                });
+            QList<MixSpeakerChoice> options;
+            options.reserve(m_speakers.size());
+            for (const auto &speaker : m_speakers) {
+                const bool used = speaker.sourceId != id && m_labels.contains(speaker.sourceId);
+                const auto label = used ? speaker.name + tr(" (used)") : speaker.name;
+                options.append(MixSpeakerChoice{label, !used});
             }
-            return options;
+            return QVariant::fromValue(options);
         }
         default:
             return {};
@@ -86,8 +80,13 @@ QVector<int> SpeakerMixList::getValues() const {
     return m_bar->getValues();
 }
 
+int SpeakerMixList::speakerIndex(const QString &id) const {
+    const auto it = std::ranges::find(m_speakers, id, &MixSpeaker::sourceId);
+    return it == m_speakers.cend() ? -1 : int(it - m_speakers.cbegin());
+}
+
 QColor SpeakerMixList::speakerColor(const QString &id) const {
-    return SpeakerMixColorResolver::colorsForSpeaker(id, m_referenceSpeakers, m_ids.indexOf(id))
+    return SpeakerMixColorResolver::colorsForSpeaker(id, m_referenceSpeakers, speakerIndex(id))
         .accent;
 }
 
@@ -95,7 +94,8 @@ void SpeakerMixList::refreshSources() {
     QStringList names;
     QVector<QColor> colors;
     for (const auto &id : std::as_const(m_labels)) {
-        names.append(m_names.value(m_ids.indexOf(id), id));
+        const int index = speakerIndex(id);
+        names.append(index >= 0 ? m_speakers.at(index).name : id);
         colors.append(speakerColor(id));
     }
     m_bar->setLabels(names);
@@ -127,11 +127,11 @@ void SpeakerMixList::setDoubleValues(const QVector<double> &values) {
 void SpeakerMixList::setSpeakers(const QStringList &ids) {
     QStringList labels;
     for (const auto &id : ids) {
-        if (m_ids.contains(id) && !labels.contains(id))
+        if (speakerIndex(id) >= 0 && !labels.contains(id))
             labels.append(id);
     }
-    if (labels.isEmpty() && !m_ids.isEmpty())
-        labels.append(m_ids.first());
+    if (labels.isEmpty() && !m_speakers.isEmpty())
+        labels.append(m_speakers.first().sourceId);
     beginResetModel();
     m_labels = std::move(labels);
     m_positions.clear();
@@ -145,7 +145,7 @@ void SpeakerMixList::setSpeakers(const QStringList &ids) {
 }
 
 void SpeakerMixList::addSpeaker(const QString &id) {
-    if (!m_ids.contains(id) || m_labels.contains(id))
+    if (speakerIndex(id) < 0 || m_labels.contains(id))
         return;
     auto values = m_bar->getDoubleValues();
     beginInsertRows({}, rowCount(), rowCount());
@@ -181,9 +181,9 @@ void SpeakerMixList::removeSpeaker(const QString &id) {
 }
 
 void SpeakerMixList::replaceSource(int row, int option) {
-    if (row < 0 || row >= rowCount() || option < 0 || option >= m_ids.size())
+    if (row < 0 || row >= rowCount() || option < 0 || option >= m_speakers.size())
         return;
-    const auto id = m_ids.at(option);
+    const auto id = m_speakers.at(option).sourceId;
     if (m_labels.contains(id))
         return;
     const auto oldId = std::exchange(m_labels[row], id);

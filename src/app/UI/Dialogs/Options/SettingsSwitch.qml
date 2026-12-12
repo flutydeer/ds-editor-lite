@@ -1,12 +1,13 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import DsEditor.Options
 
 Basic.Switch {
     id: button
-    readonly property bool settingsTabStop: true
+    DialogFocus.tabStop: true
     required property Item form
     required property var setting
     required property bool saved

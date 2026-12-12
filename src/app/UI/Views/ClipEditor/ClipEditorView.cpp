@@ -74,11 +74,13 @@ ClipEditorView::ClipEditorView(QObject *parent) : TabPanelPage(parent) {
     registerScreenControls();
     QQmlComponent component(&sharedEditorQmlEngine(),
                             QUrl(QStringLiteral("qrc:/ui/ClipEditorPane.qml")));
-    m_quickContent = qobject_cast<QQuickItem *>(component.create());
+    m_quickContent = qobject_cast<QQuickItem *>(component.createWithInitialProperties(
+        {{"controller", QVariant::fromValue(this)}}));
     if (!m_quickContent)
         qFatal("%s", qPrintable(component.errorString()));
     m_quickContent->setParent(this);
-    m_editorSlot = m_quickContent->property("editorSlot").value<QQuickItem *>();
+    if (!m_editorSlot)
+        qFatal("Missing clip editor pane");
     connect(m_quickContent, &QQuickItem::parentChanged, this, &ClipEditorView::refreshPresentation);
 
     connect(m_toolbarView, &ClipEditorToolBarView::editModeChanged,
@@ -109,7 +111,6 @@ void ClipEditorView::refreshPresentation() {
     const bool singing = m_hasActiveClip && m_editorMode == EditorMode::Singing;
     const bool audio = m_hasActiveClip && m_editorMode == EditorMode::Audio;
     auto *slot = m_quickContent->parentItem() ? m_editorSlot : nullptr;
-    m_quickContent->setProperty("hasClip", singing || audio);
 
     if (singing) {
         m_audioView->attachQuickPresentation(nullptr);

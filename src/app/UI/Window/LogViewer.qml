@@ -30,6 +30,10 @@ Rectangle {
 
     FocusDismissal {}
     function updateScrollPosition() { Qt.callLater(table.updateScrollPosition) }
+    Connections {
+        target: viewer.controller
+        function onScrollRestoreRequested() { viewer.updateScrollPosition() }
+    }
     FontMetrics { id: normalMetrics; font: viewer.controlFont }
 
     RowLayout {

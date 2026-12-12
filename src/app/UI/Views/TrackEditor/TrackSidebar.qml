@@ -14,20 +14,9 @@ Item {
     required property QtObject presentation
     readonly property font controlFont: ScreenControlStyle.controlFont
     readonly property alias keyboardFocusArea: rows
-    property var trackColors: []
-    property point windowOrigin
+    readonly property point windowOrigin: Geometry.sceneOrigin(sidebar)
     property bool hasHostBackdrop: false
-    property int originalColor: -1
-    property TrackControl popupTrack
-    property Item hintedSinger
-    property bool highContrast: Qt.styleHints.accessibility.contrastPreference === Qt.HighContrast
     property int narrowHeight: 72
-    property point dragPreviewOrigin
-    property var dragPreview
-    // Headless window systems may activate every new window, including tooltips.
-    readonly property bool dragPreviewUsesWindow: Qt.platform.pluginName !== "minimal"
-                                                 && Qt.platform.pluginName !== "offscreen"
-    readonly property bool dragPreviewReady: !!dragPreview?.image && tracks.dragRow === dragPreview.row
     clip: true
     focus: true
 
@@ -36,46 +25,12 @@ Item {
     onHeightChanged: ensureSize()
     Component.onCompleted: ensureSize()
 
-    function openTrackMenu(track, point) {
-        if (!track || trackMenu.opened) return
-        hintedSinger = null
-        popupTrack = track
-        originalColor = track.paletteIndex
-        trackMenu.openAt(sidebar, point)
-    }
-    function openSingers(track, button) {
-        if (!track || singers.visible) return
-        // Withdraw the higher native tooltip before exposing the menu window.
-        hintedSinger = null
-        popupTrack = track
-        singers.opener = button
-        singers.setEntries(track.singerMenu())
-        singers.openBelow(button)
-    }
     function revealRow(index) {
         if (index < 0 || index >= tracks.trackCount)
             return
         tracks.currentRow = index
         rows.positionViewAtIndex(index, ListView.Contain)
         tracks.scrollOffset = rows.contentY
-    }
-    function updateMousePreview(row, globalOrigin) {
-        dragPreviewOrigin = globalOrigin
-        if (row < 0) {
-            dragPreview = null
-            return
-        }
-        if (dragPreview?.row === row)
-            return
-        const delegate = rows.itemAtIndex(row)
-        if (!delegate)
-            return
-        const request = { row: row, width: delegate.width, height: delegate.height, image: null }
-        dragPreview = request
-        delegate.grabToImage(result => {
-            if (dragPreview === request && tracks.dragRow === row)
-                dragPreview = { row: row, width: request.width, height: request.height, image: result }
-        })
     }
     Keys.onPressed: event => {
         if (event.key === Qt.Key_Home || event.key === Qt.Key_End) {
@@ -93,7 +48,7 @@ Item {
         } else if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) {
             const row = tracks.trackAt(tracks.currentRow)
             if (row) {
-                openTrackMenu(row, Qt.point(24, tracks.rowRect(tracks.currentRow).y + 20))
+                menus.openTrackMenu(row, Qt.point(24, tracks.rowRect(tracks.currentRow).y + 20))
                 event.accepted = true
             }
         }
@@ -180,7 +135,7 @@ Item {
             }
             TapHandler {
                 acceptedButtons: Qt.RightButton
-                onTapped: eventPoint => sidebar.openTrackMenu(row.track, row.mapToItem(sidebar, eventPoint.position))
+                onTapped: eventPoint => menus.openTrackMenu(row.track, row.mapToItem(sidebar, eventPoint.position))
             }
             ScreenControlShape {
                 x: 1
@@ -269,13 +224,13 @@ Item {
                 Accessible.role: Accessible.ButtonMenu
                 Accessible.name: text
                 readonly property point hintPosition: singerHover.point.position
-                readonly property bool hintActive: hovered && !down && !singers.visible && !trackMenu.visible
+                readonly property bool hintActive: hovered && !down && !menus.menuVisible
                 onHintActiveChanged: {
-                    if (hintActive) sidebar.hintedSinger = singer
-                    else if (sidebar.hintedSinger === singer) sidebar.hintedSinger = null
+                    if (hintActive) menus.hintedSinger = singer
+                    else if (menus.hintedSinger === singer) menus.hintedSinger = null
                 }
                 HoverHandler { id: singerHover }
-                onClicked: sidebar.openSingers(row.track, singer)
+                onClicked: menus.openSingers(row.track, singer)
                 contentItem: Item {
                     ScreenLabel {
                         alignToScenePixelCenters: true
@@ -353,36 +308,13 @@ Item {
         trackList: sidebar.tracks
         width: 25
         height: Math.max(0, Math.min(parent.height, Math.round(sidebar.tracks.trackCount * sidebar.tracks.rowHeight) - sidebar.tracks.scrollOffset))
-        onMousePreviewChanged: (row, globalOrigin) => sidebar.updateMousePreview(row, globalOrigin)
+        onMousePreviewChanged: (row, globalOrigin) => preview.updateMousePreview(row, globalOrigin)
     }
-    component DragImage: TrackSidebarPreview {
-        opacity: 0.65
-        background: Qt.tint(Theme.surfaceWindow, Theme.surfacePanel)
-        snapshot: sidebar.dragPreview?.image ?? null
-    }
-    DragImage {
-        objectName: "trackDragPreviewItem"
-        readonly property point localOrigin: sidebar.mapFromGlobal(sidebar.dragPreviewOrigin)
-        visible: !sidebar.dragPreviewUsesWindow && sidebar.dragPreviewReady
-        x: localOrigin.x
-        y: localOrigin.y
-        width: sidebar.dragPreview?.width ?? 1
-        height: sidebar.dragPreview?.height ?? 1
-    }
-    Window {
-        objectName: "trackDragPreview"
-        flags: Qt.ToolTip | Qt.FramelessWindowHint | Qt.WindowTransparentForInput
-               | Qt.WindowDoesNotAcceptFocus | Qt.NoDropShadowWindowHint
-        transientParent: sidebar.Window.window
-        visible: sidebar.dragPreviewUsesWindow && sidebar.dragPreviewReady
-        x: Math.round(sidebar.dragPreviewOrigin.x)
-        y: Math.round(sidebar.dragPreviewOrigin.y)
-        width: Math.round(sidebar.dragPreview?.width ?? 1)
-        height: Math.round(sidebar.dragPreview?.height ?? 1)
-        color: "transparent"
-        DragImage {
-            anchors.fill: parent
-        }
+    TrackDragPreview {
+        id: preview
+        anchors.fill: parent
+        tracks: sidebar.tracks
+        rows: sidebar.keyboardFocusArea
     }
     Rectangle {
         objectName: "trackDropIndicator"
@@ -393,133 +325,10 @@ Item {
         color: Theme.editorDropIndicator
     }
 
-    Connections {
-        target: sidebar.popupTrack
-        function onSingerMenuInvalidated() {
-            if (singers.visible)
-                singers.close()
-        }
-    }
-
-    ScreenToolTip {
-        objectName: "trackSingerHint"
-        parent: sidebar.hintedSinger ?? sidebar
-        pointerPosition: sidebar.hintedSinger ? sidebar.hintedSinger.hintPosition : Qt.point(0, 0)
-        text: sidebar.hintedSinger ? sidebar.hintedSinger.text : ""
-        visible: sidebar.visible && !singers.visible && !trackMenu.visible
-                 && sidebar.hintedSinger !== null && text.length > 0
-    }
-    QuickActionMenu {
-        id: singers
-        objectName: "trackSingerMenu"
-        property Item opener
+    TrackSidebarMenus {
+        id: menus
+        sidebar: parent
+        presentation: sidebar.presentation
         controlFont: sidebar.controlFont
-        onClosed: {
-            sidebar.presentation.restoreSingerFocus(opener)
-            opener = null
-        }
-    }
-    QuickActionMenu {
-        id: trackMenu
-        objectName: "trackRowMenu"
-        controlFont: sidebar.controlFont
-        FontMetrics { id: menuMetrics; font: sidebar.controlFont }
-        measuredWidth: rowWidth(Math.ceil(Math.max(menuMetrics.advanceWidth(insertChoice.text),
-                                                   menuMetrics.advanceWidth(removeChoice.text),
-                                                   menuMetrics.advanceWidth(colorMenu.title))), true, 20)
-        QuickMenuChoice {
-            id: insertChoice
-            menuFont: sidebar.controlFont
-            objectName: "insertTrack"
-            text: qsTranslate("TrackControlView", "Insert new track")
-            glyph: "add_16_regular"
-            onTriggered: if (sidebar.popupTrack) sidebar.popupTrack.insertAfter()
-        }
-        QuickMenuChoice {
-            id: removeChoice
-            menuFont: sidebar.controlFont
-            objectName: "removeTrack"
-            text: qsTranslate("TrackControlView", "Delete")
-            glyph: "delete_16_regular"
-            onTriggered: if (sidebar.popupTrack) sidebar.popupTrack.remove()
-        }
-        Basic.Menu {
-            id: colorMenu
-            width: swatchGrid.implicitWidth + leftPadding + rightPadding
-            objectName: "trackColorMenu"
-            readonly property string glyph: "color_16_regular"
-            title: qsTranslate("TrackControlView", "Track color")
-            popupType: Basic.Popup.Window
-            padding: 6
-            onClosed: if (sidebar.popupTrack) sidebar.popupTrack.cancelColorPreview()
-            background: PopupSurface { popup: colorMenu; color: Theme.surfacePopup; outline: Theme.controlBorderDefault }
-            Basic.MenuItem {
-                id: swatchGrid
-                implicitWidth: 104
-                implicitHeight: 80
-                leftPadding: 6
-                rightPadding: 6
-                topPadding: 6
-                bottomPadding: 6
-                background: Item {}
-                contentItem: Grid {
-                    id: colorGrid
-                    property int hoverIndex: -1
-                    columns: 4
-                    spacing: 4
-                    Repeater {
-                        model: sidebar.trackColors
-                        delegate: Rectangle {
-                            id: swatch
-                            required property int index
-                            required property color modelData
-                            objectName: "trackColor" + index
-                            width: 20
-                            height: 20
-                            radius: 4
-                            color: modelData
-                            Rectangle {
-                                anchors.fill: parent
-                                anchors.margins: -1
-                                radius: 5
-                                color: "transparent"
-                                border.width: 1.5
-                                border.color: swatch.index === sidebar.originalColor ? Theme.textEmphasis
-                                              : Theme.controlForegroundDisabled
-                                visible: swatch.index === sidebar.originalColor || colorGrid.hoverIndex === swatch.index || swatch.activeFocus
-                            }
-                            Accessible.role: Accessible.Button
-                            Accessible.name: qsTr("Track color %1").arg(index + 1)
-                            function choose() {
-                                if (sidebar.popupTrack)
-                                    sidebar.popupTrack.chooseColor(index)
-                                colorMenu.close()
-                                trackMenu.close()
-                            }
-                            TapHandler { onTapped: swatch.choose() }
-                            activeFocusOnTab: true
-                            Keys.onSpacePressed: choose()
-                            Accessible.onPressAction: choose()
-                        }
-                    }
-                    HoverHandler {
-                        id: gridHover
-                        property point cursorPoint: point.position
-                        function updateIndex() {
-                            const p = cursorPoint
-                            const col = Math.floor((p.x + 2) / 24)
-                            const row = Math.floor((p.y + 2) / 24)
-                            colorGrid.hoverIndex = hovered && row >= 0 && row < 3 && col >= 0 && col < 4 ? row * 4 + col : -1
-                            if (sidebar.popupTrack) {
-                                if (colorGrid.hoverIndex >= 0) sidebar.popupTrack.previewColor(colorGrid.hoverIndex)
-                                else sidebar.popupTrack.cancelColorPreview()
-                            }
-                        }
-                        onCursorPointChanged: updateIndex()
-                        onHoveredChanged: updateIndex()
-                    }
-                }
-            }
-        }
     }
 }

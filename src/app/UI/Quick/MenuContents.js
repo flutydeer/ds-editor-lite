@@ -9,7 +9,7 @@ function replace(menu, entries, createRow, createSubmenu, bindSubmenuRow) {
             menu.removeItem(item)
     }
     for (const entry of entries) {
-        if (entry.children != null) {
+        if (entry.hasChildren) {
             const submenu = createSubmenu(entry)
             if (submenu) {
                 menu.addMenu(submenu)

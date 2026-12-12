@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import "qrc:/ui/EditorIcons.js" as Icons
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
@@ -7,7 +8,8 @@ import "qrc:/ui" as Controls
 
 Basic.ComboBox {
     id: choice
-    readonly property bool settingsTabStop: true
+    DialogFocus.tabStop: true
+    DialogFocus.popupOpen: popup.visible
     required property Item form
     required property var setting
     objectName: setting.name

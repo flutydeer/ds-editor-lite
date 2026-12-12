@@ -20,7 +20,7 @@ class EditorScrollBar : public QQuickPaintedItem, public OverlayScrollBarVisual 
     Q_PROPERTY(QPointF pixelOffset READ pixelOffset WRITE setPixelOffset)
     Q_PROPERTY(bool nativeMenuFrame READ nativeMenuFrame CONSTANT)
 public:
-    explicit EditorScrollBar(QQuickItem *parent = nullptr);
+    explicit EditorScrollBar(QQuickItem *parent = nullptr, Qt::Orientation orientation = Qt::Horizontal);
     ~EditorScrollBar() override;
 
     Qt::Orientation orientation() const {

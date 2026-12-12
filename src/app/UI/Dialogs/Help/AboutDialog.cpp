@@ -2,7 +2,6 @@
 
 #include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickIconSource.h"
-#include "UI/Utils/WindowControlAppearance.h"
 #include <lite/BuildInfo.h>
 #include <lite/ProductMetadata.h>
 #include <QGuiApplication>
@@ -77,11 +76,6 @@ void AboutDialog::fitContent() {
         screen()->availableGeometry().marginsRemoved(frameMargins()).height();
     resize(fittedWidth, availableHeight > 0 ? qMin(contentHeight, availableHeight) : contentHeight);
     rootObject()->setSize(size());
-}
-
-void AboutDialog::showEvent(QShowEvent *event) {
-    QuickDialogWindow::showEvent(event);
-    QMetaObject::invokeMethod(bodyItem(), "prepareForShow");
 }
 
 void AboutDialog::keyPressEvent(QKeyEvent *event) {

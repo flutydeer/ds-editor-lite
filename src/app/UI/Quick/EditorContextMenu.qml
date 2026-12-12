@@ -7,11 +7,14 @@ Item {
     required property QtObject sourceMenu
     required property font menuFont
 
-    function openAt(position) {
-        popup.rebuild()
-        popup.openAt(host, position)
+    Connections {
+        target: host.presenter
+        function onOpenRequested(position) {
+            popup.rebuild()
+            popup.openAt(host, position)
+        }
+        function onCloseRequested() { popup.close() }
     }
-    function closePopup() { popup.close() }
 
     ApplicationMenuPopup {
         id: popup

@@ -53,20 +53,21 @@ namespace FillLyric {
             font.setPointSizeF(m_font.pointSizeF());
             setFont(font);
         });
-        m_viewport = m_form->findChild<QQuickItem *>(QStringLiteral("lyricGridViewport"));
-        if (!m_viewport)
-            return;
-        auto *pixels = m_viewport->findChild<QQuickItem *>(QStringLiteral("lyricGridRaster"));
-        if (!pixels)
-            return;
+        if (!m_canvas)
+            qFatal("The lyric preview has no grid");
+    }
+
+    void LyricWrapView::attachGrid(QQuickItem *viewport, QQuickItem *pixels, qreal rowWidth,
+                                   QPointF offset) {
+        m_viewport = viewport;
+        m_rowWidth = rowWidth;
         m_canvas = new LyricCanvas(*this, pixels);
         m_canvas->setSmooth(false);
-        m_rasterOffset = pixels->property("paintOffset").toPointF();
+        m_rasterOffset = offset;
         // The raster can move between device pixels without changing the cell layout.
         const auto resizeCanvas = [this, pixels] { m_canvas->setSize(pixels->size()); };
         connect(pixels, &QQuickItem::widthChanged, this, resizeCanvas);
         connect(pixels, &QQuickItem::heightChanged, this, resizeCanvas);
-        connect(m_viewport, &QQuickItem::widthChanged, this, &LyricWrapView::layoutRows);
         connect(m_viewport, &QQuickItem::heightChanged, this, &LyricWrapView::layoutRows);
         resizeCanvas();
         layoutRows();
@@ -98,31 +99,22 @@ namespace FillLyric {
             R"(\bqproperty-([\w]+)\s*:\s*([\w]+)\s*\(([^()]*)\))"));
         QString text = qss;
         text.remove(comments);
-        QHash<QByteArray, QStringList> values;
+        QHash<QString, QString> values;
         auto matches = declaration.globalMatch(text);
         while (matches.hasNext()) {
             const auto match = matches.next();
-            values.insert(match.captured(1).toUtf8(), {match.captured(2), match.captured(3)});
+            values.insert(match.captured(1), match.captured(3));
         }
-        for (const auto *name : {"cellBackgroundBrush", "cellBorderPen", "cellLyricPen", "cellSyllablePen",
-                                 "cellListSelectedFillBrush", "handleBackgroundBrush", "splitterPen"})
-            setProperty(name, values.value(name));
-        updateAppearance();
-    }
 
-    void LyricWrapView::updateAppearance() {
-        const auto get = [this](const char *key) {
-            return QssParser::propertyValue(this, QString::fromLatin1(key));
-        };
         m_style = {};
         m_style.surface = ThemeManager::instance()->semanticColor(ThemeToken::SurfaceInput);
-        const auto brushes = [&](const char *key, QVector<QBrush> &target) {
-            const auto next = QssParser::parseBrushes(get(key), target.size());
+        const auto brushes = [&](const QString &key, QVector<QBrush> &target) {
+            const auto next = QssParser::parseBrushes(values.value(key), target.size());
             if (next.size() == target.size())
                 target = next;
         };
-        const auto pens = [&](const char *key, QVector<QPen> &target) {
-            const auto next = QssParser::parsePens(get(key), target.size());
+        const auto pens = [&](const QString &key, QVector<QPen> &target) {
+            const auto next = QssParser::parsePens(values.value(key), target.size());
             if (next.size() == target.size())
                 target = next;
         };
@@ -131,10 +123,10 @@ namespace FillLyric {
         pens("cellLyricPen", m_style.cellLyricPen);
         pens("cellSyllablePen", m_style.cellSyllablePen);
         pens("cellBorderPen", m_style.cellBorderPen);
-        const auto selected = QssParser::parseBrushes(get("cellListSelectedFillBrush"), 1);
+        const auto selected = QssParser::parseBrushes(values.value("cellListSelectedFillBrush"), 1);
         if (!selected.isEmpty())
             m_style.selectedLine = selected.first();
-        const auto splitter = QssParser::parsePens(get("splitterPen"), 1);
+        const auto splitter = QssParser::parsePens(values.value("splitterPen"), 1);
         if (!splitter.isEmpty())
             m_style.splitter = splitter.first();
         if (m_canvas)
@@ -181,7 +173,6 @@ namespace FillLyric {
         if (m_font == font)
             return;
         m_font = font;
-        m_form->setProperty("gridFont", font);
         const auto syllables = syllableFont();
         for (auto *row : m_rows)
             row->measure(font, syllables);
@@ -200,9 +191,8 @@ namespace FillLyric {
         qreal top = 0;
         qsizetype count = 0;
         // Wrap across the frame minus the scroll bar. The viewport clips the two border pixels.
-        const auto width = m_viewport->property("rowLayoutWidth").toReal();
         for (auto *row : m_rows) {
-            row->layout(top, width);
+            row->layout(top, m_rowWidth);
             top = row->bounds().bottom();
             count += row->m_cells.size();
         }
@@ -216,6 +206,27 @@ namespace FillLyric {
         }
         setScrollOffset(m_scrollOffset);
         m_canvas->update();
+    }
+
+    void LyricWrapView::setRowWidth(qreal width) {
+        if (m_rowWidth == width)
+            return;
+        m_rowWidth = width;
+        layoutRows();
+    }
+
+    void LyricWrapView::setFoldLeftText(const QString &text) {
+        if (m_foldText == text)
+            return;
+        m_foldText = text;
+        emit foldTextChanged();
+    }
+
+    void LyricWrapView::setCountText(const QString &text) {
+        if (m_countText == text)
+            return;
+        m_countText = text;
+        emit countTextChanged();
     }
 
     void LyricWrapView::setRasterOffset(QPointF offset) {
@@ -514,7 +525,7 @@ namespace FillLyric {
         return QCoreApplication::translate("LyricCell", text);
     }
 
-    QVariantList LyricWrapView::menuAt(QPointF pos) {
+    QList<QuickMenuEntry> LyricWrapView::menuAt(QPointF pos) {
         if (m_actions)
             m_actions->deleteLater();
         m_actions = new QObject(this);
@@ -526,22 +537,15 @@ namespace FillLyric {
         const bool handle = row->handleRect().contains(point);
         const auto cells = selectedCells();
         const auto rows = selectedRows();
-        QVariantList items;
+        QList<QuickMenuEntry> items;
         const auto action = [&](const QString &title, QObject *owner, auto callback,
                                 bool enabled = true) {
             auto *command = new QAction(title, m_actions);
             command->setEnabled(enabled);
             connect(command, &QAction::triggered, owner, callback);
-            items.append(QVariantMap{
-                {"command",   QVariant::fromValue(command)},
-                {"separator", false                       }
-            });
+            items.append(QuickMenuEntry{command});
         };
-        const auto separator = [&] {
-            items.append(QVariantMap{
-                {"separator", true}
-            });
-        };
+        const auto separator = [&] { items.append(QuickMenuEntry{}); };
         if (cell && cell->selected && cells.size() > 1 && cell->lyricRect().contains(point)) {
             action(tr("clear cells"), this, [this] {
                 for (auto *entry : selectedCells())

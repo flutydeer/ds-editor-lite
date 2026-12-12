@@ -2,15 +2,28 @@
 
 #include "UI/Views/Common/EditorPopupWindow.h"
 #include <QPointer>
-#include <QVariantList>
+#include <QList>
 #include <functional>
 
 class DocumentWorkflowController;
 class TitleBarComboBox;
 
+struct RecentProject {
+    Q_GADGET
+    Q_PROPERTY(QString path MEMBER path)
+    Q_PROPERTY(QString name MEMBER name)
+    Q_PROPERTY(bool current MEMBER current)
+public:
+    QString path;
+    QString name;
+    bool current = false;
+
+    bool operator==(const RecentProject &) const = default;
+};
+
 class ProjectPopupWindow final : public EditorPopupWindow {
     Q_OBJECT
-    Q_PROPERTY(QVariantList recentProjects MEMBER m_recentProjects NOTIFY recentProjectsChanged)
+    Q_PROPERTY(QList<RecentProject> recentProjects MEMBER m_recentProjects NOTIFY recentProjectsChanged)
     Q_PROPERTY(QFont controlFont READ controlFont NOTIFY appearanceChanged)
     Q_PROPERTY(QFont currentProjectFont READ currentProjectFont NOTIFY appearanceChanged)
     Q_PROPERTY(bool nativePopupFrame READ nativePopupFrame NOTIFY appearanceChanged)
@@ -18,7 +31,7 @@ class ProjectPopupWindow final : public EditorPopupWindow {
 public:
     explicit ProjectPopupWindow(TitleBarComboBox &selector);
     void showAt(QQuickItem &anchor, bool keyboard);
-    void dismiss(bool restoreFocus = true);
+    Q_INVOKABLE void dismiss(bool restoreFocus = true);
 
     Q_INVOKABLE void requestNewProject();
     Q_INVOKABLE void requestOpenProject();
@@ -27,6 +40,9 @@ public:
     Q_INVOKABLE void removeRecentProject(const QString &path);
 
 signals:
+    void focusRequested(bool keyboard);
+    void closingPopup();
+    void escapePressed();
     void recentProjectsChanged();
     void appearanceChanged();
     void newProjectRequested();
@@ -52,6 +68,6 @@ private:
     QPointer<DocumentWorkflowController> m_workflow;
     QPointer<QQuickItem> m_anchor;
     QPointer<QQuickItem> m_previousQuickFocus;
-    QVariantList m_recentProjects;
+    QList<RecentProject> m_recentProjects;
     bool m_restoreFocus = true;
 };

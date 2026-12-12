@@ -49,7 +49,7 @@ Basic.MenuItem {
             x: item.entry ? item.entry.textInset : 0
             width: Math.max(0, textEnd.x - x - (textEnd.visible ? 8 : 0))
             height: parent.height
-            text: item.entry && item.modelAction ? item.modelAction.text.split("\t")[0] : ""
+            text: item.entry && item.modelAction ? item.entry.labelFor(item.text) : ""
             font: item.entry ? item.entry.font : item.menuOwner.strip.menuFont
             color: item.ink
             originRoot: item.menuOwner.contentItem
@@ -68,8 +68,8 @@ Basic.MenuItem {
             visible: text.length > 0
             text: item.entry ? item.entry.shortcut : ""
             font: item.entry ? item.entry.font : item.menuOwner.strip.menuFont
-            color: !item.enabled ? item.ink : item.active ? item.menuOwner.spec.selectedShortcutInk
-                                                          : item.menuOwner.spec.shortcutInk
+            color: !item.enabled ? item.ink : item.active ? Theme.textPrimary
+                                                          : Theme.textSecondary
             originRoot: item.menuOwner.contentItem
             rootOrigin: item.menuOwner.contentOrigin
             backgroundColor: item.active && item.enabled

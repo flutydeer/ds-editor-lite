@@ -60,13 +60,13 @@ QVariant AudioResourcePage::headerData(int section, Qt::Orientation orientation,
     return {};
 }
 
-QVariantList AudioResourcePage::columnWidths(const QFont &font, int headerInsets,
+QList<int> AudioResourcePage::columnWidths(const QFont &font, int headerInsets,
                                              int cellInsets) const {
     const QFontMetrics metrics(font);
     const auto textWidth = [&metrics](const QString &text) {
         return metrics.size(Qt::TextSingleLine, text).width();
     };
-    QVariantList widths;
+    QList<int> widths;
     for (int column = 0; column < ColumnCount; ++column) {
         int width = textWidth(m_headers.at(column)) + headerInsets;
         for (int row = 0; row < rowCount(); ++row)

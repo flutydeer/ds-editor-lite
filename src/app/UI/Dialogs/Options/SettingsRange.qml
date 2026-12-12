@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import "qrc:/ui/EditorIcons.js" as Icons
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
@@ -29,7 +30,7 @@ Item {
     }
     Basic.Slider {
         id: slider
-        readonly property bool settingsTabStop: true
+        DialogFocus.tabStop: true
         objectName: range.setting.name + "Slider"
         anchors.left: parent.left
         anchors.right: range.setting.stacked ? parent.right : spin.left
@@ -126,7 +127,7 @@ Item {
     }
     Basic.SpinBox {
         id: spin
-        readonly property bool settingsTabStop: true
+        DialogFocus.tabStop: true
         objectName: range.setting.name
         readonly property real numericValue: value / range.factor
         readonly property bool editingFocus: activeFocus || editContext.visible

@@ -1,6 +1,5 @@
 #include "ClipEditorToolBarView.h"
 #include "ClipEditorToolBarView_p.h"
-#include "ClipEditorToolBarLayout.h"
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
@@ -14,7 +13,6 @@
 #include "UI/Dialogs/SpeakerMix/SpeakerMixDialog.h"
 #include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickIconProvider.h"
-#include "UI/Utils/QuickMenuActions.h"
 #include "UI/Utils/QuantizeOptions.h"
 #include "UI/Utils/SpeakerMixDisplayUtils.h"
 #include "UI/Views/Common/EditorShortcutUtils.h"
@@ -96,7 +94,7 @@ ClipEditorToolBarView::ClipEditorToolBarView(QObject *parent) : QObject(parent) 
     connect(qGuiApp, &QGuiApplication::layoutDirectionChanged, d,
             &ClipEditorToolBarViewPrivate::arrange);
     connect(&engine, &EditorQmlEngine::interfaceFontChanged, d,
-            &ClipEditorToolBarViewPrivate::arrange);
+            &ClipEditorToolBarViewPrivate::measure);
     connect(d, &ClipEditorToolBarViewPrivate::modeChanged, this,
             [this] { emit editModeChanged(editMode()); });
     d->arrange();
@@ -125,11 +123,11 @@ void ClipEditorToolBarView::attachQuickPresentation(QQuickItem *slot) {
 }
 
 QSize ClipEditorToolBarView::sizeHint() const {
-    return {d ? d->layout().value("fullWidth").toInt() : 0, 28};
+    return {d ? d->layout().fullWidth : 0, 28};
 }
 
 QSize ClipEditorToolBarView::minimumSizeHint() const {
-    return {d ? d->layout().value("minWidth").toInt() : 0, 28};
+    return {d ? d->layout().minWidth : 0, 28};
 }
 
 SingerMenuActions *ClipEditorToolBarView::singerActions() const {
@@ -163,6 +161,10 @@ ClipEditorToolBarViewPrivate::ClipEditorToolBarViewPrivate(ClipEditorToolBarView
     bindShortcuts(nullptr);
     ObjectContext::connect(m_cbSinger, &SingerMenuActions::currentDataChanged, this,
                            [this] { onSingerEdited(); });
+    ObjectContext::connect(m_cbSinger, &SingerMenuActions::presetSelected, this,
+                           &ClipEditorToolBarViewPrivate::onPresetApplied);
+    ObjectContext::connect(m_cbSinger, &SingerMenuActions::managePresetsRequested, this,
+                           &ClipEditorToolBarViewPrivate::onManagePresetsAction);
     ObjectContext::connect(m_cbSinger, &SingerMenuActions::itemsPopulated, this,
                            [this] { refreshSingerComboPresentation(); });
     ObjectContext::connect(packageManager, &PackageManager::packagesRefreshed, this, [this] {
@@ -203,22 +205,20 @@ void ClipEditorToolBarViewPrivate::retranslate() {
     refreshSingerComboPresentation();
 }
 
-QVariantList ClipEditorToolBarViewPrivate::controls() const {
-    QVariantList controls;
+QList<ClipToolBar::ControlSpec> ClipEditorToolBarViewPrivate::controls() const {
+    QList<ClipToolBar::ControlSpec> controls;
     for (const auto &entry : ClipToolBar::entries()) {
-        controls.append(QVariantMap{
-            {"name",        QString::fromLatin1(entry.name)                                            },
-            {"kind",        int(entry.control)                                                         },
-            {"glyph",       QString::fromLatin1(entry.glyph)                                           },
-            {"group",       entry.group                                                                },
-            {"mode",        int(entry.mode)                                                            },
-            {"title",       ClipEditorToolBarView::tr(entry.title)                                     },
-            {"description",
-             entry.description ? ClipEditorToolBarView::tr(entry.description) : QString()              },
-            {"key",         entry.key == Qt::Key_unknown
-                        ? QString()
-                        : QKeySequence(entry.key).toString(QKeySequence::NativeText)}
-        });
+        controls.append(ClipToolBar::ControlSpec{
+            .name = QString::fromLatin1(entry.name),
+            .kind = int(entry.control),
+            .glyph = QString::fromLatin1(entry.glyph),
+            .group = entry.group,
+            .mode = int(entry.mode),
+            .title = ClipEditorToolBarView::tr(entry.title),
+            .description = entry.description ? ClipEditorToolBarView::tr(entry.description) : QString(),
+            .key = entry.key == Qt::Key_unknown
+                       ? QString()
+                       : QKeySequence(entry.key).toString(QKeySequence::NativeText)});
     }
     return controls;
 }
@@ -269,7 +269,7 @@ bool ClipEditorToolBarViewPrivate::singerAvailable() const {
     return m_singingClip && appStatus->packageModuleStatus == AppStatus::ModuleStatus::Ready;
 }
 
-void ClipEditorToolBarViewPrivate::arrange() {
+void ClipEditorToolBarViewPrivate::measure() {
     const QFontMetrics metrics(QGuiApplication::font());
     int widest = 0;
     for (const auto &name : quantizes())
@@ -277,23 +277,34 @@ void ClipEditorToolBarViewPrivate::arrange() {
     // The text reserve is 36, the side padding is 24 and the platform tool-button adds 3.
     const int singerWidth = 63 + metrics.size(Qt::TextSingleLine, singerLabel()).width();
     const int quantWidth = 54 + widest;
+    // A width change only redistributes the measured controls. Never feed the assigned
+    // width back into the panel's size hints while its width binding is evaluating.
+    const auto next = ClipToolBar::measure(m_clip, m_singingClip, singerWidth, quantWidth);
+    if (m_measurements == next)
+        return;
+    m_measurements = next;
+    const auto oldMinimum = m_layout.minWidth;
+    const auto oldPreferred = m_layout.fullWidth;
+    arrange();
+    if (oldMinimum != m_layout.minWidth || oldPreferred != m_layout.fullWidth)
+        emit q_ptr->sizeHintsChanged();
+}
+
+void ClipEditorToolBarViewPrivate::arrange() {
     const auto *root = q_ptr->quickContent();
     const auto display = root && root->window() ? root->window()->screen()
                                                 : QGuiApplication::primaryScreen();
-    const auto plan =
-        ClipToolBar::arrange(root ? qRound(root->width()) : 0,
-                             display ? display->availableGeometry().width() - 18 : 800,
-                             QGuiApplication::layoutDirection() == Qt::RightToLeft,
-                             m_clip, m_singingClip,
-                             singerWidth, quantWidth);
+    const auto plan = ClipToolBar::arrange(
+        m_measurements, root ? qRound(root->width()) : 0,
+        display ? display->availableGeometry().width() - 18 : 800,
+        QGuiApplication::layoutDirection() == Qt::RightToLeft);
     if (plan == m_layout)
         return;
-    const auto old = m_layout.value("cells").toList(), next = plan.value("cells").toList();
     QSet<int> relocating;
-    for (int i = 0; i < old.size() && i < next.size(); ++i) {
-        const auto a = old[i].toMap(), b = next[i].toMap();
-        if (a.value("overflow") != b.value("overflow") ||
-            a.value("applicable") != b.value("applicable")) {
+    for (int i = 0; i < m_layout.cells.size() && i < plan.cells.size(); ++i) {
+        const auto &old = m_layout.cells.at(i);
+        const auto &next = plan.cells.at(i);
+        if (old.overflow != next.overflow || old.applicable != next.applicable) {
             const auto &entry = ClipToolBar::entries()[i];
             if (entry.control == ClipToolBar::Control::Name)
                 finishEditing();
@@ -302,12 +313,8 @@ void ClipEditorToolBarViewPrivate::arrange() {
     }
     for (int group : relocating)
         emit relocatingGroup(group);
-    const bool hintsChanged = m_layout.value("minWidth") != plan.value("minWidth") ||
-                              m_layout.value("fullWidth") != plan.value("fullWidth");
     m_layout = plan;
     emit layoutChanged();
-    if (hintsChanged)
-        emit q_ptr->sizeHintsChanged();
 }
 
 void ClipEditorToolBarViewPrivate::setClip(Clip *clip) {
@@ -385,7 +392,7 @@ void ClipEditorToolBarViewPrivate::activate(int index) {
         editorViewController->setPianoRollAutoPageTurn(!pageTurning());
 }
 
-QVariantList ClipEditorToolBarViewPrivate::singerEntries() {
+QList<QuickMenuEntry> ClipEditorToolBarViewPrivate::singerEntries() {
     return quickMenuActions(*m_cbSinger->mainMenu());
 }
 
@@ -583,46 +590,19 @@ void ClipEditorToolBarViewPrivate::refreshSingerComboPresentation() {
         populatePresetMenus();
     }
     emit singerChanged();
-    arrange();
+    measure();
 }
 
 void ClipEditorToolBarViewPrivate::populatePresetMenus() {
     if (!m_cbSinger)
         return;
 
-    m_cbSinger->clearInjectedActions();
     const auto sourcePreset =
         m_singingClip ? SpeakerMixPresetStore::sourcePresetForData(m_singingClip->singerInfo(),
                                                                    m_singingClip->speakerMixData())
                       : std::optional<SpeakerMixPreset>();
-    QAction *checkedPresetAction = nullptr;
-    const auto packages = packageManager->installedPackages().successfulPackages;
-    for (const auto &package : packages) {
-        for (const auto &singerInfo : package.singers()) {
-            if (singerInfo.speakers().size() < 2 || !m_cbSinger->groupMenuForSinger(singerInfo))
-                continue;
-
-            m_cbSinger->addInjectedSeparatorToSinger(singerInfo);
-            const auto presets = SpeakerMixPresetStore::presetsForSinger(singerInfo);
-            for (const auto &preset : presets) {
-                const auto action = m_cbSinger->addInjectedActionToSinger(singerInfo, preset.name);
-                if (!action)
-                    continue;
-                if (sourcePreset && preset.id == sourcePreset->id)
-                    checkedPresetAction = action;
-                connect(action, &QAction::triggered, this,
-                        [this, presetId = preset.id] { onPresetApplied(presetId); });
-            }
-
-            m_cbSinger->addInjectedSeparatorToSinger(singerInfo);
-            if (const auto action = m_cbSinger->addInjectedActionToSinger(
-                    singerInfo, tr("Manage mix presets..."))) {
-                connect(action, &QAction::triggered, this,
-                        [this, singerInfo] { onManagePresetsAction(singerInfo); });
-            }
-        }
-    }
-    m_cbSinger->setCheckedInjectedAction(checkedPresetAction);
+    m_cbSinger->refreshPresets(sourcePreset ? sourcePreset->id : QString(),
+                              tr("Manage mix presets..."));
 }
 
 void ClipEditorToolBarViewPrivate::onPresetApplied(const QString &presetId) {

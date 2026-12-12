@@ -25,14 +25,27 @@ Item {
     implicitWidth: Math.max(minimumBodyWidth, popup ? heading.implicitWidth : 0) + 2 * margin
     implicitHeight: editorHeight + 2 * margin + (popup ? heading.implicitHeight + 8 : 0)
     width: implicitWidth; height: implicitHeight
-    signal numberAccepted()
-    function finishEditing(): bool { return number.finish() }
-    function discardEditing() { number.discard() }
-    function dismissMenu(): bool {
-        if (number.dismissMenu()) return true
-        if (denominatorMenu.visible) { denominatorMenu.close(); return true }
-        return false
+    property QtObject transport
+    property QtObject dialog
+    Connections {
+        target: form.transport ?? null
+        function onEscapePressed() {
+            if (number.dismissMenu()) return
+            if (denominatorMenu.visible) {
+                denominatorMenu.close()
+                return
+            }
+            number.discard()
+            form.transport.cancelEditing()
+        }
     }
+    Connections {
+        target: form.dialog ?? null
+        function onSubmitRequested() {
+            if (number.finish()) form.dialog.confirmInput()
+        }
+    }
+
     Rectangle {
         anchors.fill: parent
         color: form.surface
@@ -69,7 +82,7 @@ Item {
             commitValue: text => form.editor.submitNumber(text)
             nextFocusItem: form.editor.isTempo ? tap : denominator
             onStepped: steps => form.editor.stepNumber(steps)
-            onConfirmed: form.numberAccepted()
+            onConfirmed: if (form.dialog) form.dialog.confirmInput()
         }
         ScreenLabel {
             id: slash

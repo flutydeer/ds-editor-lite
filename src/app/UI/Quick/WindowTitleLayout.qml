@@ -6,7 +6,15 @@ import "ScreenGeometry.js" as Geometry
 
 Item {
     id: bar
-    property bool menuShown: true
+    anchors.fill: parent
+    required property QtObject controller
+    required property QtObject menuController
+    required property Item selectorItem
+    required property Item actionsItem
+    required property Item playbackItem
+    required property bool hasCaption
+    required property int captionInset
+    required property bool hasButtons
     property int leadingMargin: 6
     property bool reserveTrafficLights: false
     property int iconInset: 0
@@ -17,16 +25,7 @@ Item {
     property real lineMargin: 12
     readonly property real dividerWidth: 8
     readonly property real trailingGap: 6
-    readonly property alias trafficSlot: traffic
-    readonly property alias menuSlot: menu
-    readonly property alias selectorSlot: selector
     readonly property alias captionSlot: caption
-    readonly property alias actionsSlot: actions
-    readonly property alias playbackSlot: playback
-    readonly property alias minimizeSlot: minimize
-    readonly property alias maximizeSlot: maximize
-    readonly property alias closeSlot: close
-    readonly property list<Item> dividers: [beforeSelector, beforeCaption, beforeActions]
 
     readonly property real firstX: leadingMargin + iconInset + traffic.width
     readonly property real trailingWidth: playback.width + trailingGap + minimize.width
@@ -41,7 +40,23 @@ Item {
     readonly property real preferredForWidth: fixedWidth + menu.preferred + selector.width + caption.minimum
     implicitWidth: fixedWidth + menu.preferred + selector.preferred + caption.minimum
     implicitHeight: 40
-    signal backgroundDoubleClicked()
+    onMinimumWidthChanged: controller.updateWidths(minimumWidth, preferredForWidth)
+    onPreferredForWidthChanged: controller.updateWidths(minimumWidth, preferredForWidth)
+
+    Component.onCompleted: {
+        if (menuController)
+            menu.control = inlineMenu.createObject(menu)
+        if (hasCaption)
+            caption.control = inlineCaption.createObject(caption)
+        if (hasButtons) {
+            minimize.control = minimizeButton.createObject(minimize)
+            maximize.control = maximizeButton.createObject(maximize)
+            close.control = closeButton.createObject(close)
+        }
+        controller.attachChrome(traffic, menu.control, minimize.control, maximize.control,
+                                close.control, [beforeSelector, beforeCaption, beforeActions])
+        controller.updateWidths(minimumWidth, preferredForWidth)
+    }
 
     TapHandler {
         enabled: !!bar.Window.window
@@ -50,53 +65,61 @@ Item {
         onDoubleTapped: (eventPoint) => {
             const occupied = [traffic, menu, selector, actions, playback, minimize, maximize, close]
             if (!occupied.some(item => item.visible && item.contains(item.mapFromItem(bar, eventPoint.position))))
-                bar.backgroundDoubleClicked()
+                bar.controller.doubleClicked()
         }
-    }
-
-    function followSceneOrigin(control: Item) {
-        control.windowOrigin = Qt.binding(function() {
-            return Geometry.screenOrigin(control, bar, bar.sceneOrigin)
-        })
-    }
-
-    function mountControl(control: Item, section: Item) {
-        control.parent = section
-        control.anchors.fill = section
-        followSceneOrigin(control)
     }
 
     Component {
         id: inlineMenu
-        MainMenuStrip {
-            anchors.fill: parent
-            windowOrigin: Geometry.screenOrigin(menu, bar, bar.sceneOrigin)
-        }
+        MainMenuStrip { controller: bar.menuController }
     }
-    function createMenuStrip(controller: QtObject): Item {
-        return inlineMenu.createObject(menu, {controller: controller})
-    }
-
     Component {
         id: inlineCaption
         WindowCaption {
-            id: label
-            anchors.fill: parent
             Layout.minimumWidth: 88
             Layout.fillHeight: true
             documentCaption: true
-            windowOrigin: Geometry.screenOrigin(label, bar, bar.sceneOrigin)
+            leadingInset: bar.captionInset
+            title: bar.controller.title
+            titleFont: bar.controller.captionFont
         }
     }
-    function createCaption(leadingInset: int): Item {
-        return inlineCaption.createObject(caption, { leadingInset: leadingInset })
+    component TitleButton: SystemWindowButton {
+        implicitWidth: 48
+        implicitHeight: 40
+        motionScale: bar.controller.motionScale
+    }
+    Component {
+        id: minimizeButton
+        TitleButton { onClicked: Qt.callLater(bar.controller.minimizeTriggered) }
+    }
+    Component {
+        id: maximizeButton
+        TitleButton {
+            checkable: true
+            checked: bar.controller.maximized
+            onClicked: Qt.callLater(bar.controller.maximizeTriggered, checked)
+        }
+    }
+    Component {
+        id: closeButton
+        TitleButton {
+            closeControl: true
+            onClicked: Qt.callLater(bar.controller.closeTriggered)
+        }
     }
 
     component Slot: Item {
         required property real leading
         property bool available: true
         property bool trailingControl: false
-        readonly property Item control: children.length ? children[0] : null
+        property Item control
+        onControlChanged: {
+            if (!control) return
+            control.parent = this
+            control.anchors.fill = this
+            control.windowOrigin = Qt.binding(() => Geometry.screenOrigin(control, bar, bar.sceneOrigin))
+        }
         readonly property bool present: available && control !== null
         readonly property real minimum: present ? Math.max(0, control.Layout.minimumWidth) : 0
         readonly property real preferred: present ? control.implicitWidth : 0
@@ -136,7 +159,7 @@ Item {
     }
     Slot {
         id: menu
-        available: bar.menuShown
+        available: bar.controller.menuShown
         leading: bar.firstX
         // Keep the full menu until the project selector reaches its minimum.
         width: Math.min(preferred, Math.max(minimum, bar.flexibleWidth - selector.minimum - caption.minimum))
@@ -144,6 +167,7 @@ Item {
     Divider { id: beforeSelector; leading: menu.leading + menu.width; needed: selector.present && menu.present }
     Slot {
         id: selector
+        control: bar.selectorItem
         leading: beforeSelector.leading + beforeSelector.width
         width: Math.min(preferred, Math.max(minimum, bar.flexibleWidth - menu.width - caption.minimum))
     }
@@ -162,9 +186,10 @@ Item {
         leading: caption.leading + caption.width
         needed: actions.present && (menu.present || selector.present || caption.present)
     }
-    Slot { id: actions; leading: beforeActions.leading + beforeActions.width }
+    Slot { id: actions; control: bar.actionsItem; leading: beforeActions.leading + beforeActions.width }
     Slot {
         id: playback
+        control: bar.playbackItem
         leading: Math.max(actions.leading + actions.width, bar.trailingStart)
         trailingControl: true
     }

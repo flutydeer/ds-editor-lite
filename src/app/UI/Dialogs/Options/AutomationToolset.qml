@@ -15,13 +15,13 @@ Rectangle {
     signal backRequested()
     color: Theme.surfaceWindow
     function scrollToTop() {
-        scrollBars.stopWheelMotion()
+        scrollBars.stop()
         toolList.contentY = 0
     }
     function revealControl(control) {
         if (control === back)
             return
-        scrollBars.stopWheelMotion()
+        scrollBars.stop()
         const y = control.mapToItem(toolList.contentItem, 0, 0).y
         if (y < toolList.contentY + 6)
             toolList.contentY = Math.max(0, y - 6)
@@ -64,8 +64,6 @@ Rectangle {
         contentWidth: width
         contentHeight: cards.implicitHeight + 16
         boundsBehavior: Flickable.StopAtBounds
-        onMovementStarted: scrollBars.stopWheelMotion()
-        onVisibleChanged: if (!visible) scrollBars.stopWheelMotion()
         Column {
             id: cards
             x: 16; width: toolList.width - 32; spacing: 6
@@ -165,12 +163,5 @@ Rectangle {
             }
         }
     }
-    OptionPageScrollBars {
-        id: scrollBars
-        anchors.fill: toolList
-        viewport: toolList
-        contentHeight: toolList.contentHeight
-        contentY: toolList.contentY
-        onScrollRequested: offset => toolList.contentY = offset
-    }
+    Controls.ScrollableViewport { id: scrollBars; viewport: toolList }
 }

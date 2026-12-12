@@ -14,7 +14,6 @@ namespace FillLyric {
             return font().pointSizeF();
         }
 
-        void setFoldLeftText(const QString &text);
     signals:
         void modifyOption() const;
     public slots:

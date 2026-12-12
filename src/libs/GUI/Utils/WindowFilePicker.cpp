@@ -27,27 +27,56 @@ static void initializePickerResources() {
 
 namespace WindowDialogs {
     namespace {
-        QVariantMap pickerColors() {
+        struct PickerColors {
+            Q_GADGET
+            Q_PROPERTY(QColor window MEMBER window)
+            Q_PROPERTY(QColor base MEMBER base)
+            Q_PROPERTY(QColor raised MEMBER raised)
+            Q_PROPERTY(QColor button MEMBER button)
+            Q_PROPERTY(QColor text MEMBER text)
+            Q_PROPERTY(QColor secondaryText MEMBER secondaryText)
+            Q_PROPERTY(QColor disabledText MEMBER disabledText)
+            Q_PROPERTY(QColor border MEMBER border)
+            Q_PROPERTY(QColor shadow MEMBER shadow)
+            Q_PROPERTY(QColor selectionFill MEMBER selectionFill)
+        public:
+            QColor window;
+            QColor base;
+            QColor raised;
+            QColor button;
+            QColor text;
+            QColor secondaryText;
+            QColor disabledText;
+            QColor border;
+            QColor shadow;
+            QColor selectionFill;
+        };
+
+        PickerColors pickerColors() {
             const auto *theme = ThemeManager::instance();
             const auto palette = QGuiApplication::palette();
             const auto color = [&](ThemeToken token, QPalette::ColorRole role,
                                    QPalette::ColorGroup group = QPalette::Active) {
                 return theme->semanticColor(token, palette.color(group, role));
             };
-            return {{"window", color(ThemeToken::SurfaceWindow, QPalette::Window)},
-                    {"base", color(ThemeToken::SurfacePanel, QPalette::Base)},
-                    {"raised", color(ThemeToken::SurfaceRaised, QPalette::Light)},
-                    {"button", color(ThemeToken::ControlFillDefault, QPalette::Button)},
-                    {"text", color(ThemeToken::TextPrimary, QPalette::Text)},
-                    {"secondaryText", color(ThemeToken::TextSecondary, QPalette::PlaceholderText)},
-                    {"disabledText", color(ThemeToken::ControlForegroundDisabled, QPalette::Text, QPalette::Disabled)},
-                    {"border", color(ThemeToken::BorderDefault, QPalette::Mid)},
-                    {"shadow", color(ThemeToken::ShadowPopup, QPalette::Shadow)},
-                    {"selectionFill", color(ThemeToken::SelectionFill, QPalette::Highlight)}};
+            return {
+                .window = color(ThemeToken::SurfaceWindow, QPalette::Window),
+                .base = color(ThemeToken::SurfacePanel, QPalette::Base),
+                .raised = color(ThemeToken::SurfaceRaised, QPalette::Light),
+                .button = color(ThemeToken::ControlFillDefault, QPalette::Button),
+                .text = color(ThemeToken::TextPrimary, QPalette::Text),
+                .secondaryText = color(ThemeToken::TextSecondary, QPalette::PlaceholderText),
+                .disabledText = color(ThemeToken::ControlForegroundDisabled, QPalette::Text, QPalette::Disabled),
+                .border = color(ThemeToken::BorderDefault, QPalette::Mid),
+                .shadow = color(ThemeToken::ShadowPopup, QPalette::Shadow),
+                .selectionFill = color(ThemeToken::SelectionFill, QPalette::Highlight),
+            };
         }
 
         class FilePicker final : public QObject {
             Q_OBJECT
+            Q_PROPERTY(PickerColors colors READ colors NOTIFY colorsChanged)
+            Q_PROPERTY(QObject *fileForm MEMBER m_fileForm NOTIFY fileFormChanged)
         public:
             FilePicker(Owner owner, QFileDialogOptions::FileMode mode, QString title,
                        const QString &start, const QString &filter, Qt::WindowModality modality)
@@ -103,7 +132,7 @@ namespace WindowDialogs {
                 m_host->setModality(modality);
                 position(*m_host);
                 m_host->installEventFilter(this);
-                QVariantMap properties{{"title", m_title}, {"fallbackColors", pickerColors()},
+                QVariantMap properties{{"title", m_title},
                                        {"browser", QVariant::fromValue(this)},
                                        {"parentWindow", QVariant::fromValue(m_host.get())},
                                        {"modality", QVariant::fromValue(modality)}};
@@ -126,18 +155,16 @@ namespace WindowDialogs {
                     finish({});
                     return;
                 }
-                connect(ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] {
-                    m_dialog->setProperty("fallbackColors", pickerColors());
-                });
-                QMetaObject::invokeMethod(m_dialog.get(), "open");
-                if (!m_dialog->property("visible").toBool()) {
-                    finish({});
+                connect(ThemeManager::instance(), &ThemeManager::themeChanged,
+                        this, &FilePicker::colorsChanged);
+                emit openRequested();
+                if (m_done)
                     return;
-                }
                 if (m_mode != QFileDialogOptions::Directory) {
                     for (auto *child : m_host->children()) {
                         if (child->inherits("QQuickFileDialogImpl")) {
-                            m_dialog->setProperty("form", QVariant::fromValue(child));
+                            m_fileForm = child;
+                            emit fileFormChanged();
                             break;
                         }
                     }
@@ -178,12 +205,15 @@ namespace WindowDialogs {
             Q_INVOKABLE bool directory(const QUrl &url) const { return QFileInfo(url.toLocalFile()).isDir(); }
             Q_INVOKABLE bool existingFile(const QUrl &url) const { return QFileInfo(url.toLocalFile()).isFile(); }
             Q_INVOKABLE void cancel() { finish({}); }
-            Q_INVOKABLE void selectFiles(const QList<QUrl> &urls) {
-                finish(urls, m_mode == QFileDialogOptions::Directory
-                                 ? 0 : m_dialog->property("filterIndex").toInt());
+            Q_INVOKABLE void selectFiles(const QList<QUrl> &urls, int filterIndex) {
+                finish(urls, filterIndex);
             }
 
         signals:
+            void openRequested();
+            void rejectRequested();
+            void fileFormChanged();
+            void colorsChanged();
             void finished();
 
         private:
@@ -271,8 +301,8 @@ namespace WindowDialogs {
                 m_selection.nameFilter = m_filters.value(filter < 0 ? 0 : filter);
                 if (m_native)
                     m_native->hide();
-                if (m_host && m_dialog && m_dialog->property("visible").toBool())
-                    QMetaObject::invokeMethod(m_dialog.get(), "reject");
+                if (m_dialog)
+                    emit rejectRequested();
                 if (m_host)
                     m_host->hide();
                 if (m_selection.paths.isEmpty())
@@ -300,6 +330,8 @@ namespace WindowDialogs {
             std::unique_ptr<QPlatformFileDialogHelper> m_native;
             std::unique_ptr<QQmlEngine> m_engine;
             std::unique_ptr<QQuickWindow> m_host;
+            PickerColors colors() const { return pickerColors(); }
+            QObject *m_fileForm = nullptr;
             std::unique_ptr<QObject> m_dialog;
             FileSelection m_selection;
             bool m_hadFocus = false;

@@ -13,11 +13,10 @@ FocusScope {
     readonly property font controlFont: ScreenControlStyle.controlFont
     required property string message
     readonly property point rootOrigin: Geometry.sceneOrigin(warning)
-    signal acknowledged()
     implicitWidth: 420
     implicitHeight: Math.max(108, Math.min(280, text.implicitHeight + 70))
-    Keys.onReturnPressed: warning.acknowledged()
-    Keys.onEnterPressed: warning.acknowledged()
+    Keys.onReturnPressed: warning.dialog.accept()
+    Keys.onEnterPressed: warning.dialog.accept()
 
     Rectangle { anchors.fill: parent; color: Theme.surfaceWindow }
     ColumnLayout {
@@ -51,7 +50,7 @@ FocusScope {
             underlyingColor: Theme.surfaceWindow
             minimumLabelWidth: 60
             focus: true
-            onClicked: warning.acknowledged()
+            onClicked: warning.dialog.accept()
         }
     }
 }

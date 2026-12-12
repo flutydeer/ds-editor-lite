@@ -53,9 +53,18 @@ void QuickFormDialog::setDescription(const QString &description) {
     emit formMetricsChanged();
 }
 
-QVariantMap QuickFormDialog::pageMargins() const {
-    return {{"left", m_margins.left()}, {"right", m_margins.right()},
-            {"top", m_margins.top()}, {"bottom", m_margins.bottom()}};
+void QuickFormDialog::attachForm(QQuickItem *pane, int buttonLayout) {
+    m_formPane = pane;
+    m_commandLayout = buttonLayout;
+}
+
+void QuickFormDialog::updateChrome(int footerHeight) {
+    m_footerHeight = footerHeight;
+    emit formMetricsChanged();
+}
+
+void QuickFormDialog::setContentMinimum(qreal width, qreal height) {
+    m_contentMinimum = {qCeil(width), qCeil(height)};
 }
 
 void QuickFormDialog::setFormMargins(const QMargins &margins) {
@@ -70,8 +79,10 @@ QQuickItem *QuickFormDialog::setFormSource(const QUrl &source, const QVariantMap
     if (source.isEmpty())
         return nullptr;
     ensureFormShell();
-    auto *pane = bodyItem()->property("formPane").value<QQuickItem *>();
-    m_form = createEditorSceneItem(*engine(), *pane, source, properties);
+    if (!m_formPane)
+        qFatal("The dialog form has no content pane");
+    m_contentMinimum = {0, 0};
+    m_form = createEditorSceneItem(*engine(), *m_formPane, source, properties);
     return m_form;
 }
 
@@ -96,8 +107,8 @@ int QuickFormDialog::defaultCommand() const {
 int QuickFormDialog::chromeHeight(int preferredWidth) const {
     const int windowWidth = preferredWidth >= 0 ? preferredWidth : qMax(width(), minimumWidth());
     const int headerHeight = m_summary.heightForWidth(qMax(1, windowWidth - 24), preferredWidth < 0);
-    const int footer = bodyItem() ? bodyItem()->property("commandAreaHeight").toInt() : 0;
-    return qRound(titleBarHeight()) + headerHeight + m_margins.top() + m_margins.bottom() + footer;
+    return qRound(titleBarHeight()) + headerHeight + m_margins.top() + m_margins.bottom() +
+           m_footerHeight;
 }
 
 void QuickFormDialog::resizeToFormHint() {

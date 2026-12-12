@@ -52,12 +52,11 @@ void ProjectImportConfigDialog::setPage(ProjectImportConfigPage *page, const QSi
     if (!page)
         return;
     page->setParent(this);
-    auto *form = setFormSource(QUrl(QStringLiteral("qrc:/ui/ProjectImportForm.qml")),
-                               {{"controller", QVariant::fromValue(page)},
+    setFormSource(QUrl(QStringLiteral("qrc:/ui/ProjectImportForm.qml")),
+                               {{"dialog", QVariant::fromValue(this)}, {"controller", QVariant::fromValue(page)},
                                 {"midi", qobject_cast<MidiConfigPage *>(page) != nullptr},
                                 {"batch", m_variant == Variant::BatchMidi}});
-    const auto formWidth = qCeil(form->property("minimumWidth").toReal());
-    const auto formHeight = qCeil(form->property("minimumHeight").toReal());
+    const auto [formWidth, formHeight] = contentMinimum();
     const int sideMargins = formMargins.left() + formMargins.right();
     const int chrome = chromeHeight();
     setMinimumSize({qMax(320, formWidth + sideMargins), formHeight + chrome});

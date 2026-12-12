@@ -35,13 +35,6 @@ namespace FillLyric {
         }
     } // namespace
 
-    QString QssParser::propertyValue(const QObject *view, const QString &propertyName) {
-        const auto list = view->property(propertyName.toUtf8()).toStringList();
-        if (list.size() < 2)
-            return {};
-        return list[1];
-    }
-
     QVector<QBrush> QssParser::parseBrushes(const QString &value, int count) {
         QVector<QBrush> result;
         if (value.isEmpty())

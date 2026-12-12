@@ -42,6 +42,7 @@ public slots:
     void accept() override;
 
 signals:
+    void promptFinished(bool naming);
     void presetsChanged();
     void sourceDragCanceled();
 

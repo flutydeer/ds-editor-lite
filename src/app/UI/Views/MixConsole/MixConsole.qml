@@ -19,7 +19,7 @@ Item {
     clip: true
 
     function stopScrolling() { wheel.stop(); strips.cancelFlick() }
-    MixerWheelInput { id: wheel; viewport: strips }
+    ScrollableViewport { id: wheel; viewport: strips; horizontalOnly: true }
     Rectangle { anchors.fill: parent; color: Theme.surfacePanel }
     ListView {
         id: strips
@@ -33,7 +33,6 @@ Item {
         clip: true
         keyNavigationEnabled: true
         activeFocusOnTab: true
-        onMovementStarted: wheel.stop()
         onContentXChanged: {
             syncBar()
             root.channels.repositionEditor()

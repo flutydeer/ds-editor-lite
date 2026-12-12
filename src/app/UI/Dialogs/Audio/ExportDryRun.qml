@@ -9,7 +9,6 @@ ExportForm {
     id: page
     required property var files
     required property var warnings
-    signal accepted()
     implicitWidth: 600
     implicitHeight: 400
     minimumContentWidth: 180
@@ -133,9 +132,9 @@ ExportForm {
             originRoot: page; rootOrigin: page.rootOrigin
             underlyingColor: Theme.surfaceWindow
             Layout.alignment: Qt.AlignRight
-            onClicked: page.accepted()
+            onClicked: page.dialog.accept()
         }
     }
-    Keys.onReturnPressed: page.accepted()
-    Keys.onEnterPressed: page.accepted()
+    Keys.onReturnPressed: page.dialog.accept()
+    Keys.onEnterPressed: page.dialog.accept()
 }

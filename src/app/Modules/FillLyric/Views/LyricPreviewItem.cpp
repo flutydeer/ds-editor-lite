@@ -9,11 +9,8 @@ namespace FillLyric {
         : LyricWrapView(ThemeManager::instance()->lyricStyleSheet(), std::move(languageContext),
                         g2pService, parent),
           m_notesCount(notesCount) {
-        if (auto *root = previewForm()) {
-            root->setProperty("showControls", true);
-            root->setProperty("foldText", tr("Fold Left"));
-            root->setProperty("countText", QStringLiteral("0/0"));
-        }
+        setFoldLeftText(tr("Fold Left"));
+        setCountText(QStringLiteral("0/0"));
         auto face = font();
         face.setPointSizeF(std::max(9.0, config.lyricExtFontSize));
         setFont(face);
@@ -21,13 +18,7 @@ namespace FillLyric {
         connect(this, &LyricWrapView::fontSizeChanged, this, &LyricPreviewItem::modifyOption);
     }
 
-    void LyricPreviewItem::setFoldLeftText(const QString &text) {
-        if (auto *root = previewForm())
-            root->setProperty("foldText", text);
-    }
-
     void LyricPreviewItem::onNotesCountChanged(int count) {
-        if (auto *root = previewForm())
-            root->setProperty("countText", QStringLiteral("%L1/%L2").arg(count).arg(*m_notesCount));
+        setCountText(QStringLiteral("%L1/%L2").arg(count).arg(*m_notesCount));
     }
 }

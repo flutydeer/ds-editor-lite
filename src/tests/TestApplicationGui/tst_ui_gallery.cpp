@@ -1446,7 +1446,7 @@ void ApplicationGuiTests::captureUiGallery() try {
             return item->objectName() == QStringLiteral("audioExportProgress");
         });
         QVERIFY(indicator);
-        QTRY_COMPARE(indicator->property("paintedValue").toReal(), dialog.progress());
+        QTRY_COMPARE(indicator->property("paintedPosition").toReal(), dialog.progress() / 100.);
         gallery.take(dialog, Module::Audio, title);
     };
     {

@@ -6,8 +6,9 @@ import DsEditor.Theme
 Item {
     id: pane
     anchors.fill: parent
-    property bool hasClip
-    readonly property alias editorSlot: editor
+    required property QtObject controller
+    readonly property bool hasClip: controller.hasClip
+    Component.onCompleted: controller.attachEditor(editor)
 
     Item {
         id: editor

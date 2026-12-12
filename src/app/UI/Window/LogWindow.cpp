@@ -241,7 +241,7 @@ bool LogWindow::event(QEvent *event) {
 void LogWindow::showEvent(QShowEvent *event) {
     QQuickView::showEvent(event);
     WindowFrameUtils::applyFrameEffects(*this);
-    QMetaObject::invokeMethod(rootObject(), "updateScrollPosition");
+    emit scrollRestoreRequested();
 }
 
 void LogWindow::closeEvent(QCloseEvent *event) {

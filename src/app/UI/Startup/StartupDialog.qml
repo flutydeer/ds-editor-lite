@@ -10,11 +10,11 @@ FocusScope {
     required property bool handoff
     required property bool confirmation
     required property url icon
-    required property string message
+    readonly property string message: controller.message
     required property var actionLabels
-    property string details
-    property bool recoveryVisible: false
-    property bool canEndPrimary: false
+    readonly property string details: controller.details
+    readonly property bool recoveryVisible: controller.recoveryVisible
+    readonly property bool canEndPrimary: controller.canEndPrimary
     implicitHeight: layout.implicitHeight
     focus: true
 

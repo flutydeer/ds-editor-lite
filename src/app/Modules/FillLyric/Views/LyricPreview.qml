@@ -10,11 +10,11 @@ FocusScope {
     id: root
     required property QtObject editor
     readonly property font controlFont: ScreenControlStyle.controlFont
-    property font gridFont: controlFont
+    readonly property font gridFont: editor.gridFont
     readonly property point rootOrigin: Geometry.screenOrigin(root, root.Window.contentItem, Qt.point(0, 0))
-    property bool showControls: false
-    property string foldText
-    property string countText
+    readonly property bool showControls: foldText.length > 0
+    readonly property string foldText: editor.foldText
+    readonly property string countText: editor.countText
     readonly property color surface: Theme.surfaceWindow
     Rectangle { anchors.fill: parent; color: root.surface }
 
@@ -48,6 +48,8 @@ FocusScope {
             objectName: "lyricGridViewport"
             x: 1; y: 1
             readonly property real rowLayoutWidth: Math.max(0, frame.width - bar.extent)
+            onRowLayoutWidthChanged: root.editor.setRowWidth(rowLayoutWidth)
+            Component.onCompleted: root.editor.attachGrid(gridViewport, pixels, rowLayoutWidth, pixels.paintOffset)
             width: Math.max(0, rowLayoutWidth - 2 * x)
             height: Math.max(0, parent.height - 2)
             clip: true

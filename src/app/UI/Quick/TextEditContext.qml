@@ -49,7 +49,7 @@ TextContextTarget {
     property Component menuComponent: Component {
         TextEditMenu {
             editor: context.editor
-            shortcuts: context.shortcuts
+            commandTarget: context
             step: context.step
             onOpened: context.popupWindow = contentItem.Window.window
             onAboutToHide: context.closing = true

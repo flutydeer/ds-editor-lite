@@ -106,7 +106,8 @@ Item {
                     objectName: "taskRowProgress"
                     width: parent.width
                     height: implicitHeight
-                    appearance: surface.appearance
+                    motionDuration: surface.appearance.motionDuration
+                    presented: surface.appearance.presented
                     originRoot: surface
                     range: row.taskRange
                     progressValue: row.taskProgress

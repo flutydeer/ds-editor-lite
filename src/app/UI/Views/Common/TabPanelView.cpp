@@ -32,9 +32,8 @@ TabPanelView::TabPanelView(AppGlobal::PanelType type, QObject *parent)
     if (!m_quickContent)
         qFatal("%s", qPrintable(component.errorString()));
     m_quickContent->setParent(this);
-    auto *headerSlot = m_quickContent->property("headerSlot").value<QQuickItem *>();
-    m_pageSlot = m_quickContent->property("pageSlot").value<QQuickItem *>();
-    m_tabPanelTitleBar->attachQuickPresentation(headerSlot);
+    if (!m_pageSlot)
+        qFatal("Missing panel page");
     const auto *header = m_tabPanelTitleBar->quickContent();
     connect(header, &QQuickItem::implicitHeightChanged, this, &TabPanelView::layoutHintsChanged);
     connect(header, &QQuickItem::implicitWidthChanged, this, &TabPanelView::layoutHintsChanged);
@@ -42,6 +41,11 @@ TabPanelView::TabPanelView(AppGlobal::PanelType type, QObject *parent)
     connect(m_tabPanelTitleBar, &TabPanelTitleBar::currentChanged, this, &TabPanelView::selectPage);
     connect(m_tabPanelTitleBar, &TabPanelTitleBar::detachRequested, this,
             &TabPanelView::detachRequested);
+}
+
+void TabPanelView::attachPanes(QQuickItem *header, QQuickItem *page) {
+    m_pageSlot = page;
+    m_tabPanelTitleBar->attachQuickPresentation(header);
 }
 
 TabPanelView::~TabPanelView() {

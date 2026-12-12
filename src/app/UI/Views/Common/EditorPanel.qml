@@ -8,8 +8,7 @@ Rectangle {
     radius: 6
     required property QtObject controller
     color: Theme.surfacePanel
-    readonly property alias headerSlot: header
-    readonly property alias pageSlot: page
+    Component.onCompleted: controller.attachPanes(header, page)
 
     Rectangle {
         anchors.fill: parent

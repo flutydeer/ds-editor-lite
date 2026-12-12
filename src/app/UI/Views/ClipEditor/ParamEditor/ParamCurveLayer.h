@@ -2,7 +2,7 @@
 #define PARAMCURVELAYER_H
 
 #include "Interface/IAtomicAction.h"
-#include "UI/Views/ClipEditor/CurveTransform/CurveTransformSession.h"
+#include "UI/Views/ClipEditor/CurveTransform/CurveTransformOverlay.h"
 #include "UI/Views/ClipEditor/DrawCurveEditUtils.h"
 #include <lite/ProjectModel/AppModel/DrawCurve.h>
 #include <QRectF>
@@ -128,14 +128,9 @@ private:
     void transformPress(const QPointF &position, Qt::MouseButton button);
     void transformMove(const QPointF &position);
     void transformRelease(const QPointF &position, Qt::MouseButton button);
-    void resetCurveTransformBoundaryDrag();
     void updateCurveTransformCursor(const QPointF &itemPos);
     void setCurveTransformHover(int boundaryIndex);
-    [[nodiscard]] QRectF curveTransformFactorHandleRect() const;
-    [[nodiscard]] QVector<double> curveTransformBoundaryPositions() const;
-    [[nodiscard]] CurveTransform::Boundary curveTransformBoundaryAt(int index) const;
-    [[nodiscard]] int curveTransformBoundaryIndexAt(double itemX) const;
-    [[nodiscard]] bool curveTransformVerticalDragAreaContains(const QPointF &itemPos) const;
+    [[nodiscard]] CurveTransform::Overlay transformOverlay() const;
     bool m_showDebugInfo = false;
 
     using StrokeMode = DrawCurveEditUtils::StrokeMode;
@@ -159,13 +154,8 @@ private:
     std::optional<CurveTransform::Kind> m_curveTransformKind;
     CurveTransform::Config m_curveTransformConfig;
     CurveTransform::Session m_curveTransform;
-    bool m_transformBoundaryDragging = false;
-    bool m_transformBoundaryResolved = false;
-    int m_transformBoundaryInitialIndex = -1;
-    CurveTransform::Boundary m_transformBoundary = CurveTransform::Boundary::None;
-    QPointF m_transformDragStartItemPos;
+    CurveTransform::BoundaryDrag m_boundaryDrag;
     QPointF m_transformDragStartScenePos;
-    QVector<double> m_transformBoundaryStartPositions;
     int m_curveTransformHoveredBoundary = -1;
 
     [[nodiscard]] double valueToItemY(double value) const;

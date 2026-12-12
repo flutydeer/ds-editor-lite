@@ -18,11 +18,7 @@ ExtractPitchParamDialog::ExtractPitchParamDialog(const QList<AudioClip *> &clips
     setFormSource(QUrl(QStringLiteral("qrc:/ui/PitchSourceList.qml")),
                   {{"controller", QVariant::fromValue(this)}, {"labels", labels}});
     fitToForm();
-    setMinimumHeight(chromeHeight() + formItem()->property("rowHeight").toInt());
-    connect(this, &QuickFormDialog::rejected, this, [this] {
-        formItem()->setProperty("currentIndex", -1);
-        selectSource(-1);
-    });
+    setMinimumHeight(chromeHeight() + contentMinimum().height());
 }
 
 ExtractPitchParamDialog::~ExtractPitchParamDialog() {

@@ -10,6 +10,7 @@ class QWheelEvent;
 
 class TrackListView final : public QObject {
     Q_OBJECT
+    Q_PROPERTY(QList<QColor> trackColors READ trackColors NOTIFY paletteChanged)
 public:
     explicit TrackListView(QObject *parent = nullptr);
     ~TrackListView() override;
@@ -27,8 +28,11 @@ public:
     void setScrollOffset(qreal offset);
     void setRowHeight(qreal height);
     bool moveTrackRow(int from, int to);
+    Q_INVOKABLE void setTrackMenuVisible(bool visible) { m_trackMenuVisible = visible; }
     Q_INVOKABLE void restoreSingerFocus(QQuickItem *opener);
 signals:
+    void menuRequested(TrackControlView *track, QPointF position);
+    void paletteChanged();
     void currentRowChanged(int row);
     void scrollOffsetChanged(qreal value);
     void wheelVerScale(QWheelEvent *event);
@@ -41,10 +45,11 @@ private:
     bool routeWheel(QWheelEvent *event);
     bool openContextMenu(bool keyboard, const QPointF &position);
     void watchQuickPresentation(QQuickWindow *window);
-    void updateStyle();
+    QList<QColor> trackColors() const;
     void retranslate();
     TrackListModel *m_model;
     QQuickItem *m_root = nullptr;
+    bool m_trackMenuVisible = false;
     QPointer<QQuickWindow> m_presentationWindow;
     SingletonRegistry::Context m_context;
 };

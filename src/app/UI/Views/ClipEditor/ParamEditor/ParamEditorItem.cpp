@@ -2,7 +2,6 @@
 #include "UI/Views/Common/EditorContextMenuPresenter.h"
 
 #include "SpeakerMixEditorView.h"
-#include "UI/Utils/ScreenTextImage.h"
 #include "UI/Views/ClipEditor/ClipEditorGlobal.h"
 #include "UI/Views/ClipEditor/AnchorEditor/AnchorEditUtils.h"
 #include "UI/Views/Common/EditorPenController.h"
@@ -26,61 +25,12 @@
 #include <QKeyEvent>
 #include <QMouseEvent>
 #include <QPainter>
-#include <QPainterPath>
 #include <QQuickWindow>
 #include <QStyleHints>
 #include <QWheelEvent>
 
 #include <algorithm>
 #include <cmath>
-
-namespace {
-    qreal rasterScale(const QQuickWindow *window) {
-        // The scene graph uses float coordinates. Keep an effectively integral DPR
-        // on the same raster path as the native cosmetic and dashed pens.
-        return window ? qreal(float(window->effectiveDevicePixelRatio())) : 1.0;
-    }
-}
-
-class ParamPlaybackLine final : public QQuickPaintedItem {
-public:
-    ParamPlaybackLine(Qt::PenStyle style, QQuickItem *parent)
-        : QQuickPaintedItem(parent), m_style(style) {
-        setAntialiasing(true);
-        setWidth(4);
-        setAcceptedMouseButtons(Qt::NoButton);
-    }
-
-    void setLine(double position, double extent, const QColor &color, const QPointF &phase) {
-        setHeight(extent);
-        const auto dpr = rasterScale(window());
-        const auto origin = (std::floor(position * dpr) - 2) / dpr;
-        setX(origin);
-        const QPointF start(position - origin + phase.x() / dpr, phase.y() / dpr);
-        if (m_start != start || m_color != color) {
-            m_start = start;
-            m_color = color;
-            update();
-        }
-    }
-
-    void paint(QPainter *painter) override {
-        painter->setRenderHint(QPainter::Antialiasing);
-        painter->setPen(QPen(m_color, 1.0, m_style));
-        const auto dpr = rasterScale(window());
-        const auto matrix = painter->deviceTransform();
-        if (matrix.m11() > 0 && matrix.m22() > 0 &&
-            (!qFuzzyCompare(float(matrix.m11()), float(dpr)) ||
-             !qFuzzyCompare(float(matrix.m22()), float(dpr))))
-            painter->scale(dpr / matrix.m11(), dpr / matrix.m22());
-        painter->drawLine(QLineF(m_start, m_start + QPointF(0, height())));
-    }
-
-private:
-    const Qt::PenStyle m_style;
-    QColor m_color;
-    QPointF m_start;
-};
 
 ParamCurveModel::ParamCurveModel(const ParamProperties &properties, bool background,
                                  QObject *parent)
@@ -219,7 +169,7 @@ void ParamEditorItem::setCanvasFont(const QFont &font) {
 }
 
 void ParamEditorItem::setWindowOrigin(const QPointF &position) {
-    const auto dpr = rasterScale(window());
+    const auto dpr = ParamEditorRaster::scale(window());
     const auto pixels = position * dpr;
     const auto phase = pixels - QPointF(qRound(pixels.x()), qRound(pixels.y()));
     if (m_pixelPhase == phase)
@@ -247,12 +197,11 @@ void ParamEditorItem::updatePolish() {
         return;
     const SingletonRegistry::Scope scope(m_context);
     m_drawingDirty = false;
-    m_transformLabel = {};
-    QPicture drawing;
-    QPainter painter(&drawing);
+    ParamEditorRaster next;
+    QPainter painter(&next.curves);
     painter.setFont(m_font);
     painter.setRenderHint(QPainter::Antialiasing);
-    const auto dpr = rasterScale(window());
+    const auto dpr = ParamEditorRaster::scale(window());
     if (m_backgroundParam != ParamInfo::Unknown) {
         painter.save();
         m_background->draw(&painter, dpr);
@@ -260,71 +209,20 @@ void ParamEditorItem::updatePolish() {
     }
     if (!m_speakerMixMode) {
         painter.save();
-        m_foreground->draw(&painter, dpr, &m_transformLabel);
+        m_foreground->draw(&painter, dpr, &next.label);
         painter.restore();
     }
     painter.end();
-    m_drawing = std::move(drawing);
-    m_anchors = QPicture();
     if (!m_speakerMixMode) {
-        QPainter anchors(&m_anchors);
+        QPainter anchors(&next.anchors);
         drawAnchors(&anchors, dpr);
     }
+    m_raster = std::move(next);
 }
 
 void ParamEditorItem::paint(QPainter *painter) {
-    // A Quick texture rounds each dimension independently at fractional scale.
-    const auto dpr = rasterScale(window());
-    const auto matrix = painter->deviceTransform();
-    if (matrix.m11() > 0 && matrix.m22() > 0)
-        painter->scale(dpr / matrix.m11(), dpr / matrix.m22());
-    const auto bounds = boundingRect();
-    const auto physicalPaintTransform = painter->worldTransform();
-    const auto radius = std::min({6.0, bounds.width(), bounds.height()});
-    const auto right = bounds.right() + m_pixelPhase.x() / dpr;
-    const auto bottom = bounds.bottom() + m_pixelPhase.y() / dpr;
-    QPainterPath backdrop;
-    backdrop.moveTo(0, 0);
-    backdrop.lineTo(bounds.width(), 0);
-    backdrop.lineTo(bounds.width(), bottom - radius);
-    backdrop.lineTo(right, bottom - radius);
-    backdrop.arcTo(right - 2 * radius, bottom - 2 * radius, 2 * radius, 2 * radius, 0, -90);
-    backdrop.lineTo(right - radius, bounds.height());
-    backdrop.lineTo(0, bounds.height());
-    backdrop.closeSubpath();
-    painter->fillPath(backdrop, m_canvasColor);
-    painter->translate(m_pixelPhase / dpr);
-    painter->drawPicture(QPointF(), m_drawing);
-    if (!m_transformLabel.text.isEmpty()) {
-        painter->setFont(m_font);
-        painter->setPen(m_transformLabel.color);
-        ScreenTextImage::drawText(*painter, m_transformLabel.bounds, Qt::AlignCenter,
-                                  m_transformLabel.text);
-    }
-    if (!m_anchors.isNull())
-        painter->drawPicture(QPointF(), m_anchors);
-    if (!m_pixelPhase.isNull()) {
-        // A rounded offscreen texture can contain part of the adjacent panel border.
-        // Keep that coverage transparent when the two surfaces are composed.
-        const QRectF pixels(QPointF(), QSizeF(qRound(width() * dpr), qRound(height() * dpr)) / dpr);
-        const auto aligned = bounds.translated(m_pixelPhase / dpr);
-        painter->save();
-        painter->setWorldTransform(physicalPaintTransform);
-        painter->setCompositionMode(QPainter::CompositionMode_DestinationOut);
-        if (aligned.right() < pixels.right())
-            painter->fillRect(
-                QRectF(aligned.right(), 0, pixels.right() - aligned.right(), pixels.height()),
-                Qt::black);
-        if (aligned.bottom() < pixels.bottom())
-            painter->fillRect(
-                QRectF(0, aligned.bottom(), pixels.width(), pixels.bottom() - aligned.bottom()),
-                Qt::black);
-        if (aligned.left() > 0)
-            painter->fillRect(QRectF(0, 0, aligned.left(), pixels.height()), Qt::black);
-        if (aligned.top() > 0)
-            painter->fillRect(QRectF(0, 0, pixels.width(), aligned.top()), Qt::black);
-        painter->restore();
-    }
+    m_raster.paint(painter, boundingRect(), ParamEditorRaster::scale(window()), m_pixelPhase,
+                   m_canvasColor, m_font);
 }
 
 double ParamEditorItem::pixelsPerTick() const {

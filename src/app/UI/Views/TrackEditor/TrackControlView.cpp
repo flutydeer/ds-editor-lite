@@ -11,7 +11,6 @@
 #include "UI/Dialogs/SpeakerMix/SpeakerMixDialog.h"
 #include "UI/Utils/AppColorPalette.h"
 #include "UI/Utils/SpeakerMixDisplayUtils.h"
-#include "UI/Utils/QuickMenuActions.h"
 #include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include "Utils/UiLanguageManager.h"
 #include <lite/GUI/Controls/LevelMeterViewModel.h>
@@ -239,6 +238,10 @@ SingerMenuActions *TrackControlView::singerActions() {
         m_singers = new SingerMenuActions(this);
         ObjectContext::connect(m_singers, &SingerMenuActions::currentTextChanged, this,
                                [this] { selectSinger(); });
+        ObjectContext::connect(m_singers, &SingerMenuActions::presetSelected, this,
+                               &TrackControlView::onPresetApplied);
+        ObjectContext::connect(m_singers, &SingerMenuActions::managePresetsRequested, this,
+                               &TrackControlView::onManagePresetsAction);
         ObjectContext::connect(m_singers, &SingerMenuActions::itemsPopulated, this,
                                [this] { refreshSingerComboPresentation(); });
         if (singerAvailable())
@@ -265,7 +268,7 @@ void TrackControlView::refreshSingerComboPresentation() {
     emit singerMenuInvalidated();
 }
 
-QVariantList TrackControlView::singerMenu() {
+QList<QuickMenuEntry> TrackControlView::singerMenu() {
     return quickMenuActions(*singerActions()->mainMenu());
 }
 
@@ -302,38 +305,11 @@ void TrackControlView::populatePresetMenus() {
     if (!m_singers)
         return;
 
-    m_singers->clearInjectedActions();
     const auto sourcePreset = m_track ? SpeakerMixPresetStore::sourcePresetForData(
                                             m_track->singerInfo(), m_track->speakerMixData())
                                       : std::optional<SpeakerMixPreset>();
-    QAction *checkedPresetAction = nullptr;
-    const auto packages = packageManager->installedPackages().successfulPackages;
-    for (const auto &package : packages) {
-        for (const auto &singerInfo : package.singers()) {
-            if (singerInfo.speakers().size() < 2 || !m_singers->groupMenuForSinger(singerInfo))
-                continue;
-
-            m_singers->addInjectedSeparatorToSinger(singerInfo);
-            const auto presets = SpeakerMixPresetStore::presetsForSinger(singerInfo);
-            for (const auto &preset : presets) {
-                const auto action = m_singers->addInjectedActionToSinger(singerInfo, preset.name);
-                if (!action)
-                    continue;
-                if (sourcePreset && preset.id == sourcePreset->id)
-                    checkedPresetAction = action;
-                connect(action, &QAction::triggered, this,
-                        [this, presetId = preset.id] { onPresetApplied(presetId); });
-            }
-
-            m_singers->addInjectedSeparatorToSinger(singerInfo);
-            if (const auto action =
-                    m_singers->addInjectedActionToSinger(singerInfo, tr("Manage mix presets..."))) {
-                connect(action, &QAction::triggered, this,
-                        [this, singerInfo] { onManagePresetsAction(singerInfo); });
-            }
-        }
-    }
-    m_singers->setCheckedInjectedAction(checkedPresetAction);
+    m_singers->refreshPresets(sourcePreset ? sourcePreset->id : QString(),
+                              tr("Manage mix presets..."));
 }
 
 void TrackControlView::onPresetApplied(const QString &presetId) {

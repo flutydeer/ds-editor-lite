@@ -12,7 +12,6 @@ public:
     explicit AboutDialog(WindowDialogs::Owner parent = nullptr);
 
 protected:
-    void showEvent(QShowEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
 
 private:

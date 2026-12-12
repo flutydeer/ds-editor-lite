@@ -86,8 +86,6 @@ PianoRollView::PianoRollView(QObject *parent)
     m_quick->content->setFlag(QQuickItem::ItemIsFocusScope);
     m_quick->content->setClip(true);
     m_quick->content->setImplicitHeight(minimumHeight());
-    m_quick->hint->setProperty("horizontalAlignment",
-                               QVariant::fromValue(Qt::Alignment(Qt::AlignHCenter)));
     editorViewController->registerInteractionArea(m_quick->content, AppGlobal::ClipEditor,
                                                   EditorInteraction::Target::PianoRoll);
     bindEditorCanvasDiagnostics(*m_canvas, QStringLiteral("PianoRollRhi"));
@@ -256,11 +254,10 @@ void PianoRollView::refreshQuickAppearance() const {
     m_quick->content->setColor(background.isValid() ? background
                                                    : QGuiApplication::palette().window().color());
     m_quick->divider->setColor(theme->semanticColor(ThemeToken::BorderSubtle));
-    m_quick->hint->setProperty("text", tr("Select a singing clip to edit"));
     const auto font = QGuiApplication::font();
-    m_quick->hint->setProperty("labelFont", font);
-    m_quick->hint->setProperty(
-        "color", theme->semanticColor(ThemeToken::ControlForegroundDisabled));
+    m_quick->hint->setLabel(tr("Select a singing clip to edit"), font,
+                            theme->semanticColor(ThemeToken::ControlForegroundDisabled),
+                            Qt::AlignHCenter);
     m_phonemeView->setLaneFont(font);
     for (auto *lane : {m_timeLane, m_tempoLane, m_timeSignatureLane, m_timeLaneHeader,
                        m_tempoLaneHeader, m_timeSignatureLaneHeader})

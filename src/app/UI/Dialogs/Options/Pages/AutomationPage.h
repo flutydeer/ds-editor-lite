@@ -6,15 +6,39 @@
 #include <QSet>
 #include <optional>
 
+struct ToolPermission {
+    Q_GADGET
+    Q_PROPERTY(QString id MEMBER id)
+    Q_PROPERTY(bool intrinsic MEMBER intrinsic)
+public:
+    QString id;
+    bool intrinsic = false;
+
+    bool operator==(const ToolPermission &) const = default;
+};
+
+struct ToolPermissionGroup {
+    Q_GADGET
+    Q_PROPERTY(QString id MEMBER id)
+    Q_PROPERTY(QString name MEMBER name)
+    Q_PROPERTY(QList<ToolPermission> tools MEMBER tools)
+    Q_PROPERTY(int editable MEMBER editable)
+public:
+    QString id;
+    QString name;
+    QList<ToolPermission> tools;
+    int editable = 0;
+};
+
 class AutomationPage final : public OptionPageModel {
     Q_OBJECT
-    Q_PROPERTY(QVariantList groups READ groups NOTIFY labelsChanged)
+    Q_PROPERTY(QList<ToolPermissionGroup> groups READ groups NOTIFY labelsChanged)
 public:
     explicit AutomationPage(AppOptionsDialog *host);
     void setCustomPermissionOperationIds(QStringList ids);
     OptionValues values() const override;
     OptionValues choices() const override;
-    QVariantList groups() const;
+    QList<ToolPermissionGroup> groups() const;
     bool commit(Setting::Key key, const QVariant &value) override;
     Q_INVOKABLE bool setToolEnabled(const QString &id, bool enabled);
     Q_INVOKABLE bool setGroupEnabled(const QString &category, bool enabled);

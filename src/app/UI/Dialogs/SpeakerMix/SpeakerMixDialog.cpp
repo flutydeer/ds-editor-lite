@@ -23,20 +23,14 @@ SpeakerMixDialog::SpeakerMixDialog(const SingerInfo &singerInfo, const SpeakerMi
     for (const auto &speaker : singerInfo.speakers())
         m_speakerIds.append(speaker.id());
     auto *bar = new SpeakerMixBar;
+    bar->setParent(this);
     m_mixList = new SpeakerMixList(singerInfo.speakers(), *bar, this);
     applySpeakerMixDataToUi(mixData);
     reloadPresets(mixData.sourcePresetId);
 
-    auto *form = setFormSource(QUrl(QStringLiteral("qrc:/ui/SpeakerMixForm.qml")),
+    setFormSource(QUrl(QStringLiteral("qrc:/ui/SpeakerMixForm.qml")),
                                {{"editor", QVariant::fromValue(this)},
-                                {"sources", QVariant::fromValue(m_mixList)}});
-    auto *slot = form->property("mixBarSlot").value<QQuickItem *>();
-    bar->setParent(slot);
-    bar->setParentItem(slot);
-    const auto resizeBar = [bar, slot] { bar->setSize(slot->size()); };
-    connect(slot, &QQuickItem::widthChanged, bar, resizeBar);
-    connect(slot, &QQuickItem::heightChanged, bar, resizeBar);
-    resizeBar();
+                                {"sources", QVariant::fromValue(m_mixList)}, {"mixBar", QVariant::fromValue(bar)}});
     fitToForm();
 }
 
@@ -195,7 +189,7 @@ void SpeakerMixDialog::openPresetPrompt(const QString &message, bool naming,
             if (answer)
                 confirmed(*answer);
             requestActivate();
-            QMetaObject::invokeMethod(formItem(), "restorePromptFocus", Q_ARG(bool, naming));
+            emit promptFinished(naming);
         }, QStringLiteral("mix"));
 }
 

@@ -13,7 +13,7 @@ class TimelineMarkerEditor : public QObject, public IAnimatable {
     Q_OBJECT
     Q_PROPERTY(bool isTempo READ isTempo CONSTANT)
     Q_PROPERTY(QString numberText READ numberText NOTIFY valuesChanged)
-    Q_PROPERTY(QVariantList denominators READ denominators NOTIFY valuesChanged)
+    Q_PROPERTY(QStringList denominators READ denominators NOTIFY valuesChanged)
     Q_PROPERTY(int denominatorIndex READ denominatorIndex NOTIFY valuesChanged)
     Q_PROPERTY(QString tapText READ tapText NOTIFY tapChanged)
     Q_PROPERTY(qreal tapProgress READ tapProgress NOTIFY tapChanged)
@@ -47,7 +47,7 @@ public:
     }
 
     QString numberText() const;
-    QVariantList denominators() const;
+    QStringList denominators() const;
     int denominatorIndex() const;
     QString tapText() const;
 

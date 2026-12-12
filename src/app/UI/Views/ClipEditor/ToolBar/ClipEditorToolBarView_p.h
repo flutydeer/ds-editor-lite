@@ -1,6 +1,8 @@
 #pragma once
 
 #include "Automation/LanguageRepair.h"
+#include "UI/Utils/QuickMenuActions.h"
+#include "ClipEditorToolBarLayout.h"
 #include "UI/Views/ClipEditor/ClipEditorGlobal.h"
 #include <lite/Core/SingletonRegistry.h>
 #include <QObject>
@@ -21,7 +23,7 @@ class QWindow;
 
 class ClipEditorToolBarViewPrivate final : public QObject {
     Q_OBJECT
-    Q_PROPERTY(QVariantList controls READ controls NOTIFY languageChanged)
+    Q_PROPERTY(QList<ClipToolBar::ControlSpec> controls READ controls NOTIFY languageChanged)
     Q_PROPERTY(QStringList quantizes READ quantizes NOTIFY languageChanged)
     Q_PROPERTY(QString clipName READ clipName NOTIFY clipNameChanged)
     Q_PROPERTY(QString singerLabel READ singerLabel NOTIFY singerChanged)
@@ -30,11 +32,12 @@ class ClipEditorToolBarViewPrivate final : public QObject {
     Q_PROPERTY(int quantizeIndex READ quantizeIndex NOTIFY quantizeChanged)
     Q_PROPERTY(bool pageTurning READ pageTurning NOTIFY pageTurnChanged)
     Q_PROPERTY(bool pageTurnAvailable READ pageTurnAvailable NOTIFY pageTurnChanged)
-    Q_PROPERTY(QVariantMap layout READ layout NOTIFY layoutChanged)
+    Q_PROPERTY(ClipToolBar::Layout layout READ layout NOTIFY layoutChanged)
 public:
     explicit ClipEditorToolBarViewPrivate(ClipEditorToolBarView *owner);
     ~ClipEditorToolBarViewPrivate() override;
     void setClip(Clip *clip);
+    void measure();
     void arrange();
     void updateShortcuts();
     void bindShortcuts(QWindow *window);
@@ -45,7 +48,7 @@ public:
         return int(m_editMode);
     }
 
-    QVariantList controls() const;
+    QList<ClipToolBar::ControlSpec> controls() const;
     QStringList quantizes() const;
     int quantizeIndex() const;
     bool pageTurning() const;
@@ -54,14 +57,14 @@ public:
     QString singerLabel() const;
     bool singerAvailable() const;
 
-    const QVariantMap &layout() const {
+    const ClipToolBar::Layout &layout() const {
         return m_layout;
     }
 
     Q_INVOKABLE void activate(int index);
     Q_INVOKABLE void chooseQuantize(int index);
     Q_INVOKABLE void rename(QQuickItem *item, bool leftRounded, bool rightRounded);
-    Q_INVOKABLE QVariantList singerEntries();
+    Q_INVOKABLE QList<QuickMenuEntry> singerEntries();
     Q_INVOKABLE void showHint(QQuickItem *source, const QString &title, const QString &description,
                               const QString &key);
     Q_INVOKABLE void cancelHint(QQuickItem *source);
@@ -108,5 +111,6 @@ private:
     SingerMenuActions *m_cbSinger;
     ToolTipFilter *m_hint;
     QList<QPointer<QShortcut>> m_shortcuts;
-    QVariantMap m_layout;
+    ClipToolBar::Measurements m_measurements;
+    ClipToolBar::Layout m_layout;
 };

@@ -36,11 +36,10 @@ namespace TestSupport::ClipBar {
     }
 
     inline QQuickItem *control(ClipEditorToolBarView &host, const QString &name) {
-        const auto controls =
-            host.quickContent() ? host.quickContent()->property("specs").toList() : QVariantList{};
-        for (qsizetype i = 0; i < controls.size(); ++i)
-            if (controls[i].toMap().value("name").toString() == name)
-                return byIndex(host, "itemAt", int(i));
+        for (int i = 0; auto *item = byIndex(host, "itemAt", i); ++i) {
+            if (item->objectName() == name)
+                return item;
+        }
         return nullptr;
     }
 

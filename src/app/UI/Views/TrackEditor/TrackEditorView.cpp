@@ -345,9 +345,6 @@ void TrackEditorView::layoutQuickPresentation() {
     const auto bodyHeight = qMax<qreal>(0, height - (row - panelInset));
     place(m_trackListView->rootObject(), panelInset, row, leftWidth, bodyHeight, true);
     place(m_canvas, right, row, rightWidth, bodyHeight, true);
-    for (auto *item : {m_trackListView->rootObject(), m_trackListHeader->rootObject()}) {
-        item->setProperty("windowOrigin", quickItemWindowOrigin(*item));
-    }
     for (auto *lane : {m_timeLane, m_tempoLane, m_timeSignatureLane, m_timeLaneHeader,
                        m_tempoLaneHeader, m_timeSignatureLaneHeader}) {
         lane->syncRasterPhase();

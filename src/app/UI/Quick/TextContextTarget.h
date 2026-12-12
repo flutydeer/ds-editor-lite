@@ -3,14 +3,13 @@
 #include <QObject>
 #include <QPointer>
 #include <QQuickItem>
-#include <QVariantMap>
+#include <QKeySequence>
 #include <QWindow>
 
 class TextContextTarget : public QObject {
     Q_OBJECT
     Q_PROPERTY(QQuickItem *editor READ editor WRITE setEditor NOTIFY editorChanged REQUIRED)
     Q_PROPERTY(QQuickItem *hitArea READ hitArea WRITE setHitArea NOTIFY hitAreaChanged)
-    Q_PROPERTY(QVariantMap shortcuts READ shortcuts CONSTANT)
 
 public:
     using QObject::QObject;
@@ -19,7 +18,7 @@ public:
     void setEditor(QQuickItem *editor);
     QQuickItem *hitArea() const { return m_hitArea; }
     void setHitArea(QQuickItem *hitArea);
-    QVariantMap shortcuts() const;
+    Q_INVOKABLE QString shortcut(QKeySequence::StandardKey key) const;
     Q_INVOKABLE bool popupHasFocus(QWindow *popup) const;
     Q_INVOKABLE bool restoreEditorFocus(QWindow *popup, bool commandSelected);
 

@@ -14,7 +14,7 @@ class GpuInfo;
 class AppOptionsDialog final : public QuickDialogWindow {
     Q_OBJECT
     Q_PROPERTY(int currentPage READ currentPage WRITE setCurrentPage NOTIFY currentPageChanged)
-    Q_PROPERTY(QVariantList nativePages READ nativePages NOTIFY currentPageChanged)
+    Q_PROPERTY(QList<QObject *> nativePages READ nativePages NOTIFY currentPageChanged)
     Q_PROPERTY(QStringList pageNames READ pageNames NOTIFY pageNamesChanged)
     Q_PROPERTY(qreal animationScale READ animationScale NOTIFY animationScaleChanged)
     Q_PROPERTY(QFont controlFont READ controlFont NOTIFY appearanceChanged)
@@ -31,7 +31,7 @@ public:
     }
 
     void setCurrentPage(int page);
-    QVariantList nativePages() const;
+    QList<QObject *> nativePages() const;
     QStringList pageNames() const;
     QFont controlFont() const;
     Q_INVOKABLE int categoryContentHeight(const QString &text, const QFont &font,
@@ -39,6 +39,8 @@ public:
     qreal animationScale() const;
 
 signals:
+    void searchRequested();
+    void cancelRequested();
     void currentPageChanged();
     void pageNamesChanged();
     void appearanceChanged();

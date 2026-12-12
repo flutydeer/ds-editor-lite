@@ -7,7 +7,7 @@
 
 #include <QPointer>
 #include <QTimer>
-#include <QPropertyAnimation>
+#include <QVariantAnimation>
 
 class QQuickWindow;
 class QWindow;
@@ -48,8 +48,8 @@ private:
     QPointer<QQuickWindow> m_toastWindow;
     Queue<QString> m_queue;
     QTimer m_keepOnScreenTimer;
-    QPropertyAnimation m_opacityAnimation;
-    QPropertyAnimation m_posAnimation;
+    QVariantAnimation m_opacityAnimation;
+    QVariantAnimation m_posAnimation;
     bool m_hiding = false;
 };
 

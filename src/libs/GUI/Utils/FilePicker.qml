@@ -8,8 +8,7 @@ Dialogs.FileDialog {
     required property QtObject browser
     required property bool saving
     required property bool multiple
-    required property var fallbackColors
-    property FileDialogImpl form: null
+    readonly property FileDialogImpl form: browser.fileForm
     readonly property Item nameField: form?.FileDialogImpl.fileNameTextField ?? null
     readonly property Item locationField: form?.FileDialogImpl.breadcrumbBar?.textField ?? null
     property url initialFile
@@ -33,11 +32,11 @@ Dialogs.FileDialog {
             if (browser.existingFile(pendingSave))
                 overwrite.open()
             else
-                browser.selectFiles([pendingSave])
+                browser.selectFiles([pendingSave], picker.filterIndex)
         } else if (multiple)
-            browser.selectFiles(selection.acceptedFiles(selectedFiles))
+            browser.selectFiles(selection.acceptedFiles(selectedFiles), picker.filterIndex)
         else
-            browser.selectFiles([selectedFile])
+            browser.selectFiles([selectedFile], picker.filterIndex)
     }
     FileListSelection {
         id: selection
@@ -82,15 +81,11 @@ Dialogs.FileDialog {
         buttons: Dialogs.MessageDialog.Yes | Dialogs.MessageDialog.No
         text: qsTranslate("QFileDialog", "%1 already exists.\nDo you want to replace it?")
                   .arg(picker.browser.localPath(picker.pendingSave))
-        onAccepted: picker.browser.selectFiles([picker.pendingSave])
+        onAccepted: picker.browser.selectFiles([picker.pendingSave], picker.filterIndex)
         onRejected: Qt.callLater(() => {
             picker.selectedFile = picker.pendingSave
             picker.open()
         })
     }
-    PickerAppearance {
-        colors: picker.fallbackColors
-        window: picker.parentWindow
-        fillWindow: true
-    }
+    PickerAppearance { dialog: picker }
 }

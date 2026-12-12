@@ -531,7 +531,7 @@ namespace {
         // separate stacking layer above the dialog we want to capture.
         backdrop.setFlags(Qt::Window | Qt::FramelessWindowHint | Qt::WindowDoesNotAcceptFocus |
                           Qt::NoDropShadowWindowHint);
-        backdrop.setProperty("_q_showWithoutActivating", true);
+        WindowFrameUtils::setShowWithoutActivating(backdrop);
         backdrop.setColor(qEnvironmentVariable("LITE_CAPTURE_THEME") == QStringLiteral("light")
                              ? QColor(244, 244, 244)
                              : QColor(30, 30, 30));

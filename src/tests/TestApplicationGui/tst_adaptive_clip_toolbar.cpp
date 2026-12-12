@@ -148,7 +148,12 @@ namespace {
         return 1;
     }
 
-    void verifyGroupAnchors(ClipEditorToolBarView &toolbar, const QList<QQuickItem *> &items) {
+    bool appliesToClip(int clipState, const QString &name) {
+        return clipState == 0 || (clipState == 1 && name == "leClipName");
+    }
+
+    void verifyGroupAnchors(ClipEditorToolBarView &toolbar, const QList<QQuickItem *> &items,
+                            int clipState = 0) {
         for (int group = 0; group < 4; ++group) {
             auto *more = Bar::more(toolbar, group);
             QVERIFY(more);
@@ -158,7 +163,7 @@ namespace {
             qreal lastInlineRight = -1;
             for (auto *item : items) {
                 if (toolbarGroup(item->objectName()) != group ||
-                    !item->property("placement").toMap().value("applicable").toBool())
+                    !appliesToClip(clipState, item->objectName()))
                     continue;
                 if (item->property("overflow").toBool()) {
                     hasOverflow = true;
@@ -239,7 +244,7 @@ void ApplicationGuiTests::clipToolbarHintsFollowTheHoveredTool() {
     QEvent leave(QEvent::Leave);
     QCoreApplication::sendEvent(&window, &leave);
     ToolTip *tip = nullptr;
-    const auto eraserTitle = eraser->property("spec").toMap().value("title").toString();
+    const auto eraserTitle = ClipEditorToolBarView::tr("Erase Note");
     QTRY_VERIFY((tip = visibleTip()) && tip->title() == eraserTitle);
     hoverTool(pencil);
     if (QTest::currentTestFailed())
@@ -247,10 +252,9 @@ void ApplicationGuiTests::clipToolbarHintsFollowTheHoveredTool() {
     // Hiding the previous hint can post a window enter with an obsolete position.
     QEnterEvent enter(away, away, window.mapToGlobal(away));
     QCoreApplication::sendEvent(&window, &enter);
-    const auto spec = pencil->property("spec").toMap();
-    const auto pencilTitle = spec.value("title").toString();
+    const auto pencilTitle = ClipEditorToolBarView::tr("Draw Note");
     QTRY_VERIFY((tip = visibleTip()) && tip->title() == pencilTitle);
-    QCOMPARE(tip->shortcutKey(), spec.value("key").toString());
+    QCOMPARE(tip->shortcutKey(), QKeySequence(Qt::Key_N).toString(QKeySequence::NativeText));
     QCOMPARE(tip->transientParent(), &window);
     QCOMPARE(tip->screen(), window.screen());
     Bar::click(toolbar, pencil);
@@ -419,13 +423,13 @@ void ApplicationGuiTests::adaptiveClipToolbarApplicabilityAndPriorities() {
         QVERIFY2(item, qPrintable(name));
         items.append(item);
         naturalWidths.append(item->width());
-        const bool applicable = clipState == 0 || (clipState == 1 && name == "leClipName");
+        const bool applicable = appliesToClip(clipState, name);
         QCOMPARE(item->isVisible(), applicable);
         QCOMPARE(item->isEnabled(), applicable);
     }
     const int groupCount = clipState == 0 ? 4 : clipState == 1 ? 1 : 0;
     QCOMPARE(toolbar.minimumSizeHint().width(), 28 * groupCount + 18 * qMax(0, groupCount - 1));
-    verifyGroupAnchors(toolbar, items);
+    verifyGroupAnchors(toolbar, items, clipState);
     QVERIFY(saveToolbarEvidence(window, QStringLiteral("full")));
     QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
     historyManager->reset();
@@ -441,7 +445,7 @@ void ApplicationGuiTests::adaptiveClipToolbarApplicabilityAndPriorities() {
             bool inlineStarted = false;
             for (int i = 0; i < items.size(); ++i) {
                 auto *item = items[i];
-                if (!item->property("placement").toMap().value("applicable").toBool()) {
+                if (!appliesToClip(clipState, item->objectName())) {
                     QVERIFY(!item->isVisible());
                     continue;
                 }
@@ -454,7 +458,7 @@ void ApplicationGuiTests::adaptiveClipToolbarApplicabilityAndPriorities() {
                     QCOMPARE(item->width(), naturalWidths[i]);
                 }
             }
-            verifyGroupAnchors(toolbar, items);
+            verifyGroupAnchors(toolbar, items, clipState);
             if (QTest::currentTestFailed())
                 return;
             toolOverflowCounts.insert(toolCount);
@@ -495,7 +499,7 @@ void ApplicationGuiTests::adaptiveClipToolbarApplicabilityAndPriorities() {
         for (int group = 0; group < 4; ++group)
             QVERIFY(!Bar::more(toolbar, group)->isVisible());
     }
-    verifyGroupAnchors(toolbar, items);
+    verifyGroupAnchors(toolbar, items, clipState);
     QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
     QVERIFY(!historyManager->canUndo());

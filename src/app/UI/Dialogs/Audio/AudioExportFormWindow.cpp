@@ -1,6 +1,6 @@
 #include "AudioExportFormWindow.h"
 
-#include "UI/Quick/TaskAppearance.h"
+#include <lite/GUI/Theme/ThemeManager.h>
 #include "UI/Utils/QuickIconSource.h"
 #include <QApplication>
 #include <QEvent>
@@ -11,22 +11,14 @@
 namespace Audio::Internal {
     QQuickItem *AudioExportFormWindow::setExportFormSource(const QUrl &source,
                                                          QVariantMap properties) {
-        auto *appearance = new TaskAppearance(*this);
-        properties.insert({{"warningIcon", warningIcon()},
-                           {"motionDuration", appearance->motionDuration()}});
-        auto *form = setFormSource(source, properties);
-        connect(ThemeManager::instance(), &ThemeManager::themeChanged, form, [this, form] {
-            form->setProperty("warningIcon", warningIcon());
-        });
-        connect(appearance, &TaskAppearance::motionChanged, form, [form, appearance] {
-            form->setProperty("motionDuration", appearance->motionDuration());
-        });
-        return form;
+        properties.insert("dialog", QVariant::fromValue(this));
+        connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
+            &AudioExportFormWindow::warningIconChanged, Qt::UniqueConnection);
+        return setFormSource(source, properties);
     }
 
     void AudioExportFormWindow::updateMinimumFormHeight() {
-        const int contentHeight = qCeil(formItem()->property("minimumContentHeight").toReal());
-        setMinimumHeight(chromeHeight() + contentHeight);
+        setMinimumHeight(chromeHeight() + contentMinimum().height());
     }
 
     QUrl AudioExportFormWindow::warningIcon() const {
@@ -36,7 +28,7 @@ namespace Audio::Internal {
 
     bool AudioExportFormWindow::event(QEvent *event) {
         if (event->type() == QEvent::DevicePixelRatioChange && formItem())
-            formItem()->setProperty("warningIcon", warningIcon());
+            emit warningIconChanged();
         return QuickFormDialog::event(event);
     }
 }

@@ -8,15 +8,16 @@ Item {
     anchors.fill: parent
     required property int pianoMinimumHeight
     required property int parameterMinimumHeight
-    property bool showPiano: true
-    property bool showParameters: true
+    required property QtObject controller
+    readonly property bool showPiano: controller.showPiano
+    readonly property bool showParameters: controller.showParameters
+    onParentChanged: if (controller) controller.attachRegions(parent ? piano : null,
+                                                               parent ? parameters : null)
     property real parameterExtent: parameterMinimumHeight
     readonly property real parameterMinimum: Math.min(parameterMinimumHeight, height / 2)
     readonly property real parameterMaximum: height - Math.min(pianoMinimumHeight, height / 2)
     readonly property real parameterHeight: !showParameters ? 0 : !showPiano ? height
         : Math.round(Math.max(parameterMinimum, Math.min(parameterMaximum, parameterExtent)))
-    readonly property alias pianoSlot: piano
-    readonly property alias parameterSlot: parameters
 
     Rectangle {
         anchors.fill: parent
@@ -61,8 +62,7 @@ Item {
             function resizeBy(offset) {
                 const requested = Math.round(startHeight - offset)
                 const collapse = pane.parameterMinimumHeight / 2
-                pane.showPiano = true
-                pane.showParameters = requested >= collapse + (pane.showParameters ? 0 : 20)
+                pane.controller.setRegionVisibility(true, requested >= collapse + (pane.showParameters ? 0 : 20))
                 if (pane.showParameters)
                     pane.parameterExtent = Math.max(pane.parameterMinimum,
                                                     Math.min(pane.parameterMaximum, requested))

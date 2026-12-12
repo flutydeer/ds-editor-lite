@@ -1,6 +1,6 @@
 #pragma once
 
-#include "AudioWaveformSampler.h"
+#include "TrackClipRenderer.h"
 #include "ClipSelectionDrag.h"
 #include "Global/AppGlobal.h"
 #include "Interface/EditorViewState.h"
@@ -197,40 +197,13 @@ protected:
 private:
     enum class DragMode { None, Move, ResizeLeft, ResizeRight, RectSelect };
 
-    using NoteSnapshot = EditorPreview::Note;
-
-    struct ClipSnapshot {
-        int id = -1;
-        int trackIndex = -1;
-        int colorIndex = 0;
-        IClip::ClipType type = IClip::Generic;
-        int contentStartTick = 0;
-        int contentLength = 0;
-        int visibleStartTick = 0;
-        int visibleEndTick = 0;
-        QRectF modelPhysicalRect;
-        QRectF paintPhysicalRect;
-        QString title;
-        // An open inline rename hides the painted title: the overlay is the
-        // only place the old name shows.
-        bool titleEditing = false;
-        bool selected = false;
-        bool active = false;
-        bool pastePreview = false;
-        // Audio clips only. Loading draws the placeholder, Missing draws the missing-file hint and
-        // Loaded samples the waveform, so the canvas no longer combines PathStatus with task state
-        // on its own.
-        AppGlobal::AudioClipLoadState loadState = AppGlobal::AudioClipLoadState::Loaded;
-        QVector<NoteSnapshot> notes;
-        AudioWaveformSampler::Result waveform;
-    };
+    using ClipSnapshot = TrackClipSnapshot;
 
     void rebuildSnapshot(EditorRhiFrameData &frame) override;
     void rebuildModelConnections();
     [[nodiscard]] double physicalViewportX(double tick, double dpr) const;
     void appendGrid(EditorRhiFrameData &frame, double dpr) const;
     void appendClips(EditorRhiFrameData &frame, double dpr);
-    void appendClip(EditorRhiFrameData &frame, const ClipSnapshot &clip, double dpr);
     void appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &rects) const override;
     void appendDropOverlay(EditorRhiFrameData &frame, double dpr) const;
     void appendSplitPreviewOverlay(EditorRhiFrameData &frame, double dpr) const;
@@ -250,7 +223,6 @@ private:
                                const QRectF &visible) const;
     [[nodiscard]] QRectF clipModelPhysicalRect(const Clip::ClipCommonProperties &properties,
                                                int trackIndex, double dpr) const;
-    [[nodiscard]] static QRectF clipPreviewRect(const ClipSnapshot &clip, double dpr);
     [[nodiscard]] AudioWaveformSampler::Result sampleAudioWaveform(AudioWaveformSampler &sampler,
                                                                    const AudioInfoModel &audioInfo,
                                                                    const ClipSnapshot &clip,

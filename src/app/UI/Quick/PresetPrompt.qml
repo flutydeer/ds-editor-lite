@@ -14,10 +14,8 @@ Window {
     required property string message
     required property var metrics
     property string initialText
-    property alias inputText: input.text
-    property bool accepted: false
+    required property QtObject session
     property bool initialFocusPending: false
-    signal confirmed(string value)
     readonly property bool macQuestion: !naming && Qt.platform.os === "osx"
     readonly property real dpr: Math.fround(Screen.devicePixelRatio)
     readonly property int margin: macQuestion ? 24 : metrics.margin
@@ -43,9 +41,12 @@ Window {
     width: naturalWidth
     height: minimumHeight
 
+    Connections {
+        target: prompt.session
+        function onOpenRequested() { prompt.openForOwner() }
+    }
     function openForOwner() {
         input.text = initialText
-        accepted = false
         initialFocusPending = true
         width = naturalWidth
         height = minimumHeight
@@ -71,8 +72,7 @@ Window {
         onActivated: { if (cancel.activeFocus) prompt.close(); else prompt.confirm() }
     }
     function confirm() {
-        accepted = true
-        confirmed(input.text)
+        session.confirm(input.text)
         close()
     }
     Item {

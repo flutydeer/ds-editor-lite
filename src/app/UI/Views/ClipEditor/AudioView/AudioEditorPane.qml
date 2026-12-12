@@ -7,10 +7,10 @@ Item {
     anchors.fill: parent
     required property int axisWidth
     required property int rulerHeight
-    property bool hasClip
-    readonly property alias timelineSlot: timeline
-    readonly property alias axisSlot: axis
-    readonly property alias canvasSlot: canvas
+    required property QtObject controller
+    readonly property bool hasClip: controller.hasClip
+
+    Component.onCompleted: controller.registerPanes(timeline, axis, canvas)
 
     Rectangle {
         id: corner

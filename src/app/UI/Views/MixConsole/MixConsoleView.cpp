@@ -1,6 +1,5 @@
 #include "MixConsoleView.h"
 #include "MixConsoleModel.h"
-#include "MixerWheelInput.h"
 #include "UI/Utils/EditorQmlEngine.h"
 #include <lite/GUI/Controls/MixerSliderItem.h>
 #include <QQmlComponent>
@@ -14,7 +13,6 @@ namespace {
                                                     "Provided by the project");
         qmlRegisterUncreatableType<ChannelView>("DsEditor.Mixer", 1, 0, "MixerChannel",
                                                 "Provided by the mix console");
-        qmlRegisterType<MixerWheelInput>("DsEditor.Mixer", 1, 0, "MixerWheelInput");
         qmlRegisterType<MixerSliderItem>("DsEditor.Mixer", 1, 0, "MixerSliderItem");
     }
 

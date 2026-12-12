@@ -62,7 +62,9 @@ bool TransportPopupWindow::eventFilter(QObject *object, QEvent *event) {
 void TransportPopupWindow::showFormAt(const QPoint &globalPos, const QUrl &source,
                                       const QVariantMap &properties) {
     if (!rootObject()) {
-        setInitialProperties(properties);
+        auto initial = properties;
+        initial.insert("transport", QVariant::fromValue(this));
+        setInitialProperties(initial);
         setSource(source);
         if (auto *root = rootObject()) {
             const auto grow = [this] {
@@ -122,15 +124,14 @@ void TransportPopupWindow::mousePressEvent(QMouseEvent *event) {
     QQuickView::mousePressEvent(event);
 }
 
+void TransportPopupWindow::cancelEditing() {
+    close();
+    restoreOwnerFocus();
+}
+
 void TransportPopupWindow::keyPressEvent(QKeyEvent *event) {
     if (event->key() == Qt::Key_Escape && rootObject()) {
-        bool dismissed = false;
-        QMetaObject::invokeMethod(rootObject(), "dismissMenu", Q_RETURN_ARG(bool, dismissed));
-        if (!dismissed) {
-            QMetaObject::invokeMethod(rootObject(), "discardEditing");
-            close();
-            restoreOwnerFocus();
-        }
+        emit escapePressed();
         event->accept();
         return;
     }

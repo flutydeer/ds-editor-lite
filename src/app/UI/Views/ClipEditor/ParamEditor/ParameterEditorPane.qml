@@ -9,9 +9,10 @@ Item {
     required property int toolbarHeight
     readonly property point windowOrigin: Geometry.screenOrigin(pane, null, Qt.point(0, 0))
     readonly property real rasterScale: Screen.devicePixelRatio
-    readonly property alias toolbarSlot: toolbar
-    readonly property alias axisSlot: axis
-    readonly property alias canvasSlot: canvas
+    required property QtObject controller
+    Component.onCompleted: controller.attachPanes(axis, canvas, toolbar)
+    onWindowOriginChanged: controller.syncQuickOrigins()
+    onRasterScaleChanged: controller.syncQuickOrigins()
 
     Item {
         id: toolbar

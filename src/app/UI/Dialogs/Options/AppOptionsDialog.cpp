@@ -1,4 +1,5 @@
 #include "AppOptionsDialog.h"
+#include "UI/Quick/DialogFocus.h"
 
 #include <QApplication>
 #include <QEvent>
@@ -48,10 +49,7 @@ AppOptionsDialog::AppOptionsDialog(WindowDialogs::Owner owner, InferencePage::Gp
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             &AppOptionsDialog::appearanceChanged);
     auto *find = new QShortcut(QKeySequence::Find, this);
-    connect(find, &QShortcut::activated, this, [this] {
-        if (auto *root = bodyItem())
-            QMetaObject::invokeMethod(root, "openSearch");
-    });
+    connect(find, &QShortcut::activated, this, &AppOptionsDialog::searchRequested);
     setTitle(tr("Options"));
 }
 
@@ -59,11 +57,8 @@ AppOptionsDialog::~AppOptionsDialog() {
     setBodySource({});
 }
 
-QVariantList AppOptionsDialog::nativePages() const {
-    QVariantList pages;
-    for (auto *page : m_pages)
-        pages.append(QVariant::fromValue<QObject *>(page));
-    return pages;
+QList<QObject *> AppOptionsDialog::nativePages() const {
+    return {m_pages.cbegin(), m_pages.cend()};
 }
 
 QStringList AppOptionsDialog::pageNames() const {
@@ -168,19 +163,19 @@ void AppOptionsDialog::setAutomationCustomPermissionOperationIds(QStringList ope
 
 bool AppOptionsDialog::moveFormFocus(bool forward) {
     auto *current = activeFocusItem();
-    while (current && !current->property("settingsTabStop").toBool())
+    const auto *focus = DialogFocus::of(current);
+    while (current && (!focus || !focus->tabStop)) {
         current = current->parentItem();
-    if (!current)
-        return false;
-    auto *popup = current->property("popup").value<QObject *>();
-    if (popup && popup->property("visible").toBool())
+        focus = DialogFocus::of(current);
+    }
+    if (!focus || focus->popupOpen)
         return false;
 
     QList<QQuickItem *> stops;
     const auto visit = [&](const auto &visit, QQuickItem *item) -> void {
         if (!item || !item->isVisible() || !item->isEnabled())
             return;
-        if (item->property("settingsTabStop").toBool()) {
+        if (const auto *entry = DialogFocus::of(item); entry && entry->tabStop) {
             stops.append(item);
             return;
         }
@@ -207,10 +202,7 @@ bool AppOptionsDialog::event(QEvent *event) {
             return true;
         }
         if (key->matches(QKeySequence::Cancel) && bodyItem()) {
-            bool dismissed = false;
-            QMetaObject::invokeMethod(bodyItem(), "dismissTransient", Q_RETURN_ARG(bool, dismissed));
-            if (!dismissed)
-                close();
+            emit cancelRequested();
             event->accept();
             return true;
         }

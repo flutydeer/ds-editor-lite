@@ -36,13 +36,13 @@ FocusScope {
         return activePathList ? activePathList.dismissTransient() : false
     }
     function scrollToTop() {
-        scrollBars.stopWheelMotion()
+        scrollBars.stop()
         scroller.contentY = 0
     }
     function revealControl(control) {
         if (!control)
             return
-        scrollBars.stopWheelMotion()
+        scrollBars.stop()
         const position = control.mapToItem(scroller.contentItem, 0, 0)
         const y = position.y
         if (y < scroller.contentY + 6)
@@ -88,13 +88,11 @@ FocusScope {
         contentHeight: sectionsColumn.implicitHeight + 2 * form.pagePadding
         boundsBehavior: Flickable.StopAtBounds
         flickableDirection: Flickable.AutoFlickIfNeeded
-        onMovementStarted: scrollBars.stopWheelMotion()
-        onVisibleChanged: if (!visible) scrollBars.stopWheelMotion()
         Basic.ScrollBar.horizontal: Controls.ScrollAreaBar {
             id: horizontal
             viewport: scroller
             needed: scroller.contentWidth > scroller.width
-            onPressedChanged: if (pressed) scrollBars.stopWheelMotion()
+            onPressedChanged: if (pressed) scrollBars.stop()
         }
         Column {
             id: sectionsColumn
@@ -173,14 +171,7 @@ FocusScope {
             }
         }
     }
-    OptionPageScrollBars {
-        id: scrollBars
-        anchors.fill: scroller
-        viewport: scroller
-        contentHeight: scroller.contentHeight
-        contentY: scroller.contentY
-        onScrollRequested: offset => scroller.contentY = offset
-    }
+    Controls.ScrollableViewport { id: scrollBars; viewport: scroller }
     Basic.Dialog {
         id: errorDialog
         objectName: "settingsErrorDialog"

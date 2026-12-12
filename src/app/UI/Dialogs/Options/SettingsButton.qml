@@ -1,12 +1,13 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import "qrc:/ui" as Controls
 
 Basic.Button {
     id: button
-    readonly property bool settingsTabStop: true
+    DialogFocus.tabStop: true
     required property Item form
     property bool outlined: true
     implicitHeight: 28

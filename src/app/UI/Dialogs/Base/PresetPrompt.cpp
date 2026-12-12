@@ -56,7 +56,9 @@ namespace PresetPrompt {
         if (!engine.imageProvider(QStringLiteral("preset-prompt")))
             engine.addImageProvider(QStringLiteral("preset-prompt"), new QuestionIcon);
         QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/ui/PresetPrompt.qml")));
-        QVariantMap properties{{"metrics", layoutMetrics()},
+        auto *session = new PromptSession(&owner);
+        QVariantMap properties{{"session", QVariant::fromValue(session)},
+                               {"metrics", layoutMetrics()},
                                {"naming", kind == Kind::Name},
                                {"message", message}, {"initialText", initialText}};
         if (!controlPrefix.isEmpty())
@@ -66,6 +68,7 @@ namespace PresetPrompt {
         if (!window)
             qFatal("Cannot construct preset prompt: %s", qPrintable(component.errorString()));
         window->QObject::setParent(&owner);
+        session->setParent(window);
         window->setTransientParent(&owner);
         window->setScreen(owner.screen());
         QObject::connect(&owner, &QWindow::visibleChanged, window, [window](bool visible) {
@@ -75,13 +78,11 @@ namespace PresetPrompt {
         const auto ownerContext = ObjectContext::of(&owner);
         const auto context = ownerContext ? ownerContext : SingletonRegistry::current();
         auto busy = std::make_shared<WindowDialogs::DialogExecution>(&owner);
-        auto closed = [window, &owner, context, finished = std::move(finished),
+        auto closed = [window, session, &owner, context, finished = std::move(finished),
                        busy = std::move(busy)](bool visible) mutable {
             if (visible || !finished)
                 return;
-            std::optional<QString> answer;
-            if (window->property("accepted").toBool())
-                answer = window->property("inputText").toString();
+            const auto answer = session->answer;
             window->deleteLater();
             QTimer::singleShot(0, &owner, [&owner, context, answer, busy = std::move(busy),
                                             finish = std::move(finished)] {
@@ -92,9 +93,9 @@ namespace PresetPrompt {
         };
         QObject::connect(window, &QWindow::visibleChanged, &owner, std::move(closed));
         // Let the initiating Quick pointer event release its grab before activating the prompt.
-        QTimer::singleShot(0, window, [&owner, window] {
+        QTimer::singleShot(0, window, [&owner, window, session] {
             if (owner.isVisible())
-                QMetaObject::invokeMethod(window, "openForOwner");
+                emit session->openRequested();
             else
                 window->deleteLater();
         });

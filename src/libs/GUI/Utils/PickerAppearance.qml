@@ -3,9 +3,20 @@ import QtQuick.Controls
 
 QtObject {
     id: appearance
-    required property var colors
-    required property QtObject window
-    property bool fillWindow: false
+    required property QtObject dialog
+    readonly property QtObject window: dialog.parentWindow
+    readonly property var colors: dialog.browser.colors
+    readonly property Connections requests: Connections {
+        target: appearance.dialog.browser
+        function onOpenRequested() {
+            const picker = appearance.dialog
+            picker.open()
+            if (!picker.visible) picker.browser.cancel()
+        }
+        function onRejectRequested() {
+            if (appearance.dialog.visible) appearance.dialog.reject()
+        }
+    }
     readonly property Palette editorPalette: Palette {
         window: appearance.colors.window
         windowText: appearance.colors.text
@@ -36,6 +47,6 @@ QtObject {
         target: appearance.window
         property: "color"
         value: appearance.editorPalette.window
-        when: appearance.fillWindow && appearance.window !== null
+        when: appearance.window !== null
     }
 }

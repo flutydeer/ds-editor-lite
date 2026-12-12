@@ -12,8 +12,8 @@ TimelineMarkerDialog::TimelineMarkerDialog(TimelineMarkerEditor::Kind kind, cons
     setHeading(title);
     setDescription(description);
     auto *form = setFormSource(QUrl(QStringLiteral("qrc:/ui/TimelineMarkerForm.qml")),
-                               {{"editor", QVariant::fromValue(m_editor)}, {"popup", false}});
-    connect(form, SIGNAL(numberAccepted()), this, SLOT(accept()));
+                               {{"editor", QVariant::fromValue(m_editor)}, {"popup", false},
+                               {"dialog", QVariant::fromValue(this)}});
     connect(form, &QQuickItem::implicitWidthChanged, this, [this] {
         if (isVisible())
             growToFormWidth();
@@ -35,7 +35,5 @@ void TimelineMarkerDialog::growToFormWidth() {
 }
 
 void TimelineMarkerDialog::accept() {
-    bool valid = false;
-    if (QMetaObject::invokeMethod(formItem(), "finishEditing", qReturnArg(valid)) && valid)
-        OKCancelDialog::accept();
+    emit submitRequested();
 }

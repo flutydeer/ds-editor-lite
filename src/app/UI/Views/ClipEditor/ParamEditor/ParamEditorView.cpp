@@ -55,17 +55,14 @@ ParamEditorView::ParamEditorView(QObject *parent) : QObject(parent) {
     auto &engine = sharedEditorQmlEngine();
     QQmlComponent pane(&engine, QUrl(QStringLiteral("qrc:/ui/ParameterEditorPane.qml")));
     m_quickContent = qobject_cast<QQuickItem *>(pane.createWithInitialProperties(
-        {{"axisWidth", ClipEditorGlobal::pianoKeyboardWidth},
+        {{"controller", QVariant::fromValue(this)},
+         {"axisWidth", ClipEditorGlobal::pianoKeyboardWidth},
          {"toolbarHeight", ClipEditorGlobal::paramEditorToolBarHeight}}));
     if (!m_quickContent)
         qFatal("%s", qPrintable(pane.errorString()));
     m_quickContent->setParent(this);
-    const auto slot = [this](const char *name) {
-        return m_quickContent->property(name).value<QQuickItem *>();
-    };
-    m_infoArea->attachQuickPresentation(slot("axisSlot"));
-    fillQuickSlot(*m_canvas, *slot("canvasSlot"));
-    m_toolBar->attachQuickPresentation(slot("toolbarSlot"));
+    if (!m_canvas->parentItem())
+        qFatal("Missing parameter canvas pane");
     editorViewController->registerInteractionArea(m_quickContent, AppGlobal::ClipEditor,
                                                   EditorInteraction::Target::Parameters);
     const auto syncVisibility = [this] {
@@ -76,8 +73,6 @@ ParamEditorView::ParamEditorView(QObject *parent) : QObject(parent) {
     };
     connect(m_quickContent, &QQuickItem::visibleChanged, this, syncVisibility);
     connect(m_quickContent, &QQuickItem::heightChanged, this, syncVisibility);
-    connect(m_quickContent, SIGNAL(windowOriginChanged()), this, SLOT(syncQuickOrigins()));
-    connect(m_quickContent, SIGNAL(rasterScaleChanged()), this, SLOT(syncQuickOrigins()));
     connect(m_quickContent, &QQuickItem::windowChanged, this, [this, syncVisibility] {
         syncQuickOrigins();
         syncVisibility();
@@ -95,10 +90,9 @@ ParamEditorView::ParamEditorView(QObject *parent) : QObject(parent) {
     QQmlComponent notice(&engine, QUrl(QStringLiteral("qrc:/ui/ParameterEmptyState.qml")));
     auto *canvas = m_canvas;
     m_emptyState = qobject_cast<QQuickItem *>(notice.createWithInitialProperties(
-        {{"parent", QVariant::fromValue<QQuickItem *>(canvas)}}));
+        {{"controller", QVariant::fromValue(this)}, {"parent", QVariant::fromValue<QQuickItem *>(canvas)}}));
     if (m_emptyState) {
         m_emptyState->setParent(canvas);
-        connect(m_emptyState, SIGNAL(actionRequested()), this, SLOT(onEmptyStateAction()));
     } else {
         qWarning() << notice.errors();
     }
@@ -143,7 +137,14 @@ ParamEditorView::ParamEditorView(QObject *parent) : QObject(parent) {
 ParamEditorView::~ParamEditorView() {
     editorViewController->unregisterInteractionArea(m_quickContent);
     disconnect(m_quickContent, nullptr, this, nullptr);
+    delete m_emptyState;
     delete m_quickContent;
+}
+
+void ParamEditorView::attachPanes(QQuickItem *axis, QQuickItem *canvas, QQuickItem *toolbar) {
+    m_infoArea->attachQuickPresentation(axis);
+    fillQuickSlot(*m_canvas, *canvas);
+    m_toolBar->attachQuickPresentation(toolbar);
 }
 
 void ParamEditorView::attachQuickPresentation(QQuickItem *slot) {
@@ -151,7 +152,7 @@ void ParamEditorView::attachQuickPresentation(QQuickItem *slot) {
 }
 
 void ParamEditorView::syncQuickOrigins() {
-    if (!m_quickContent->window())
+    if (!m_quickContent || !m_quickContent->window())
         return;
     m_canvas->setWindowOrigin(quickItemWindowOrigin(*m_canvas));
     m_infoArea->syncQuickOrigin();
@@ -510,12 +511,12 @@ void ParamEditorView::setEmptyState(const EmptyStateKind kind, const QString &ti
     m_emptyStateParameter = parameter;
     if (m_emptyState) {
         const auto &speakers = m_canvas->speakerMixView()->speakers();
-        const auto underlay = kind == EmptyStateKind::SpeakerMix && !speakers.isEmpty()
-                                  ? speakers.first().fillColor : QColor(Qt::transparent);
-        m_emptyState->setProperty("speakerFill", underlay);
-        m_emptyState->setProperty("title", title);
-        m_emptyState->setProperty("message", message);
-        m_emptyState->setProperty("actionLabel", actionText.value_or(QString{}));
+        m_speakerFill = kind == EmptyStateKind::SpeakerMix && !speakers.isEmpty()
+                            ? speakers.first().fillColor : QColor(Qt::transparent);
+        m_noticeTitle = title;
+        m_noticeMessage = message;
+        m_noticeAction = actionText.value_or(QString{});
+        emit noticeChanged();
         m_canvas->setEditorInputBlocked(true);
         m_emptyState->setVisible(true);
         if (m_canvas->hasFocus() || m_canvas->hasActiveFocus())

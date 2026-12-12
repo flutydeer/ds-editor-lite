@@ -1,4 +1,5 @@
 #include "AudioExportDialog.h"
+#include <numeric>
 #include "UI/Dialogs/Base/PresetPrompt.h"
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
@@ -129,7 +130,7 @@ namespace Audio::Internal {
         const int preferredWidth = qCeil(form->implicitWidth());
         const int widthLimit = workArea.isValid() ? qMax(1, workArea.width() - horizontalReserve)
                                                   : preferredWidth;
-        setMinimumWidth(qMin(widthLimit, qCeil(form->property("minimumContentWidth").toReal())));
+        setMinimumWidth(qMin(widthLimit, contentMinimum().width()));
         const int targetWidth = qMin(widthLimit, preferredWidth);
         // Wrapped descriptions depend on the final width before the first window exposure.
         rootObject()->setWidth(targetWidth);
@@ -157,7 +158,7 @@ namespace Audio::Internal {
         return QKeySequence::mnemonic(label).toString(QKeySequence::PortableText);
     }
 
-    QVariantMap AudioExportDialog::trackAppearance(qreal devicePixelRatio, const QFont &font,
+    ExportTrackAppearance AudioExportDialog::trackAppearance(qreal devicePixelRatio, const QFont &font,
                                                    const QColor &ink) const {
         constexpr int horizontalInset = 8;
         constexpr int verticalInset = 4;
@@ -176,8 +177,8 @@ namespace Audio::Internal {
         const auto indicator = style->subElementRect(QStyle::SE_ItemViewItemCheckIndicator, &option);
         const auto text = style->subElementRect(QStyle::SE_ItemViewItemText, &option);
         const auto margin = style->pixelMetric(QStyle::PM_FocusFrameHMargin, &option) + 1;
-        QVariantMap result{{"height", content.height() + 2 * verticalInset},
-                           {"check", indicator}, {"textLeft", text.left() + margin}};
+        ExportTrackAppearance result{content.height() + 2 * verticalInset, indicator,
+                                     text.left() + margin, {}};
         const auto dpr = qreal(float(devicePixelRatio));
         const auto size = indicator.size() * dpr;
         for (const auto enabled : {false, true}) {
@@ -197,9 +198,8 @@ namespace Audio::Internal {
                 QBuffer png;
                 png.open(QIODevice::WriteOnly);
                 image.save(&png, "PNG");
-                const auto key = QStringLiteral("image%1%2").arg(int(enabled)).arg(int(checked));
-                result.insert(key, QUrl(QStringLiteral("data:image/png;base64,") +
-                                        QString::fromLatin1(png.data().toBase64())));
+                result.icons[enabled][checked] = QUrl(QStringLiteral("data:image/png;base64,") +
+                                                     QString::fromLatin1(png.data().toBase64()));
             }
         }
         return result;
@@ -214,9 +214,7 @@ namespace Audio::Internal {
         return rates;
     }
 
-    QVariantMap AudioExportDialog::values() const {
-        const SingletonRegistry::Scope scope(ObjectContext::of(this));
-        const auto config = m_audioExporter->config();
+    ExportEncoding AudioExportDialog::describeEncoding(const AudioExporterConfig &config) const {
         const auto format = config.fileType();
         const auto ogg = format == AudioExporterConfig::FT_OggVorbis;
         const auto mp3 = format == AudioExporterConfig::FT_Mp3;
@@ -235,49 +233,64 @@ namespace Audio::Internal {
         } else {
             encoders = AudioExporterConfig::formatOptionsOfType(format);
         }
-        QStringList presets;
-        const auto factory = AudioExporter::predefinedPresets();
-        if (advanced()) {
-            for (const auto &pair : factory)
-                presets.append(pair.first);
-            presets.append(AudioExporter::presets());
+        return {.fileType = format,
+                .suffix = "." + AudioExporterConfig::extensionOfType(format),
+                .sampleRate = m_encoding.sampleRate,
+                .channel = config.formatMono() ? 0 : 1,
+                .encoderChoices = encoders,
+                .encoderIndex = encoder,
+                .quality = m_encoding.quality,
+                .encoderTitle = ogg ? tr("&Quality") : mp3 ? tr("Bit &rate") : tr("Bit &depth"),
+                .compression = config.formatCompression(),
+                .editableQuality = ogg,
+                .hasCompression = format == AudioExporterConfig::FT_Flac};
+    }
+
+    ExportMix AudioExportDialog::describeMix(const AudioExporterConfig &config) const {
+        const auto source = config.sourceOption();
+        QList<int> selected;
+        if (source == AudioExporterConfig::SO_All) {
+            selected.resize(m_trackNames.size());
+            std::iota(selected.begin(), selected.end(), 0);
+        } else {
+            const auto tracks = config.source();
+            for (int row = 0; row < m_trackNames.size(); ++row)
+                if (tracks.contains(row))
+                    selected.append(row);
         }
-        QVariantList selected;
-        for (int row = 0; row < m_trackNames.size(); ++row)
-            if (config.sourceOption() == AudioExporterConfig::SO_All ||
-                config.source().contains(row))
-                selected.append(row);
+        return {.mixing = config.mixingOption(),
+                .muteSolo = config.isMuteSoloEnabled(),
+                .source = source,
+                .customSelection = source == AudioExporterConfig::SO_Custom,
+                .selectedTracks = selected};
+    }
+
+    QStringList AudioExportDialog::presetNames() const {
+        if (!advanced())
+            return {};
+        const SingletonRegistry::Scope scope(ObjectContext::of(this));
+        QStringList names;
+        const auto builtins = AudioExporter::predefinedPresets();
+        for (const auto &preset : builtins)
+            names.append(preset.first);
+        names.append(AudioExporter::presets());
+        return names;
+    }
+
+    bool AudioExportDialog::customPreset() const {
+        return m_presetSelectionIndex >= AudioExporter::predefinedPresets().size();
+    }
+
+    QString AudioExportDialog::preview() const {
         const auto files = m_audioExporter->dryRun();
-        QString preview;
-        if (!files.isEmpty()) {
-            const auto path = QFileInfo(files.first()).filePath();
-            preview = files.size() == 1 ? path : tr("%1 and %2 files").arg(path).arg(files.size());
-        }
-        return {
-            {"fileType",       format                                                      },
-            {"sampleRate",     m_sampleRateText                                            },
-            {"channel",        config.formatMono() ? 0 : 1                                 },
-            {"encoderChoices", encoders                                                    },
-            {"encoderIndex",   encoder                                                     },
-            {"quality",        m_qualityText                                               },
-            {"encoderTitle",   ogg   ? tr("&Quality")
-                             : mp3 ? tr("Bit &rate")
-                                   : tr("Bit &depth")          },
-            {"compression",    config.formatCompression()                                  },
-            {"fileName",       m_fileName                                                  },
-            {"directory",      config.fileDirectory()                                      },
-            {"suffix",         "." + AudioExporterConfig::extensionOfType(format)          },
-            {"mixing",         config.mixingOption()                                       },
-            {"muteSolo",       config.isMuteSoloEnabled()                                  },
-            {"source",         config.sourceOption()                                       },
-            {"selectedTracks", selected                                                    },
-            {"presetNames",    presets                                                     },
-            {"presetIndex",    m_presetSelectionIndex                                      },
-            {"customPreset",   m_presetSelectionIndex >= factory.size()                    },
-            {"warnings",
-             AudioExporter::warningText(m_audioExporter->warning()).join(QLatin1Char('\n'))},
-            {"preview",        preview                                                     }
-        };
+        if (files.isEmpty())
+            return {};
+        const auto path = QFileInfo(files.first()).filePath();
+        return files.size() == 1 ? path : tr("%1 and %2 files").arg(path).arg(files.size());
+    }
+
+    QString AudioExportDialog::warnings() const {
+        return AudioExporter::warningText(m_audioExporter->warning()).join(QLatin1Char('\n'));
     }
 
     void AudioExportDialog::setConfiguration(const AudioExporterConfig &source) {
@@ -289,9 +302,9 @@ namespace Audio::Internal {
             m_fileName.clear();
         if (config.sourceOption() == AudioExporterConfig::SO_Selected)
             config.setSourceOption(AudioExporterConfig::SO_Custom);
-        m_sampleRateText = QLocale().toString(config.formatSampleRate());
-        m_qualityText = QString::number(qBound(0, config.formatQuality() / 10, 10));
-        applyConfig(config);
+        m_encoding.sampleRate = QLocale().toString(config.formatSampleRate());
+        m_encoding.quality = QString::number(qBound(0, config.formatQuality() / 10, 10));
+        applyConfig(config, Change::All);
     }
 
     AudioExporterConfig AudioExportDialog::configuration() {
@@ -309,7 +322,7 @@ namespace Audio::Internal {
         return base + QLatin1Char('.') + AudioExporterConfig::extensionOfType(config.fileType());
     }
 
-    void AudioExportDialog::applyConfig(AudioExporterConfig config) {
+    void AudioExportDialog::applyConfig(AudioExporterConfig config, Change change) {
         const SingletonRegistry::Scope scope(ObjectContext::of(this));
         config.setFileName(composedFileName(config));
         config.setTimeRange(AudioExporterConfig::TR_All);
@@ -327,7 +340,19 @@ namespace Audio::Internal {
                 qBound(0, config.formatOption(), qMax(0, int(options.size()) - 1)));
         }
         m_audioExporter->setConfig(config);
-        emit formChanged();
+        const bool encodingChangedNow = change == Change::All || change == Change::Encoding;
+        const bool mixChangedNow = change == Change::All || change == Change::Mix;
+        if (encodingChangedNow)
+            m_encoding = describeEncoding(config);
+        if (mixChangedNow)
+            m_mix = describeMix(config);
+        if (encodingChangedNow)
+            emit encodingChanged();
+        if (change == Change::All || change == Change::Destination)
+            emit destinationChanged();
+        if (mixChangedNow)
+            emit mixChanged();
+        emit previewChanged();
     }
 
     void AudioExportDialog::setFileType(int index) {
@@ -335,20 +360,20 @@ namespace Audio::Internal {
             return;
         auto config = configuration();
         config.setFileType(static_cast<AudioExporterConfig::FileType>(index));
-        applyConfig(config);
+        applyConfig(config, Change::Encoding);
     }
 
     void AudioExportDialog::setChannel(int index) {
         auto config = configuration();
         config.setFormatMono(index == 0);
-        applyConfig(config);
+        applyConfig(config, Change::Encoding);
     }
 
     void AudioExportDialog::setSampleRate(const QString &text) {
-        m_sampleRateText = text;
+        m_encoding.sampleRate = text;
         auto config = configuration();
         config.setFormatSampleRate(QLocale().toDouble(text));
-        applyConfig(config);
+        applyConfig(config, Change::Encoding);
     }
 
     void AudioExportDialog::setEncoderOption(int index) {
@@ -366,7 +391,7 @@ namespace Audio::Internal {
         } else {
             config.setFormatOption(index);
         }
-        applyConfig(config);
+        applyConfig(config, Change::Encoding);
     }
 
     void AudioExportDialog::setQuality(const QString &text, bool finished) {
@@ -375,37 +400,37 @@ namespace Audio::Internal {
         const int quality = qBound(0, text.toInt(&ok), 10);
         if (ok)
             config.setFormatQuality(quality * 10);
-        m_qualityText = finished ? QString::number(config.formatQuality() / 10) : text;
-        applyConfig(config);
+        m_encoding.quality = finished ? QString::number(config.formatQuality() / 10) : text;
+        applyConfig(config, Change::Encoding);
     }
 
     void AudioExportDialog::setCompression(int level) {
         auto config = configuration();
         config.setFormatCompression(qBound(0, level, 8));
-        applyConfig(config);
+        applyConfig(config, Change::Encoding);
     }
 
     void AudioExportDialog::setFileName(const QString &text) {
         m_fileName = strippedExtension(text);
-        applyConfig(configuration());
+        applyConfig(configuration(), Change::Destination);
     }
 
     void AudioExportDialog::setDirectory(const QString &text) {
         auto config = configuration();
         config.setFileDirectory(text);
-        applyConfig(config);
+        applyConfig(config, Change::Destination);
     }
 
     void AudioExportDialog::setMixing(int index) {
         auto config = configuration();
         config.setMixingOption(static_cast<AudioExporterConfig::MixingOption>(index));
-        applyConfig(config);
+        applyConfig(config, Change::Mix);
     }
 
     void AudioExportDialog::setMuteSolo(bool enabled) {
         auto config = configuration();
         config.setMuteSoloEnabled(enabled);
-        applyConfig(config);
+        applyConfig(config, Change::Mix);
     }
 
     void AudioExportDialog::setSourceOption(int index) {
@@ -420,7 +445,7 @@ namespace Audio::Internal {
             config.setSource(rows);
         }
         config.setSourceOption(static_cast<AudioExporterConfig::SourceOption>(index));
-        applyConfig(config);
+        applyConfig(config, Change::Mix);
     }
 
     void AudioExportDialog::setSelectedTracks(const QList<int> &indexes) {
@@ -432,7 +457,7 @@ namespace Audio::Internal {
             if (indexes.contains(i))
                 selected.append(i);
         config.setSource(selected);
-        applyConfig(config);
+        applyConfig(config, Change::Mix);
     }
 
     void AudioExportDialog::selectPreset(int index) {
@@ -445,6 +470,7 @@ namespace Audio::Internal {
         setConfiguration(index < builtins.size()
                              ? builtins[index].second
                              : AudioExporter::preset(names[index - builtins.size()]));
+        emit presetsChanged();
     }
 
     void AudioExportDialog::savePreset() {
@@ -453,8 +479,7 @@ namespace Audio::Internal {
                 m_presetPrompt->requestActivate();
             return;
         }
-        const auto presets = values().value("presetNames").toStringList();
-        requestPresetName(presets.value(m_presetSelectionIndex));
+        requestPresetName(presetNames().value(m_presetSelectionIndex));
     }
 
     void AudioExportDialog::requestPresetName(const QString &initial) {
@@ -522,29 +547,26 @@ namespace Audio::Internal {
         QHash<QString, int> occurrences;
         for (const auto &path : paths)
             ++occurrences[path];
-        QVariantList files;
+        QList<ExportPreviewFile> files;
+        files.reserve(paths.size());
         for (const auto &path : paths) {
             AudioExporter::Warning warning{};
             if (QFileInfo(path).isFile())
                 warning |= AudioExporter::W_WillOverwrite;
             if (occurrences.value(path) > 1)
                 warning |= AudioExporter::W_DuplicatedFile;
-            files.append(QVariantMap{
-                {"path",    path                                          },
-                {"warning", AudioExporter::warningText(warning).join('\n')}
-            });
+            files.append(ExportPreviewFile{path, AudioExporter::warningText(warning).join('\n')});
         }
         auto *form = dialog->setExportFormSource(
             QUrl(QStringLiteral("qrc:/ui/export/ExportDryRun.qml")),
-            {{"files", files}, {"warnings", AudioExporter::warningText(m_audioExporter->warning())}});
-        connect(form, SIGNAL(accepted()), dialog, SLOT(accept()));
+            {{"files", QVariant::fromValue(files)},
+             {"warnings", AudioExporter::warningText(m_audioExporter->warning())}});
         connect(this, &QWindow::visibleChanged, dialog, [dialog](bool visible) {
             if (!visible)
                 dialog->reject();
         });
         connect(dialog, &QuickFormDialog::finished, dialog, &QObject::deleteLater);
-        dialog->setMinimumSize({qCeil(form->property("minimumContentWidth").toReal()),
-                                qCeil(form->property("minimumContentHeight").toReal())});
+        dialog->setMinimumSize(dialog->contentMinimum());
         dialog->resize(600, 400);
         form->forceActiveFocus();
         dialog->show();

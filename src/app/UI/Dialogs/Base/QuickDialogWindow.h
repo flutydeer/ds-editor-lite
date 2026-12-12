@@ -1,6 +1,7 @@
 #pragma once
 
 #include <lite/GUI/Utils/WindowOwner.h>
+#include <QQuickItem>
 #include <lite/GUI/Animation/IAnimatable.h>
 #include <QQuickView>
 #include <QVariantMap>
@@ -14,6 +15,8 @@ namespace WindowDialogs {
 
 class QuickDialogWindow : public QQuickView, private IAnimatable {
     Q_OBJECT
+    Q_PROPERTY(bool frameActive MEMBER m_frameActive NOTIFY frameActiveChanged)
+    Q_PROPERTY(double motionScale READ motionScale NOTIFY motionScaleChanged)
 public:
     enum class Frame { Application, Native };
     explicit QuickDialogWindow(WindowDialogs::Owner owner = {});
@@ -21,9 +24,12 @@ public:
     QQuickItem *bodyItem() const { return m_body; }
     void setProjectModal(bool enabled = true);
     void setShowWithoutActivating();
+    Q_INVOKABLE void attachFrame(QQuickItem *pane, QQuickItem *titleBar, QQuickItem *systemArea);
 
 signals:
     void closed();
+    void frameActiveChanged();
+    void motionScaleChanged();
 
 protected:
     QuickDialogWindow(QQmlEngine &engine, WindowDialogs::Owner owner, Frame frame = Frame::Application);
@@ -41,11 +47,15 @@ protected:
 private:
     void initialize(WindowDialogs::Owner owner, Frame frame);
     void initializeScene();
-    QQuickItem *titleBarItem() const;
     void installCustomFrame();
+    double motionScale() const { return animationEnabled() ? animationTimeScale() : 0.; }
     void updateAppearance();
-    void afterSetAnimationEnabled(bool) override { updateAppearance(); }
-    void afterSetTimeScale(double) override { updateAppearance(); }
+    void afterSetAnimationEnabled(bool) override { emit motionScaleChanged(); }
+    void afterSetTimeScale(double) override { emit motionScaleChanged(); }
+    QQuickItem *m_bodyPane = nullptr;
+    QQuickItem *m_titleBar = nullptr;
+    QQuickItem *m_systemArea = nullptr;
+    bool m_frameActive = false;
     QQuickItem *m_body = nullptr;
     bool m_nativeFrame = true;
     bool m_placed = false;

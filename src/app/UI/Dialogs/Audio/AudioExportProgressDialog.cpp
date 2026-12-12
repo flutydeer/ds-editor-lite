@@ -176,7 +176,7 @@ namespace Audio::Internal {
                 {int(Action::Close), tr("Close"), QDialogButtonBox::RejectRole, false, false},
                 {int(Action::Cancel), tr("Cancel"), QDialogButtonBox::RejectRole, false,
                  !m_cancelPending}};
-            const auto layout = bodyItem()->property("commandLayout").toInt();
+            const auto layout = commandLayout();
             // Quick preserves insertion order within each role.
             if (layout == QDialogButtonBox::MacLayout || layout == QDialogButtonBox::GnomeLayout)
                 commands.swapItemsAt(1, 2);

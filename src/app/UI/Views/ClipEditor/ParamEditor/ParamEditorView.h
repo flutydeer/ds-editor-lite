@@ -2,6 +2,7 @@
 #define PARAMEDITORVIEW_H
 
 #include <lite/ProjectModel/AppModel/ParamProperties.h>
+#include <QColor>
 #include <lite/ProjectModel/AppModel/Params.h>
 #include <lite/ProjectModel/AppModel/SpeakerMixData.h>
 #include "Interface/EditorInteraction.h"
@@ -18,10 +19,15 @@ class SingingClip;
 class ParamEditorCanvas;
 class ParamEditorToolBarView;
 class QQuickItem;
+Q_MOC_INCLUDE(<QQuickItem>)
 class MessageDialog;
 
 class ParamEditorView final : public QObject {
     Q_OBJECT
+    Q_PROPERTY(QColor speakerFill MEMBER m_speakerFill NOTIFY noticeChanged)
+    Q_PROPERTY(QString noticeTitle MEMBER m_noticeTitle NOTIFY noticeChanged)
+    Q_PROPERTY(QString noticeMessage MEMBER m_noticeMessage NOTIFY noticeChanged)
+    Q_PROPERTY(QString noticeAction MEMBER m_noticeAction NOTIFY noticeChanged)
 
 public:
     explicit ParamEditorView(QObject *parent = nullptr);
@@ -45,6 +51,13 @@ public:
     [[nodiscard]] QQuickItem *quickContent() const { return m_quickContent; }
     static constexpr int minimumHeight() { return 128; }
 
+    Q_INVOKABLE void attachPanes(QQuickItem *axis, QQuickItem *canvas, QQuickItem *toolbar);
+    Q_INVOKABLE void syncQuickOrigins();
+    Q_INVOKABLE void onEmptyStateAction();
+
+signals:
+    void noticeChanged();
+
 public slots:
     void onForegroundChanged(ParamInfo::Name name);
     void onBackgroundChanged(ParamInfo::Name name);
@@ -53,13 +66,11 @@ private slots:
     void onPreviousKeyframe() const;
     void onNextKeyframe() const;
     void onSpeakerMixEdited(const SpeakerMixModel::SpeakerMixData &data) const;
-    void onEmptyStateAction();
     void onEnableDynamicMix();
     void onBypassDynamicMix() const;
     void onResumeDynamicMix() const;
     void onStopDynamicMix();
     void refreshSpeakerMixToolBar();
-    void syncQuickOrigins();
 
 private:
     enum class EmptyStateKind { None, SpeakerMix, UnsupportedParameter };
@@ -84,6 +95,10 @@ private:
     ParamEditorCanvas *m_canvas;
     ParamEditorInfoArea *m_infoArea;
     ParamEditorToolBarView *m_toolBar;
+    QColor m_speakerFill = Qt::transparent;
+    QString m_noticeTitle;
+    QString m_noticeMessage;
+    QString m_noticeAction;
     QQuickItem *m_emptyState = nullptr;
     QQuickItem *m_quickContent = nullptr;
     EmptyStateKind m_emptyStateKind = EmptyStateKind::None;

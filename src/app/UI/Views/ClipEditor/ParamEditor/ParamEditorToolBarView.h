@@ -1,17 +1,28 @@
 #pragma once
 
 #include "ParamEditorEditMode.h"
+#include "UI/Quick/PopupWindowStyle.h"
 
 #include <QFont>
 #include <QObject>
 #include <QPointer>
-#include <QVariantMap>
 
 class ToolTipFilter;
 class QQuickItem;
 class QWindow;
 
 enum class SpeakerMixDynamicUiState { Unavailable, NotEnabled, Active, Bypassed };
+
+struct SpeakerLabel {
+    Q_GADGET
+    Q_PROPERTY(QString name MEMBER name)
+    Q_PROPERTY(QColor color MEMBER color)
+public:
+    QString name;
+    QColor color;
+
+    bool operator==(const SpeakerLabel &) const = default;
+};
 
 class ParamEditorToolBarView final : public QObject {
     Q_OBJECT
@@ -20,16 +31,15 @@ class ParamEditorToolBarView final : public QObject {
     Q_PROPERTY(QStringList backgroundNames MEMBER m_backgroundNames NOTIFY metricsChanged)
     Q_PROPERTY(int foregroundWidth MEMBER m_foregroundWidth NOTIFY metricsChanged)
     Q_PROPERTY(int backgroundWidth MEMBER m_backgroundWidth NOTIFY metricsChanged)
-    Q_PROPERTY(int optionHeight MEMBER m_optionHeight NOTIFY metricsChanged)
+    Q_PROPERTY(ChoiceMetrics choiceMetrics MEMBER m_choiceMetrics NOTIFY metricsChanged)
     Q_PROPERTY(int optionTextTop MEMBER m_optionTextTop NOTIFY metricsChanged)
-    Q_PROPERTY(int optionPadding MEMBER m_optionPadding NOTIFY metricsChanged)
     Q_PROPERTY(bool systemPopupBorder READ systemPopupBorder CONSTANT)
     Q_PROPERTY(int foregroundIndex READ foregroundIndex NOTIFY selectionChanged)
     Q_PROPERTY(int backgroundIndex READ backgroundIndex NOTIFY selectionChanged)
     Q_PROPERTY(int currentMode READ currentMode NOTIFY selectionChanged)
     Q_PROPERTY(QList<int> availableModes READ availableModes NOTIFY selectionChanged)
     Q_PROPERTY(bool mixMode READ mixMode NOTIFY selectionChanged)
-    Q_PROPERTY(QVariantList speakers MEMBER m_speakers NOTIFY speakersChanged)
+    Q_PROPERTY(QList<SpeakerLabel> speakers MEMBER m_speakers NOTIFY speakersChanged)
     Q_PROPERTY(bool hasDynamic READ hasDynamic NOTIFY mixStateChanged)
     Q_PROPERTY(bool bypassed READ bypassed NOTIFY mixStateChanged)
 
@@ -66,8 +76,10 @@ public slots:
     void chooseEditMode(int mode);
     void bindPopupWindow(QQuickItem *content);
     void openSelectorPopup(QQuickItem *selector);
+    void showHint(const QString &text, QQuickItem *source);
 
 signals:
+    void popupStyleChanged();
     void metricsChanged();
     void selectionChanged();
     void speakersChanged();
@@ -87,7 +99,6 @@ private slots:
 private:
     bool eventFilter(QObject *watched, QEvent *event) override;
     [[nodiscard]] QWindow *popupOwner() const;
-    void placeSelectorPopup(QQuickItem *selector);
     bool systemPopupBorder() const;
     int foregroundIndex() const { return int(m_foreground) - int(ParamInfo::Expressiveness); }
     int backgroundIndex() const { return m_background == ParamInfo::Unknown ? 0 : int(m_background); }
@@ -105,16 +116,14 @@ private:
     QStringList m_backgroundNames;
     int m_foregroundWidth = 0;
     int m_backgroundWidth = 0;
-    int m_optionHeight = 0;
+    ChoiceMetrics m_choiceMetrics;
     int m_optionTextTop = 0;
-    int m_optionPadding = 0;
-    QVariantList m_speakers;
+    QList<SpeakerLabel> m_speakers;
     SpeakerMixDynamicUiState m_mixState = SpeakerMixDynamicUiState::Unavailable;
     ParamInfo::Name m_foreground;
     ParamInfo::Name m_background;
     ParamEditorEditMode m_mode = ParamEditorEditMode::Draw;
     ToolTipFilter *m_hint;
     QQuickItem *m_strip = nullptr;
-    QPointer<QQuickItem> m_openSelector;
     QPointer<QWindow> m_openPopup;
 };

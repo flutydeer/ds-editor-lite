@@ -15,6 +15,12 @@ namespace NoteLyricPresentation {
     inline constexpr double compactScaleThreshold = 0.3;
     inline constexpr double horizontalPadding = 2.0;
 
+    inline QRectF pronunciationBounds(const QRectF &modelRect) {
+        const auto noteBounds = EditorItemGeometry::noteItemBounds(modelRect);
+        return EditorItemGeometry::noteItemBounds(
+            {modelRect.x(), modelRect.y() + noteBounds.height(), noteBounds.width(), 20.0});
+    }
+
     struct Layout {
         QRectF textRect;
         QString displayText;

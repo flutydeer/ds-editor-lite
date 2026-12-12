@@ -13,16 +13,16 @@ FocusScope {
     clip: true
     readonly property font controlFont: ScreenControlStyle.controlFont
     readonly property point windowOrigin: Geometry.screenOrigin(notice, null, Qt.point(0, 0))
-    property string title
-    property string message
-    property string actionLabel
+    required property QtObject controller
+    readonly property string title: controller.noticeTitle
+    readonly property string message: controller.noticeMessage
+    readonly property string actionLabel: controller.noticeAction
     readonly property bool compact: height < 180
     readonly property bool minimal: height < 120
-    property color speakerFill: "transparent"
+    readonly property color speakerFill: controller.speakerFill
     readonly property color textSurface: Qt.tint(Qt.tint(Theme.editorCanvas, speakerFill),
                                                  Theme.speakerMixEmptyStateFill)
     readonly property real contentWidth: Math.max(1, Math.min(840, width - 2 * (minimal ? 12 : compact ? 24 : 48)))
-    signal actionRequested()
     Accessible.role: Accessible.Pane
     Accessible.name: title || message
     Keys.onPressed: event => {
@@ -85,7 +85,7 @@ FocusScope {
             rootOrigin: notice.windowOrigin
             underlyingColor: notice.textSurface
             font: notice.controlFont
-            onClicked: notice.actionRequested()
+            onClicked: notice.controller.onEmptyStateAction()
         }
     }
 }

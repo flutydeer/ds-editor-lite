@@ -2,10 +2,11 @@
 #define WINDOWFRAMEUTILS_H
 
 #include <QString>
+#include <QVariant>
 #include <QtGlobal>
+#include <QWindow>
 #include <functional>
 
-class QWindow;
 class QQuickWindow;
 class QImage;
 
@@ -25,6 +26,11 @@ public:
 #else
         return name + QStringLiteral(" \u2014 ") + detail;
 #endif
+    }
+
+    // Suppress initial activation without making the window permanently unfocusable.
+    static void setShowWithoutActivating(QWindow &window) {
+        window.setProperty("_q_showWithoutActivating", true);
     }
 
     static void applyFrameEffects(QWindow &window);

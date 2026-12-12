@@ -38,7 +38,7 @@ TitleBarComboBox::TitleBarComboBox(QObject *parent)
     installEditorQuickIcons(sharedEditorQmlEngine());
     m_item = createTitleBarItem(
         QUrl(QStringLiteral("qrc:/ui/ProjectTitle.qml")), *this,
-        {{"labelFont", font()},
+        {{"controller", QVariant::fromValue(this)},
          {"textInset", TitleBarSections::titleTextInset}, {"arrowAreaWidth", kArrowAreaWidth}});
     m_item->setImplicitWidth(sizeHint().width());
     m_hint = new ToolTipFilter(m_item);
@@ -48,23 +48,24 @@ TitleBarComboBox::TitleBarComboBox(QObject *parent)
         if (m_popup->isVisible())
             m_popup->dismiss(false);
     });
-    connect(m_item, SIGNAL(menuRequested(bool)), this, SLOT(togglePopup(bool)));
-    connect(m_item, SIGNAL(titleHovered(bool)), this, SLOT(showTitleHint(bool)));
-    connect(m_popup, &QWindow::visibleChanged, m_item, [this](bool visible) {
-        m_item->setProperty("expanded", visible);
-    });
+    connect(m_popup, &QWindow::visibleChanged, this, &TitleBarComboBox::expandedChanged);
 }
 
 TitleBarComboBox::~TitleBarComboBox() {
     if (m_popup->isVisible())
         m_popup->dismiss(false);
+    delete m_item;
+}
+
+bool TitleBarComboBox::expanded() const {
+    return m_popup && m_popup->isVisible();
 }
 
 void TitleBarComboBox::setTitle(const QString &title) {
     if (m_title == title)
         return;
     m_title = title;
-    m_item->setProperty("title", title);
+    emit titleChanged();
     m_item->setImplicitWidth(sizeHint().width());
     m_hint->setTitle(title);
 }
@@ -73,7 +74,6 @@ void TitleBarComboBox::setFont(const QFont &font) {
     if (m_font == font)
         return;
     m_font = font;
-    m_item->setProperty("labelFont", font);
     m_item->setImplicitWidth(sizeHint().width());
     emit fontChanged();
 }

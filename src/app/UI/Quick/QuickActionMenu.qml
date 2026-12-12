@@ -39,7 +39,7 @@ Basic.Menu {
     function setEntries(entries) {
         MenuContents.replace(menu, entries, createRow, createSubmenu)
         let widest = 0
-        const hasChildren = entries.some(entry => entry.children != null)
+        const hasChildren = entries.some(entry => entry.hasChildren)
         for (const entry of entries) {
             if (!entry.separator)
                 widest = Math.max(widest, rowWidth(Math.ceil(measure.advanceWidth(entry.command.text)),

@@ -82,9 +82,9 @@ LyricDialog::LyricDialog(SingingClip *clip, const QList<Note *> &notes, SingerId
     FillLyric::TextTagger::setRuleOrder(appOptions->fillLyric()->taggerOrder);
 
     m_lyricTab->setParent(this);
-    auto *form = setFormSource(QUrl(QStringLiteral("qrc:/ui/LyricDialogForm.qml")),
-        {{"dialog", QVariant::fromValue(this)}, {"tabModel", QVariant::fromValue(&m_tabTitles)}});
-    fillQuickPane(*m_lyricTab, *form->property("lyricPane").value<QQuickItem *>());
+    setFormSource(QUrl(QStringLiteral("qrc:/ui/LyricDialogForm.qml")),
+        {{"dialog", QVariant::fromValue(this)}, {"tabModel", QVariant::fromValue(&m_tabTitles)},
+         {"lyricTab", QVariant::fromValue(m_lyricTab)}});
     connect(this, &QuickFormDialog::commandTriggered, this, [this](int id) {
         if (id == Accepted)
             accept();

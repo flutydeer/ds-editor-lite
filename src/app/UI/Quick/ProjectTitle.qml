@@ -8,16 +8,15 @@ import "ScreenGeometry.js" as Geometry
 
 Item {
     id: root
-    required property font labelFont
+    required property QtObject controller
+    readonly property font labelFont: controller.labelFont
     required property int textInset
     required property int arrowAreaWidth
-    property string title
-    property bool expanded: false
+    readonly property string title: controller.title
+    readonly property bool expanded: controller.expanded
     property point windowOrigin
     Layout.minimumWidth: 80
     implicitHeight: 28
-    signal menuRequested(bool keyboard)
-    signal titleHovered(bool hovered)
 
     Basic.Button {
         id: button
@@ -30,17 +29,17 @@ Item {
         text: root.title
         Accessible.role: Accessible.ButtonMenu
         Accessible.name: text
-        Accessible.onPressAction: root.menuRequested(true)
+        Accessible.onPressAction: root.controller.togglePopup(true)
         readonly property color fill: root.expanded ? Theme.controlFillDefault
                                       : down ? Theme.controlFillHover
                                       : hovered && enabled ? Theme.controlFillDefault : "transparent"
-        onPressed: root.menuRequested(false)
-        onHoveredChanged: root.titleHovered(hovered)
+        onPressed: root.controller.togglePopup(false)
+        onHoveredChanged: root.controller.showTitleHint(hovered)
         Keys.onPressed: (event) => {
             if ([Qt.Key_Space, Qt.Key_Return, Qt.Key_Enter, Qt.Key_Down].includes(event.key)) {
                 event.accepted = true
                 if (!event.isAutoRepeat)
-                    root.menuRequested(true)
+                    root.controller.togglePopup(true)
             }
         }
 

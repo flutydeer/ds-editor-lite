@@ -1,6 +1,7 @@
 #pragma once
 
 #include <QFont>
+#include <lite/Tasking/TaskGlobal.h>
 #include <QImage>
 #include <QQuickPaintedItem>
 
@@ -9,10 +10,13 @@ void registerScreenControls();
 class ScreenControlStyle final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QFont controlFont READ controlFont NOTIFY controlFontChanged)
+    Q_PROPERTY(QFont windowSymbolFont READ windowSymbolFont CONSTANT)
     Q_PROPERTY(int disabledTextMargin READ disabledTextMargin NOTIFY disabledTextMarginChanged)
 public:
     explicit ScreenControlStyle(QObject *parent = nullptr);
     QFont controlFont() const;
+    QFont windowSymbolFont() const;
+    Q_INVOKABLE QString windowIcon(const QString &name, const QColor &tint, qreal dpr) const;
     int disabledTextMargin() const;
 
 signals:
@@ -43,6 +47,8 @@ class ScreenLabelRaster : public QQuickPaintedItem {
 
 public:
     explicit ScreenLabelRaster(QQuickItem *parent = nullptr);
+    void setLabel(const QString &text, const QFont &font, const QColor &ink,
+                  Qt::Alignment horizontalAlignment);
     // An LCD glyph can cover a pixel outside its logical advance.
     static constexpr int glyphMargin() { return 2; }
     int platformMnemonicFlags() const;
@@ -120,6 +126,9 @@ class ScreenProgressRaster : public QQuickPaintedItem {
     Q_PROPERTY(double indeterminateTime MEMBER m_indeterminateTime NOTIFY appearanceChanged)
     Q_PROPERTY(QPointF pixelOffset MEMBER m_pixelOffset NOTIFY appearanceChanged)
 public:
+    enum Status { Normal = TaskGlobal::Normal, Warning = TaskGlobal::Warning, Error = TaskGlobal::Error };
+    Q_ENUM(Status)
+
     explicit ScreenProgressRaster(QQuickItem *parent = nullptr);
 signals:
     void appearanceChanged();

@@ -8,15 +8,14 @@ MidiConfigPage::MidiConfigPage(const QList<MidiImportTrackInfo> &trackInfoList, 
     setTrackInfoList(trackInfoList);
 }
 
-QVariantList MidiConfigPage::codecOptions() const {
-    QVariantList options;
+QStringList MidiConfigPage::codecOptions() const {
+    QStringList options;
     options.reserve(m_codecs.size());
     for (qsizetype index = 0; index < m_codecs.size(); ++index) {
         const auto &codec = m_codecs.at(index);
         const auto label = codec.identifier.compare(m_autoDetectedCodec, Qt::CaseInsensitive) == 0
                          ? tr("%1 (auto detected)").arg(codec.displayName) : codec.displayName;
-        options.append(QVariantMap{{QStringLiteral("text"), label},
-                                   {QStringLiteral("value"), static_cast<int>(index)}});
+        options.append(label);
     }
     return options;
 }

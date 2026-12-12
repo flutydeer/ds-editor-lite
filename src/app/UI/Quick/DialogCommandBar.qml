@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
@@ -96,6 +97,7 @@ Basic.DialogButtonBox {
         ThemedTextButton {
             id: commandButton
             required property int commandId
+            DialogFocus.command: commandId
             required property int commandRole
             property string hint
             readonly property int position: ObjectModel.index

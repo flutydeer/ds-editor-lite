@@ -2,7 +2,6 @@
 #include "QuickIconSource.h"
 #include "QuickMenu.h"
 
-#include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/Support/SystemUtils.h>
 #include <QAction>
 #include <QApplication>
@@ -30,7 +29,7 @@ namespace {
     }
 }
 
-QVariantMap applicationMenuSpec(QuickMenu &menu, qreal dpr, const QFont &font) {
+ApplicationMenuSpec applicationMenuSpec(QuickMenu &menu, qreal dpr, const QFont &font) {
     constexpr int iconExtent = 16;
     constexpr int iconSpacing = 4;
     constexpr int labelPadding = 12;
@@ -41,7 +40,6 @@ QVariantMap applicationMenuSpec(QuickMenu &menu, qreal dpr, const QFont &font) {
     struct Row {
         QAction *command;
         QuickMenu *children;
-        QString label;
         QString shortcut;
         QFont font;
         int labelWidth;
@@ -57,7 +55,7 @@ QVariantMap applicationMenuSpec(QuickMenu &menu, qreal dpr, const QFont &font) {
     int height = 0;
     for (auto *action : visibleMenuRows(menu)) {
         auto *children = QuickMenu::fromAction(action);
-        const auto label = action->text().section(u'\t', 0, 0);
+        const auto label = ApplicationMenuRow::labelFor(action->text());
         auto shortcut = action->text().section(u'\t', 1);
         if (shortcut.isEmpty())
             shortcut = action->shortcut().toString(QKeySequence::NativeText);
@@ -69,8 +67,8 @@ QVariantMap applicationMenuSpec(QuickMenu &menu, qreal dpr, const QFont &font) {
         const int lineHeight = qMax(menuMetrics.height(), metrics.height());
         const int iconHeight = action->icon().isNull() ? 0 : iconExtent;
         const int rowHeight = action->isSeparator() ? 5 : qMax(iconHeight, lineHeight) + 10;
-        measurements.append({action, children, label, shortcut, rowFont, labelWidth,
-                             shortcutWidth, rowHeight});
+        measurements.append({action, children, shortcut, rowFont, labelWidth, shortcutWidth,
+                             rowHeight});
         hasIcons = hasIcons || !action->icon().isNull();
         hasCheckMarks = hasCheckMarks || action->isCheckable();
         hasChildren = hasChildren || children;
@@ -101,35 +99,26 @@ QVariantMap applicationMenuSpec(QuickMenu &menu, qreal dpr, const QFont &font) {
                   QGuiApplication::platformName() == QStringLiteral("windows");
 #endif
     const int edge = nativeFrame ? 6 : 7;
-    QVariantList rows;
+    ApplicationMenuSpec spec{
+        .width = rowWidth + 2 * edge,
+        .height = height + 2 * edge,
+        .inset = edge,
+        .mnemonics = bool(QApplication::style()->styleHint(QStyle::SH_UnderlineShortcut))};
+    spec.rows.reserve(measurements.size());
     for (const auto &row : measurements) {
         const auto icon = row.command->isIconVisibleInMenu() ? row.command->icon() : QIcon();
         const int shortcutEnd = row.children ? qMax(arrowPadding, trailing) : trailing;
-        rows.append(QVariantMap{
-            {"command", QVariant::fromValue(row.command)},
-            {"children", QVariant::fromValue(row.children)},
-            {"separator", row.command->isSeparator()},
-            {"label", row.label},
-            {"shortcut", row.shortcut},
-            {"height", row.height},
-            {"textInset", textInset},
-            {"shortcutLeft", rowWidth - shortcutEnd - row.shortcutWidth},
-            {"icon", quickIconSource(icon, {iconExtent, iconExtent}, dpr,
-                                     row.command->isEnabled() ? QIcon::Normal : QIcon::Disabled)},
-            {"font", row.font},
-        });
+        const auto mode = row.command->isEnabled() ? QIcon::Normal : QIcon::Disabled;
+        spec.rows.append(ApplicationMenuRow{
+            .command = row.command,
+            .children = row.children,
+            .separator = row.command->isSeparator(),
+            .shortcut = row.shortcut,
+            .height = row.height,
+            .textInset = textInset,
+            .shortcutLeft = rowWidth - shortcutEnd - row.shortcutWidth,
+            .icon = quickIconSource(icon, {iconExtent, iconExtent}, dpr, mode),
+            .font = row.font});
     }
-    const auto *theme = ThemeManager::instance();
-    return {
-        {"width", rowWidth + 2 * edge},
-        {"height", height + 2 * edge},
-        {"rows", rows},
-        {"left", edge},
-        {"top", edge},
-        {"right", edge},
-        {"bottom", edge},
-        {"shortcutInk", theme->semanticColor(ThemeToken::TextSecondary)},
-        {"selectedShortcutInk", theme->semanticColor(ThemeToken::TextPrimary)},
-        {"mnemonics", bool(QApplication::style()->styleHint(QStyle::SH_UnderlineShortcut))},
-    };
+    return spec;
 }

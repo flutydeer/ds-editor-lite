@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import DsEditor.Theme
+import DsEditor.Controls
 import "ScreenGeometry.js" as Geometry
 
 Item {
@@ -8,16 +9,16 @@ Item {
     required property bool nativeFrame
     property bool showCloseButton: true
     property bool trafficLights: Qt.platform.os === "osx"
-    required property bool windowActive
+    required property QtObject frame
+    readonly property bool windowActive: frame.frameActive
     property string captionText: shell.Window.window?.title ?? ""
     property point windowOrigin: Qt.point(0, 0)
-    property font captionFont
-    property real animationScale: 1
+    readonly property font captionFont: ScreenControlStyle.controlFont
+    readonly property real animationScale: frame.motionScale
     readonly property alias titleBar: titleBar
     readonly property alias trafficArea: trafficArea
     readonly property alias closeButton: closeButton
     readonly property alias bodyPane: bodyPane
-    signal closeRequested()
     property bool appearanceReady: false
     function updateOpacity(animate: bool) {
         if (!appearanceReady)
@@ -36,6 +37,7 @@ Item {
     onWindowActiveChanged: updateOpacity(true)
     onAnimationScaleChanged: updateOpacity(true)
     Component.onCompleted: {
+        frame.attachFrame(bodyPane, titleBar, trafficLights ? trafficArea : closeButton)
         appearanceReady = true
         updateOpacity(false)
     }
@@ -81,10 +83,10 @@ Item {
             width: visible ? 48 : 0
             height: parent.height
             closeControl: true
-            enterDuration: 100 * shell.animationScale
-            leaveDuration: 300 * shell.animationScale
+            glyphSurface: Theme.surfaceWindow
+            motionScale: shell.animationScale
             windowOrigin: Geometry.screenOrigin(closeButton, shell, shell.windowOrigin)
-            onActivated: shell.closeRequested()
+            onClicked: Qt.callLater(shell.frame.close)
         }
         Rectangle {
             anchors.bottom: parent.bottom

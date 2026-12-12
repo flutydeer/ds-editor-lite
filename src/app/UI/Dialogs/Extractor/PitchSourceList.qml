@@ -12,6 +12,11 @@ FocusScope {
     implicitHeight: 192
     required property var controller
     required property list<string> labels
+    Component.onCompleted: controller.setContentMinimum(0, rowHeight)
+    Connections {
+        target: form.controller
+        function onRejected() { sources.currentIndex = -1 }
+    }
     readonly property font controlFont: ScreenControlStyle.controlFont
     readonly property point rootOrigin: Geometry.sceneOrigin(form)
     property alias currentIndex: sources.currentIndex

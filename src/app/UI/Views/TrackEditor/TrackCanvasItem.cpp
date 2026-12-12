@@ -18,7 +18,6 @@
 #include "Modules/Inference/EditSessionManager.h"
 #include "Modules/Import/ExternalFileClassifier.h"
 #include "UI/Utils/AppColorPalette.h"
-#include "UI/Utils/WaveformRhiUtils.h"
 #include "UI/Views/Common/TimelineLineEmitter.h"
 #include "UI/Utils/SpeakerMixDisplayUtils.h"
 #include "UI/Views/Common/AutoPageTurnUtils.h"
@@ -28,7 +27,6 @@
 #include "UI/Views/Common/EditorPenController.h"
 #include "UI/Views/Common/EditorTouchController.h"
 #include "UI/Views/Common/EditorWheelController.h"
-#include "UI/Views/Common/AudioLoadHint.h"
 #include "UI/Views/Common/ClipTitleInlineEdit.h"
 
 #include <lite/GUI/Theme/ThemeManager.h>
@@ -48,7 +46,6 @@
 #include <QDragMoveEvent>
 #include <QDropEvent>
 #include <QEvent>
-#include <QFontMetricsF>
 #include <QHoverEvent>
 #include <QKeyEvent>
 #include <QLocale>
@@ -847,7 +844,7 @@ void TrackCanvasItem::mouseDoubleClickEvent(QMouseEvent *event) {
         if (hit->type == IClip::Singing && !hit->notes.isEmpty()) {
             const auto dpr = deviceScale();
             const auto physicalPosition = m_viewport.viewportToScene(event->position()) * dpr;
-            const auto preview = clipPreviewRect(*hit, dpr);
+            const auto preview = hit->previewRect(dpr);
             const auto layout = SingingClipPreview::computeLayout(
                 preview, SingingClipPreview::keyIndices(hit->notes),
                 SingingClipPreview::maximumNoteHeight * dpr);
@@ -1258,6 +1255,11 @@ void TrackCanvasItem::appendGrid(EditorRhiFrameData &frame, const double dpr) co
 }
 
 void TrackCanvasItem::appendClips(EditorRhiFrameData &frame, const double dpr) {
+    const TrackClipRenderer renderer{frame, m_glyphAtlas, m_clipPaint, m_viewport,
+                                     *AppColorPalette::instance(), dpr, size() * dpr,
+                                     m_pixels.rasterCamera, m_pixels.windowPixelOrigin,
+                                     appStatus->pianoRollVisibleRect, m_clipSelectedBorderColor,
+                                     canvasFont()};
     m_clipSnapshots.clear();
     m_copyGhostSnapshots.clear();
     QSet<int> sampledAudioClipIds;
@@ -1289,15 +1291,15 @@ void TrackCanvasItem::appendClips(EditorRhiFrameData &frame, const double dpr) {
                 continue;
             samplePreview(clip, *snapshot);
             m_clipSnapshots.append(std::move(*snapshot));
-            appendClip(frame, m_clipSnapshots.constLast(), dpr);
+            renderer.append(m_clipSnapshots.constLast());
         }
     }
     // The copies sit above every clip they came from, the way the paste preview does.
     for (const auto &ghost : m_copyGhostSnapshots)
-        appendClip(frame, ghost, dpr);
+        renderer.append(ghost);
     for (const auto &preview : m_pastePreviewSnapshots) {
         if (visiblePhysical.intersects(preview.paintPhysicalRect))
-            appendClip(frame, preview, dpr);
+            renderer.append(preview);
     }
     for (auto iterator = m_audioWaveformSamplers.begin();
          iterator != m_audioWaveformSamplers.end();) {
@@ -1305,154 +1307,6 @@ void TrackCanvasItem::appendClips(EditorRhiFrameData &frame, const double dpr) {
             ++iterator;
         else
             iterator = m_audioWaveformSamplers.erase(iterator);
-    }
-}
-
-void TrackCanvasItem::appendClip(EditorRhiFrameData &frame, const ClipSnapshot &clip,
-                                 const double dpr) {
-    const auto &palette = *AppColorPalette::instance();
-    auto fill = palette.clipBackground(clip.colorIndex);
-    auto selectedFill = palette.clipBackgroundSelected(clip.colorIndex);
-    auto transparent = palette.clipBackgroundTransparent(clip.colorIndex);
-    auto foreground = palette.clipForeground(clip.colorIndex);
-    auto border = clip.selected ? m_clipSelectedBorderColor : fill;
-    if (clip.pastePreview) {
-        constexpr double opacity = 0.35;
-        for (auto *color : {&fill, &selectedFill, &transparent, &foreground, &border})
-            color->setAlphaF(color->alphaF() * opacity);
-    }
-    const auto camera = m_viewport.offset() * dpr;
-    const auto paintRect = clip.paintPhysicalRect.translated(-camera);
-    const auto radius = EditorItemGeometry::adaptiveCornerRadius(
-        paintRect, EditorItemGeometry::clipCornerRadius * dpr);
-    const auto titleHeight = EditorItemGeometry::clipTitleHeight * dpr;
-    const auto preview = clipPreviewRect(clip, dpr).translated(-camera);
-    // The title owns its own strip only while the body below it is tall enough
-    // for a preview. The test runs on logical units so both backends share it.
-    const auto hasPreview =
-        EditorItemGeometry::clipHasTitleStrip(EditorItemGeometry::scaledRect(paintRect, 1.0 / dpr));
-    const auto titleColor = clip.selected ? selectedFill : fill;
-    const auto band =
-        hasPreview ? titleHeight - EditorItemGeometry::clipVerticalPadding * dpr : 0.0;
-    const auto penWidth =
-        clip.selected || clip.active ? EditorItemGeometry::clipBorderWidth * dpr : 0.0;
-    m_clipPaint.append(frame.solidVertices, paintRect, m_pixels.rasterCamera,
-                       QRectF(QPointF(), physicalViewportSize()).adjusted(-1, -1, 1, 1),
-                       {hasPreview ? transparent : titleColor, titleColor, border, radius, band,
-                        penWidth});
-
-    QFont font = canvasFont();
-    const QFontMetricsF metrics(font);
-    const auto modelRect = clip.modelPhysicalRect.translated(-camera);
-    const auto titleLeft =
-        modelRect.left() > 0.0 ? paintRect.left() : EditorItemGeometry::clipHorizontalPadding * dpr;
-    const auto titleWidth = modelRect.right() - std::max(0.0, modelRect.left()) -
-                            EditorItemGeometry::clipBorderWidth * 2.0 * dpr;
-    constexpr double iconWidth = 4.0;
-    // An open inline rename is the only place the name shows.
-    if (!clip.titleEditing &&
-        metrics.horizontalAdvance(clip.title) * dpr + iconWidth * dpr <= titleWidth &&
-        metrics.height() * dpr <= titleHeight) {
-        const auto textTop =
-            hasPreview ? paintRect.top()
-                       : paintRect.top() + (paintRect.height() - metrics.height() * dpr) * 0.5;
-        // The first glyph can antialias into the padding before its layout origin.
-        const QRectF textClip(titleLeft, paintRect.top(), titleWidth,
-                              hasPreview ? titleHeight : paintRect.height());
-        const QPointF textOrigin(titleLeft + iconWidth * dpr, textTop);
-        const auto textSpan = m_glyphAtlas.appendText(
-            clip.title, font, textOrigin, foreground, textClip,
-            dpr, m_pixels.rasterCamera, m_pixels.windowPixelOrigin,
-            clip.selected ? selectedFill : fill, (textOrigin - modelRect.topLeft()) / dpr);
-        frame.drawList.appendTexture(textSpan, frame.solidVertices.size());
-    }
-
-    if (!hasPreview || preview.width() < 16.0 * dpr || preview.height() < 32.0 * dpr)
-        return;
-    if (clip.type == IClip::Singing && !clip.notes.isEmpty()) {
-        const auto layout =
-            SingingClipPreview::computeLayout(preview, SingingClipPreview::keyIndices(clip.notes),
-                                              SingingClipPreview::maximumNoteHeight * dpr);
-        const auto noteHeight = layout.noteHeight;
-        const auto high = layout.highestKeyIndex;
-        const auto contentTop = layout.contentTop;
-        const auto noteColor = clip.selected ? selectedFill : fill;
-        for (const auto &note : clip.notes) {
-            const auto start = std::max(clip.visibleStartTick, clip.contentStartTick + note.rStart);
-            const auto end =
-                std::min(clip.visibleEndTick, clip.contentStartTick + note.rStart + note.length);
-            if (end <= start)
-                continue;
-            const auto left = std::max(preview.left(), physicalViewportX(start, dpr));
-            const auto right = std::min(preview.right(), physicalViewportX(end, dpr));
-            const auto top = contentTop + (high - note.keyIndex) * noteHeight;
-            EditorRhiGeometry::appendAntialiasedRect(
-                frame.solidVertices, QRectF(left, top, right - left, noteHeight), noteColor,
-                m_pixels.rasterCamera);
-        }
-
-        const QRectF pianoRollRect = appStatus->pianoRollVisibleRect;
-        if (clip.active && !pianoRollRect.isNull() && !pianoRollRect.isEmpty()) {
-            const auto overlayStart = std::max(pianoRollRect.left() + clip.contentStartTick,
-                                               static_cast<double>(clip.visibleStartTick));
-            const auto overlayEnd = std::min(pianoRollRect.right() + clip.contentStartTick,
-                                             static_cast<double>(clip.visibleEndTick));
-            if (overlayEnd > overlayStart) {
-                const auto overlayTop = contentTop + (high - pianoRollRect.bottom()) * noteHeight;
-                const auto overlayBottom = contentTop + (high - pianoRollRect.top()) * noteHeight;
-                const QRectF overlay(QPointF(physicalViewportX(overlayStart, dpr), overlayTop),
-                                     QPointF(physicalViewportX(overlayEnd, dpr), overlayBottom));
-                const auto overlayColor = palette.clipBorder(clip.colorIndex);
-                const auto overlayRadius = EditorItemGeometry::adaptiveCornerRadius(
-                    overlay, EditorItemGeometry::clipCornerRadius * dpr);
-                m_clipPaint.append(frame.solidVertices, overlay, m_pixels.rasterCamera, preview,
-                                   {Qt::transparent, {}, overlayColor, overlayRadius, 0.0,
-                                    1.2 * dpr});
-            }
-        }
-    } else if (clip.type == IClip::Audio) {
-        const auto waveformColor = clip.selected ? selectedFill : fill;
-        if (clip.loadState != AppGlobal::AudioClipLoadState::Loaded) {
-            const auto isMissing = clip.loadState == AppGlobal::AudioClipLoadState::Missing;
-            const auto textColor = AudioLoadHint::colorFor(clip.loadState, waveformColor);
-            const auto text = AudioLoadHint::textFor(clip.loadState);
-            const QFont font = canvasFont();
-            const QFontMetricsF metrics(font);
-            const QSizeF textSize(std::ceil(metrics.horizontalAdvance(text) * dpr),
-                                  std::ceil(metrics.height() * dpr));
-            // Centre inside the visible slice of the clip: on a long clip scrolled away from its
-            // middle, the geometric centre is off-screen and the hint would never be seen.
-            const auto labelRect = preview.intersected(QRectF(QPointF(), QSizeF(size()) * dpr));
-            if (labelRect.isEmpty())
-                return;
-            auto topLeft =
-                labelRect.center() - QPointF(textSize.width() * 0.5, textSize.height() * 0.5);
-            if (!isMissing) {
-                const auto block = AudioLoadHint::layout(labelRect, textSize.width(), dpr);
-                auto trackColor = textColor;
-                trackColor.setAlphaF(trackColor.alphaF() * AudioLoadHint::trackAlpha);
-                QVector<EditorRhiSolidVertex> ringVertices;
-                EditorRhiGeometry::appendAntialiasedStroke(
-                    ringVertices,
-                    AudioLoadHint::trackCenterline(block.ringCenter, block.ringRadius),
-                    AudioLoadHint::ringStrokeWidth * dpr, trackColor);
-                EditorRhiGeometry::appendAntialiasedStroke(
-                    ringVertices,
-                    AudioLoadHint::arcCenterline(block.ringCenter, block.ringRadius,
-                                                 AudioLoadHint::clockMs()),
-                    AudioLoadHint::ringStrokeWidth * dpr, textColor);
-                EditorRhiGeometry::appendClippedTriangles(frame.solidVertices, ringVertices,
-                                                          labelRect);
-                topLeft.setX(block.textLeft);
-            }
-            const auto textSpan = m_glyphAtlas.appendText(
-                text, font, topLeft, textColor, labelRect, dpr, m_pixels.rasterCamera,
-                m_pixels.windowPixelOrigin);
-            frame.drawList.appendTexture(textSpan, frame.solidVertices.size());
-            return;
-        }
-        WaveformRhiUtils::appendWaveform(frame.solidVertices, clip.waveform, preview, waveformColor,
-                                         dpr, m_pixels.rasterCamera, m_viewport.offset());
     }
 }
 
@@ -1549,17 +1403,11 @@ QRectF TrackCanvasItem::clipModelPhysicalRect(const Clip::ClipCommonProperties &
             trackHeight * scaleY() * dpr};
 }
 
-QRectF TrackCanvasItem::clipPreviewRect(const ClipSnapshot &clip, const double dpr) {
-    const auto titleHeight = EditorItemGeometry::clipTitleHeight * dpr;
-    return {clip.paintPhysicalRect.left(), clip.paintPhysicalRect.top() + titleHeight,
-            clip.paintPhysicalRect.width(), clip.paintPhysicalRect.height() - titleHeight};
-}
-
 AudioWaveformSampler::Result TrackCanvasItem::sampleAudioWaveform(AudioWaveformSampler &sampler,
                                                                   const AudioInfoModel &audioInfo,
                                                                   const ClipSnapshot &clip,
                                                                   const double dpr) const {
-    const auto previewPhysical = clipPreviewRect(clip, dpr);
+    const auto previewPhysical = clip.previewRect(dpr);
     const auto previewScene = QRectF(previewPhysical.left() / dpr, previewPhysical.top() / dpr,
                                      previewPhysical.width() / dpr, previewPhysical.height() / dpr);
     const auto &timeline = appModel->timeline();

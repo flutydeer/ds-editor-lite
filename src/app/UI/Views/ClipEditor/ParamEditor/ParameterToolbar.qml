@@ -4,13 +4,13 @@ import "qrc:/ui/EditorIcons.js" as Icons
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import DsEditor.ClipTools
+import DsEditor.Controls
 import "ScreenGeometry.js" as Geometry
 
 Item {
     id: strip
     required property QtObject controller
     readonly property point windowOrigin: Geometry.screenOrigin(strip, null, Qt.point(0, 0))
-    signal hintRequested(string text, Item source)
     clip: true
 
     Rectangle {
@@ -53,12 +53,13 @@ Item {
         iconSource: Icons.label
         Accessible.ignored: true
         HoverHandler {
-            onHoveredChanged: strip.hintRequested(hovered ? layer.title : "", layer)
+            onHoveredChanged: strip.controller.showHint(hovered ? layer.title : "", layer)
         }
     }
 
     component Selector: Basic.ComboBox {
         id: control
+        Window.onWindowChanged: if (popup.visible) popup.close()
         required property string title
         height: 24
         leftPadding: 8
@@ -110,9 +111,9 @@ Item {
                                          : pointerOver ? Theme.controlFillHover
                                          : "transparent"
             width: ListView.view.width
-            height: strip.controller.optionHeight
-            leftPadding: strip.controller.optionPadding
-            rightPadding: strip.controller.optionPadding
+            height: strip.controller.choiceMetrics.rowHeight
+            leftPadding: strip.controller.choiceMetrics.labelInset
+            rightPadding: strip.controller.choiceMetrics.labelInset
             topPadding: strip.controller.optionTextTop
             bottomPadding: 4
             highlighted: control.highlightedIndex === index
@@ -143,7 +144,27 @@ Item {
             padding: strip.controller.systemPopupBorder ? 4 : 5
             margins: 0
             popupType: Basic.Popup.Window
-            onAboutToShow: strip.controller.openSelectorPopup(control)
+            id: choices
+            function place() {
+                const frame = PopupWindowStyle.placeChoice(control, control.count,
+                    control.currentIndex, padding, strip.controller.choiceMetrics)
+                if (!frame.bounds.width || !frame.bounds.height) return
+                x = frame.bounds.x
+                y = frame.bounds.y
+                width = frame.bounds.width
+                height = frame.bounds.height
+                surface.backdrop = frame.backdrop
+            }
+            onAboutToShow: {
+                strip.controller.openSelectorPopup(control)
+                place()
+            }
+            Connections {
+                target: strip.controller
+                enabled: choices.visible
+                function onMetricsChanged() { choices.place() }
+                function onPopupStyleChanged() { choices.place() }
+            }
             contentItem: ListView {
                 id: options
                 Window.onWindowChanged: strip.controller.bindPopupWindow(options)
@@ -159,6 +180,7 @@ Item {
                 }
             }
             background: ScreenControlShape {
+                id: surface
                 radius: 6
                 fill: Theme.surfacePopup
                 stroke: strip.controller.systemPopupBorder ? "transparent" : Theme.controlBorderDefault
@@ -194,8 +216,8 @@ Item {
                    : tool.down ? Theme.controlFillPressed
                    : tool.hovered ? Theme.controlFillHover : "transparent"
         }
-        onHoveredChanged: strip.hintRequested(hovered ? text : "", tool)
-        onPressed: strip.hintRequested("", null)
+        onHoveredChanged: strip.controller.showHint(hovered ? text : "", tool)
+        onPressed: strip.controller.showHint("", null)
     }
 
     component ModeButton: IconButton {

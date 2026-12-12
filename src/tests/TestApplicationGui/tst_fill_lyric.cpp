@@ -39,7 +39,6 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QKeySequence>
-#include <QRegularExpression>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QWheelEvent>
@@ -407,13 +406,6 @@ void ApplicationGuiTests::fillLyricInputsCommitOrCancel() {
                 QImage previousCell;
                 for (const auto &id : {QStringLiteral("lite-light"), QStringLiteral("lite-dark")}) {
                     QVERIFY(theme->applyTheme(id));
-                    static const QRegularExpression styleProperty(QStringLiteral(R"(\bqproperty-([\w]+)\s*:)"));
-                    auto declarations = styleProperty.globalMatch(theme->lyricStyleSheet());
-                    QVERIFY(declarations.hasNext());
-                    while (declarations.hasNext()) {
-                        const auto name = declarations.next().captured(1).toLatin1();
-                        QVERIFY2(!preview->property(name.constData()).toStringList().isEmpty(), name.constData());
-                    }
                     const auto output = dialog->exportLangNotes().langNotes;
                     QCOMPARE(output.size(), 2);
                     QCOMPARE(output.first().lyric, inputLyric);

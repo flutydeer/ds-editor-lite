@@ -64,10 +64,6 @@ int PackageManagerDialog::currentPackageRow() const {
     return selection->currentIndex().row();
 }
 
-QVariantMap PackageManagerDialog::packageDetails() const {
-    return details;
-}
-
 QString PackageManagerDialog::packageCountText() const {
     return packageCount < 0 ? QString{} : tr("Installed (%L1)").arg(packageCount);
 }
@@ -100,21 +96,21 @@ const PackageInfo *PackageManagerDialog::selectedPackage() const {
 }
 
 void PackageManagerDialog::onSelectionChanged() {
-    details.clear();
+    details = {};
     if (const auto *package = selectedPackage()) {
         const auto selected = selection->currentIndex();
         auto description = package->displayDescription(UiLanguageManager::currentBcp47Candidates());
         if (description.isEmpty())
             description = QCoreApplication::translate("DescriptionCard", "No description.");
         const auto readme = packageReadme(*package);
-        details = {{QStringLiteral("id"), selected.data(PackageListModel::IdRole)},
-                   {QStringLiteral("vendor"), selected.data(PackageListModel::VendorRole)},
-                   {QStringLiteral("version"), selected.data(PackageListModel::VersionRole)},
-                   {QStringLiteral("websiteAvailable"), !package->url().isEmpty()},
-                   {QStringLiteral("description"), description},
-                   {QStringLiteral("descriptionRich"), Qt::mightBeRichText(description)},
-                   {QStringLiteral("readme"), readme},
-                   {QStringLiteral("readmeRich"), Qt::mightBeRichText(readme)}};
+        details = {.id = selected.data(PackageListModel::IdRole).toString(),
+                   .vendor = selected.data(PackageListModel::VendorRole).toString(),
+                   .version = selected.data(PackageListModel::VersionRole).toString(),
+                   .websiteAvailable = !package->url().isEmpty(),
+                   .description = description,
+                   .descriptionRich = Qt::mightBeRichText(description),
+                   .readme = readme,
+                   .readmeRich = Qt::mightBeRichText(readme)};
     }
     emit currentPackageChanged();
     emit packageDetailsChanged();

@@ -41,6 +41,7 @@ public:
     void setToolbarHints(QSize preferred, QSize minimum);
 
     Q_INVOKABLE void attachToolbarPane(QQuickItem *toolbar) { m_toolbarPane = toolbar; }
+    Q_INVOKABLE void updateMinimumWidth(int width) { m_minimumWidth = width; }
     Q_INVOKABLE void showHint(const QString &label, QQuickItem *source);
     Q_INVOKABLE void requestDetach();
     Q_INVOKABLE void toggleMaximized();
@@ -71,6 +72,7 @@ private:
 
     QSize m_toolbarHint{0, 0};
     QSize m_toolbarMinimum{0, 0};
+    int m_minimumWidth = 0;
     int m_currentIndex = -1;
     bool m_allowDetach = true;
     bool m_maximized = false;

@@ -14,14 +14,21 @@ FocusScope {
     required property var sources
     readonly property font controlFont: ScreenControlStyle.controlFont
     readonly property point rootOrigin: Geometry.sceneOrigin(form)
-    readonly property alias mixBarSlot: barSlot
+    required property Item mixBar
+    Component.onCompleted: {
+        mixBar.parent = barSlot
+        mixBar.anchors.fill = barSlot
+    }
     readonly property color surface: Theme.surfaceWindow
     implicitWidth: 424
     implicitHeight: toolbar.height + tags.height + 36 + 192 + barSlot.height
 
-    function restorePromptFocus(naming: bool) {
-        const button = naming ? save : more
-        button.forceActiveFocus(Qt.PopupFocusReason)
+    Connections {
+        target: form.editor
+        function onPromptFinished(naming) {
+            const button = naming ? save : more
+            button.forceActiveFocus(Qt.PopupFocusReason)
+        }
     }
 
     component Button: Ui.ThemedTextButton {

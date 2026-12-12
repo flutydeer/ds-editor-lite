@@ -1,12 +1,13 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 
 Basic.Menu {
     id: menu
     required property Item editor
-    required property var shortcuts
+    required property TextContextTarget commandTarget
     property var step: null
     property bool commandSelected: false
     readonly property bool hasSelection: !!editor.selectedText
@@ -80,7 +81,7 @@ Basic.Menu {
     Entry {
         label: qsTranslate("QLineEdit", "&Undo")
         glyph: "arrow_undo_16_regular"
-        shortcutText: menu.shortcuts.undo
+        shortcutText: menu.commandTarget.shortcut(StandardKey.Undo)
         offered: menu.editable
         enabled: menu.editable && menu.editor.canUndo
         onTriggered: menu.editor.undo()
@@ -88,7 +89,7 @@ Basic.Menu {
     Entry {
         label: qsTranslate("QLineEdit", "&Redo")
         glyph: "arrow_redo_16_regular"
-        shortcutText: menu.shortcuts.redo
+        shortcutText: menu.commandTarget.shortcut(StandardKey.Redo)
         offered: menu.editable
         enabled: menu.editable && menu.editor.canRedo
         onTriggered: menu.editor.redo()
@@ -97,7 +98,7 @@ Basic.Menu {
     Entry {
         label: qsTranslate("QLineEdit", "Cu&t")
         glyph: "cut_16_regular"
-        shortcutText: menu.shortcuts.cut
+        shortcutText: menu.commandTarget.shortcut(StandardKey.Cut)
         offered: menu.editable
         enabled: menu.editable && menu.canCopy
         onTriggered: menu.editor.cut()
@@ -105,14 +106,14 @@ Basic.Menu {
     Entry {
         label: qsTranslate("QLineEdit", "&Copy")
         glyph: "copy_16_regular"
-        shortcutText: menu.shortcuts.copy
+        shortcutText: menu.commandTarget.shortcut(StandardKey.Copy)
         enabled: menu.canCopy
         onTriggered: menu.editor.copy()
     }
     Entry {
         label: qsTranslate("QLineEdit", "&Paste")
         glyph: "clipboard_paste_16_regular"
-        shortcutText: menu.shortcuts.paste
+        shortcutText: menu.commandTarget.shortcut(StandardKey.Paste)
         offered: menu.editable
         enabled: menu.editable && menu.editor.canPaste
         onTriggered: menu.editor.paste()
@@ -128,7 +129,7 @@ Basic.Menu {
     Entry {
         label: qsTranslate("QLineEdit", "Select All")
         glyph: "select_all_on_16_regular"
-        shortcutText: menu.shortcuts.selectAll
+        shortcutText: menu.commandTarget.shortcut(StandardKey.SelectAll)
         enabled: menu.editor.length > 0 && menu.editor.selectionEnd - menu.editor.selectionStart !== menu.editor.length
         onTriggered: menu.editor.selectAll()
     }

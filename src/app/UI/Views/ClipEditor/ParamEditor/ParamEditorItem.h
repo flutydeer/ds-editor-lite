@@ -1,7 +1,7 @@
 #ifndef PARAMEDITORITEM_H
 #define PARAMEDITORITEM_H
 
-#include "ParamCurveLayer.h"
+#include "ParamEditorRaster.h"
 #include "ParamEditorEditMode.h"
 #include "UI/Views/ClipEditor/AnchorEditor/AnchorOverlayPainter.h"
 #include "UI/Views/ClipEditor/AnchorEditor/AnchorEditSession.h"
@@ -9,14 +9,12 @@
 #include "UI/Views/Common/EditorPenTarget.h"
 #include <lite/Core/SingletonRegistry.h>
 
-#include <QPicture>
 #include <QImage>
 #include <QPointer>
 #include <QQuickPaintedItem>
 
 class SingingClip;
 class SpeakerMixEditorView;
-class ParamPlaybackLine;
 class QuickMenu;
 
 class ParamCurveModel final : public QObject, public ParamCurveLayer {
@@ -218,9 +216,7 @@ private:
     double m_playbackTick = 0.0;
     double m_lastPlaybackTick = 0.0;
     QFont m_font;
-    QPicture m_drawing;
-    QPicture m_anchors;
-    ParamCurveLayer::TransformLabel m_transformLabel;
+    ParamEditorRaster m_raster;
     QColor m_canvasColor;
     QColor m_playheadColor;
     QColor m_lastPlayheadColor;

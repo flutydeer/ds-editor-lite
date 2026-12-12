@@ -75,11 +75,11 @@ bool EditorContextMenuPresenter::open(QPointF globalPosition) {
     }
     m_root->setParent(this);
     m_root->setParentItem(m_anchor);
-    return QMetaObject::invokeMethod(
-        m_root, "openAt", Q_ARG(QVariant, QVariant::fromValue(m_anchor->mapFromGlobal(globalPosition))));
+    emit openRequested(m_anchor->mapFromGlobal(globalPosition));
+    return true;
 }
 
-QVariantMap EditorContextMenuPresenter::prepare(QObject *source) {
+ApplicationMenuSpec EditorContextMenuPresenter::prepare(QObject *source) {
     const SingletonRegistry::Scope scope(m_context);
     if (auto *menu = qobject_cast<QuickMenu *>(source)) {
         emit menu->aboutToShow();
@@ -135,7 +135,7 @@ void EditorContextMenuPresenter::close() {
     if (m_finishing)
         return;
     if (m_root)
-        QMetaObject::invokeMethod(m_root, "closePopup");
+        emit closeRequested();
     if (!m_finishing) {
         m_finishing = true;
         QMetaObject::invokeMethod(this, &EditorContextMenuPresenter::finish, Qt::QueuedConnection);

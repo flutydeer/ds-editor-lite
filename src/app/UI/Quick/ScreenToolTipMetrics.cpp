@@ -24,7 +24,7 @@ int ScreenToolTipMetrics::wakeDelay() const {
     return QApplication::style()->styleHint(QStyle::SH_ToolTip_WakeUpDelay);
 }
 
-QVariantMap ScreenToolTipMetrics::labelStyle() const {
+ToolTipLabelStyle ScreenToolTipMetrics::labelStyle() const {
     const auto font = QToolTip::font();
     const QFontMetrics metrics(font);
     const auto *style = QApplication::style();
@@ -38,13 +38,9 @@ QVariantMap ScreenToolTipMetrics::labelStyle() const {
     const int margin = 1 + frame;
     const bool vista = style->name() == QLatin1String("windowsvista");
     const int extraHeight = metrics.descent() == 2 && metrics.ascent() >= 11 ? 1 : 0;
-    return {
-        {QStringLiteral("font"),   font                            },
-        {QStringLiteral("left"),   5 + margin + 1 + (vista ? 3 : 0)},
-        {QStringLiteral("right"),  5 + margin + 1 + (vista ? 4 : 0)},
-        {QStringLiteral("top"),    3 + margin                      },
-        {QStringLiteral("bottom"), 3 + margin + extraHeight        },
-    };
+    const int horizontal = 5 + margin + 1;
+    return {font, horizontal + (vista ? 3 : 0), horizontal + (vista ? 4 : 0),
+            3 + margin, 3 + margin + extraHeight};
 }
 
 void ScreenToolTipMetrics::updateWindowMask(QQuickItem *owner, QQuickItem *content) const {

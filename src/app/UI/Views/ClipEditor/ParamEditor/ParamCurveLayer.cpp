@@ -1,7 +1,6 @@
 #include "ParamCurveLayer.h"
 
 #include "UI/Views/ClipEditor/CurveRenderUtils.h"
-#include "UI/Utils/OverlappingHandleResolver.h"
 #include <lite/ProjectModel/AppModel/AnchorCurve.h>
 #include <lite/ProjectModel/AppModel/ParamProperties.h>
 #include <lite/ProjectModel/AppModel/SingingClip.h>
@@ -619,7 +618,7 @@ bool ParamCurveLayer::cancelCurveTransform(const bool notifyDiscard) {
     const auto wasTransforming = m_curveTransform.phase() == CurveTransform::Phase::Transforming;
     m_curveTransform.cancel();
     applyCurveTransformPreview();
-    resetCurveTransformBoundaryDrag();
+    m_boundaryDrag.end(m_curveTransform);
     m_mouseDown = false;
     m_mouseDownButton = Qt::NoButton;
     applyCurveCursor(Qt::ArrowCursor);
@@ -641,7 +640,7 @@ void ParamCurveLayer::finishCurveTransform() {
         m_curveTransform.cancel();
         applyCurveTransformPreview();
     }
-    resetCurveTransformBoundaryDrag();
+    m_boundaryDrag.end(m_curveTransform);
     m_mouseDown = false;
     m_mouseDownButton = Qt::NoButton;
     applyCurveCursor(Qt::ArrowCursor);
@@ -665,7 +664,6 @@ void ParamCurveLayer::transformPress(const QPointF &position, Qt::MouseButton bu
     if (phase == CurveTransform::Phase::Idle) {
         m_mouseDown = true;
         m_mouseDownButton = button;
-        m_transformDragStartItemPos = position;
         m_transformDragStartScenePos = (position + m_viewport.topLeft());
         m_curveTransform.beginSelection(
             qRound(tickAtSceneX((position + m_viewport.topLeft()).x())));
@@ -675,61 +673,27 @@ void ParamCurveLayer::transformPress(const QPointF &position, Qt::MouseButton bu
     if (phase != CurveTransform::Phase::Adjusting)
         return;
 
-    if (curveTransformFactorHandleRect().contains(position)) {
-        if (!m_curveTransform.beginTransform())
-            return;
+    const auto overlay = transformOverlay();
+    const auto hit = overlay.hitTest(position);
+    if (hit.boundary >= 0) {
         m_mouseDown = true;
         m_mouseDownButton = button;
-        m_transformDragStartItemPos = position;
-        m_transformDragStartScenePos = (position + m_viewport.topLeft());
-        applyCurveCursor(Qt::SizeVerCursor);
-        notifyEdit(EditNotification::Started);
-        invalidateCurves();
-        return;
-    }
-
-    const auto positions = curveTransformBoundaryPositions();
-    const auto nearestIndex = curveTransformBoundaryIndexAt(position.x());
-    if (nearestIndex >= 0) {
-        m_mouseDown = true;
-        m_mouseDownButton = button;
-        m_transformBoundaryDragging = true;
-        m_transformBoundaryInitialIndex = nearestIndex;
-        m_transformBoundaryStartPositions = positions;
-        m_transformDragStartItemPos = position;
-        m_transformDragStartScenePos = (position + m_viewport.topLeft());
-
-        const auto position = positions.at(nearestIndex);
-        auto overlapCount = 0;
-        for (const auto candidate : positions) {
-            if (qFuzzyCompare(candidate + 1.0, position + 1.0))
-                ++overlapCount;
-        }
-        m_transformBoundaryResolved = overlapCount == 1;
-        if (m_transformBoundaryResolved) {
-            m_transformBoundary = curveTransformBoundaryAt(nearestIndex);
-            m_curveTransform.beginBoundaryDrag(m_transformBoundary);
-        }
+        m_boundaryDrag.begin(m_curveTransform, overlay, hit.boundary, position.x());
         applyCurveCursor(Qt::SizeHorCursor);
         return;
     }
-
-    if (curveTransformVerticalDragAreaContains(position)) {
+    if (hit.cursor == Qt::SizeVerCursor) {
         if (!m_curveTransform.beginTransform())
             return;
         m_mouseDown = true;
         m_mouseDownButton = button;
-        m_transformDragStartItemPos = position;
-        m_transformDragStartScenePos = (position + m_viewport.topLeft());
+        m_transformDragStartScenePos = position + m_viewport.topLeft();
         applyCurveCursor(Qt::SizeVerCursor);
         notifyEdit(EditNotification::Started);
         invalidateCurves();
         return;
     }
-
-    const auto &bounds = m_curveTransform.bounds();
-    const auto x = position.x();
-    if (x < localX(bounds.c) || x > localX(bounds.d))
+    if (overlay.outside(position.x()))
         cancelCurveTransform(false);
 }
 
@@ -743,20 +707,10 @@ void ParamCurveLayer::transformMove(const QPointF &position) {
         applyCurveTransformPreview();
         return;
     }
-    if (phase == CurveTransform::Phase::Adjusting && m_transformBoundaryDragging) {
-        const auto delta = position.x() - m_transformDragStartItemPos.x();
-        if (!m_transformBoundaryResolved) {
-            constexpr double dragThreshold = 3.0;
-            if (std::abs(delta) <= dragThreshold)
-                return;
-            const auto resolved = OverlappingHandleResolver::resolve(
-                m_transformBoundaryStartPositions, m_transformBoundaryInitialIndex, delta);
-            m_transformBoundary = curveTransformBoundaryAt(resolved);
-            m_transformBoundaryResolved = true;
-            m_curveTransform.beginBoundaryDrag(m_transformBoundary);
-        }
-        m_curveTransform.updateBoundaryDrag(
-            qRound(tickAtSceneX((position + m_viewport.topLeft()).x())));
+    if (phase == CurveTransform::Phase::Adjusting && m_boundaryDrag.active()) {
+        const auto tick = qRound(tickAtSceneX(position.x() + m_viewport.left()));
+        if (!m_boundaryDrag.update(m_curveTransform, position.x(), tick))
+            return;
         applyCurveCursor(Qt::SizeHorCursor);
         applyCurveTransformPreview();
         return;
@@ -773,7 +727,7 @@ void ParamCurveLayer::transformRelease(const QPointF &position, Qt::MouseButton 
     if (!m_mouseDown || button != m_mouseDownButton)
         return;
     const auto phase = m_curveTransform.phase();
-    if ((phase == CurveTransform::Phase::Adjusting && m_transformBoundaryDragging) ||
+    if ((phase == CurveTransform::Phase::Adjusting && m_boundaryDrag.active()) ||
         phase == CurveTransform::Phase::Transforming) {
         transformMove(position);
     }
@@ -783,8 +737,8 @@ void ParamCurveLayer::transformRelease(const QPointF &position, Qt::MouseButton 
         m_curveTransform.finishSelection(
             qRound(tickAtSceneX((position + m_viewport.topLeft()).x())));
         applyCurveTransformPreview();
-    } else if (phase == CurveTransform::Phase::Adjusting && m_transformBoundaryDragging) {
-        resetCurveTransformBoundaryDrag();
+    } else if (phase == CurveTransform::Phase::Adjusting && m_boundaryDrag.active()) {
+        m_boundaryDrag.end(m_curveTransform);
         invalidateCurves();
     } else if (phase == CurveTransform::Phase::Transforming) {
         finishCurveTransform();
@@ -792,40 +746,15 @@ void ParamCurveLayer::transformRelease(const QPointF &position, Qt::MouseButton 
     updateCurveTransformCursor(position);
 }
 
-void ParamCurveLayer::resetCurveTransformBoundaryDrag() {
-    m_curveTransform.endBoundaryDrag();
-    m_transformBoundaryDragging = false;
-    m_transformBoundaryResolved = false;
-    m_transformBoundaryInitialIndex = -1;
-    m_transformBoundary = CurveTransform::Boundary::None;
-}
-
 void ParamCurveLayer::updateCurveTransformCursor(const QPointF &itemPos) {
-    if (!m_curveTransformKind || m_curveTransform.phase() == CurveTransform::Phase::Idle ||
-        m_curveTransform.phase() == CurveTransform::Phase::Selecting) {
-        setCurveTransformHover(-1);
-        applyCurveCursor(Qt::ArrowCursor);
-        return;
-    }
-    if (m_curveTransform.phase() == CurveTransform::Phase::Transforming) {
-        setCurveTransformHover(-1);
-        applyCurveCursor(Qt::SizeVerCursor);
-        return;
-    }
-    if (curveTransformFactorHandleRect().contains(itemPos)) {
-        setCurveTransformHover(-1);
-        applyCurveCursor(Qt::SizeVerCursor);
-        return;
-    }
-    const auto boundaryIndex = curveTransformBoundaryIndexAt(itemPos.x());
-    if (m_transformBoundaryDragging || boundaryIndex >= 0) {
-        setCurveTransformHover(boundaryIndex);
-        applyCurveCursor(Qt::SizeHorCursor);
-        return;
-    }
-    setCurveTransformHover(-1);
-    applyCurveCursor(curveTransformVerticalDragAreaContains(itemPos) ? Qt::SizeVerCursor
-                                                                     : Qt::ArrowCursor);
+    CurveTransform::Hit hit;
+    if (m_curveTransformKind && m_curveTransform.phase() == CurveTransform::Phase::Transforming)
+        hit.cursor = Qt::SizeVerCursor;
+    else if (m_curveTransformKind && m_curveTransform.phase() == CurveTransform::Phase::Adjusting &&
+             m_curveTransform.bounds().isValid())
+        hit = transformOverlay().hitTest(itemPos, m_boundaryDrag.active());
+    setCurveTransformHover(hit.boundary);
+    applyCurveCursor(hit.cursor);
 }
 
 void ParamCurveLayer::setCurveTransformHover(const int boundaryIndex) {
@@ -835,66 +764,9 @@ void ParamCurveLayer::setCurveTransformHover(const int boundaryIndex) {
     invalidateCurves();
 }
 
-QRectF ParamCurveLayer::curveTransformFactorHandleRect() const {
-    const auto &bounds = m_curveTransform.bounds();
-    constexpr double width = 54.0;
-    constexpr double height = 24.0;
-    const auto center = (localX(bounds.a) + localX(bounds.b)) * 0.5;
-    return {center - width * 0.5, curveRect().top() + 8.0, width, height};
-}
-
-QVector<double> ParamCurveLayer::curveTransformBoundaryPositions() const {
-    const auto &bounds = m_curveTransform.bounds();
-    return {localX(bounds.c), localX(bounds.a), localX(bounds.b), localX(bounds.d)};
-}
-
-CurveTransform::Boundary ParamCurveLayer::curveTransformBoundaryAt(const int index) const {
-    switch (index) {
-        case 0:
-            return CurveTransform::Boundary::C;
-        case 1:
-            return CurveTransform::Boundary::A;
-        case 2:
-            return CurveTransform::Boundary::B;
-        case 3:
-            return CurveTransform::Boundary::D;
-        default:
-            return CurveTransform::Boundary::None;
-    }
-}
-
-int ParamCurveLayer::curveTransformBoundaryIndexAt(const double itemX) const {
-    if (m_curveTransform.phase() != CurveTransform::Phase::Adjusting ||
-        !m_curveTransform.bounds().isValid()) {
-        return -1;
-    }
-    const auto positions = curveTransformBoundaryPositions();
-    constexpr double hitRadius = 5.0;
-    int nearestIndex = -1;
-    double nearestDistance = hitRadius + 1.0;
-    for (int i = 0; i < positions.size(); ++i) {
-        const auto distance = std::abs(itemX - positions.at(i));
-        if (distance <= hitRadius && distance < nearestDistance) {
-            nearestIndex = i;
-            nearestDistance = distance;
-        }
-    }
-    return nearestIndex;
-}
-
-bool ParamCurveLayer::curveTransformVerticalDragAreaContains(const QPointF &itemPos) const {
-    if (m_curveTransform.phase() != CurveTransform::Phase::Adjusting ||
-        !m_curveTransform.bounds().isValid()) {
-        return false;
-    }
-    if (curveTransformFactorHandleRect().contains(itemPos))
-        return true;
-    const auto &bounds = m_curveTransform.bounds();
-    const auto left = localX(bounds.a);
-    const auto right = localX(bounds.b);
-    return QRectF(QPointF(left, curveRect().top()), QPointF(right, curveRect().bottom()))
-        .normalized()
-        .contains(itemPos);
+CurveTransform::Overlay ParamCurveLayer::transformOverlay() const {
+    return CurveTransform::overlay(m_curveTransform.bounds(), curveRect().top(), curveRect().height(),
+                                   [this](int tick) { return localX(tick); });
 }
 
 void ParamCurveLayer::drawCurveTransformOverlay(QPainter *painter, TransformLabel *label) const {
@@ -902,13 +774,10 @@ void ParamCurveLayer::drawCurveTransformOverlay(QPainter *painter, TransformLabe
         !m_curveTransform.bounds().isValid())
         return;
 
-    const auto &bounds = m_curveTransform.bounds();
-    const auto c = localX(bounds.c);
-    const auto a = localX(bounds.a);
-    const auto b = localX(bounds.b);
-    const auto d = localX(bounds.d);
-    const auto top = curveRect().top();
-    const auto height = curveRect().height();
+    const auto overlay = transformOverlay();
+    const auto &[c, a, b, d] = overlay.x;
+    const auto top = overlay.top;
+    const auto height = overlay.height;
     const auto *theme = ThemeManager::instance();
 
     painter->save();
@@ -919,7 +788,7 @@ void ParamCurveLayer::drawCurveTransformOverlay(QPainter *painter, TransformLabe
     painter->fillRect(QRectF(a, top, b - a, height), targetColor);
     painter->fillRect(QRectF(b, top, d - b, height), shoulderColor);
 
-    constexpr double boundaryPenWidth = 1.5;
+    constexpr double boundaryPenWidth = CurveTransform::Overlay::strokeWidth;
     const auto boundaryColor = theme->semanticColor(ThemeToken::EditorTransformBoundary);
     const auto boundaryHoverColor = theme->semanticColor(ThemeToken::EditorTransformBoundaryHover);
     QPen boundaryPen(boundaryColor, boundaryPenWidth);
@@ -934,10 +803,11 @@ void ParamCurveLayer::drawCurveTransformOverlay(QPainter *painter, TransformLabe
 
     if (m_curveTransform.phase() == CurveTransform::Phase::Adjusting ||
         m_curveTransform.phase() == CurveTransform::Phase::Transforming) {
-        const auto handle = curveTransformFactorHandleRect();
+        const auto handle = overlay.factorHandle();
         painter->setBrush(theme->semanticColor(ThemeToken::EditorTransformHandleFill));
         painter->setPen(QPen(theme->semanticColor(ThemeToken::EditorTransformHandleBorder), boundaryPenWidth));
-        painter->drawRoundedRect(handle, 4.0, 4.0);
+        const auto radius = CurveTransform::Overlay::handleRadius;
+        painter->drawRoundedRect(handle, radius, radius);
         const auto color = theme->semanticColor(ThemeToken::EditorTransformHandleText);
         const auto text = QString::number(qRound(m_curveTransform.factor() * 100.0)) + "%";
         if (label) {

@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import "qrc:/ui/EditorIcons.js" as Icons
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
@@ -18,6 +19,11 @@ Rectangle {
     property string prefix: ""
     readonly property point windowOrigin: Geometry.screenOrigin(root, null, Qt.point(0, 0))
 
+    Connections {
+        target: root.panel
+        function onSearchRequested() { root.openSearch() }
+        function onCancelRequested() { if (!root.dismissTransient()) root.panel.close() }
+    }
     function openSearch() {
         searching = true
         search.forceActiveFocus(Qt.ShortcutFocusReason)
@@ -110,7 +116,7 @@ Rectangle {
             width: parent.width - 16
             Basic.TextField {
                 id: search
-                readonly property bool settingsTabStop: true
+                DialogFocus.tabStop: true
                 objectName: "optionsSearch"
                 visible: root.searching
                 width: parent.width
@@ -138,7 +144,7 @@ Rectangle {
             }
             FocusScope {
                 id: navigation
-                readonly property bool settingsTabStop: true
+                DialogFocus.tabStop: true
                 objectName: "optionsNavigation"
                 width: parent.width
                 height: Math.min(rows.implicitHeight, Math.max(0, root.height - 16 - search.height))

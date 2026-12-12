@@ -19,7 +19,6 @@ namespace FillLyric {
         auto *form = dialog.setFormSource(QUrl(QStringLiteral("qrc:/ui/LyricRuleWarning.qml")),
             {{"dialog", QVariant::fromValue(&dialog)},
              {"message", message}});
-        connect(form, SIGNAL(acknowledged()), &dialog, SLOT(accept()));
         if (owner) {
             connect(owner, &QWindow::visibleChanged, &dialog, [&dialog](bool visible) {
                 if (!visible)

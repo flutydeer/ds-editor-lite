@@ -5,10 +5,7 @@
 #include "PlaybackView.h"
 #include "TitleBarItem.h"
 #include "TitleBarComboBox.h"
-#include "UI/Utils/WindowControlAppearance.h"
-#include "WindowTitleLayout.h"
-
-#include <lite/GUI/Theme/ThemeManager.h>
+#include "UI/Utils/QuickIconProvider.h"
 #include <lite/Support/ObjectContext.h>
 #include <QAction>
 #include <QEvent>
@@ -17,64 +14,56 @@
 #include <QVariantAnimation>
 #include <utility>
 
-namespace {
-    WindowTitleLayout::Section sectionFor(WindowControl role) {
-        switch (role) {
-            case WindowControl::Minimize: return WindowTitleLayout::Minimize;
-            case WindowControl::Maximize: return WindowTitleLayout::Maximize;
-            case WindowControl::Close: return WindowTitleLayout::Close;
-        }
-        Q_UNREACHABLE_RETURN(WindowTitleLayout::Close);
-    }
-}
-
 MainTitleBar::MainTitleBar(MainMenuView *menuView, QWindow *owner,
                            const TitleBarSections &sections)
     : QObject(owner), m_owner(owner), m_menuView(menuView), m_sections(sections),
-      m_font(QGuiApplication::font()), m_layout(new WindowTitleLayout(*this, m_sections)),
+      m_font(QGuiApplication::font()),
       m_animation(new QVariantAnimation(this)) {
     ObjectContext::bind(this);
-    if (m_menuView) {
-        m_menuView->bindQuickStrip(*m_layout->createMenuStrip(m_menuView));
+    if (m_menuView)
         m_menuView->setInWindowMenu(sections.mainMenu);
-    }
-    if (sections.playback) {
+    if (sections.playback)
         m_playbackView = new PlaybackView(this);
-        m_layout->mountControl(WindowTitleLayout::Playback, *m_playbackView->quickTransportItem());
-    }
-    if (sections.projectSelector) {
+    if (sections.projectSelector)
         m_titleComboBox = new TitleBarComboBox(this);
-        m_layout->mountControl(WindowTitleLayout::Selector, *m_titleComboBox->rootObject());
-    }
     if (sections.documentActions) {
         m_actionButtonsView = new ActionButtonsView(this);
-        m_layout->mountControl(WindowTitleLayout::Actions, *m_actionButtonsView->rootObject());
         if (m_menuView)
             connect(m_actionButtonsView, &ActionButtonsView::saveTriggered,
                     m_menuView->actionSave(), &QAction::trigger);
     }
-    if (sections.systemButtons)
-        createSystemButtons();
-    m_layout->setCaptionFont(m_font);
+    installEditorQuickIcons(sharedEditorQmlEngine());
+    m_root = createTitleBarItem(QUrl(QStringLiteral("qrc:/ui/WindowTitleLayout.qml")), *this, {
+        {"controller", QVariant::fromValue(this)},
+        {"menuController", QVariant::fromValue(m_menuView.data())},
+        {"selectorItem", QVariant::fromValue(m_titleComboBox ? m_titleComboBox->rootObject() : nullptr)},
+        {"actionsItem", QVariant::fromValue(m_actionButtonsView ? m_actionButtonsView->rootObject() : nullptr)},
+        {"playbackItem", QVariant::fromValue(m_playbackView ? m_playbackView->quickTransportItem() : nullptr)},
+        {"leadingMargin", sections.leftMargin},
+        {"reserveTrafficLights", sections.trafficLightArea},
+        {"iconInset", sections.appIconInset ? 32 : 0},
+        {"hasCaption", sections.windowCaption},
+        {"captionInset", TitleBarSections::titleTextInset},
+        {"hasButtons", sections.systemButtons}
+    });
+    if (!m_traffic || (menuView && !m_menu) ||
+        (sections.systemButtons && (!m_minimize || !m_maximize || !m_close)))
+        qFatal("Incomplete window title layout");
+    if (m_menuView)
+        m_menuView->bindQuickStrip(*m_menu);
     if (owner)
         setTitle(owner->title());
 
     auto *item = quickTitleBarItem();
     connect(item, &QQuickItem::windowChanged, this, &MainTitleBar::updatePresentationWindow,
             Qt::QueuedConnection);
-    connect(item, SIGNAL(backgroundDoubleClicked()), this, SIGNAL(doubleClicked()));
-    connect(item, SIGNAL(minimumWidthChanged()), this, SIGNAL(layoutHintsChanged()));
-    connect(item, SIGNAL(preferredForWidthChanged()), this, SIGNAL(layoutHintsChanged()));
     m_animation->setEasingCurve(QEasingCurve::OutCubic);
     connect(m_animation, &QVariantAnimation::valueChanged, item,
             [item](const QVariant &value) { item->setOpacity(value.toDouble()); });
-    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
-            &MainTitleBar::refreshSystemButtons);
     connect(&sharedEditorQmlEngine(), &EditorQmlEngine::languageChanged, this, [this] {
         const SingletonRegistry::Scope scope(ObjectContext::of(this));
         if (m_playbackView)
             m_playbackView->retranslate();
-        refreshSystemButtons();
     });
     qGuiApp->installEventFilter(this);
     initializeAnimation();
@@ -82,41 +71,31 @@ MainTitleBar::MainTitleBar(MainMenuView *menuView, QWindow *owner,
 
 MainTitleBar::~MainTitleBar() {
     qGuiApp->removeEventFilter(this);
-    m_layout->attachQuickPresentation(nullptr);
+    m_root->setParentItem(nullptr);
     if (m_menuView)
         m_menuView->setPresentationWindow(nullptr);
     if (m_playbackView)
         m_playbackView->setPresentationWindow(nullptr);
+    delete m_root;
 }
 
-void MainTitleBar::createSystemButtons() {
-    for (const auto role : {WindowControl::Minimize, WindowControl::Maximize, WindowControl::Close}) {
-        auto *button = createTitleBarItem(
-            QUrl(QStringLiteral("qrc:/ui/SystemWindowButton.qml")), *this,
-            {{"checkable", role == WindowControl::Maximize},
-             {"closeControl", role == WindowControl::Close}});
-        button->setImplicitWidth(48);
-        button->setImplicitHeight(40);
-        m_layout->mountControl(sectionFor(role), *button);
-        connect(button, &QQuickItem::enabledChanged, this, &MainTitleBar::refreshSystemButtons);
-    }
-    connect(quickSystemButton(WindowControl::Minimize), SIGNAL(activated(bool)), this,
-            SIGNAL(minimizeTriggered()), Qt::QueuedConnection);
-    connect(quickSystemButton(WindowControl::Maximize), SIGNAL(activated(bool)), this,
-            SIGNAL(maximizeTriggered(bool)), Qt::QueuedConnection);
-    connect(quickSystemButton(WindowControl::Close), SIGNAL(activated(bool)), this,
-            SIGNAL(closeTriggered()), Qt::QueuedConnection);
-    refreshSystemButtons();
+void MainTitleBar::attachChrome(QQuickItem *traffic, QQuickItem *menu, QQuickItem *minimize,
+                                QQuickItem *maximize, QQuickItem *close,
+                                const QList<QQuickItem *> &dividers) {
+    m_traffic = traffic;
+    m_menu = menu;
+    m_minimize = minimize;
+    m_maximize = maximize;
+    m_close = close;
+    m_dividers = dividers;
 }
 
-void MainTitleBar::refreshSystemButtons() {
-    if (!m_sections.systemButtons)
+void MainTitleBar::updateWidths(qreal minimum, qreal preferred) {
+    if (m_minimumWidth == qCeil(minimum) && m_preferredWidth == qCeil(preferred))
         return;
-    const auto dpr = m_presentationWindow ? m_presentationWindow->devicePixelRatio() : 1;
-    for (const auto role : {WindowControl::Minimize, WindowControl::Maximize, WindowControl::Close}) {
-        if (auto *button = quickSystemButton(role))
-            updateWindowControlAppearance(*button, role, Qt::transparent, dpr);
-    }
+    m_minimumWidth = qCeil(minimum);
+    m_preferredWidth = qCeil(preferred);
+    emit layoutHintsChanged();
 }
 
 void MainTitleBar::setInWindowMenu(bool inWindow) {
@@ -124,14 +103,14 @@ void MainTitleBar::setInWindowMenu(bool inWindow) {
         return;
     m_sections.mainMenu = inWindow;
     m_menuView->setInWindowMenu(inWindow);
-    m_layout->setMenuShown(inWindow);
+    emit menuShownChanged();
 }
 
 void MainTitleBar::setFont(const QFont &font) {
     if (m_font == font)
         return;
     m_font = font;
-    m_layout->setCaptionFont(font);
+    emit captionFontChanged();
     if (m_titleComboBox)
         m_titleComboBox->setFont(font);
     if (m_menuView)
@@ -140,43 +119,62 @@ void MainTitleBar::setFont(const QFont &font) {
         m_playbackView->refreshPopupFont();
 }
 
-QList<QRect> MainTitleBar::dividerRects() const { return m_layout->dividerRects(); }
-QSize MainTitleBar::sizeHint() const { return m_layout->preferredSize(); }
-QSize MainTitleBar::minimumSizeHint() const { return m_layout->minimumLayoutSize(); }
+QList<QRect> MainTitleBar::dividerRects() const {
+    QList<QRect> result;
+    for (auto *item : m_dividers)
+        if (item->isVisible())
+            result.append(QRect(qRound(item->x()), qRound(item->y()), qRound(item->width()),
+                                qRound(item->height())));
+    return result;
+}
+
+QSize MainTitleBar::sizeHint() const { return {m_preferredWidth, height()}; }
+QSize MainTitleBar::minimumSizeHint() const { return {m_minimumWidth, height()}; }
 int MainTitleBar::height() const { return qRound(quickTitleBarItem()->implicitHeight()); }
 int MainTitleBar::width() const { return qRound(quickTitleBarItem()->width()); }
 
 void MainTitleBar::attachQuickPresentation(QQuickItem *slot) {
-    m_layout->attachQuickPresentation(slot);
+    m_root->setParentItem(slot);
     updatePresentationWindow();
 }
 
 QQuickItem *MainTitleBar::quickTitleBarItem() const {
-    return m_layout->rootObject();
+    return m_root;
 }
 
 MainMenuView *MainTitleBar::menuView() const { return m_menuView; }
 
 QQuickItem *MainTitleBar::quickTrafficLightArea() const {
-    return m_sections.trafficLightArea ? m_layout->slot(WindowTitleLayout::Traffic) : nullptr;
+    return m_sections.trafficLightArea ? m_traffic : nullptr;
 }
 
 QQuickItem *MainTitleBar::quickSystemButton(WindowControl role) const {
-    return m_layout->quickControl(sectionFor(role));
+    switch (role) {
+        case WindowControl::Minimize: return m_minimize;
+        case WindowControl::Maximize: return m_maximize;
+        case WindowControl::Close: return m_close;
+    }
+    Q_UNREACHABLE_RETURN(nullptr);
 }
 
 QList<QQuickItem *> MainTitleBar::quickInteractiveItems() const {
     QList<QQuickItem *> result;
-    for (const auto section : {WindowTitleLayout::Menu, WindowTitleLayout::Selector,
-                               WindowTitleLayout::Actions, WindowTitleLayout::Playback}) {
-        if (auto *item = m_layout->quickControl(section))
-            result.append(item);
-    }
+    if (m_menu)
+        result.append(m_menu);
+    if (m_titleComboBox)
+        result.append(m_titleComboBox->rootObject());
+    if (m_actionButtonsView)
+        result.append(m_actionButtonsView->rootObject());
+    if (m_playbackView)
+        result.append(m_playbackView->quickTransportItem());
     return result;
 }
 
-void MainTitleBar::setTitle(const QString &title) const {
-    m_layout->setCaptionTitle(title);
+void MainTitleBar::setTitle(const QString &title) {
+    if (m_title == title)
+        return;
+    m_title = title;
+    emit titleChanged();
     if (m_titleComboBox)
         m_titleComboBox->setTitle(title);
 }
@@ -213,9 +211,11 @@ void MainTitleBar::updatePresentationWindow() {
     setTitle(window->title());
     setActiveStyle(window->isActive());
     const auto syncWindowState = [this, window] {
-        if (auto *maximize = quickSystemButton(WindowControl::Maximize))
-            maximize->setProperty("checked", window->windowStates().testFlag(Qt::WindowMaximized));
-        refreshSystemButtons();
+        const bool maximized = window->windowStates().testFlag(Qt::WindowMaximized);
+        if (m_maximized != maximized) {
+            m_maximized = maximized;
+            emit maximizedChanged();
+        }
     };
     syncWindowState();
     if (surface) {
@@ -231,8 +231,6 @@ void MainTitleBar::updatePresentationWindow() {
 bool MainTitleBar::eventFilter(QObject *watched, QEvent *event) {
     if (watched == qGuiApp && event->type() == QEvent::ApplicationFontChange)
         setFont(QGuiApplication::font());
-    if (watched == m_presentationWindow && event->type() == QEvent::DevicePixelRatioChange)
-        refreshSystemButtons();
     return QObject::eventFilter(watched, event);
 }
 
@@ -254,12 +252,7 @@ void MainTitleBar::afterSetAnimationEnabled(bool) { updateAnimationSettings(); }
 void MainTitleBar::afterSetTimeScale(double) { updateAnimationSettings(); }
 
 void MainTitleBar::updateAnimationSettings() {
-    for (const auto role : {WindowControl::Minimize, WindowControl::Maximize, WindowControl::Close}) {
-        if (auto *button = quickSystemButton(role)) {
-            button->setProperty("enterDuration", getEffectiveAnimationTime(100));
-            button->setProperty("leaveDuration", getEffectiveAnimationTime(300));
-        }
-    }
+    emit motionScaleChanged();
     if (m_animation->state() == QAbstractAnimation::Running)
         setActiveStyle(m_targetActive);
 }

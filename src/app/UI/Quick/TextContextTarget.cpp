@@ -29,20 +29,12 @@ void TextContextTarget::setHitArea(QQuickItem *hitArea) {
     emit hitAreaChanged();
 }
 
-QVariantMap TextContextTarget::shortcuts() const {
-    const auto text = [](QKeySequence::StandardKey key) {
-        return QKeySequence(key).toString(QKeySequence::NativeText);
-    };
-    return {{QStringLiteral("undo"), text(QKeySequence::Undo)},
-            {QStringLiteral("redo"), text(QKeySequence::Redo)},
-            {QStringLiteral("cut"), text(QKeySequence::Cut)},
-            {QStringLiteral("copy"), text(QKeySequence::Copy)},
-            {QStringLiteral("paste"), text(QKeySequence::Paste)},
-            {QStringLiteral("selectAll"), text(QKeySequence::SelectAll)}};
+QString TextContextTarget::shortcut(QKeySequence::StandardKey key) const {
+    return QKeySequence(key).toString(QKeySequence::NativeText);
 }
 
 QPointF TextContextTarget::caretPosition() const {
-    return m_editor->property("cursorRectangle").toRectF().bottomLeft();
+    return m_editor->inputMethodQuery(Qt::ImCursorRectangle).toRectF().bottomLeft();
 }
 
 bool TextContextTarget::popupHasFocus(QWindow *popup) const {

@@ -214,10 +214,12 @@ void EditorInteractionTests::speakerMixSourceChoicePreservesWeightsAndUpdatesTag
     QVERIFY(airTag->property("selected").toBool());
     auto *first = SpeakerMixInput::item(dialog, QStringLiteral("mixChoice-bright"));
     QVERIFY(first);
-    const auto options = first->property("model").toList();
-    QCOMPARE(options.size(), 3);
-    QVERIFY(options[1].toMap().value("available").toBool());
-    QVERIFY(!options[2].toMap().value("available").toBool());
+    // End skips the occupied voice and picks the one the other row just released.
+    first->forceActiveFocus();
+    QTest::keyClick(&dialog, Qt::Key_End);
+    QCOMPARE(list->getLabels(), (QStringList{warm.id(), air.id()}));
+    QTest::keyClick(&dialog, Qt::Key_Home);
+    QCOMPARE(list->getLabels(), (QStringList{bright.id(), air.id()}));
     QVERIFY(SpeakerMixInput::complete(dialog, true));
     QCOMPARE(dialog.result(), QuickFormDialog::Accepted);
     const auto result = dialog.speakerMixData();

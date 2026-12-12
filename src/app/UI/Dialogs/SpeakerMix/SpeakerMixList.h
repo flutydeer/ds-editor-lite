@@ -3,16 +3,38 @@
 
 #include <QAbstractListModel>
 #include <QColor>
-#include <QVariantList>
+#include <QList>
 
 #include <lite/ProjectModel/Voice/SpeakerInfo.h>
 
 class SpeakerMixBar;
 
+struct MixSpeaker {
+    Q_GADGET
+    Q_PROPERTY(QString sourceId MEMBER sourceId)
+    Q_PROPERTY(QString name MEMBER name)
+public:
+    QString sourceId;
+    QString name;
+
+    bool operator==(const MixSpeaker &) const = default;
+};
+
+struct MixSpeakerChoice {
+    Q_GADGET
+    Q_PROPERTY(QString name MEMBER name)
+    Q_PROPERTY(bool available MEMBER available)
+public:
+    QString name;
+    bool available = false;
+
+    bool operator==(const MixSpeakerChoice &) const = default;
+};
+
 class SpeakerMixList : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(QStringList labels READ getLabels NOTIFY sourcesChanged)
-    Q_PROPERTY(QVariantList speakers READ speakers CONSTANT)
+    Q_PROPERTY(QList<MixSpeaker> speakers READ speakers CONSTANT)
 
 public:
     SpeakerMixList(const QList<SpeakerInfo> &speakers, SpeakerMixBar &bar, QObject *parent);
@@ -28,7 +50,7 @@ public:
         return m_bar;
     }
 
-    QVariantList speakers() const {
+    const QList<MixSpeaker> &speakers() const {
         return m_speakers;
     }
 
@@ -54,9 +76,8 @@ private:
 
     SpeakerMixBar *m_bar;
     QList<SpeakerInfo> m_referenceSpeakers;
-    QVariantList m_speakers;
-    QStringList m_ids;
-    QStringList m_names;
+    int speakerIndex(const QString &id) const;
+    QList<MixSpeaker> m_speakers;
     QStringList m_labels;
     QVector<double> m_positions;
 };

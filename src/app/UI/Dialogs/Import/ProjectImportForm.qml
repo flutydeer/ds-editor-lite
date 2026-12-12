@@ -11,6 +11,8 @@ FocusScope {
     objectName: "projectImportForm"
     focus: true
     required property var controller
+    required property QtObject dialog
+    Component.onCompleted: dialog.setContentMinimum(minimumWidth, minimumHeight)
     required property bool midi
     required property bool batch
     readonly property font controlFont: ScreenControlStyle.controlFont
@@ -26,7 +28,7 @@ FocusScope {
         if (!midi)
             return 0
         const widestLabel = Math.max(0, ...controller.codecOptions.map(
-            option => controlMetrics.boundingRect(option.text).width))
+            label => controlMetrics.boundingRect(label).width))
         const padding = 8
         const border = 1
         const labelMargin = 1
@@ -127,9 +129,7 @@ FocusScope {
                 rootOrigin: form.rootOrigin
                 underlyingColor: form.surface
                 model: form.controller.codecOptions
-                textRole: "text"
-                valueRole: "value"
-                currentValue: form.controller.selectedCodecIndex
+                currentIndex: form.controller.selectedCodecIndex
                 onActivated: index => form.controller.selectCodec(index)
                 wheelEnabled: true
                 maximumPopupHeight: Math.min(360, spaceForPopup)

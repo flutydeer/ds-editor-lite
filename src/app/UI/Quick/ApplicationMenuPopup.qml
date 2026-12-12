@@ -23,10 +23,7 @@ Basic.Menu {
     dim: false
     focus: true
     margins: 0
-    leftPadding: spec.left ?? 0
-    rightPadding: spec.right ?? 0
-    topPadding: spec.top ?? 0
-    bottomPadding: spec.bottom ?? 0
+    padding: spec.inset ?? 0
     implicitWidth: Math.max(1, spec.width ?? 1)
     implicitHeight: Math.max(1, Math.min(Screen.desktopAvailableHeight, spec.height ?? 1))
     delegate: ApplicationMenuRow { menuOwner: menu }
@@ -63,7 +60,8 @@ Basic.Menu {
     function createSubmenu(row) {
         const component = Qt.createComponent("ApplicationMenuPopup.qml")
         return component.createObject(menu, {
-            strip: strip, presenter: presenter, sourceMenu: row.children, title: row.label,
+            strip: strip, presenter: presenter, sourceMenu: row.children,
+            title: Qt.binding(() => row.command ? row.labelFor(row.command.text) : ""),
             keyboardNavigation: Qt.binding(() => menu.keyboardNavigation)
         })
     }

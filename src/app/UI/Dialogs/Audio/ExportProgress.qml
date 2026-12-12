@@ -5,7 +5,6 @@ import QtQuick.Layouts
 import QtQuick.Controls.Basic as Basic
 import DsEditor.Controls
 import ".."
-import "../ScreenGeometry.js" as Geometry
 
 ExportForm {
     id: form
@@ -63,43 +62,19 @@ ExportForm {
                 HoverHandler { id: hover }
             }
         }
-        Basic.ProgressBar {
+        TaskProgressBar {
             id: bar
             objectName: "audioExportProgress"
             width: parent.width
             height: 4
             anchors.top: phaseRow.bottom
             anchors.topMargin: 12
-            from: 0
-            to: 100
-            value: form.exporter.progress
-            padding: 0
-            background: null
-            contentItem: null
-            readonly property int taskStatus: form.exporter.taskStatus
-            readonly property color statusColor: taskStatus === 2 ? Theme.statusError
-                                                             : taskStatus === 1 ? Theme.statusWarning : Theme.accentDefault
-            property real paintedValue: value
-            Accessible.role: Accessible.ProgressBar
+            originRoot: form
+            rootOrigin: form.rootOrigin
+            progressValue: form.exporter.progress
+            taskStatus: form.exporter.taskStatus
+            motionDuration: form.motionDuration
             Accessible.name: form.exporter.phase
-            Behavior on paintedValue {
-                NumberAnimation { duration: form.motionDuration; easing.type: Easing.OutQuart }
-            }
-            ScreenProgressRaster {
-                readonly property point offset: Geometry.screenOrigin(bar, form, form.rootOrigin)
-                readonly property point snap: Geometry.snapOffset(Qt.point(offset.x - 1, offset.y - 1),
-                                                                   form.rootOrigin, Screen.devicePixelRatio)
-                x: -1 + snap.x
-                y: -1 + snap.y
-                width: bar.width + 2
-                height: bar.height + 2
-                pixelOffset: Geometry.paintOffset(form.rootOrigin, snap, Screen.devicePixelRatio)
-                progress: bar.paintedValue / 100
-                track: Theme.controlForegroundDisabled
-                total: bar.statusColor
-                secondary: bar.taskStatus === 0 ? Theme.accentHover : bar.statusColor
-                currentTask: bar.taskStatus === 0 ? Theme.statusInfo : bar.statusColor
-            }
         }
         ListView {
             id: warnings

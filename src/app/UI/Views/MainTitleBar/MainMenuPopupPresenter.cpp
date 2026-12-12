@@ -47,7 +47,7 @@ void MainMenuPopupPresenter::setKeyboardNavigation(bool keyboard) {
         emit keyboardNavigationChanged();
 }
 
-QVariantMap MainMenuPopupPresenter::prepare(QObject *source) {
+ApplicationMenuSpec MainMenuPopupPresenter::prepare(QObject *source) {
     const SingletonRegistry::Scope scope(ObjectContext::of(this));
     auto *menu = qobject_cast<QuickMenu *>(source);
     if (!menu)

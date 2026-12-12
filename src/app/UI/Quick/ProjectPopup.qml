@@ -19,18 +19,17 @@ FocusScope {
     implicitWidth: 360
     implicitHeight: headerHeight + Math.max(1, recentRows.count) * recentRowHeight + listMargin
 
-    function focusInitialControl(keyboard: bool) {
-        if (keyboard)
-            newProject.forceActiveFocus(Qt.TabFocusReason)
-        else
-            popup.forceActiveFocus(Qt.PopupFocusReason)
-    }
-
-    function closeMoreMenu(): bool {
-        if (!moreMenu.visible)
-            return false
-        moreMenu.close()
-        return true
+    Connections {
+        target: popup.controller
+        function onFocusRequested(keyboard) {
+            if (keyboard) newProject.forceActiveFocus(Qt.TabFocusReason)
+            else popup.forceActiveFocus(Qt.PopupFocusReason)
+        }
+        function onClosingPopup() { moreMenu.close() }
+        function onEscapePressed() {
+            if (moreMenu.visible) moreMenu.close()
+            else popup.controller.dismiss()
+        }
     }
 
     function showMore(anchor: Item, path: string, current: bool, keyboard: bool) {

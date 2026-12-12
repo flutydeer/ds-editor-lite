@@ -5,13 +5,11 @@ import "ScreenGeometry.js" as Geometry
 Item {
     id: shell
     required property QtObject dialog
-    readonly property var formMargins: dialog.formMargins
-    readonly property alias formPane: pane
-    readonly property alias commandLayout: footer.buttonLayout
     readonly property alias commandAreaHeight: footer.reservedHeight
-    readonly property real chromeHeight: header.height + formMargins.top + formMargins.bottom
+    readonly property real chromeHeight: header.height + dialog.topMargin + dialog.bottomMargin
                                          + commandAreaHeight
-    onChromeHeightChanged: dialog.formMetricsChanged()
+    onChromeHeightChanged: dialog.updateChrome(commandAreaHeight)
+    Component.onCompleted: dialog.attachForm(pane, footer.buttonLayout)
     readonly property point origin: Geometry.sceneOrigin(shell)
 
     DialogHeader {
@@ -28,10 +26,10 @@ Item {
         anchors.bottom: footer.top
         anchors.left: parent.left
         anchors.right: parent.right
-        anchors.topMargin: shell.formMargins.top
-        anchors.bottomMargin: shell.formMargins.bottom + footer.topGap
-        anchors.leftMargin: shell.formMargins.left
-        anchors.rightMargin: shell.formMargins.right
+        anchors.topMargin: shell.dialog.topMargin
+        anchors.bottomMargin: shell.dialog.bottomMargin + footer.topGap
+        anchors.leftMargin: shell.dialog.leftMargin
+        anchors.rightMargin: shell.dialog.rightMargin
     }
     DialogCommandBar {
         id: footer

@@ -7,7 +7,7 @@
 
 class MidiConfigPage final : public ProjectImportConfigPage {
     Q_OBJECT
-    Q_PROPERTY(QVariantList codecOptions READ codecOptions NOTIFY codecOptionsChanged)
+    Q_PROPERTY(QStringList codecOptions READ codecOptions NOTIFY codecOptionsChanged)
     Q_PROPERTY(int selectedCodecIndex READ selectedCodecIndex NOTIFY codecChanged)
     Q_PROPERTY(bool separateMidiChannels READ separateMidiChannels WRITE setSeparateMidiChannels
                    NOTIFY separateMidiChannelsChanged)
@@ -16,7 +16,7 @@ class MidiConfigPage final : public ProjectImportConfigPage {
 public:
     explicit MidiConfigPage(const QList<MidiImportTrackInfo> &trackInfoList, QObject *parent = nullptr);
 
-    QVariantList codecOptions() const;
+    QStringList codecOptions() const;
     int selectedCodecIndex() const;
     QByteArray selectedCodec() const;
     void setSelectedCodec(const QByteArray &codec);

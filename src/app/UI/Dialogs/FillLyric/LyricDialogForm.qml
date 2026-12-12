@@ -10,7 +10,11 @@ Item {
     required property var tabModel
     readonly property font controlFont: ScreenControlStyle.controlFont
     readonly property point rootOrigin: Geometry.sceneOrigin(form)
-    readonly property alias lyricPane: lyricPane
+    required property Item lyricTab
+    Component.onCompleted: {
+        lyricTab.parent = lyricPane
+        lyricTab.anchors.fill = lyricPane
+    }
     readonly property point pageOrigin: Geometry.screenOrigin(pages, form, rootOrigin)
 
     FontMetrics { id: tabMetrics; font: form.controlFont }

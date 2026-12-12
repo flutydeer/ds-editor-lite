@@ -1,6 +1,7 @@
 #pragma once
 
 #include "CellList.h"
+#include "UI/Utils/QuickMenuActions.h"
 #include <QPointer>
 #include <lite/GUI/Controls/WheelInputController.h>
 #include <QQuickItem>
@@ -11,13 +12,9 @@ class QQuickPaintedItem;
 namespace FillLyric {
     class LyricWrapView : public QQuickItem {
         Q_OBJECT
-        Q_PROPERTY(QStringList cellBackgroundBrush MEMBER m_cellBackgroundBrush)
-        Q_PROPERTY(QStringList cellBorderPen MEMBER m_cellBorderPen)
-        Q_PROPERTY(QStringList cellLyricPen MEMBER m_cellLyricPen)
-        Q_PROPERTY(QStringList cellSyllablePen MEMBER m_cellSyllablePen)
-        Q_PROPERTY(QStringList cellListSelectedFillBrush MEMBER m_cellListSelectedFillBrush)
-        Q_PROPERTY(QStringList handleBackgroundBrush MEMBER m_handleBackgroundBrush)
-        Q_PROPERTY(QStringList splitterPen MEMBER m_splitterPen)
+        Q_PROPERTY(QFont gridFont READ font NOTIFY fontSizeChanged)
+        Q_PROPERTY(QString foldText MEMBER m_foldText NOTIFY foldTextChanged)
+        Q_PROPERTY(QString countText MEMBER m_countText NOTIFY countTextChanged)
         Q_PROPERTY(qreal contentHeight READ contentHeight NOTIFY metricsChanged)
         Q_PROPERTY(
             qreal scrollOffset READ scrollOffset WRITE setScrollOffset NOTIFY scrollOffsetChanged)
@@ -43,6 +40,7 @@ namespace FillLyric {
         void measureRow(CellList *row);
         QFont syllableFont() const;
         QFont font() const { return m_font; }
+        void setFoldLeftText(const QString &text);
         void setFont(const QFont &font);
 
         qreal contentHeight() const {
@@ -60,6 +58,9 @@ namespace FillLyric {
         QList<LyricCell *> selectedCells() const;
         QList<CellList *> selectedRows() const;
         void paintViewport(QPainter &painter) const;
+        Q_INVOKABLE void attachGrid(QQuickItem *viewport, QQuickItem *pixels, qreal rowWidth,
+                                    QPointF offset);
+        Q_INVOKABLE void setRowWidth(qreal width);
         Q_INVOKABLE void setRasterOffset(QPointF offset);
 
         Q_INVOKABLE void press(QPointF pos, int button, int modifiers);
@@ -69,11 +70,13 @@ namespace FillLyric {
         void wheel(QWheelEvent *event);
         Q_INVOKABLE bool keyPressed(int key, int modifiers);
         Q_INVOKABLE QPointF menuPosition() const;
-        Q_INVOKABLE QVariantList menuAt(QPointF pos);
+        Q_INVOKABLE QList<QuickMenuEntry> menuAt(QPointF pos);
         Q_INVOKABLE void editAt(QPointF pos);
         Q_INVOKABLE void commitEdit(const QString &text);
         Q_INVOKABLE void cancelEdit();
     signals:
+        void foldTextChanged();
+        void countTextChanged();
         void fontSizeChanged();
         void noteCountChanged(int count);
         void metricsChanged();
@@ -84,11 +87,11 @@ namespace FillLyric {
         void insertTextRequested();
 
     protected:
-        QQuickItem *previewForm() const { return m_form; }
+        void setCountText(const QString &text);
+
 
     private:
         void layoutRows();
-        void updateAppearance();
         void clearSelection(bool keepCells = false);
         void selectRange(QPointF start, QPointF end);
         void removeCells(const QList<LyricCell *> &cells);
@@ -99,8 +102,9 @@ namespace FillLyric {
         CellList *rowAt(QPointF pos) const;
         static QString cellText(const char *text);
 
-        QStringList m_cellBackgroundBrush, m_cellBorderPen, m_cellLyricPen, m_cellSyllablePen;
-        QStringList m_cellListSelectedFillBrush, m_handleBackgroundBrush, m_splitterPen;
+        QString m_foldText;
+        QString m_countText;
+        qreal m_rowWidth = 0;
         CellQss m_style;
         QFont m_font;
         QQuickItem *m_form = nullptr;

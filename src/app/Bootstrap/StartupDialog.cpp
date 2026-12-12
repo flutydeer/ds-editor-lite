@@ -66,7 +66,7 @@ namespace {
 }
 
 StartupDialog::StartupDialog(Kind kind, const QString &title, const QString &message, QWindow *owner)
-    : m_kind(kind) {
+    : m_kind(kind), m_message(message) {
     const bool handoff = kind == Kind::Handoff;
     setFlags(Qt::Dialog | Qt::WindowTitleHint | Qt::WindowSystemMenuHint | Qt::WindowCloseButtonHint);
     setTitle(title);
@@ -98,7 +98,6 @@ StartupDialog::StartupDialog(Kind kind, const QString &title, const QString &mes
                           {QStringLiteral("handoff"), handoff},
                           {QStringLiteral("confirmation"), kind == Kind::ConfirmWarning},
                           {QStringLiteral("icon"), statusIcon(kind, screen()->devicePixelRatio())},
-                          {QStringLiteral("message"), message},
                           {QStringLiteral("actionLabels"), actions}});
     setSource(QUrl(QStringLiteral("qrc:/startup/StartupDialog.qml")));
     if (auto *form = rootObject()) {
@@ -119,22 +118,27 @@ void StartupDialog::fitHeight() {
 }
 
 void StartupDialog::setMessage(const QString &message) {
-    if (auto *form = rootObject())
-        form->setProperty("message", message);
+    if (m_message == message)
+        return;
+    m_message = message;
+    emit messageChanged();
 }
 
 void StartupDialog::setDetails(const QString &details) {
-    if (auto *form = rootObject())
-        form->setProperty("details", details);
+    if (m_details == details)
+        return;
+    m_details = details;
+    emit detailsChanged();
 }
 
 void StartupDialog::setRecoveryActions(bool visible, bool canEndPrimary) {
-    if (auto *form = rootObject()) {
-        if (visible && width() < m_recoveryWidth)
-            resize(m_recoveryWidth, height());
-        form->setProperty("canEndPrimary", canEndPrimary);
-        form->setProperty("recoveryVisible", visible);
-    }
+    if (visible && width() < m_recoveryWidth)
+        resize(m_recoveryWidth, height());
+    if (visible == m_recoveryVisible && canEndPrimary == m_canEndPrimary)
+        return;
+    m_recoveryVisible = visible;
+    m_canEndPrimary = canEndPrimary;
+    emit recoveryChanged();
 }
 
 bool StartupDialog::exec() {

@@ -4,6 +4,7 @@
         <file alias="ui/packages/PackageListPane.qml">../UI/Dialogs/PackageManager/PackageListPane.qml</file>
         <file alias="ui/packages/PackageDetailsPane.qml">../UI/Dialogs/PackageManager/PackageDetailsPane.qml</file>
         <file alias="ui/ViewportOverlayBar.qml">../UI/Quick/ViewportOverlayBar.qml</file>
+        <file alias="ui/ScrollableViewport.qml">../UI/Quick/ScrollableViewport.qml</file>
         <file alias="ui/options/SettingsStroke.qml">../UI/Dialogs/Options/SettingsStroke.qml</file>
         <file alias="ui/TransportBar.qml">../UI/Quick/TransportBar.qml</file>
         <file alias="ui/TransportReadout.qml">../UI/Quick/TransportReadout.qml</file>
@@ -48,6 +49,8 @@
         <file alias="ui/DocumentActions.qml">../UI/Quick/DocumentActions.qml</file>
         <file alias="ui/TrackListHeader.qml">../UI/Views/TrackEditor/TrackListHeader.qml</file>
         <file alias="ui/TrackSidebar.qml">../UI/Views/TrackEditor/TrackSidebar.qml</file>
+        <file alias="ui/TrackSidebarMenus.qml">../UI/Views/TrackEditor/TrackSidebarMenus.qml</file>
+        <file alias="ui/TrackDragPreview.qml">../UI/Views/TrackEditor/TrackDragPreview.qml</file>
         <file alias="ui/QuickActionMenu.qml">../UI/Quick/QuickActionMenu.qml</file>
         <file alias="ui/QuickMenuChoice.qml">../UI/Quick/QuickMenuChoice.qml</file>
         <file alias="ui/PopupSurface.qml">../UI/Quick/PopupSurface.qml</file>
@@ -102,6 +105,9 @@
         <file alias="ui/DialogCommandBar.qml">../UI/Quick/DialogCommandBar.qml</file>
         <file alias="ui/export/ExportForm.qml">../UI/Dialogs/Audio/ExportForm.qml</file>
         <file alias="ui/export/ExportConfiguration.qml">../UI/Dialogs/Audio/ExportConfiguration.qml</file>
+        <file alias="ui/export/ExportMixingChoice.qml">../UI/Dialogs/Audio/ExportMixingChoice.qml</file>
+        <file alias="ui/export/ExportOutputCard.qml">../UI/Dialogs/Audio/ExportOutputCard.qml</file>
+        <file alias="ui/export/ExportFormatCard.qml">../UI/Dialogs/Audio/ExportFormatCard.qml</file>
         <file alias="ui/export/ExportCard.qml">../UI/Dialogs/Audio/ExportCard.qml</file>
         <file alias="ui/export/ExportRow.qml">../UI/Dialogs/Audio/ExportRow.qml</file>
         <file alias="ui/export/ExportChoice.qml">../UI/Dialogs/Audio/ExportChoice.qml</file>

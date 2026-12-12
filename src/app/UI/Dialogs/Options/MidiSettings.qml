@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import "qrc:/ui/EditorIcons.js" as Icons
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
@@ -97,7 +98,7 @@ OptionsForm {
                     ]
                     delegate: Basic.Button {
                         id: wave
-                        readonly property bool settingsTabStop: true
+                        DialogFocus.tabStop: true
                         required property var modelData
                         required property int index
                         readonly property real share: (waves.width - 3 * waves.spacing) / 4

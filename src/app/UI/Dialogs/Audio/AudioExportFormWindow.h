@@ -4,10 +4,15 @@
 
 namespace Audio::Internal {
     class AudioExportFormWindow : public QuickFormDialog {
+        Q_OBJECT
+        Q_PROPERTY(QUrl warningIcon READ warningIcon NOTIFY warningIconChanged)
     public:
         using QuickFormDialog::QuickFormDialog;
 
         QQuickItem *setExportFormSource(const QUrl &source, QVariantMap properties);
+
+    signals:
+        void warningIconChanged();
 
     protected:
         bool event(QEvent *event) override;

@@ -84,8 +84,8 @@ QString TimelineMarkerEditor::numberText() const {
                      : numberLocale().toString(qMax(1, m_numerator));
 }
 
-QVariantList TimelineMarkerEditor::denominators() const {
-    QVariantList entries;
+QStringList TimelineMarkerEditor::denominators() const {
+    QStringList entries;
     for (int value : m_denominators)
         entries.append(QLocale().toString(value));
     return entries;

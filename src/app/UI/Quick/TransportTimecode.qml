@@ -16,13 +16,15 @@ Item {
     implicitWidth: Math.max(320, 2 * (edge + Math.max(musical.implicitWidth, elapsed.implicitWidth)) + entrySpacing)
     implicitHeight: formatBar.y + formatBar.height + edge
 
-    function dismissMenu(): bool {
-        return musical.editContext.close() || elapsed.editContext.close()
-    }
-
-    function discardEditing() {
-        musical.dirty = false
-        elapsed.dirty = false
+    required property QtObject transport
+    Connections {
+        target: form.transport
+        function onEscapePressed() {
+            if (musical.editContext.close() || elapsed.editContext.close()) return
+            musical.dirty = false
+            elapsed.dirty = false
+            form.transport.cancelEditing()
+        }
     }
 
     Rectangle {

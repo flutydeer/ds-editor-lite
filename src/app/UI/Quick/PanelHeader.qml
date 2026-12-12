@@ -14,7 +14,9 @@ Item {
     Component.onCompleted: panel.attachToolbarPane(toolbar)
     readonly property int actionsWidth: panel.detached ? 0 : panel.allowDetach ? 96 : 62
     readonly property int controlsWidth: 5 + segments.implicitWidth + 24 + actionsWidth + 8
+    readonly property real toolbarSpace: Math.max(0, width - controlsWidth)
     readonly property int minimumHeaderWidth: controlsWidth + panel.toolbarMinimum.width
+    onMinimumHeaderWidthChanged: panel.updateMinimumWidth(minimumHeaderWidth)
     implicitWidth: controlsWidth + panel.toolbarHint.width
     implicitHeight: 13 + Math.max(segments.implicitHeight, panel.toolbarHint.height)
 
@@ -38,8 +40,7 @@ Item {
         id: toolbar
         x: segments.x + segments.width + 24
         y: segments.y
-        width: Math.max(0, Math.min(header.panel.toolbarHint.width,
-                                    header.width - x - header.actionsWidth - 8))
+        width: Math.min(header.panel.toolbarHint.width, header.toolbarSpace)
         height: Math.max(0, header.height - 13)
     }
 
