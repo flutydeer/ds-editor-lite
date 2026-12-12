@@ -240,8 +240,11 @@ Rectangle {
             onWidthChanged: Qt.callLater(forceLayout)
             onRowsChanged: viewer.updateScrollPosition()
             onHeightChanged: viewer.updateScrollPosition()
+            property bool waitingForLayout: false
             onLayoutChanged: {
-                if (scroll.travel === 0)
+                if (waitingForLayout && topRow >= 0)
+                    viewer.updateScrollPosition()
+                else if (scroll.travel === 0)
                     Qt.callLater(alignShortTable)
             }
             onMovementEnded: follow.checked = atYEnd
@@ -260,7 +263,9 @@ Rectangle {
                 positionViewAtRow(row, TableView.AlignTop, position - row * viewer.rowExtent)
             }
             function updateScrollPosition() {
-                if (!rows)
+                // A preloaded model can have rows before TableView has any cells to position.
+                waitingForLayout = rows > 0 && topRow < 0
+                if (!rows || waitingForLayout)
                     return
                 if (!scroll.travel)
                     alignShortTable()
