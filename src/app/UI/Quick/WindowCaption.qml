@@ -22,8 +22,7 @@ Item {
         font: caption.titleFont
         color: caption.ink
         backgroundColor: caption.documentCaption ? "transparent" : caption.surface
-        translucentSurface: !caption.documentCaption
-        screenMaskOnAlpha: caption.documentCaption
+        layeredBackground: !caption.documentCaption
         alignToScenePixelCenters: caption.documentCaption
         originRoot: caption.documentCaption ? (caption.Window.contentItem || caption) : caption
         rootOrigin: caption.documentCaption ? Geometry.originOffset(caption, caption.windowOrigin)

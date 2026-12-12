@@ -59,7 +59,7 @@ FocusScope {
         horizontalAlignment: Qt.AlignHCenter
         color: readout.colors["text.primary"]
         backgroundColor: readout.fill
-        translucentSurface: readout.fill.a < 1
+        layeredBackground: readout.fill.a < 1
         originRoot: readout.originRoot
         rootOrigin: readout.rootOrigin
     }

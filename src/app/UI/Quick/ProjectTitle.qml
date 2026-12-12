@@ -62,7 +62,6 @@ Item {
                 font: root.labelFont
                 color: root.colors.ink
                 backgroundColor: "transparent"
-                screenMaskOnAlpha: true
                 alignToScenePixelCenters: true
             }
             PixelAlignedImage {

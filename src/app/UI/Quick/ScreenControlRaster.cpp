@@ -140,9 +140,10 @@ void ScreenLabelRaster::geometryChange(const QRectF &geometry, const QRectF &old
 void ScreenLabelRaster::updateMetrics() {
     const QFontMetrics metrics(m_font);
     const auto natural = metrics.size(int(Qt::TextSingleLine) | m_mnemonicFlags, m_text);
+    const auto textWidth = qRound(width()) - 2 * glyphMargin();
     const int fittedHeight =
-        m_wrap && width() > 4
-            ? metrics.boundingRect(QRect(0, 0, qRound(width()) - 4, 0), Qt::TextWordWrap, m_text)
+        m_wrap && textWidth > 0
+            ? metrics.boundingRect(QRect(0, 0, textWidth, 0), Qt::TextWordWrap, m_text)
                   .height()
             : natural.height();
     setImplicitSize(natural.width(), fittedHeight);
@@ -159,8 +160,8 @@ void ScreenLabelRaster::paint(QPainter *painter) {
         (m_verticalAlignment & Qt::AlignVertical_Mask) | (m_alignment & Qt::AlignHorizontal_Mask);
     const auto flags = Qt::Alignment::fromInt(
         int(alignment) | (m_wrap ? Qt::TextWordWrap : Qt::TextSingleLine) | m_mnemonicFlags);
-    // An LCD glyph can cover a pixel just outside its logical advance.
-    const auto bounds = boundingRect().adjusted(2, 2, -2, -2);
+    const auto margin = glyphMargin();
+    const auto bounds = boundingRect().adjusted(margin, margin, -margin, -margin);
     const int textWidth = qRound(bounds.width());
     // drawText and elidedText can measure mnemonic markers differently across scripts.
     const QString visibleText =
@@ -169,13 +170,11 @@ void ScreenLabelRaster::paint(QPainter *painter) {
             : QFontMetrics(m_font).elidedText(m_text, m_elide, textWidth, m_mnemonicFlags);
     if (m_clipGlyphs)
         clipToDeviceEdges(*painter, bounds);
-    if (m_translucentSurface) {
+    if (m_layeredBackground && m_surface.isValid()) {
         drawOverTranslucentSurface(*painter, bounds, flags, visibleText, m_surface);
     } else {
-        // The backdrop supplies the LCD glyph colors. The control paints its own edges.
-        const bool opaqueBackdrop = m_surface.isValid() && m_surface.alpha() == 255;
-        ScreenTextImage::drawText(*painter, bounds, flags, visibleText,
-                                  m_screenMaskOnAlpha && !opaqueBackdrop, m_surface);
+        const bool transparent = m_surface.isValid() && m_surface.alpha() < 255;
+        ScreenTextImage::drawText(*painter, bounds, flags, visibleText, transparent, m_surface);
     }
 }
 

@@ -134,7 +134,7 @@ OptionsForm {
                                 horizontalAlignment: Qt.AlignHCenter
                                 color: midiForm.colors["text.secondary"]
                                 backgroundColor: Qt.tint(midiForm.colors["surface.panel"], wave.fill)
-                                translucentSurface: wave.fill.a < 1
+                                layeredBackground: wave.fill.a < 1
                                 originRoot: midiForm; rootOrigin: midiForm.screenOrigin
                             }
                         }

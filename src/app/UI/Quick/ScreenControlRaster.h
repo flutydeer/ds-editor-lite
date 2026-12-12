@@ -34,12 +34,14 @@ class ScreenLabelRaster : public QQuickPaintedItem {
     Q_PROPERTY(int mnemonicFlags MEMBER m_mnemonicFlags NOTIFY labelChanged)
     Q_PROPERTY(int platformMnemonicFlags READ platformMnemonicFlags CONSTANT)
     Q_PROPERTY(bool clipGlyphs MEMBER m_clipGlyphs NOTIFY appearanceChanged)
-    Q_PROPERTY(bool translucentSurface MEMBER m_translucentSurface NOTIFY appearanceChanged)
-    Q_PROPERTY(bool screenMaskOnAlpha MEMBER m_screenMaskOnAlpha NOTIFY appearanceChanged)
+    Q_PROPERTY(bool layeredBackground MEMBER m_layeredBackground NOTIFY appearanceChanged)
+    Q_PROPERTY(int glyphMargin READ glyphMargin CONSTANT)
     Q_PROPERTY(QPointF pixelOffset MEMBER m_pixelOffset NOTIFY appearanceChanged)
 
 public:
     explicit ScreenLabelRaster(QQuickItem *parent = nullptr);
+    // An LCD glyph can cover a pixel outside its logical advance.
+    static constexpr int glyphMargin() { return 2; }
     int platformMnemonicFlags() const;
 
 signals:
@@ -61,8 +63,7 @@ private:
     bool m_wrap = false;
     int m_mnemonicFlags = 0;
     bool m_clipGlyphs = false;
-    bool m_translucentSurface = false;
-    bool m_screenMaskOnAlpha = false;
+    bool m_layeredBackground = false;
 };
 
 class ScreenShapeRaster : public QQuickPaintedItem {

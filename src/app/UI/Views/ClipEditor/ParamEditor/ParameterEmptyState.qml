@@ -52,7 +52,7 @@ FocusScope {
             text: notice.title
             font: notice.controlFont
             horizontalAlignment: Qt.AlignHCenter
-            translucentSurface: true
+            layeredBackground: true
             backgroundColor: notice.textSurface
             originRoot: notice
             rootOrigin: notice.windowOrigin
@@ -66,7 +66,7 @@ FocusScope {
             font: notice.controlFont
             horizontalAlignment: Qt.AlignHCenter
             wrap: !notice.compact
-            translucentSurface: true
+            layeredBackground: true
             backgroundColor: notice.textSurface
             originRoot: notice
             rootOrigin: notice.windowOrigin

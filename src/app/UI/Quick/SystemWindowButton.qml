@@ -44,8 +44,7 @@ Basic.AbstractButton {
             horizontalAlignment: Qt.AlignHCenter
             originRoot: button
             rootOrigin: button.windowOrigin
-            screenMaskOnAlpha: true
-            translucentSurface: button.glyphSurface.a > 0
+            layeredBackground: button.glyphSurface.a > 0
             backgroundColor: button.glyphSurface.a > 0
                              ? Qt.tint(button.glyphSurface, button.visibleFill) : button.visibleFill
         }

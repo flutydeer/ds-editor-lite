@@ -113,7 +113,14 @@ namespace {
     }
 
     void drawSolids(QImage &image, const QPointF &camera, std::span<const EditorRhiSolidVertex> v) {
+        const auto top = camera.y(), bottom = top + image.height();
         while (v.size() >= 3) {
+            // Each strip owns complete scanlines. Reject triangles before classifying quads.
+            if ((v[0].y < top && v[1].y < top && v[2].y < top) ||
+                (v[0].y > bottom && v[1].y > bottom && v[2].y > bottom)) {
+                v = v.subspan(3);
+                continue;
+            }
             if (solidRect(v)) {
                 const auto x1 = firstSample(v[0].x - camera.x(), image.width());
                 const auto x2 = firstSample(v[2].x - camera.x(), image.width());
@@ -140,13 +147,19 @@ namespace {
 
     void drawRounded(QImage &image, const QPointF &camera,
                      std::span<const EditorRoundedRectVertex> vertices) {
-        QPainter painter(&image);
-        painter.setRenderHint(QPainter::Antialiasing);
+        QPainter painter;
         for (size_t i = 0; i + 5 < vertices.size(); i += 6) {
             const auto &v = vertices[i];
+            const auto top = (v.y - camera.y()) - v.localY - v.halfHeight;
+            const auto margin = v.halfPenWidth + 1.0;
+            if (top - margin >= image.height() || top + 2.0 * v.halfHeight + margin <= 0)
+                continue;
+            if (!painter.isActive()) {
+                painter.begin(&image);
+                painter.setRenderHint(QPainter::Antialiasing);
+            }
             const QRectF rect((v.x - camera.x()) - v.localX - v.halfWidth,
-                              (v.y - camera.y()) - v.localY - v.halfHeight,
-                              2.0 * v.halfWidth, 2.0 * v.halfHeight);
+                              top, 2.0 * v.halfWidth, 2.0 * v.halfHeight);
             painter.setPen(Qt::NoPen);
             painter.setBrush(unpremultiplied(v.fill));
             painter.drawRoundedRect(rect, v.radius, v.radius);
@@ -164,13 +177,15 @@ namespace {
 
     void drawText(QImage &image, const QPointF &camera, const EditorRhiTextureBatch &batch,
                   const EditorRhiDrawCommand &command) {
-        const auto atlas = batch.image.convertToFormat(QImage::Format_RGBA8888_Premultiplied);
+        const auto &atlas = batch.image;
         if (atlas.isNull())
             return;
         const auto ink = command.color.rgb();
         for (auto i = command.vertexOffset; i + 5 < command.vertexOffset + command.vertexCount;
              i += 6) {
             const auto &a = batch.vertices.at(i), &b = batch.vertices.at(i + 2);
+            if (b.y <= camera.y() || a.y >= camera.y() + image.height())
+                continue;
             const auto left = a.x - camera.x(), top = a.y - camera.y();
             const auto right = b.x - camera.x(), bottom = b.y - camera.y();
             if (right <= left || bottom <= top)
@@ -231,6 +246,7 @@ namespace {
             }
         }
     }
+
     void drawFrame(QImage &image, int top, const EditorRhiFrameData &frame,
                    const QHash<int, const EditorRhiTextureBatch *> &pages) {
         image.fill(frame.clearColor);
@@ -249,8 +265,8 @@ namespace {
                     drawRounded(image, camera, rounded.subspan(start, count));
                     break;
                 case EditorRhiDrawCommand::Type::Texture:
-                    if (const auto *batch = pages.value(command.pageId))
-                        drawText(image, camera, *batch, command);
+                    if (const auto page = pages.constFind(command.pageId); page != pages.cend())
+                        drawText(image, camera, *page.value(), command);
                     break;
             }
         }
@@ -264,6 +280,7 @@ QImage rasterizeEditorCanvas(const EditorRhiFrameData &frame, const QSize &size)
     if (image.isNull())
         return {};
     QHash<int, const EditorRhiTextureBatch *> pages;
+    pages.reserve(frame.textureBatches.size());
     for (const auto &batch : frame.textureBatches)
         pages.insert(batch.pageId, &batch);
 

@@ -16,8 +16,7 @@ Item {
     property alias mnemonicFlags: raster.mnemonicFlags
     property alias platformMnemonicFlags: raster.platformMnemonicFlags
     property alias clipGlyphs: raster.clipGlyphs
-    property alias translucentSurface: raster.translucentSurface
-    property alias screenMaskOnAlpha: raster.screenMaskOnAlpha
+    property alias layeredBackground: raster.layeredBackground
     property bool alignToScenePixelCenters: false
     required property Item originRoot
     required property point rootOrigin
@@ -29,13 +28,13 @@ Item {
         id: raster
         readonly property real dpr: Math.fround(Screen.devicePixelRatio)
         readonly property point originOffset: Geometry.originOffset(label.originRoot, label.rootOrigin)
-        readonly property point snap: Geometry.snapOffset(Qt.point(label.screenOrigin.x - 2,
-                                                                    label.screenOrigin.y - 2),
+        readonly property point snap: Geometry.snapOffset(Qt.point(label.screenOrigin.x - glyphMargin,
+                                                                    label.screenOrigin.y - glyphMargin),
                                                           originOffset, dpr)
-        x: -2 + snap.x
-        y: -2 + snap.y
-        width: label.width + 4
-        height: label.height + 4
+        x: snap.x - glyphMargin
+        y: snap.y - glyphMargin
+        width: label.width + 2 * glyphMargin
+        height: label.height + 2 * glyphMargin
         pixelOffset: Geometry.paintOffset(originOffset, snap, dpr,
                                           label.alignToScenePixelCenters)
         transform: Scale {

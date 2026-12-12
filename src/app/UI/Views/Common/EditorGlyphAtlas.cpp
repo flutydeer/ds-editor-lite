@@ -157,7 +157,8 @@ EditorRhiTextureDrawSpan EditorGlyphAtlas::appendFrameMask(QImage mask,
         // Persistent atlas pages have nonnegative IDs. -1 denotes an invalid span.
         batch.pageId = -2 - int(index);
         batch.generation = quint64(key);
-        batch.image = std::move(mask);
+        // All consumers sample the same premultiplied RGBA channels as the glyph pages.
+        batch.image = std::move(mask).convertToFormat(QImage::Format_RGBA8888_Premultiplied);
         m_frameMaskIndices.insert(key, index);
     }
     auto &batch = m_frameMasks[index];

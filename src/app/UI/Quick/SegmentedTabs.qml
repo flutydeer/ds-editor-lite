@@ -124,7 +124,7 @@ FocusScope {
                     rootOrigin: Geometry.originOffset(bar, bar.windowOrigin)
                     alignToScenePixelCenters: true
                     backgroundColor: Qt.tint(bar.underlyingColor, segment.fill)
-                    translucentSurface: true
+                    layeredBackground: true
                 }
                 background: ScreenControlShape {
                     originRoot: bar

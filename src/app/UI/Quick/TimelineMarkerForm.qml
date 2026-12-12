@@ -231,7 +231,7 @@ Item {
                 text: tap.text; font: tap.font; horizontalAlignment: Qt.AlignHCenter
                 color: form.colors[form.popup && tap.stable ? "text.accent" : "control.foreground.default"]
                 backgroundColor: tap.surfaceFill
-                translucentSurface: tap.progress > 0
+                layeredBackground: tap.progress > 0
                 originRoot: form; rootOrigin: form.rootOrigin
             }
         }
