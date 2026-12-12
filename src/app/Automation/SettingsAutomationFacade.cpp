@@ -175,11 +175,10 @@ namespace Automation {
         }
 
         AutomationResult<AutomationUnit> validateDeveloper(const DeveloperSettingsDto &settings) {
-            if (settings.editorRenderBackend != EditorRenderBackend::Legacy &&
-                settings.editorRenderBackend != EditorRenderBackend::QtQuick) {
+            if (settings.autoRecoveryRetentionDays < 0) {
                 return AutomationError::invalidArgument(
-                    QStringLiteral("editor_render_backend"),
-                    QStringLiteral("Editor render backend is invalid"));
+                    QStringLiteral("auto_recovery_retention_days"),
+                    QStringLiteral("Automatic recovery retention cannot be negative"));
             }
             return AutomationUnit{};
         }
@@ -1553,11 +1552,8 @@ namespace Automation {
     AutomationResult<ApplicationMutationResult>
         SettingsAutomationFacade::updateDeveloper(const ApplicationCommandContext &context,
                                                   const DeveloperSettingsDto &settings) {
-        auto effective = settings;
-        if (effective.editorRenderBackend == EditorRenderBackend::Legacy)
-            effective.editorRenderBackend = EditorRenderBackend::QtQuick;
         return update(
-            OperationIds::settings::update_developer, context, effective,
+            OperationIds::settings::update_developer, context, settings,
             [](const SettingsSnapshotDto &snapshot) { return snapshot.developer; },
             validateDeveloper, m_services.applyDeveloper);
     }

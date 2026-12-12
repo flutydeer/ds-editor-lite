@@ -73,22 +73,26 @@ int GeneralPage::choiceWidth(const QString &key) const {
     return width + 52;
 }
 
-bool GeneralPage::confirmDisablingAutoRecovery() const {
-    // Include backups the recovery scan could not parse, as removeAll also deletes them.
-    const int pending = AutoRecover::storedBackupCount();
-    if (!pending)
-        return true;
-    MessageDialog dialog(tr("Disable automatic recovery"),
-                         tr("Disabling automatic recovery deletes the %1 existing backup(s). Their "
-                            "unsaved content cannot be recovered.").arg(pending),
-                         m_host);
-    dialog.setProjectModal();
-    dialog.addButton(tr("Cancel"), -1, QDialogButtonBox::RejectRole);
-    dialog.addButton(tr("Disable and Delete"), 1, QDialogButtonBox::DestructiveRole);
-    return dialog.exec() == 1;
+bool GeneralPage::commit(const QString &key, const QVariant &value) {
+    if (key == QStringLiteral("autoRecovery") && !value.toBool() &&
+        appOptions->general()->autoRecoveryEnabled) {
+        const int pending = AutoRecover::storedBackupCount();
+        if (pending > 0) {
+            MessageDialog::confirmDestructive(
+                *m_host, tr("Disable automatic recovery"),
+                tr("Disabling automatic recovery deletes the %1 existing backup(s). Their "
+                   "unsaved content cannot be recovered.").arg(pending),
+                tr("Disable and Delete"), [page = QPointer(this), key] {
+                    if (page)
+                        page->apply(key, false);
+                });
+            return false;
+        }
+    }
+    return apply(key, value);
 }
 
-bool GeneralPage::commit(const QString &key, const QVariant &value) {
+bool GeneralPage::apply(const QString &key, const QVariant &value) {
     auto *runtime = AppContext::instance<Automation::CoreRuntime>();
     if (!runtime)
         return fail(QCoreApplication::translate("AppOptionsDialog", "Settings are unavailable."));
@@ -124,18 +128,13 @@ bool GeneralPage::commit(const QString &key, const QVariant &value) {
     else
         return false;
     const bool disabling = snapshot.get().general.autoRecoveryEnabled && !general.autoRecoveryEnabled;
-    if (disabling && !confirmDisablingAutoRecovery())
-        return false;
     const auto result = runtime->settings().updateGeneral({}, general);
     if (!result)
         return fail(result.getError().message);
     if (disabling) {
-        // Only remove backups after the setting has been saved, including any pending writes.
-        if (auto *manager = DocumentWindowManager::instance()) {
-            manager->dismissRecoveryDialog();
-            manager->discardRecoveryBackups();
-        }
-        AutoRecover::removeAll();
+        const auto remaining = DocumentWindowManager::clearRecoveryBackups();
+        if (!remaining.isEmpty())
+            emit writeFailed(tr("Could not delete backups"), remaining.join(u'\n'), true);
     }
     if (key == QStringLiteral("uiLanguage") &&
         general.uiLanguage != snapshot.get().general.uiLanguage) {

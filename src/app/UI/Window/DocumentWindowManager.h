@@ -61,11 +61,8 @@ public:
     // document finished its startup load, so the dialog never covers the project the user asked
     // for on the command line.
     void offerRecoveredDocuments();
-    // Closes the recovery offer, e.g. when the settings page deletes the backups it lists.
-    void dismissRecoveryDialog();
-    // Drops the backup of every document, including publications still running in the background.
-    // Used before the settings page deletes the whole backup folder.
-    void discardRecoveryBackups();
+    // Stop offers and pending writes before removing backups after an explicit opt-out.
+    [[nodiscard]] static QStringList clearRecoveryBackups();
     // True while the window that hosts this document is being closed. Unlike find(), this also
     // reports the document that is already leaving, which is when a recovery snapshot must stop.
     [[nodiscard]] bool documentClosing(const AppContext *context) const;
@@ -105,7 +102,7 @@ private:
     bool m_terminating = false;
     bool m_windowless = false;
     int m_nextWindowNumber = 1;
-    bool m_recoveryRequested = false;
-    bool m_recoveryScanStarted = false;
+    enum class RecoveryOffer { Idle, WaitingForDocuments, Scanning, Finished };
+    RecoveryOffer m_recoveryOffer = RecoveryOffer::Idle;
     QPointer<DocumentRecoveryDialog> m_recoveryDialog;
 };

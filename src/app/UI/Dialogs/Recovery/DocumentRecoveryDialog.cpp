@@ -4,6 +4,7 @@
 
 #include <QDateTime>
 #include <QFileInfo>
+#include <QFontMetricsF>
 #include <QGuiApplication>
 #include <QStandardItemModel>
 
@@ -92,6 +93,8 @@ void DocumentRecoveryDialog::addRow(const AutoRecover::RecoveryCandidate &candid
     // A changed file can only be restored as a separate document with explicit consent.
     const bool modified = candidate.state == AutoRecover::CandidateState::FileModified;
     item->setCheckState(modified ? Qt::Unchecked : Qt::Checked);
+    if (!modified)
+        ++m_selectedCount;
     auto location = candidate.restorePath;
     if (location.isEmpty())
         location = modified ? tr("The file changed after this backup") : tr("Not saved to a file");
@@ -99,10 +102,27 @@ void DocumentRecoveryDialog::addRow(const AutoRecover::RecoveryCandidate &candid
                            new QStandardItem(backupTime(candidate.metadata.writtenAt))});
 }
 
+QList<qreal> DocumentRecoveryDialog::columnTextWidths(const QFont &font) const {
+    const QFontMetricsF metrics(font);
+    QList<qreal> widths(m_projects->columnCount(), 0);
+    // Location fills the space left by the two content-sized columns.
+    for (int row = 0; row < m_projects->rowCount(); ++row) {
+        for (const int column : {0, 2}) {
+            const auto *item = m_projects->item(row, column);
+            widths[column] = qMax(widths[column], metrics.horizontalAdvance(item->text()));
+        }
+    }
+    return widths;
+}
+
 void DocumentRecoveryDialog::toggleProject(int row) {
     if (auto *item = m_projects->item(row)) {
-        item->setCheckState(item->checkState() == Qt::Checked ? Qt::Unchecked : Qt::Checked);
-        updateCommands();
+        const bool checked = item->checkState() == Qt::Checked;
+        const bool hadSelection = m_selectedCount > 0;
+        m_selectedCount += checked ? -1 : 1;
+        item->setCheckState(checked ? Qt::Unchecked : Qt::Checked);
+        if (hadSelection != (m_selectedCount > 0))
+            updateCommands();
     }
 }
 
@@ -124,25 +144,19 @@ const QList<AutoRecover::RecoveryCandidate> &DocumentRecoveryDialog::candidates(
 }
 
 void DocumentRecoveryDialog::onDeleteClicked() {
-    // Deleting is the only destructive choice in this flow, so the confirmation uses the
-    // application's dialog and names the consequence instead of a generic OK button.
-    MessageDialog dialog(
-        tr("Delete automatic backups"),
+    MessageDialog::confirmDestructive(
+        *this, tr("Delete automatic backups"),
         tr("Delete %1 automatic backup(s)? Their unsaved content will be lost.")
             .arg(m_candidates.size()),
-        this);
-    dialog.setProjectModal();
-    dialog.addButton(tr("Cancel"), -1, QDialogButtonBox::RejectRole);
-    dialog.addButton(tr("Delete"), 1, QDialogButtonBox::DestructiveRole);
-    if (dialog.exec() != 1)
-        return;
-    m_deleteRequested = true;
-    accept();
+        tr("Delete"), [this] {
+            m_deleteRequested = true;
+            accept();
+        });
 }
 
 void DocumentRecoveryDialog::updateCommands() {
     setCommands({{Recover, tr("Recover"), QDialogButtonBox::AcceptRole, true,
-                  !selectedCandidates().isEmpty()},
+                  m_selectedCount > 0},
                  {Later, tr("Remind Me Later"), QDialogButtonBox::RejectRole},
                  {DeleteBackups, tr("Ignore and Delete"), QDialogButtonBox::DestructiveRole}});
 }

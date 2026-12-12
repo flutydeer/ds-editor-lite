@@ -14,6 +14,7 @@ public:
     ~DocumentRecoveryDialog() override;
 
     Q_INVOKABLE void toggleProject(int row);
+    Q_INVOKABLE QList<qreal> columnTextWidths(const QFont &font) const;
     [[nodiscard]] QList<AutoRecover::RecoveryCandidate> selectedCandidates() const;
     [[nodiscard]] const QList<AutoRecover::RecoveryCandidate> &candidates() const;
     [[nodiscard]] bool deleteRequested() const;
@@ -25,5 +26,6 @@ private:
 
     QList<AutoRecover::RecoveryCandidate> m_candidates;
     QStandardItemModel *const m_projects;
+    int m_selectedCount = 0;
     bool m_deleteRequested = false;
 };

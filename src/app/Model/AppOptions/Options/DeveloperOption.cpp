@@ -1,25 +1,20 @@
 #include "DeveloperOption.h"
 
 void DeveloperOption::load(const QJsonObject &object) {
-    load_enableDiagnostics(object);
-    load_showLogWindow(object);
-    load_showTimelineDebugInfo(object);
-    load_showClipDebugInfo(object);
-    load_logTouchEvents(object);
-    load_enablePanelDetach(object);
-    load_hideMainMenuInWindow(object);
-    load_autoRecoveryRetentionDays(object);
+    settings = {};
+    for (const auto &[key, field] : AppOptionsGlobal::developerSwitches) {
+        const auto value = object.value(QLatin1String(key));
+        if (value.isBool())
+            settings.*field = value.toBool();
+    }
+    const auto days = object.value(QLatin1String(AppOptionsGlobal::retentionKey))
+                          .toInt(AppOptionsGlobal::defaultRecoveryRetentionDays);
+    if (days >= 0)
+        settings.autoRecoveryRetentionDays = days;
 }
 
 void DeveloperOption::save(QJsonObject &object) {
-    object = {
-        serialize_enableDiagnostics(),
-        serialize_showLogWindow(),
-        serialize_showTimelineDebugInfo(),
-        serialize_showClipDebugInfo(),
-        serialize_logTouchEvents(),
-        serialize_enablePanelDetach(),
-        serialize_hideMainMenuInWindow(),
-        serialize_autoRecoveryRetentionDays(),
-    };
+    object = {{QLatin1String(AppOptionsGlobal::retentionKey), settings.autoRecoveryRetentionDays}};
+    for (const auto &[key, field] : AppOptionsGlobal::developerSwitches)
+        object.insert(QLatin1String(key), settings.*field);
 }

@@ -2030,18 +2030,13 @@ Right drag: Erase</source>
     </message>
     <message>
         <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="73"/>
-        <source>7 days</source>
-        <translation>7 天</translation>
+        <source>1 day</source>
+        <translation>1 天</translation>
     </message>
     <message>
         <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="73"/>
-        <source>30 days</source>
-        <translation>30 天</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="74"/>
-        <source>90 days</source>
-        <translation>90 天</translation>
+        <source>%1 days</source>
+        <translation>%1 天</translation>
     </message>
     <message>
         <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="75"/>
@@ -2220,11 +2215,6 @@ Right drag: Erase</source>
         <translation>删除 %1 个自动备份？其中未保存的内容将会丢失。</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="135"/>
-        <source>Cancel</source>
-        <translation type="unfinished">取消</translation>
-    </message>
-    <message>
         <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="130"/>
         <source>Delete</source>
         <translation type="unfinished">删除</translation>
@@ -2232,6 +2222,21 @@ Right drag: Erase</source>
 </context>
 <context>
     <name>DocumentWindowManager</name>
+    <message>
+        <location filename="../../UI/Window/DocumentWindowManager.cpp" line="376"/>
+        <source>Document Recovery</source>
+        <translation>工程恢复</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Window/DocumentWindowManager.cpp" line="376"/>
+        <source>Could not delete backups</source>
+        <translation>无法删除备份</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Window/DocumentWindowManager.cpp" line="376"/>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
     <message>
         <location filename="../../UI/Window/DocumentWindowManager.cpp" line="313"/>
         <source>Failed to save project</source>
@@ -3103,6 +3108,11 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
 <context>
     <name>GeneralPage</name>
     <message>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="140"/>
+        <source>Could not delete backups</source>
+        <translation>无法删除备份</translation>
+    </message>
+    <message>
         <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="107"/>
         <source>When creating or opening a project</source>
         <translation>新建或打开工程时</translation>
@@ -3231,11 +3241,6 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
         <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="82"/>
         <source>Disabling automatic recovery deletes the %1 existing backup(s). Their unsaved content cannot be recovered.</source>
         <translation>关闭自动恢复会删除现有的 %1 个备份，其中未保存的内容将无法找回。</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="86"/>
-        <source>Cancel</source>
-        <translation type="unfinished">取消</translation>
     </message>
     <message>
         <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="87"/>

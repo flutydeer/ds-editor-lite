@@ -13,26 +13,26 @@ OptionsForm {
             {name: "developerDumps", key: "dumps", kind: "action", label: qsTranslate("DeveloperPage", "Dump Folder"), text: folderButton}
         ]},
         {title: qsTranslate("DeveloperPage", "Diagnostics"), rows: [
-            {name: "developerDiagnostics", key: "diagnostics", kind: "toggle", label: qsTranslate("DeveloperPage", "Enable diagnostic output"),
+            {name: "developerDiagnostics", key: "enableDiagnostics", kind: "toggle", label: qsTranslate("DeveloperPage", "Enable diagnostic output"),
              help: qsTranslate("DeveloperPage", "Print event loop performance statistics to debug output")},
-            {name: "developerLogWindow", key: "logWindow", kind: "toggle", label: qsTranslate("DeveloperPage", "Show log window"),
+            {name: "developerLogWindow", key: "showLogWindow", kind: "toggle", label: qsTranslate("DeveloperPage", "Show log window"),
              help: qsTranslate("DeveloperPage", "Open a standalone window that shows application logs with level, tag and text filters")},
-            {name: "developerTimelineOverlay", key: "timeline", kind: "toggle", label: qsTranslate("DeveloperPage", "Show timeline debug overlay"),
+            {name: "developerTimelineOverlay", key: "showTimelineDebugInfo", kind: "toggle", label: qsTranslate("DeveloperPage", "Show timeline debug overlay"),
              help: qsTranslate("DeveloperPage", "Display piece boundaries and range overlays on the timeline")},
-            {name: "developerClipInfo", key: "clip", kind: "toggle", label: qsTranslate("DeveloperPage", "Show clip debug info"),
+            {name: "developerClipInfo", key: "showClipDebugInfo", kind: "toggle", label: qsTranslate("DeveloperPage", "Show clip debug info"),
              help: qsTranslate("DeveloperPage", "Display clip ID and detailed time info on track clips")},
-            {name: "developerLogTouch", key: "touch", kind: "toggle", label: qsTranslate("DeveloperPage", "Log touch events"),
+            {name: "developerLogTouch", key: "logTouchEvents", kind: "toggle", label: qsTranslate("DeveloperPage", "Log touch events"),
              help: qsTranslate("DeveloperPage", "Record every touch event the editor receives, with point states and gesture phase. Filter the log window by the EditorTouchController tag")}
         ]},
         {title: qsTranslate("DeveloperPage", "Document Recovery"), rows: [
-            {name: "developerRecoveryRetention", key: "retentionDays", kind: "choice", label: qsTranslate("DeveloperPage", "Keep unhandled backups"),
+            {name: "developerRecoveryRetention", key: "autoRecoveryRetentionDays", kind: "choice", label: qsTranslate("DeveloperPage", "Keep unhandled backups"),
              help: qsTranslate("DeveloperPage", "Backups of documents that were not closed normally are kept this long. Entries you handle in the recovery dialog are deleted immediately.")},
             {name: "developerRecoveryFolder", key: "recoveryFolder", kind: "action", label: qsTranslate("DeveloperPage", "Backup Folder"), text: folderButton}
         ]},
         {title: qsTranslate("DeveloperPage", "Experimental"), rows: [
-            {name: "developerDetachPanels", key: "detach", kind: "toggle", label: qsTranslate("DeveloperPage", "Enable panel detach"),
+            {name: "developerDetachPanels", key: "enablePanelDetach", kind: "toggle", label: qsTranslate("DeveloperPage", "Enable panel detach"),
              help: qsTranslate("DeveloperPage", "Show the detach button on panel title bars to separate panels into standalone windows")},
-            {name: "developerHideMainMenuInWindow", key: "hideMenu", kind: "toggle", label: qsTranslate("DeveloperPage", "Hide the main menu bar in the window"),
+            {name: "developerHideMainMenuInWindow", key: "hideMainMenuInWindow", kind: "toggle", label: qsTranslate("DeveloperPage", "Hide the main menu bar in the window"),
              help: qsTranslate("DeveloperPage", "Drop the menu bar section from the title bar to preview the macOS chrome, where the menu lives in the system menu bar")}
         ]},
         {title: qsTranslate("DeveloperPage", "Inference Engine State"), rows: [

@@ -11,21 +11,25 @@ FocusScope {
     property point rootOrigin
     readonly property var colors: dialog.dialogColors
     readonly property int rowHeight: Math.ceil(metrics.height) + 8
-    readonly property int projectWidth: columnWidth(0, 35)
-    readonly property int backupWidth: columnWidth(2, 14)
+    readonly property int cellPadding: 7
+    readonly property int checkSize: 13
+    readonly property int projectInset: checkSize + 2 * cellPadding
+    readonly property int headerPadding: 4
+    readonly property int headerHeight: 32
+    readonly property int minimumColumnWidth: 24
+    readonly property var textWidths: dialog.columnTextWidths(controlFont)
+    readonly property int projectWidth: columnWidth(0, projectInset + cellPadding + 1)
+    readonly property int backupWidth: columnWidth(2, 2 * cellPadding)
     implicitWidth: 256
     implicitHeight: 192
     focus: true
 
     FontMetrics { id: metrics; font: form.controlFont }
 
-    function columnWidth(column: int, padding: int): int {
-        let width = metrics.advanceWidth(projects.headerData(column, Qt.Horizontal, Qt.DisplayRole)) + 9
-        for (let row = 0; row < projects.rowCount(); ++row) {
-            const text = projects.data(projects.index(row, column), Qt.DisplayRole)
-            width = Math.max(width, metrics.advanceWidth(text) + padding)
-        }
-        return Math.ceil(width)
+    function columnWidth(column: int, padding: real): int {
+        const title = projects.headerData(column, Qt.Horizontal, Qt.DisplayRole)
+        const headerWidth = metrics.advanceWidth(title) + 2 * headerPadding + 1
+        return Math.ceil(Math.max(textWidths[column] + padding, headerWidth))
     }
 
     component Label: ScreenLabel {
@@ -39,7 +43,7 @@ FocusScope {
     Basic.HorizontalHeaderView {
         id: header
         width: table.width
-        height: 32
+        height: form.headerHeight
         syncView: table
         clip: true
         focusPolicy: Qt.NoFocus
@@ -47,15 +51,15 @@ FocusScope {
             id: heading
             required property int column
             required property string display
-            implicitHeight: 32
+            implicitHeight: form.headerHeight
             topLeftRadius: column === 0 ? 4 : 0
             topRightRadius: column === table.columns - 1 ? 4 : 0
             color: form.colors[hover.hovered ? "control.fill.hover" : "surface.raised"]
             HoverHandler { id: hover }
             Label {
                 anchors.fill: parent
-                anchors.leftMargin: 4
-                anchors.rightMargin: 5
+                anchors.leftMargin: form.headerPadding
+                anchors.rightMargin: form.headerPadding + 1
                 text: heading.display
                 backgroundColor: heading.color
             }
@@ -87,8 +91,8 @@ FocusScope {
             if (column === 0)
                 return form.projectWidth
             const backup = explicitColumnWidth(2)
-            const width = backup >= 0 ? Math.max(24, backup) : form.backupWidth
-            return column === 2 ? width : Math.max(24, table.width - form.projectWidth - width)
+            const width = backup >= 0 ? Math.max(form.minimumColumnWidth, backup) : form.backupWidth
+            return column === 2 ? width : Math.max(form.minimumColumnWidth, table.width - form.projectWidth - width)
         }
         onWidthChanged: forceLayout()
         Keys.onSpacePressed: if (currentRow >= 0) form.dialog.toggleProject(currentRow)
@@ -102,19 +106,19 @@ FocusScope {
             HoverHandler { id: hover }
             Label {
                 anchors.fill: parent
-                anchors.leftMargin: cell.column === 0 ? 27 : 7
-                anchors.rightMargin: 7
+                anchors.leftMargin: cell.column === 0 ? form.projectInset : form.cellPadding
+                anchors.rightMargin: form.cellPadding
                 text: cell.model.display
                 backgroundColor: cell.color
             }
             Loader {
                 active: cell.column === 0
-                x: 7
+                x: form.cellPadding
                 y: Math.round((cell.height - height) / 2)
                 sourceComponent: DialogCheckBox {
-                    width: 13
-                    height: 13
-                    indicator.width: 13
+                    width: form.checkSize
+                    height: form.checkSize
+                    indicator.width: form.checkSize
                     colors: form.colors
                     originRoot: form
                     rootOrigin: form.rootOrigin
@@ -136,7 +140,8 @@ FocusScope {
             headerItem: header
             colors: form.colors
             needed: form.projects.rowCount() * form.rowHeight > form.height - header.height
-                    - (form.projectWidth + form.backupWidth + 24 > form.width ? horizontal.extent : 0)
+                    - (form.projectWidth + form.backupWidth + form.minimumColumnWidth > form.width
+                       ? horizontal.extent : 0)
         }
         Basic.ScrollBar.horizontal: ScrollAreaBar {
             id: horizontal

@@ -9,6 +9,7 @@
 #include "DetachedPanelWindow.h"
 #include "Modules/AutoRecover/AutoRecoverScanTask.h"
 #include "Modules/AutoRecover/AutoRecoverScheduler.h"
+#include "UI/Dialogs/Base/MessageDialog.h"
 #include "UI/Dialogs/Recovery/DocumentRecoveryDialog.h"
 #include "UI/Views/MainTitleBar/MainMenuView.h"
 #include "Model/AppOptions/AppOptions.h"
@@ -305,14 +306,15 @@ void DocumentWindowManager::open(const QStringList &paths, Document *firstTarget
 }
 
 void DocumentWindowManager::offerRecoveredDocuments() {
-    if (m_terminating || m_recoveryRequested)
+    if (m_terminating || m_recoveryOffer != RecoveryOffer::Idle ||
+        !m_process.m_appOptions->general()->autoRecoveryEnabled)
         return;
-    m_recoveryRequested = true;
+    m_recoveryOffer = RecoveryOffer::WaitingForDocuments;
     tryOfferRecovery();
 }
 
 void DocumentWindowManager::tryOfferRecovery() {
-    if (!m_recoveryRequested || m_recoveryScanStarted || m_terminating)
+    if (m_recoveryOffer != RecoveryOffer::WaitingForDocuments || m_terminating)
         return;
     // Waiting for every document to finish loading keeps the dialog from covering the project the
     // user asked to open on the command line.
@@ -323,7 +325,7 @@ void DocumentWindowManager::tryOfferRecovery() {
         if (runtime.documentBusy(runtime.documentVersion().documentId))
             return;
     }
-    m_recoveryScanStarted = true;
+    m_recoveryOffer = RecoveryOffer::Scanning;
 
     QSet<QString> openPaths;
     for (const auto &entry : m_documents) {
@@ -347,10 +349,11 @@ void DocumentWindowManager::tryOfferRecovery() {
 }
 
 void DocumentWindowManager::onRecoveryScanFinished(AutoRecoverScanTask *task) {
-    if (m_terminating)
+    if (m_terminating || m_recoveryOffer != RecoveryOffer::Scanning)
         return;
+    m_recoveryOffer = RecoveryOffer::Finished;
     const auto report = task->takeReport();
-    if (!report.candidates.isEmpty())
+    if (m_process.m_appOptions->general()->autoRecoveryEnabled && !report.candidates.isEmpty())
         presentRecovery(report.candidates);
 }
 
@@ -364,8 +367,15 @@ void DocumentWindowManager::presentRecovery(
     connect(dialog, &QuickFormDialog::finished, dialog, &QObject::deleteLater);
     connect(dialog, &QuickFormDialog::accepted, this, [this, dialog] {
         if (dialog->deleteRequested()) {
-            for (const auto &candidate : dialog->candidates())
-                AutoRecover::removeBackup(candidate.metadata.backupId);
+            QStringList failures;
+            for (const auto &candidate : dialog->candidates()) {
+                const auto &id = candidate.metadata.backupId;
+                if (const auto failed = AutoRecover::removeBackup(id); !failed.isEmpty())
+                    failures.append(failed);
+            }
+            if (!failures.isEmpty())
+                MessageDialog::showNotice(tr("Document Recovery"), tr("Could not delete backups"),
+                                          failures.join(u'\n'), tr("Close"), dialog->transientParent());
             return;
         }
         restoreDocuments(dialog->selectedCandidates());
@@ -373,16 +383,15 @@ void DocumentWindowManager::presentRecovery(
     dialog->show();
 }
 
-void DocumentWindowManager::dismissRecoveryDialog() {
-    if (m_recoveryDialog != nullptr)
-        m_recoveryDialog->close();
-}
-
-void DocumentWindowManager::discardRecoveryBackups() {
-    for (const auto &entry : m_documents) {
-        if (auto *scheduler = entry->context->autoRecover())
-            scheduler->discardBackup();
+QStringList DocumentWindowManager::clearRecoveryBackups() {
+    if (auto *windows = instance()) {
+        windows->m_recoveryOffer = RecoveryOffer::Finished;
+        if (windows->m_recoveryDialog)
+            windows->m_recoveryDialog->close();
+        for (const auto &entry : windows->m_documents)
+            discardAutoRecover(*entry);
     }
+    return AutoRecover::removeAll();
 }
 
 bool DocumentWindowManager::documentClosing(const AppContext *context) const {

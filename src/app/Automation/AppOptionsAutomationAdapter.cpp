@@ -146,29 +146,11 @@ namespace Automation {
         }
 
         DeveloperSettingsDto captureDeveloper(AppOptions *options) {
-            const auto *value = options->developer();
-            return {
-                .enableDiagnostics = value->enableDiagnostics,
-                .showLogWindow = value->showLogWindow,
-                .showTimelineDebugInfo = value->showTimelineDebugInfo,
-                .showClipDebugInfo = value->showClipDebugInfo,
-                .logTouchEvents = value->logTouchEvents,
-                .enablePanelDetach = value->enablePanelDetach,
-                .hideMainMenuInWindow = value->hideMainMenuInWindow,
-                .autoRecoveryRetentionDays = value->autoRecoveryRetentionDays,
-            };
+            return *options->developer();
         }
 
         void restoreDeveloper(AppOptions *options, const DeveloperSettingsDto &value) {
-            auto *target = options->developer();
-            target->enableDiagnostics = value.enableDiagnostics;
-            target->showLogWindow = value.showLogWindow;
-            target->showTimelineDebugInfo = value.showTimelineDebugInfo;
-            target->showClipDebugInfo = value.showClipDebugInfo;
-            target->logTouchEvents = value.logTouchEvents;
-            target->enablePanelDetach = value.enablePanelDetach;
-            target->hideMainMenuInWindow = value.hideMainMenuInWindow;
-            target->autoRecoveryRetentionDays = value.autoRecoveryRetentionDays;
+            *options->developer() = value;
         }
 
         G2pLanguageSettingsDto captureG2pLanguage(AppOptions *options) {

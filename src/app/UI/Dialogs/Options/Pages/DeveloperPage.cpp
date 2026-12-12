@@ -56,23 +56,23 @@ DeveloperPage::DeveloperPage(AppOptionsDialog *host)
 
 QVariantMap DeveloperPage::values() const {
     const auto *settings = appOptions->developer();
-    const int days = settings->autoRecoveryRetentionDays;
-    return {
-        {"diagnostics", settings->enableDiagnostics    },
-        {"logWindow",   settings->showLogWindow        },
-        {"timeline",    settings->showTimelineDebugInfo},
-        {"clip",        settings->showClipDebugInfo    },
-        {"touch",       settings->logTouchEvents       },
-        {"detach",      settings->enablePanelDetach    },
-        {"hideMenu",    settings->hideMainMenuInWindow },
-        {"retentionDays", days == 0 || days == 7 || days == 90 ? days : 30}
-    };
+    QVariantMap result;
+    for (const auto &[key, field] : AppOptionsGlobal::developerSwitches)
+        result.insert(QLatin1String(key), settings->*field);
+    result.insert(QLatin1String(AppOptionsGlobal::retentionKey), settings->autoRecoveryRetentionDays);
+    return result;
 }
 
 QVariantMap DeveloperPage::choices() const {
-    return {{"retentionDays", QVariantList{choice(tr("7 days"), 7), choice(tr("30 days"), 30),
-                                          choice(tr("90 days"), 90),
-                                          choice(tr("Keep until the size limit"), 0)}}};
+    QList<int> periods{7, AppOptionsGlobal::defaultRecoveryRetentionDays, 90};
+    const int current = appOptions->developer()->autoRecoveryRetentionDays;
+    if (current > 0 && !periods.contains(current))
+        periods.append(current);
+    QVariantList entries;
+    for (const int days : periods)
+        entries.append(choice(days == 1 ? tr("1 day") : tr("%1 days").arg(days), days));
+    entries.append(choice(tr("Keep until the size limit"), 0));
+    return {{QLatin1String(AppOptionsGlobal::retentionKey), entries}};
 }
 
 bool DeveloperPage::commit(const QString &key, const QVariant &value) {
@@ -83,25 +83,19 @@ bool DeveloperPage::commit(const QString &key, const QVariant &value) {
     if (!snapshot)
         return fail(snapshot.getError().message);
     auto settings = snapshot.get().developer;
-    const auto enabled = value.toBool();
-    if (key == QStringLiteral("diagnostics"))
-        settings.enableDiagnostics = enabled;
-    else if (key == QStringLiteral("logWindow"))
-        settings.showLogWindow = enabled;
-    else if (key == QStringLiteral("timeline"))
-        settings.showTimelineDebugInfo = enabled;
-    else if (key == QStringLiteral("clip"))
-        settings.showClipDebugInfo = enabled;
-    else if (key == QStringLiteral("touch"))
-        settings.logTouchEvents = enabled;
-    else if (key == QStringLiteral("detach"))
-        settings.enablePanelDetach = enabled;
-    else if (key == QStringLiteral("hideMenu"))
-        settings.hideMainMenuInWindow = enabled;
-    else if (key == QStringLiteral("retentionDays"))
-        settings.autoRecoveryRetentionDays = value.toInt();
-    else
-        return false;
+    if (key == QLatin1String(AppOptionsGlobal::retentionKey)) {
+        bool valid = false;
+        const int days = value.toInt(&valid);
+        if (!valid)
+            return false;
+        settings.autoRecoveryRetentionDays = days;
+    } else {
+        const auto *toggle = std::ranges::find_if(AppOptionsGlobal::developerSwitches,
+            [&](const auto &entry) { return key == QLatin1String(entry.key); });
+        if (toggle == std::end(AppOptionsGlobal::developerSwitches))
+            return false;
+        settings.*(toggle->field) = value.toBool();
+    }
     const auto result = runtime->settings().updateDeveloper({}, settings);
     return result || fail(result.getError().message);
 }

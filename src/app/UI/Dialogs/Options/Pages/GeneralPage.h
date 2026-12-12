@@ -15,5 +15,5 @@ public:
     QStringList droppedPaths(const QString &key, const QList<QUrl> &urls) const override;
 
 private:
-    bool confirmDisablingAutoRecovery() const;
+    bool apply(const QString &key, const QVariant &value);
 };

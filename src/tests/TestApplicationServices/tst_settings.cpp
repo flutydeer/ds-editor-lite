@@ -415,21 +415,9 @@ void ApplicationServicesTests::developerSettings() {
         [&runtime](const auto &context, const auto &value) {
             return runtime.settings().updateDeveloper(context, value);
         },
-        [](auto &value) { value.enableDiagnostics = true; },
-        [](auto &value) {
-            value.editorRenderBackend = static_cast<Automation::EditorRenderBackend>(99);
-        },
+        [](auto &value) { value.autoRecoveryRetentionDays = 0; },
+        [](auto &value) { value.autoRecoveryRetentionDays = -1; },
         [](auto &value) { value.showLogWindow = true; });
-    auto previousClient = harness.settings.developer;
-    previousClient.editorRenderBackend = Automation::EditorRenderBackend::Legacy;
-    const auto normalized = runtime.settings().updateDeveloper(applicationContext(), previousClient);
-    QVERIFY(normalized);
-    QVERIFY(!normalized.get().changed);
-    previousClient.logTouchEvents = !previousClient.logTouchEvents;
-    const auto updated = runtime.settings().updateDeveloper(applicationContext(), previousClient);
-    QVERIFY(updated && updated.get().changed);
-    QCOMPARE(harness.settings.developer.logTouchEvents, previousClient.logTouchEvents);
-    QCOMPARE(harness.settings.developer.editorRenderBackend, Automation::EditorRenderBackend::QtQuick);
     const auto snapshot = runtime.settings().getSettings();
     QVERIFY(snapshot);
     QVERIFY(snapshot.get() == harness.settings);
