@@ -1,41 +1,15 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
+import DsEditor.ClipTools
 import "ScreenGeometry.js" as Geometry
 
 Item {
     id: strip
-    required property var colors
-    required property font controlFont
+    required property QtObject controller
+    readonly property var colors: controller.colors
     readonly property point windowOrigin: Geometry.screenOrigin(strip, null, Qt.point(0, 0))
-    property var foregroundNames: []
-    property var backgroundNames: []
-    property int foregroundWidth
-    property int backgroundWidth
-    property int optionHeight: 24
-    property int optionTextTop: 4
-    property int optionPadding: 7
-    property bool systemPopupBorder: false
-    property int foregroundIndex
-    property int backgroundIndex
-    property int modeIndex
-    property var availableModes: []
-    property bool mixMode
-    property bool hasDynamic
-    property bool bypassed
-    property var speakers: []
-    signal foregroundRequested(int index)
-    signal backgroundRequested(int index)
-    signal editModeRequested(int mode)
-    signal swapRequested()
-    signal previousRequested()
-    signal nextRequested()
-    signal bypassRequested()
-    signal resumeRequested()
-    signal stopRequested()
     signal hintRequested(string text, Item source)
-    signal popupWindowAvailable(Item content)
-    signal popupOpening(Item selector)
     clip: true
 
     Rectangle {
@@ -91,7 +65,7 @@ Item {
         rightPadding: 28
         topPadding: 0
         bottomPadding: 0
-        font: strip.controlFont
+        font: strip.controller.controlFont
         hoverEnabled: true
         wheelEnabled: true
         Accessible.name: title
@@ -136,10 +110,10 @@ Item {
                                          : pointerOver ? strip.colors["control.fill.hover"]
                                          : "transparent"
             width: ListView.view.width
-            height: strip.optionHeight
-            leftPadding: strip.optionPadding
-            rightPadding: strip.optionPadding
-            topPadding: strip.optionTextTop
+            height: strip.controller.optionHeight
+            leftPadding: strip.controller.optionPadding
+            rightPadding: strip.controller.optionPadding
+            topPadding: strip.controller.optionTextTop
             bottomPadding: 4
             highlighted: control.highlightedIndex === index
             hoverEnabled: false
@@ -147,7 +121,7 @@ Item {
             HoverHandler { id: pointer }
             contentItem: ScreenLabel {
                 text: option.text
-                font: strip.controlFont
+                font: strip.controller.controlFont
                 verticalAlignment: Qt.AlignTop
                 backgroundColor: Qt.tint(strip.colors["surface.popup"], option.fill)
                 originRoot: option.surfaceRoot
@@ -166,13 +140,13 @@ Item {
             y: control.height - 1
             width: control.width
             implicitHeight: Math.min(contentItem.implicitHeight + 2 * padding, Screen.height - 16)
-            padding: strip.systemPopupBorder ? 4 : 5
+            padding: strip.controller.systemPopupBorder ? 4 : 5
             margins: 0
             popupType: Basic.Popup.Window
-            onAboutToShow: strip.popupOpening(control)
+            onAboutToShow: strip.controller.openSelectorPopup(control)
             contentItem: ListView {
                 id: options
-                Window.onWindowChanged: strip.popupWindowAvailable(options)
+                Window.onWindowChanged: strip.controller.bindPopupWindow(options)
                 clip: true
                 implicitHeight: contentHeight
                 model: control.popup.visible ? control.delegateModel : null
@@ -188,7 +162,7 @@ Item {
             background: ScreenControlShape {
                 radius: 6
                 fill: strip.colors["surface.popup"]
-                stroke: strip.systemPopupBorder ? "transparent" : strip.colors["control.border.default"]
+                stroke: strip.controller.systemPopupBorder ? "transparent" : strip.colors["control.border.default"]
                 originRoot: Window.window ? Window.window.contentItem : null
                 rootOrigin: Qt.point(0, 0)
             }
@@ -225,9 +199,18 @@ Item {
         onPressed: strip.hintRequested("", null)
     }
 
+    component ModeButton: IconButton {
+        required property int mode
+        checkable: true
+        autoExclusive: true
+        checked: strip.controller.currentMode === mode
+        visible: strip.controller.availableModes.includes(mode)
+        onClicked: strip.controller.chooseEditMode(mode)
+    }
+
     component MixButton: ParameterTextButton {
         colors: strip.colors
-        font: strip.controlFont
+        font: strip.controller.controlFont
         height: 24
         originRoot: strip
         rootOrigin: strip.windowOrigin
@@ -247,17 +230,17 @@ Item {
         Selector {
             objectName: "cbForegroundParam"
             title: qsTranslate("ParamEditorToolBarView", "Foreground")
-            width: strip.foregroundWidth
-            model: strip.foregroundNames
-            currentIndex: strip.foregroundIndex
-            onActivated: index => strip.foregroundRequested(index)
+            width: strip.controller.foregroundWidth
+            model: strip.controller.foregroundNames
+            currentIndex: strip.controller.foregroundIndex
+            onActivated: index => strip.controller.chooseForeground(index)
         }
         IconButton {
             objectName: "btnSwap"
             glyph: "arrow_swap_20_regular"
             side: 20
             text: qsTranslate("ParamEditorToolBarView", "Swap")
-            onClicked: strip.swapRequested()
+            onClicked: strip.controller.swapParameters()
         }
         LayerIcon {
             objectName: "lbBackgroundParam"
@@ -267,79 +250,93 @@ Item {
         Selector {
             objectName: "cbBackgroundParam"
             title: qsTranslate("ParamEditorToolBarView", "Background")
-            width: strip.backgroundWidth
-            model: strip.backgroundNames
-            currentIndex: strip.backgroundIndex
-            onActivated: index => strip.backgroundRequested(index)
+            width: strip.controller.backgroundWidth
+            model: strip.controller.backgroundNames
+            currentIndex: strip.controller.backgroundIndex
+            onActivated: index => strip.controller.chooseBackground(index)
         }
         Row {
-            visible: !strip.mixMode
+            visible: !strip.controller.mixMode
             spacing: 4
-            Repeater {
-                model: [
-                    ["btnParamDraw", "edit_24_filled", qsTranslate("ParamEditToolBarView", "Draw")],
-                    ["btnParamErase", "eraser_24_filled", qsTranslate("ParamEditToolBarView", "Erase")],
-                    ["btnParamTrace", "brush_24_filled", qsTranslate("ParamEditToolBarView", "Trace")],
-                    ["btnParamShape", "param_shape_24_filled", qsTranslate("ParamEditToolBarView", "Shape")],
-                    ["btnParamScale", "param_scale_24_filled", qsTranslate("ParamEditToolBarView", "Scale")],
-                    ["btnParamAnchor", "pitch_anchor_24_filled", qsTranslate("ParamEditToolBarView", "Anchor")]
-                ]
-                delegate: IconButton {
-                    required property var modelData
-                    required property int index
-                    objectName: modelData[0]
-                    glyph: modelData[1]
-                    text: modelData[2]
-                    checkable: true
-                    autoExclusive: true
-                    checked: strip.modeIndex === index
-                    visible: strip.availableModes.indexOf(index) !== -1
-                    onClicked: strip.editModeRequested(index)
-                }
+            ModeButton {
+                mode: ParameterMode.Draw
+                objectName: "btnParamDraw"
+                glyph: "edit_24_filled"
+                text: qsTranslate("ParamEditToolBarView", "Draw")
+            }
+            ModeButton {
+                mode: ParameterMode.Erase
+                objectName: "btnParamErase"
+                glyph: "eraser_24_filled"
+                text: qsTranslate("ParamEditToolBarView", "Erase")
+            }
+            ModeButton {
+                mode: ParameterMode.Trace
+                objectName: "btnParamTrace"
+                glyph: "brush_24_filled"
+                text: qsTranslate("ParamEditToolBarView", "Trace")
+            }
+            ModeButton {
+                mode: ParameterMode.Shape
+                objectName: "btnParamShape"
+                glyph: "param_shape_24_filled"
+                text: qsTranslate("ParamEditToolBarView", "Shape")
+            }
+            ModeButton {
+                mode: ParameterMode.Scale
+                objectName: "btnParamScale"
+                glyph: "param_scale_24_filled"
+                text: qsTranslate("ParamEditToolBarView", "Scale")
+            }
+            ModeButton {
+                mode: ParameterMode.Anchor
+                objectName: "btnParamAnchor"
+                glyph: "pitch_anchor_24_filled"
+                text: qsTranslate("ParamEditToolBarView", "Anchor")
             }
         }
         Row {
-            visible: strip.mixMode
+            visible: strip.controller.mixMode
             spacing: 4
             MixButton {
                 objectName: "btnDynamicMixBypassToggle"
-                visible: strip.hasDynamic
+                visible: strip.controller.hasDynamic
                 checkable: true
-                checked: strip.bypassed
-                text: strip.bypassed ? qsTranslate("SpeakerMixToolBarView", "Cancel Bypass")
+                checked: strip.controller.bypassed
+                text: strip.controller.bypassed ? qsTranslate("SpeakerMixToolBarView", "Cancel Bypass")
                                      : qsTranslate("SpeakerMixToolBarView", "Bypass")
-                onClicked: checked ? strip.bypassRequested() : strip.resumeRequested()
+                onClicked: checked ? strip.controller.bypassDynamicMix() : strip.controller.resumeDynamicMix()
             }
             MixButton {
                 objectName: "btnStopDynamicMix"
-                visible: strip.hasDynamic
+                visible: strip.controller.hasDynamic
                 text: qsTranslate("SpeakerMixToolBarView", "Stop Dynamic...")
-                onClicked: strip.stopRequested()
+                onClicked: strip.controller.stopDynamicMix()
             }
             Item { width: 4; height: 1 }
             MixButton {
                 objectName: "btnPrevKeyframe"
-                visible: strip.hasDynamic
+                visible: strip.controller.hasDynamic
                 flat: true
                 width: 24
                 text: "\u25C0"
                 Accessible.name: qsTranslate("SpeakerMixToolBarView", "Previous keyframe")
-                onClicked: strip.previousRequested()
+                onClicked: strip.controller.previousKeyframe()
             }
             MixButton {
                 objectName: "btnNextKeyframe"
-                visible: strip.hasDynamic
+                visible: strip.controller.hasDynamic
                 flat: true
                 width: 24
                 text: "\u25B6"
                 Accessible.name: qsTranslate("SpeakerMixToolBarView", "Next keyframe")
-                onClicked: strip.nextRequested()
+                onClicked: strip.controller.nextKeyframe()
             }
             Item { width: 4; height: 1 }
             Row {
                 spacing: 8
                 Repeater {
-                    model: strip.speakers
+                    model: strip.controller.speakers
                     delegate: Row {
                         id: speaker
                         required property var modelData
@@ -362,7 +359,7 @@ Item {
                             width: implicitWidth
                             height: 24
                             text: speaker.modelData.name
-                            font: strip.controlFont
+                            font: strip.controller.controlFont
                             color: strip.colors["text.primary"]
                             backgroundColor: strip.colors["surface.panel"]
                             originRoot: strip

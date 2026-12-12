@@ -1697,51 +1697,6 @@ Right drag: Erase</source>
 <context>
     <name>ClipEditorToolBarViewPrivate</name>
     <message>
-        <location filename="../../UI/Views/ClipEditor/ToolBar/ClipEditorToolBarView.cpp" line="589"/>
-        <source>%L1 note(s) declare %2, which the new singer cannot convert.</source>
-        <translation>%L1 个音符声明了 %2，新歌手无法转换。</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Views/ClipEditor/ToolBar/ClipEditorToolBarView.cpp" line="591"/>
-        <source>, </source>
-        <translation>、</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Views/ClipEditor/ToolBar/ClipEditorToolBarView.cpp" line="594"/>
-        <source>Keeping languages clears the edited pronunciation of %L1 note(s).</source>
-        <translation>保留语种会清除 %L1 个音符已编辑的发音。</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Views/ClipEditor/ToolBar/ClipEditorToolBarView.cpp" line="599"/>
-        <source>Repairing clears the edited pronunciation of %L1 note(s).</source>
-        <translation>修复会清除 %L1 个音符已编辑的发音。</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Views/ClipEditor/ToolBar/ClipEditorToolBarView.cpp" line="602"/>
-        <source>Repairing redeclares the affected notes as %1 so they can be sung again.</source>
-        <translation>修复会把受影响的音符重新声明为 %1，使它们能再次演唱。</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Views/ClipEditor/ToolBar/ClipEditorToolBarView.cpp" line="606"/>
-        <source>Change Singer</source>
-        <translation>更换歌手</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Views/ClipEditor/ToolBar/ClipEditorToolBarView.cpp" line="608"/>
-        <source>Cancel</source>
-        <translation>取消</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Views/ClipEditor/ToolBar/ClipEditorToolBarView.cpp" line="609"/>
-        <source>Keep Languages</source>
-        <translation>保留语种</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Views/ClipEditor/ToolBar/ClipEditorToolBarView.cpp" line="611"/>
-        <source>Repair to %1</source>
-        <translation>修复为 %1</translation>
-    </message>
-    <message>
         <location filename="../../UI/Views/ClipEditor/ToolBar/ClipEditorToolBarView.cpp" line="706"/>
         <source>Manage mix presets...</source>
         <translation>管理混合预设...</translation>
@@ -6528,6 +6483,64 @@ Only continue if you have confirmed that no work needs to be saved.</source>
     </message>
 </context>
 <context>
+    <name>SingerChangeDialog</name>
+    <message>
+        <location filename="../../UI/Dialogs/SpeakerMix/SingerChangeDialog.cpp" line="14"/>
+        <source>%L1 note(s) declare %2, which the new singer cannot convert.</source>
+        <translation>%L1 个音符声明了 %2，新歌手无法转换。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/SpeakerMix/SingerChangeDialog.cpp" line="16"/>
+        <source>, </source>
+        <translation>、</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/SpeakerMix/SingerChangeDialog.cpp" line="20"/>
+        <source>Keeping languages clears the edited pronunciation of %L1 note(s).</source>
+        <translation>保留语种会清除 %L1 个音符已编辑的发音。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/SpeakerMix/SingerChangeDialog.cpp" line="36"/>
+        <source>Repairing clears the edited pronunciation of %L1 note(s).</source>
+        <translation>修复会清除 %L1 个音符已编辑的发音。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/SpeakerMix/SingerChangeDialog.cpp" line="39"/>
+        <source>Repairing redeclares the affected notes as %1 so they can be sung again.</source>
+        <translation>修复会把受影响的音符重新声明为 %1，使它们能再次演唱。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/SpeakerMix/SingerChangeDialog.cpp" line="7"/>
+        <source>Change Singer</source>
+        <translation>更换歌手</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/SpeakerMix/SingerChangeDialog.cpp" line="25"/>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/SpeakerMix/SingerChangeDialog.cpp" line="27"/>
+        <source>Keep Languages</source>
+        <translation>保留语种</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/SpeakerMix/SingerChangeDialog.cpp" line="41"/>
+        <source>Repair to %1</source>
+        <translation>修复为 %1</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/SpeakerMix/SingerChangeDialog.cpp" line="21"/>
+        <source>Switching clears the edited pronunciation of %L1 note(s).</source>
+        <translation>切换会清除 %L1 个音符已编辑的发音。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/SpeakerMix/SingerChangeDialog.cpp" line="29"/>
+        <source>Continue</source>
+        <translation>继续</translation>
+    </message>
+</context>
+<context>
     <name>SpeakerMixDialog</name>
     <message>
         <location filename="../../UI/Dialogs/SpeakerMix/SpeakerMixDialog.cpp" line="52"/>
@@ -6860,36 +6873,6 @@ All current mix settings will be lost.</source>
         <location filename="../../UI/Views/TrackEditor/TrackControlView.cpp" line="430"/>
         <source>Preset speakers are unavailable</source>
         <translation>预设声线不可用</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Views/TrackEditor/TrackControlView.cpp" line="471"/>
-        <source>%L1 note(s) declare %2, which the new singer cannot convert.</source>
-        <translation>%L1 个音符声明了 %2，新歌手无法转换。</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Views/TrackEditor/TrackControlView.cpp" line="473"/>
-        <source>, </source>
-        <translation>、</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Views/TrackEditor/TrackControlView.cpp" line="476"/>
-        <source>Switching clears the edited pronunciation of %L1 note(s).</source>
-        <translation>切换会清除 %L1 个音符已编辑的发音。</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Views/TrackEditor/TrackControlView.cpp" line="480"/>
-        <source>Change Singer</source>
-        <translation>更换歌手</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Views/TrackEditor/TrackControlView.cpp" line="482"/>
-        <source>Cancel</source>
-        <translation>取消</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Views/TrackEditor/TrackControlView.cpp" line="483"/>
-        <source>Continue</source>
-        <translation>继续</translation>
     </message>
 </context>
 <context>

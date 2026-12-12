@@ -46,6 +46,7 @@ add_library(EditorAutomationCore STATIC
     ../Controller/Actions/AppModel/Tempo/TempoActions.cpp
     ../Controller/Actions/AppModel/TimeSignature/EditTimeSignaturesAction.cpp
     ../Controller/Actions/AppModel/TimeSignature/TimeSignatureActions.cpp
+    ../Interface/EditorViewState.h
     ../Model/AppModel/SingingClipPhonemeNormalizer.cpp
     ../Model/Utils/ParamUtils.cpp
     ../Model/ClipboardDataModel/ClipsInfo.cpp

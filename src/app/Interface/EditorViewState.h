@@ -3,9 +3,11 @@
 
 #include <lite/ProjectModel/AppModel/Params.h>
 
+#include <QObject>
 #include <QString>
 
 namespace EditorViewGlobal {
+    Q_NAMESPACE
 
     enum PianoRollEditMode {
         Select,
@@ -35,6 +37,7 @@ namespace EditorViewGlobal {
         Scale,
         Anchor,
     };
+    Q_ENUM_NS(ParameterEditMode)
 
     [[nodiscard]] constexpr bool isPitchEditMode(const PianoRollEditMode mode) noexcept {
         return mode == DrawPitch || mode == EditPitchAnchor || mode == ErasePitch ||

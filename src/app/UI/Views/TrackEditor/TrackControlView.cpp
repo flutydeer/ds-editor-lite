@@ -7,13 +7,12 @@
 #include "Model/AppStatus/AppStatus.h"
 #include "Model/SpeakerMixPreset/SpeakerMixPresetStore.h"
 #include "UI/Controls/SingerMenuActions.h"
-#include "UI/Dialogs/Base/MessageDialog.h"
+#include "UI/Dialogs/SpeakerMix/SingerChangeDialog.h"
 #include "UI/Dialogs/SpeakerMix/SpeakerMixDialog.h"
 #include "UI/Utils/AppColorPalette.h"
 #include "UI/Utils/SpeakerMixDisplayUtils.h"
 #include "UI/Utils/QuickMenuActions.h"
 #include <lite/GUI/Utils/QuickItemCoordinates.h>
-#include "Utils/LanguageDisplayUtils.h"
 #include "Utils/UiLanguageManager.h"
 #include <lite/GUI/Controls/LevelMeterViewModel.h>
 #include <lite/GUI/Controls/Toast.h>
@@ -403,30 +402,11 @@ void TrackControlView::confirmVoiceLanguageChange(const SingerInfo &targetSinger
         return;
     }
 
-    QStringList lines;
-    if (impact.conflictedNotes > 0) {
-        QStringList conflictLanguages;
-        for (const auto &language : impact.conflictLanguages)
-            conflictLanguages.append(LanguageDisplayUtils::displayName(language));
-        lines.append(tr("%L1 note(s) declare %2, which the new singer cannot convert.")
-                         .arg(impact.conflictedNotes)
-                         .arg(conflictLanguages.join(tr(", "))));
-    }
-    if (impact.clearedPronunciations > 0) {
-        lines.append(tr("Switching clears the edited pronunciation of %L1 note(s).")
-                         .arg(impact.clearedPronunciations));
-    }
-
-    auto *dialog = new MessageDialog(tr("Change Singer"), lines.join(u'\n'), owner);
-    constexpr int continueButton = 1;
-    dialog->setProjectModal();
-    dialog->addButton(tr("Cancel"), 0, QDialogButtonBox::RejectRole);
-    dialog->addAccentButton(tr("Continue"), continueButton, QDialogButtonBox::AcceptRole);
+    auto *dialog = new SingerChangeDialog(impact, SingerChangeDialog::Target::Track, targetSinger, owner);
     closeWithTrackView(*dialog);
-    connect(dialog, &QuickDialogWindow::closed, dialog, &QObject::deleteLater);
     connect(dialog, &QObject::destroyed, this, &TrackControlView::refreshSingerComboPresentation);
     auto chosen = [this, owner = QPointer(owner), apply = std::move(apply)](int choice) {
-        if (choice != continueButton || !m_track || !owner || owner != presentationWindow())
+        if (choice != SingerChangeDialog::Keep || !m_track || !owner || owner != presentationWindow())
             return;
         const SingletonRegistry::Scope scope(m_context);
         apply();

@@ -4,6 +4,7 @@
 #include "ParamCurveLayer.h"
 #include "ParamEditorEditMode.h"
 #include "UI/Views/ClipEditor/AnchorEditor/AnchorOverlayPainter.h"
+#include "UI/Views/ClipEditor/AnchorEditor/AnchorEditSession.h"
 #include "UI/Views/Common/EdgeAutoScroller.h"
 #include "UI/Views/Common/EditorPenTarget.h"
 #include <lite/Core/SingletonRegistry.h>
@@ -179,9 +180,6 @@ private:
     void updateSpeakerMixViewData() const;
     static QList<DrawCurve *> getDrawCurves(const QList<Curve *> &curves);
     static QList<AnchorCurve *> getAnchorCurves(const QList<Curve *> &curves);
-    bool beginAnchorEditSession();
-    void publishAnchors(const QList<AnchorCurve *> &curves);
-    void finishAnchorEditSession(AnchorEditor::EditFinishReason reason);
     void onAnchorStateChanged();
     void refreshCurveTransformMode();
 
@@ -231,7 +229,7 @@ private:
     bool m_speakerMixMode = false;
     QPointer<QuickMenu> m_anchorContextMenu;
     quint64 m_drawSessionId = 0;
-    quint64 m_anchorSessionId = 0;
+    AnchorEditor::EditSession m_anchorSession;
     quint64 m_renderedAnchorRevision = 0;
     ParamEditorEditMode m_editMode = ParamEditorEditMode::Draw;
     ParamInfo::Name m_foregroundParam = ParamInfo::Breathiness;

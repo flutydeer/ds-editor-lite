@@ -139,9 +139,9 @@ ParamEditorItem::ParamEditorItem(const ParamProperties &foreground,
         [this](int value) { return m_foreground->sceneYForValue(value); },
     });
     m_anchorController.setHostCallbacks({
-        [this] { return beginAnchorEditSession(); },
-        [this](const QList<AnchorCurve *> &curves) { publishAnchors(curves); },
-        [this](auto reason) { finishAnchorEditSession(reason); },
+        [this] { return !m_speakerMixMode && m_anchorSession.begin(m_clip, m_foregroundParam); },
+        [this](const auto &curves) { m_anchorSession.publish(curves); },
+        [this](auto reason) { m_anchorSession.finish(reason); },
         [this] { onAnchorStateChanged(); },
     });
     m_speakerMixView->setVisible(false);
@@ -173,7 +173,7 @@ ParamEditorItem::~ParamEditorItem() {
     // QQuickItem detaches from its window during base destruction.
     disconnect(this, &QQuickItem::windowChanged, this, &ParamEditorItem::observeWindow);
     disconnect(m_windowActivation);
-    if (m_drawSessionId || m_anchorSessionId)
+    if (m_drawSessionId || m_anchorSession.active())
         interruptPointer();
     m_edgeAutoScroller.stopDrag();
 }
@@ -414,7 +414,7 @@ void ParamEditorItem::itemChange(ItemChange change, const ItemChangeData &data) 
         requestDrawing();
     if (((change == ItemVisibleHasChanged && !data.boolValue) ||
          (change == ItemSceneChange && !data.window)) &&
-        (m_drawSessionId || m_anchorSessionId))
+        (m_drawSessionId || m_anchorSession.active()))
         interruptPointer();
 }
 
@@ -960,43 +960,6 @@ QList<AnchorCurve *> ParamEditorItem::getAnchorCurves(const QList<Curve *> &curv
             MathUtils::binaryInsert(result, static_cast<AnchorCurve *>(curve));
     }
     return result;
-}
-
-bool ParamEditorItem::beginAnchorEditSession() {
-    if (!m_clip || m_speakerMixMode)
-        return false;
-    if (m_anchorSessionId != 0)
-        return true;
-    if (editSessionManager->hasActiveTransaction())
-        return false;
-    m_anchorSessionId = editSessionManager->beginTransaction(
-        AppStatus::EditObjectType::Param, m_clip->id(), {}, {}, {}, {m_foregroundParam});
-    if (m_anchorSessionId != 0)
-        appStatus->currentEditObject = AppStatus::EditObjectType::Param;
-    return m_anchorSessionId != 0;
-}
-
-void ParamEditorItem::publishAnchors(const QList<AnchorCurve *> &curves) {
-    if (!m_clip || m_speakerMixMode)
-        return;
-    const auto *param = m_clip->params.getParamByName(m_foregroundParam);
-    auto edited = AnchorEditor::replaceAnchors(param->curves(Param::Edited), curves);
-    clipController->onParamEdited(m_foregroundParam, edited);
-    qDeleteAll(edited);
-}
-
-void ParamEditorItem::finishAnchorEditSession(const AnchorEditor::EditFinishReason reason) {
-    const auto sessionId = m_anchorSessionId;
-    m_anchorSessionId = 0;
-    if (sessionId != 0 && editSessionManager->hasActiveTransaction() &&
-        editSessionManager->activeSession().sessionId == sessionId) {
-        editSessionManager->endTransaction(sessionId,
-                                           reason == AnchorEditor::EditFinishReason::Commit
-                                               ? EditSessionEndReason::Commit
-                                               : EditSessionEndReason::Discard);
-    }
-    if (!editSessionManager->hasActiveTransaction())
-        appStatus->currentEditObject = AppStatus::EditObjectType::None;
 }
 
 void ParamEditorItem::onAnchorStateChanged() {

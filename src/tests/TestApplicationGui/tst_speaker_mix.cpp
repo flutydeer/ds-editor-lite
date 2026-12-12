@@ -4,7 +4,7 @@
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
 #include "Model/SpeakerMixPreset/SpeakerMixPresetStore.h"
-#include "UI/Dialogs/Base/MessageDialog.h"
+#include "UI/Dialogs/SpeakerMix/SingerChangeDialog.h"
 #include "UI/Dialogs/SpeakerMix/SpeakerMixBar.h"
 #include "UI/Dialogs/SpeakerMix/SpeakerMixDialog.h"
 #include "UI/Dialogs/SpeakerMix/SpeakerMixList.h"
@@ -434,11 +434,11 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
         bool answered = false;
         TestSupport::ModalDialogResponse<MessageDialog> answer([&](MessageDialog &dialog) {
             QCOMPARE(dialog.transientParent(), &host);
-            QCOMPARE(dialog.title(), TrackControlView::tr("Change Singer"));
+            QCOMPARE(dialog.title(), SingerChangeDialog::tr("Change Singer"));
             QVERIFY(dialog.message().contains(LanguageDisplayUtils::displayName(unsupported)));
             QCOMPARE(runtime.documentVersion(), before);
-            const auto choice = accept ? TrackControlView::tr("Continue")
-                                       : TrackControlView::tr("Cancel");
+            const auto choice = accept ? SingerChangeDialog::tr("Continue")
+                                       : SingerChangeDialog::tr("Cancel");
             connect(&dialog, &MessageDialog::buttonChosen, &host, [&] {
                 answered = true;
                 QCOMPARE(runtime.documentVersion().revision, before.revision + (accept ? 1 : 0));
@@ -683,11 +683,11 @@ void ApplicationGuiTests::clipVoicePresetMenusConfirmLanguageRepair() {
         confirmSeen = true;
         openConfirmation = &confirm;
         QVERIFY(WindowDialogs::DialogExecution::activeFor(context->services()));
-        QCOMPARE(confirm.title(), translated("Change Singer"));
-        const auto cancel = translated("Cancel");
-        const auto keep = translated("Keep Languages");
+        QCOMPARE(confirm.title(), SingerChangeDialog::tr("Change Singer"));
+        const auto cancel = SingerChangeDialog::tr("Cancel");
+        const auto keep = SingerChangeDialog::tr("Keep Languages");
         const auto repair =
-            translated("Repair to %1").arg(LanguageDisplayUtils::displayName(targetFallback));
+            SingerChangeDialog::tr("Repair to %1").arg(LanguageDisplayUtils::displayName(targetFallback));
         auto *controls = QAccessible::queryAccessibleInterface(&confirm);
         QVERIFY2(TestSupport::visibleControl(controls, QAccessible::Button, cancel) &&
                      TestSupport::visibleControl(controls, QAccessible::Button, keep) &&
@@ -695,13 +695,14 @@ void ApplicationGuiTests::clipVoicePresetMenusConfirmLanguageRepair() {
                  "the language confirmation must offer cancel, keep and repair");
         const auto message = confirm.message();
         QVERIFY2(
-            message.contains(
-                translated("Repairing clears the edited pronunciation of %L1 note(s).").arg(2)),
+            message.contains(SingerChangeDialog::tr(
+                                 "Repairing clears the edited pronunciation of %L1 note(s).")
+                                 .arg(2)),
             qPrintable(QStringLiteral("Repair must warn about both edited pronunciations: %1")
                            .arg(message)));
         QVERIFY2(
             message.contains(
-                translated("Keeping languages clears the edited pronunciation of %L1 note(s).")
+                SingerChangeDialog::tr("Keeping languages clears the edited pronunciation of %L1 note(s).")
                     .arg(1)),
             qPrintable(
                 QStringLiteral("Keep must only warn about the rerouted note: %1").arg(message)));

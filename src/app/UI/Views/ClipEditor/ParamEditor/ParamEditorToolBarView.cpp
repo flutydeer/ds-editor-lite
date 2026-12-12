@@ -17,6 +17,7 @@
 #include <QGuiApplication>
 #include <QPainter>
 #include <QFontMetrics>
+#include <QMetaEnum>
 #include <QPointer>
 #include <QQmlComponent>
 #include <QQmlEngine>
@@ -74,10 +75,10 @@ ParamEditorToolBarView::ParamEditorToolBarView(QObject *parent)
     auto &engine = sharedEditorQmlEngine();
     installEditorQuickIcons(engine);
     QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/ui/ParameterToolbar.qml")));
-    m_strip = qobject_cast<QQuickItem *>(component.createWithInitialProperties({
-        {"colors",      parameterControlPalette()},
-        {"controlFont", QGuiApplication::font()  }
-    }));
+    updateTheme();
+    updateMetrics();
+    m_strip = qobject_cast<QQuickItem *>(component.createWithInitialProperties(
+        {{"controller", QVariant::fromValue(this)}}));
     if (auto *strip = m_strip) {
         strip->setParent(this);
         connect(strip, &QQuickItem::visibleChanged, this, [this, strip] {
@@ -90,21 +91,8 @@ ParamEditorToolBarView::ParamEditorToolBarView(QObject *parent)
                     QMetaObject::invokeMethod(popup, "close");
             }
         });
-        connect(strip, SIGNAL(foregroundRequested(int)), this, SLOT(chooseForeground(int)));
-        connect(strip, SIGNAL(backgroundRequested(int)), this, SLOT(chooseBackground(int)));
-        connect(strip, SIGNAL(editModeRequested(int)), this, SLOT(chooseEditMode(int)));
-        connect(strip, SIGNAL(swapRequested()), this, SLOT(swapParameters()));
-        connect(strip, SIGNAL(previousRequested()), this, SIGNAL(previousKeyframe()));
-        connect(strip, SIGNAL(nextRequested()), this, SIGNAL(nextKeyframe()));
-        connect(strip, SIGNAL(bypassRequested()), this, SIGNAL(bypassDynamicMix()));
-        connect(strip, SIGNAL(resumeRequested()), this, SIGNAL(resumeDynamicMix()));
-        connect(strip, SIGNAL(stopRequested()), this, SIGNAL(stopDynamicMix()));
         connect(strip, SIGNAL(hintRequested(QString,QQuickItem*)), m_hint,
                 SLOT(updateHint(QString,QQuickItem*)));
-        connect(strip, SIGNAL(popupWindowAvailable(QQuickItem *)), this,
-                SLOT(bindPopupWindow(QQuickItem *)));
-        connect(strip, SIGNAL(popupOpening(QQuickItem *)), this,
-                SLOT(openSelectorPopup(QQuickItem *)));
     } else {
         qFatal("%s", qPrintable(component.errorString()));
     }
@@ -115,8 +103,6 @@ ParamEditorToolBarView::ParamEditorToolBarView(QObject *parent)
             &ParamEditorToolBarView::updateMetrics);
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             &ParamEditorToolBarView::updateTheme);
-    updateTheme();
-    updateMetrics();
     refreshSelection();
 }
 
@@ -139,9 +125,8 @@ ParamEditorToolBarView::~ParamEditorToolBarView() {
 }
 
 void ParamEditorToolBarView::updateTheme() {
-    const auto colors = parameterControlPalette();
-    if (auto *strip = m_strip)
-        strip->setProperty("colors", colors);
+    m_colors = parameterControlPalette();
+    emit colorsChanged();
     if (m_openPopup) {
         applyPopupTheme(*m_openPopup);
         if (m_openSelector)
@@ -150,9 +135,6 @@ void ParamEditorToolBarView::updateTheme() {
 }
 
 void ParamEditorToolBarView::updateMetrics() {
-    auto *strip = m_strip;
-    if (!strip)
-        return;
     auto names = paramUtils->names();
     names.removeFirst();
     auto background = names;
@@ -160,11 +142,11 @@ void ParamEditorToolBarView::updateMetrics() {
     background.prepend(tr("(None)"));
     const auto font = QGuiApplication::font();
     const QFontMetrics metrics(font);
-    strip->setProperty("controlFont", font);
-    strip->setProperty("foregroundNames", names);
-    strip->setProperty("backgroundNames", background);
-    strip->setProperty("foregroundWidth", selectorWidth(names, metrics));
-    strip->setProperty("backgroundWidth", selectorWidth(background, metrics));
+    m_font = font;
+    m_foregroundNames = names;
+    m_backgroundNames = background;
+    m_foregroundWidth = selectorWidth(names, metrics);
+    m_backgroundWidth = selectorWidth(background, metrics);
     QStyleOptionViewItem row;
     row.state = QStyle::State_Enabled;
     row.direction = QGuiApplication::layoutDirection();
@@ -180,56 +162,58 @@ void ParamEditorToolBarView::updateMetrics() {
     if (auto line = text.createLine(); line.isValid())
         line.setLineWidth(std::max(1, metrics.horizontalAdvance(row.text)));
     text.endLayout();
-    strip->setProperty("optionHeight", rowHeight);
-    strip->setProperty("optionTextTop",
-                       (rowHeight - text.boundingRect().size().toSize().height()) / 2);
-    strip->setProperty("optionPadding",
-                       5 + style->pixelMetric(QStyle::PM_FocusFrameHMargin, &row));
-#ifdef Q_OS_WIN
-    strip->setProperty("systemPopupBorder", SystemUtils::isWindows11());
-#endif
+    m_optionHeight = rowHeight;
+    m_optionTextTop = (rowHeight - text.boundingRect().size().toSize().height()) / 2;
+    m_optionPadding = 5 + style->pixelMetric(QStyle::PM_FocusFrameHMargin, &row);
+    emit metricsChanged();
     if (m_openSelector && m_openPopup)
         placeSelectorPopup(m_openSelector);
+}
+
+bool ParamEditorToolBarView::systemPopupBorder() const {
+#ifdef Q_OS_WIN
+    return SystemUtils::isWindows11();
+#else
+    return false;
+#endif
+}
+
+QList<int> ParamEditorToolBarView::availableModes() const {
+    const auto meta = QMetaEnum::fromType<ParamEditorEditMode>();
+    QList<int> modes;
+    for (int i = 0; i < meta.keyCount(); ++i) {
+        const int mode = meta.value(i);
+        if (supportsEditMode(static_cast<ParamEditorEditMode>(mode)))
+            modes.append(mode);
+    }
+    return modes;
 }
 
 void ParamEditorToolBarView::refreshSelection() {
     if (!supportsEditMode(m_mode))
         setEditMode(ParamEditorEditMode::Draw);
-    if (auto *strip = m_strip) {
-        strip->setProperty("foregroundIndex", static_cast<int>(m_foreground) - 1);
-        strip->setProperty("backgroundIndex",
-                           m_background == ParamInfo::Unknown ? 0 : int(m_background));
-        QVariantList availableModes;
-        for (const auto mode : {ParamEditorEditMode::Draw, ParamEditorEditMode::Erase,
-                                ParamEditorEditMode::Trace, ParamEditorEditMode::Shape,
-                                ParamEditorEditMode::Scale, ParamEditorEditMode::Anchor}) {
-            if (supportsEditMode(mode))
-                availableModes.append(static_cast<int>(mode));
-        }
-        strip->setProperty("availableModes", availableModes);
-        strip->setProperty("modeIndex", static_cast<int>(m_mode));
-        strip->setProperty("mixMode", m_foreground == ParamInfo::SpeakerMix);
-    }
+    else
+        emit selectionChanged();
 }
 
 void ParamEditorToolBarView::setSpeakers(const QStringList &names, const QList<QColor> &colors) {
-    if (auto *strip = m_strip) {
-        QVariantList speakers;
-        for (qsizetype i = 0; i < std::min(names.size(), colors.size()); ++i)
-            speakers.append(QVariantMap{
-                {"name",  names[i] },
-                {"color", colors[i]}
-            });
-        if (strip->property("speakers").toList() != speakers)
-            strip->setProperty("speakers", speakers);
+    QVariantList speakers;
+    for (qsizetype i = 0; i < std::min(names.size(), colors.size()); ++i)
+        speakers.append(QVariantMap{{"name", names[i]}, {"color", colors[i]}});
+    if (speakers != m_speakers) {
+        m_speakers = std::move(speakers);
+        emit speakersChanged();
     }
 }
 
+bool ParamEditorToolBarView::hasDynamic() const {
+    return m_mixState == SpeakerMixDynamicUiState::Active || bypassed();
+}
+
 void ParamEditorToolBarView::setSpeakerMixDynamicState(SpeakerMixDynamicUiState state) {
-    if (auto *strip = m_strip) {
-        strip->setProperty("hasDynamic", state == SpeakerMixDynamicUiState::Active ||
-                                             state == SpeakerMixDynamicUiState::Bypassed);
-        strip->setProperty("bypassed", state == SpeakerMixDynamicUiState::Bypassed);
+    if (m_mixState != state) {
+        m_mixState = state;
+        emit mixStateChanged();
     }
 }
 
@@ -242,8 +226,7 @@ bool ParamEditorToolBarView::setEditMode(ParamEditorEditMode mode) {
         return false;
     if (m_mode != mode) {
         m_mode = mode;
-        if (auto *strip = m_strip)
-            strip->setProperty("modeIndex", static_cast<int>(mode));
+        emit selectionChanged();
         emit editModeChanged(mode);
     }
     return true;
@@ -289,7 +272,7 @@ bool ParamEditorToolBarView::swapParameters() {
 }
 
 void ParamEditorToolBarView::chooseForeground(int index) {
-    setForeground(static_cast<ParamInfo::Name>(index + 1));
+    setForeground(static_cast<ParamInfo::Name>(index + int(ParamInfo::Expressiveness)));
 }
 
 void ParamEditorToolBarView::chooseBackground(int index) {
@@ -351,7 +334,7 @@ void ParamEditorToolBarView::placeSelectorPopup(QQuickItem *selector) {
     if (screen.isEmpty())
         return;
     const int width = std::min(qRound(selector->width()), screen.width());
-    const int row = m_strip->property("optionHeight").toInt();
+    const int row = m_optionHeight;
     const int frame = 2 * qRound(popup->property("padding").toReal());
     int height = std::min(selector->property("count").toInt() * row + frame, screen.height());
     const auto fieldHeight = qRound(selector->height());

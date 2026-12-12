@@ -10,7 +10,7 @@
 #include "Model/AppStatus/AppStatus.h"
 #include "Model/SpeakerMixPreset/SpeakerMixPresetStore.h"
 #include "UI/Controls/SingerMenuActions.h"
-#include "UI/Dialogs/Base/MessageDialog.h"
+#include "UI/Dialogs/SpeakerMix/SingerChangeDialog.h"
 #include "UI/Dialogs/SpeakerMix/SpeakerMixDialog.h"
 #include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickIconProvider.h"
@@ -19,7 +19,6 @@
 #include "UI/Utils/SpeakerMixDisplayUtils.h"
 #include "UI/Views/Common/EditorShortcutUtils.h"
 #include "UI/Views/Common/QuickInlineTextEdit.h"
-#include "Utils/LanguageDisplayUtils.h"
 #include <lite/GUI/Controls/Toast.h>
 #include <lite/GUI/Controls/ToolTipFilter.h>
 #include <lite/GUI/Theme/ThemeManager.h>
@@ -49,6 +48,8 @@ namespace {
     void registerClipToolBar() {
         qmlRegisterUncreatableMetaObject(ClipToolBar::staticMetaObject, "DsEditor.ClipTools", 1, 0,
                                          "ClipTools", "Clip toolbar controls");
+        qmlRegisterUncreatableMetaObject(EditorViewGlobal::staticMetaObject, "DsEditor.ClipTools",
+                                         1, 0, "ParameterMode", "Parameter editing modes");
     }
     Q_COREAPP_STARTUP_FUNCTION(registerClipToolBar)
 
@@ -567,7 +568,6 @@ void ClipEditorToolBarViewPrivate::confirmLanguageRepair(
     QList<Note *> notes;
     for (const auto note : m_singingClip->notes())
         notes.append(note);
-    const auto targetLanguage = LanguageCompatibility::fallbackLanguage(targetSinger);
     const auto impact = LanguageCompatibility::repairImpact(notes, targetSinger);
     if (impact.isEmpty()) {
         apply(Automation::LanguageRepair::None);
@@ -575,49 +575,19 @@ void ClipEditorToolBarViewPrivate::confirmLanguageRepair(
         return;
     }
 
-    QStringList lines;
-    if (impact.conflictedNotes > 0) {
-        QStringList conflictLanguages;
-        for (const auto &language : impact.conflictLanguages)
-            conflictLanguages.append(LanguageDisplayUtils::displayName(language));
-        lines.append(tr("%L1 note(s) declare %2, which the new singer cannot convert.")
-                         .arg(impact.conflictedNotes)
-                         .arg(conflictLanguages.join(tr(", "))));
-    }
-    if (impact.clearedPronunciations > 0) {
-        lines.append(tr("Keeping languages clears the edited pronunciation of %L1 note(s).")
-                         .arg(impact.clearedPronunciations));
-    }
-    if (!targetLanguage.isEmpty()) {
-        if (impact.clearedPronunciationsWithRepair > 0) {
-            lines.append(tr("Repairing clears the edited pronunciation of %L1 note(s).")
-                             .arg(impact.clearedPronunciationsWithRepair));
-        }
-        lines.append(tr("Repairing redeclares the affected notes as %1 so they can be sung again.")
-                         .arg(LanguageDisplayUtils::displayName(targetLanguage)));
-    }
-
-    auto *dialog = new MessageDialog(tr("Change Singer"), lines.join(u'\n'),
-                                      quickItemWindow(q_ptr->quickContent()));
-    constexpr int keep = 1;
-    constexpr int repair = 2;
-    dialog->setProjectModal();
-    dialog->addButton(tr("Cancel"), 0, QDialogButtonBox::RejectRole);
-    dialog->addButton(tr("Keep Languages"), keep, QDialogButtonBox::AcceptRole);
-    if (!targetLanguage.isEmpty())
-        dialog->addAccentButton(
-            tr("Repair to %1").arg(LanguageDisplayUtils::displayName(targetLanguage)), repair,
-            QDialogButtonBox::AcceptRole);
+    auto *dialog = new SingerChangeDialog(impact, SingerChangeDialog::Target::Clip, targetSinger,
+                                          quickItemWindow(q_ptr->quickContent()));
     closeWhenClipChanges(*dialog);
-    connect(dialog, &QuickDialogWindow::closed, dialog, &QObject::deleteLater);
     connect(dialog, &QObject::destroyed, this,
             &ClipEditorToolBarViewPrivate::refreshSingerComboPresentation);
     auto chosen = [this, target = m_singingClip, apply = std::move(apply)](int choice) {
-        if (!target || target != m_singingClip || (choice != keep && choice != repair))
+        if (!target || target != m_singingClip ||
+            (choice != SingerChangeDialog::Keep && choice != SingerChangeDialog::Repair))
             return;
         const SingletonRegistry::Scope scope(m_context);
-        apply(choice == repair ? Automation::LanguageRepair::MapUnsupportedToDefault
-                               : Automation::LanguageRepair::None);
+        apply(choice == SingerChangeDialog::Repair
+                  ? Automation::LanguageRepair::MapUnsupportedToDefault
+                  : Automation::LanguageRepair::None);
     };
     connect(dialog, &MessageDialog::buttonChosen, this, std::move(chosen),
             Qt::SingleShotConnection);

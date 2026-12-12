@@ -21,7 +21,7 @@
 #include "UI/Utils/AppColorPalette.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include "UI/Views/Common/TimelineLineEmitter.h"
-#include "UI/Views/ClipEditor/AnchorEditor/AnchorEditController.h"
+#include "UI/Views/ClipEditor/AnchorEditor/AnchorEditSession.h"
 #include "UI/Views/ClipEditor/AnchorEditor/AnchorEditUtils.h"
 #include "UI/Views/ClipEditor/ClipEditorGlobal.h"
 #include "UI/Views/ClipEditor/CurveTransform/CurveTransformSession.h"
@@ -187,11 +187,9 @@ public:
             [this](const int value) { return anchorSceneYForValue(value); },
         });
         anchorController.setHostCallbacks({
-            [this] { return beginAnchorEditSession(); },
-            [this](const QList<AnchorCurve *> &curves) { publishAnchors(curves); },
-            [this](const AnchorEditor::EditFinishReason reason) {
-                finishAnchorEditSession(reason);
-            },
+            [this] { return anchorSession.begin(clip, ParamInfo::Pitch); },
+            [this](const auto &curves) { anchorSession.publish(curves); },
+            [this](auto reason) { anchorSession.finish(reason); },
             [this] { scheduleSnapshot(); },
         });
         anchorController.setAlwaysVisible(true);
@@ -1711,43 +1709,6 @@ public:
 
     double anchorSceneYForValue(const int value) const {
         return viewport.unitToSceneY((12700 - std::clamp(value, 0, 12700) + 50) / 100.0);
-    }
-
-    bool beginAnchorEditSession() {
-        if (!clip)
-            return false;
-        if (anchorEditSessionId != 0)
-            return true;
-        if (editSessionManager->hasActiveTransaction())
-            return false;
-        anchorEditSessionId = editSessionManager->beginTransaction(
-            AppStatus::EditObjectType::Param, clip->id(), {}, {}, {}, {ParamInfo::Pitch});
-        if (anchorEditSessionId != 0)
-            appStatus->currentEditObject = AppStatus::EditObjectType::Param;
-        return anchorEditSessionId != 0;
-    }
-
-    void publishAnchors(const QList<AnchorCurve *> &curves) const {
-        if (!clip)
-            return;
-        const auto *pitch = clip->params.getParamByName(ParamInfo::Pitch);
-        auto edited = AnchorEditor::replaceAnchors(pitch->curves(Param::Edited), curves);
-        clipController->onParamEdited(ParamInfo::Pitch, edited);
-        qDeleteAll(edited);
-    }
-
-    void finishAnchorEditSession(const AnchorEditor::EditFinishReason reason) {
-        const auto sessionId = anchorEditSessionId;
-        anchorEditSessionId = 0;
-        if (sessionId != 0 && editSessionManager->hasActiveTransaction() &&
-            editSessionManager->activeSession().sessionId == sessionId) {
-            editSessionManager->endTransaction(sessionId,
-                                               reason == AnchorEditor::EditFinishReason::Commit
-                                                   ? EditSessionEndReason::Commit
-                                                   : EditSessionEndReason::Discard);
-        }
-        if (!editSessionManager->hasActiveTransaction())
-            appStatus->currentEditObject = AppStatus::EditObjectType::None;
     }
 
     void loadAnchorCurvesFromModel() {
@@ -3449,7 +3410,7 @@ public:
     QList<int> erasedNoteIds;
     quint64 noteEraseSessionId = 0;
     AnchorEditor::AnchorEditController anchorController;
-    quint64 anchorEditSessionId = 0;
+    AnchorEditor::EditSession anchorSession;
     GhostNoteSource ghostNotes;
     GhostNoteLayer ghostLayer;
     EditorViewportController viewport;
