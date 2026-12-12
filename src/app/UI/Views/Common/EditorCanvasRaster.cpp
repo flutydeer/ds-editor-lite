@@ -114,6 +114,8 @@ namespace {
 
     void drawSolids(QImage &image, const QPointF &camera, std::span<const EditorRhiSolidVertex> v) {
         const auto top = camera.y(), bottom = top + image.height();
+        auto *pixels = image.bits();
+        const auto stride = image.bytesPerLine();
         while (v.size() >= 3) {
             // Each strip owns complete scanlines. Reject triangles before classifying quads.
             if ((v[0].y < top && v[1].y < top && v[2].y < top) ||
@@ -122,16 +124,19 @@ namespace {
                 continue;
             }
             if (solidRect(v)) {
-                const auto x1 = firstSample(v[0].x - camera.x(), image.width());
-                const auto x2 = firstSample(v[2].x - camera.x(), image.width());
-                const auto y1 = firstSample(v[0].y - camera.y(), image.height());
-                const auto y2 = firstSample(v[2].y - camera.y(), image.height());
-                const auto color = pixelColor(colorOf(v[0]), v[0].coverage);
+                const auto &first = v[0], &last = v[2];
+                v = v.subspan(6);
+                const auto x1 = firstSample(first.x - camera.x(), image.width());
+                const auto x2 = firstSample(last.x - camera.x(), image.width());
+                if (x1 >= x2)
+                    continue;
+                const auto y1 = firstSample(first.y - camera.y(), image.height());
+                const auto y2 = firstSample(last.y - camera.y(), image.height());
+                const auto color = pixelColor(colorOf(first), first.coverage);
                 for (int y = y1; y < y2; ++y) {
-                    auto *row = reinterpret_cast<QRgb *>(image.scanLine(y));
+                    auto *row = reinterpret_cast<QRgb *>(pixels + y * stride);
                     fillSpan(row + x1, row + x2, color);
                 }
-                v = v.subspan(6);
             } else {
                 drawTriangle(image, camera, v[0], v[1], v[2]);
                 v = v.subspan(3);
@@ -180,6 +185,8 @@ namespace {
         const auto &atlas = batch.image;
         if (atlas.isNull())
             return;
+        const int lastColumn = atlas.width() - 1;
+        const int lastRow = atlas.height() - 1;
         const auto ink = command.color.rgb();
         for (auto i = command.vertexOffset; i + 5 < command.vertexOffset + command.vertexCount;
              i += 6) {
@@ -223,23 +230,26 @@ namespace {
                             row[x] = mix(row[x], mask[0], mask[1], mask[2]);
                     continue;
                 }
-                const auto v = std::clamp(startV + (y - y1) * yScale,
-                                          0.0, qreal(atlas.height() - 1));
+                const auto v = std::clamp(startV + (y - y1) * yScale, 0.0, qreal(lastRow));
                 const auto v0 = int(v);
                 const auto *first = atlas.constScanLine(v0);
-                const auto *next = atlas.constScanLine(std::min(v0 + 1, atlas.height() - 1));
+                const auto *next = atlas.constScanLine(std::min(v0 + 1, lastRow));
                 const auto fy = v - v0;
                 auto u = startU;
                 for (int x = x1; x < x2; ++x, u += xScale) {
-                    const auto sample = std::clamp(u, 0.0, qreal(atlas.width() - 1));
-                    const auto u0 = int(sample), u1 = std::min(u0 + 1, atlas.width() - 1);
+                    const auto sample = std::clamp(u, 0.0, qreal(lastColumn));
+                    const auto u0 = int(sample), u1 = std::min(u0 + 1, lastColumn);
+                    // Premultiplied masks have zero coverage in every channel at alpha zero.
+                    if (!(first[4 * u0 + 3] | first[4 * u1 + 3] |
+                          next[4 * u0 + 3] | next[4 * u1 + 3]))
+                        continue;
                     const auto fx = sample - u0;
+                    // Samples are bytes and the weights are clamped to [0, 1].
                     const auto mask = [&](int channel) {
-                        const auto topMask = std::lerp(qreal(first[u0 * 4 + channel]),
-                                                       qreal(first[u1 * 4 + channel]), fx);
-                        const auto bottomMask = std::lerp(qreal(next[u0 * 4 + channel]),
-                                                          qreal(next[u1 * 4 + channel]), fx);
-                        return std::lerp(topMask, bottomMask, fy);
+                        const auto i0 = 4 * u0 + channel, i1 = 4 * u1 + channel;
+                        const auto upper = first[i0] + fx * (first[i1] - first[i0]);
+                        const auto lower = next[i0] + fx * (next[i1] - next[i0]);
+                        return upper + fy * (lower - upper);
                     };
                     row[x] = mix(row[x], mask(0), mask(1), mask(2));
                 }
@@ -284,7 +294,7 @@ QImage rasterizeEditorCanvas(const EditorRhiFrameData &frame, const QSize &size)
     for (const auto &batch : frame.textureBatches)
         pages.insert(batch.pageId, &batch);
 
-    constexpr qint64 pixelsPerStrip = 512 * 1024;
+    constexpr qint64 pixelsPerStrip = 384 * 1024;
     const auto pixels = qint64(size.width()) * size.height();
     const int count = int(std::min<qint64>(pixels / pixelsPerStrip, 4));
     if (count < 2) {

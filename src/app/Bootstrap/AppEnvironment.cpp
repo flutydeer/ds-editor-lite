@@ -32,6 +32,13 @@ namespace AppEnvironment {
 #ifdef Q_OS_MACOS
         installMacReopenDelegate();
 #endif
+#ifdef Q_OS_WIN
+        // Software windows rely on a timer for update requests. Its idle delay can
+        // consume a full frame when Windows coarsens the process timer resolution.
+        if (!qEnvironmentVariableIsSet("QT_QPA_UPDATE_IDLE_TIME") &&
+            qEnvironmentVariable("QT_QUICK_BACKEND") == QStringLiteral("software"))
+            qputenv("QT_QPA_UPDATE_IDLE_TIME", "0");
+#endif
         qputenv("QT_ENABLE_HIGHDPI_SCALING", "1");
         QGuiApplication::setHighDpiScaleFactorRoundingPolicy(
             Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
