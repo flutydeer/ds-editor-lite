@@ -231,12 +231,14 @@ static void exerciseWorkspaceMixerGestures(AppContext *context, bool master, Mix
         QTest::keyClick(window, Qt::Key_Home);
         QCOMPARE(list->property("contentX").toReal(), 0.0);
 
-        const auto at = windowPoint(list, {210, 5});
-        gesture.press(1, at).commit();
-        gesture.move(1, at - QPoint(35, 0)).commit();
-        gesture.move(1, at - QPoint(110, 0)).commit();
-        gesture.release(1, at - QPoint(110, 0)).commit();
-        QTRY_VERIFY(list->property("contentX").toReal() > 20);
+        const auto from = windowPoint(list, {210, 5});
+        const auto to = from - QPoint(110, 0);
+        {
+            gesture.press(1, from).commit();
+            const auto releaseTouch = qScopeGuard([&] { gesture.release(1, to).commit(); });
+            QVERIFY(TestSupport::moveTouchAcrossFrames(*window, gesture, 1, from, to));
+            QVERIFY(list->property("contentX").toReal() > 20);
+        }
         QCOMPARE(masterStrip->mapToScene(QPointF()), masterAt);
         QCOMPARE(runtime.documentVersion(), beforeScroll);
     }

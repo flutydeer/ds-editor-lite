@@ -73,15 +73,8 @@ namespace {
             QTouchEvent cancel(QEvent::TouchCancel, device);
             QCoreApplication::sendEvent(host, &cancel);
         });
-        QSignalSpy frames(host, &QQuickWindow::afterAnimating);
         touch.press(0, from).commit();
-        // Give Quick a frame for each sample so the consecutive moves survive coalescing.
-        for (int step = 1; step <= 5; ++step) {
-            const auto previousFrame = frames.size();
-            touch.move(0, from + (to - from) * step / 5).commit();
-            host->update();
-            QTRY_VERIFY(frames.size() > previousFrame);
-        }
+        QVERIFY(TestSupport::moveTouchAcrossFrames(*host, touch, 0, from, to));
         QVERIFY(list->property("contentY").toReal() > start);
         touch.release(0, to).commit();
         QTRY_VERIFY(!list->property("moving").toBool());

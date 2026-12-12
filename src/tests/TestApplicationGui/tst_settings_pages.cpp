@@ -474,18 +474,10 @@ namespace {
             QVERIFY(beforeScroll > 20);
             {
                 auto scroll = QTest::touchEvent(&panel, device, false);
+                const QPoint end(scrollStart.x(), endY);
                 scroll.press(1, scrollStart).commit();
-                QPoint point = scrollStart;
-                const auto release = qScopeGuard([&] { scroll.release(1, point).commit(); });
-                QSignalSpy frames(&panel, &QQuickWindow::afterAnimating);
-                // Keep each touch update on a separate frame so Qt Quick delivers the full swipe.
-                for (int step = 1; step <= 5; ++step) {
-                    point.setY(scrollStart.y() + (endY - scrollStart.y()) * step / 5);
-                    const auto frameCount = frames.size();
-                    scroll.move(1, point).commit();
-                    panel.requestUpdate();
-                    QVERIFY(frames.size() > frameCount || frames.wait());
-                }
+                const auto release = qScopeGuard([&] { scroll.release(1, end).commit(); });
+                QVERIFY(TestSupport::moveTouchAcrossFrames(panel, scroll, 1, scrollStart, end));
                 QTRY_VERIFY(offset() < beforeScroll - 15);
             }
             QTRY_VERIFY(!viewport->property("moving").toBool());

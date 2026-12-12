@@ -6,6 +6,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QScreen>
+#include <QSignalSpy>
 #include <QtTest/QTest>
 #include <optional>
 
@@ -24,6 +25,24 @@ namespace TestSupport {
 
     inline QPoint quickCenter(QQuickItem *item) {
         return item->mapToScene(item->boundingRect().center()).toPoint();
+    }
+
+    // Flickable needs movement beyond the drag threshold before release. Deliver
+    // separate frames so Quick cannot coalesce the swipe into one touch update.
+    inline bool moveTouchAcrossFrames(QQuickWindow &window, QTest::QTouchEventSequence &touch,
+                                      int id, QPoint from, QPoint to) {
+        constexpr int steps = 5;
+        QSignalSpy frames(&window, &QQuickWindow::afterAnimating);
+        for (int step = 1; step <= steps; ++step) {
+            const auto previous = frames.size();
+            touch.move(id, from + (to - from) * step / steps).commit();
+            if (frames.size() == previous) {
+                window.update();
+                if (frames.size() == previous && !frames.wait())
+                    return false;
+            }
+        }
+        return true;
     }
 
     inline void polishQuickLayout(QQuickItem &item) {
