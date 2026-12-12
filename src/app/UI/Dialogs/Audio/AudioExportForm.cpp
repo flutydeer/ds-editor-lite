@@ -122,22 +122,22 @@ namespace Audio::Internal {
     }
 
     void AudioExportDialog::fitToContent() {
-        auto *form = formItem();
-        QMetaObject::invokeMethod(form, "prepareForSizing");
-        const int minimum = qCeil(form->property("minimumContentWidth").toReal());
-        const int desiredWidth = qMax(qCeil(form->implicitWidth()), minimum);
+        constexpr int horizontalReserve = 80;
+        constexpr qreal maximumHeightFraction = 0.9;
+        const auto *form = formItem();
         const auto workArea = screen() ? screen()->availableGeometry() : QRect();
-        const int widthLimit = workArea.isValid() ? qMax(1, workArea.width() - 80) : desiredWidth;
-        setMinimumWidth(qMin(widthLimit, minimum));
-        const int targetWidth = qMin(widthLimit, desiredWidth);
+        const int preferredWidth = qCeil(form->implicitWidth());
+        const int widthLimit = workArea.isValid() ? qMax(1, workArea.width() - horizontalReserve)
+                                                  : preferredWidth;
+        setMinimumWidth(qMin(widthLimit, qCeil(form->property("minimumContentWidth").toReal())));
+        const int targetWidth = qMin(widthLimit, preferredWidth);
+        // Wrapped descriptions depend on the final width before the first window exposure.
         rootObject()->setWidth(targetWidth);
-        QMetaObject::invokeMethod(form, "prepareForSizing");
         updateMinimumFormHeight();
-        const int desiredHeight = qCeil(form->implicitHeight()) + chromeHeight();
-        const int targetHeight = workArea.isValid()
-            ? qMin(int(workArea.height() * 0.9), desiredHeight) : desiredHeight;
-        resize(targetWidth, qMax(minimumHeight(), targetHeight));
-        rootObject()->setSize(size());
+        const int preferredHeight = qCeil(form->implicitHeight()) + chromeHeight(targetWidth);
+        const int heightLimit = workArea.isValid() ? int(workArea.height() * maximumHeightFraction)
+                                                   : preferredHeight;
+        resize(targetWidth, qMax(minimumHeight(), qMin(heightLimit, preferredHeight)));
     }
 
     int AudioExportDialog::choiceWidth(const QStringList &labels, bool editable,

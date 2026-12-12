@@ -64,10 +64,8 @@ void QuickFormDialog::ensureFormShell() {
     auto *shell = setBodySource(QUrl(QStringLiteral("qrc:/ui/QuickFormPage.qml")),
         {{"dialog", QVariant::fromValue(this)}, {"controlFont", QGuiApplication::font()},
          {"formMargins", formMargins(m_margins)}});
-    connect(shell, SIGNAL(chosen(int)), this, SIGNAL(commandTriggered(int)));
     connect(shell, SIGNAL(formOriginChanged()), this, SLOT(updateFormOrigin()));
     updateHeader();
-    updateCommands();
 }
 
 QVariantMap QuickFormDialog::dialogColors() const {
@@ -123,28 +121,19 @@ void QuickFormDialog::updateFormOrigin() {
 void QuickFormDialog::setCommands(const QList<Command> &commands) {
     if (m_commands != commands) {
         m_commands = commands;
-        updateCommands();
+        emit commandsChanged();
     }
 }
 
 void QuickFormDialog::setDefaultCommand(int id) {
     if (m_defaultCommand != id) {
         m_defaultCommand = id;
-        updateCommands();
+        emit commandsChanged();
     }
 }
 
-void QuickFormDialog::updateCommands() {
-    if (!bodyItem())
-        return;
-    QVariantList definitions;
-    for (const auto &command : m_commands) {
-        definitions.append(QVariantMap{{"id", command.id}, {"text", command.text},
-            {"role", int(command.role)}, {"accent", command.accent},
-            {"enabled", command.enabled}, {"toolTip", command.toolTip}});
-    }
-    const int defaultId = m_commands.isEmpty() ? -1 : m_defaultCommand.value_or(m_commands.first().id);
-    QMetaObject::invokeMethod(bodyItem(), "setCommands", Q_ARG(QVariant, definitions), Q_ARG(int, defaultId));
+int QuickFormDialog::defaultCommand() const {
+    return m_commands.isEmpty() ? -1 : m_defaultCommand.value_or(m_commands.first().id);
 }
 
 int QuickFormDialog::chromeHeight(int preferredWidth) const {
@@ -167,8 +156,8 @@ int QuickFormDialog::chromeHeight(int preferredWidth) const {
         if (!m_heading.isEmpty() && !m_description.isEmpty())
             headerHeight += 8;
     }
-    return titleHeight + headerHeight + m_margins.top() + m_margins.bottom() +
-           (m_commands.isEmpty() ? 0 : 12 + 52);
+    const int footer = bodyItem() ? bodyItem()->property("commandAreaHeight").toInt() : 0;
+    return titleHeight + headerHeight + m_margins.top() + m_margins.bottom() + footer;
 }
 
 void QuickFormDialog::resizeToFormHint() {
@@ -230,7 +219,7 @@ bool QuickFormDialog::event(QEvent *event) {
     if ((key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter) && !m_commands.isEmpty()) {
         const auto *focus = activeFocusItem();
         const auto focusedId = focus ? focus->property("commandId") : QVariant{};
-        const auto id = focusedId.isValid() ? focusedId.toInt() : m_defaultCommand.value_or(m_commands.first().id);
+        const auto id = focusedId.isValid() ? focusedId.toInt() : defaultCommand();
         for (const auto &command : m_commands) {
             if (command.id == id && command.enabled) {
                 event->accept();

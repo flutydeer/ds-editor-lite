@@ -1,11 +1,13 @@
 #pragma once
 
 #include "QuickDialogWindow.h"
-#include <QDialogButtonBox>
-#include <optional>
+#include "DialogCommand.h"
+#include <functional>
 
 class MessageDialog : public QuickDialogWindow {
     Q_OBJECT
+    Q_PROPERTY(QList<DialogCommand> commands READ commands NOTIFY commandsChanged)
+
 public:
     enum class StatusIcon { None, Information, Warning, Critical };
 
@@ -13,6 +15,9 @@ public:
                            WindowDialogs::Owner parent = {});
     static void showNotice(const QString &title, const QString &heading, const QString &message,
                            const QString &closeText, WindowDialogs::Owner parent = {});
+    static void confirmDestructive(QuickDialogWindow &owner, const QString &title,
+                                   const QString &message, const QString &action,
+                                   std::function<void()> confirmed);
 
     void setHeading(const QString &heading);
     void setMessage(const QString &message);
@@ -21,6 +26,7 @@ public:
     void setDetailedText(const QString &text);
     QString heading() const { return m_heading; }
     QString message() const { return m_message; }
+    const QList<DialogCommand> &commands() const { return m_commands; }
     void addButton(const QString &text, int buttonId, QDialogButtonBox::ButtonRole role);
     void addAccentButton(const QString &text, int buttonId, QDialogButtonBox::ButtonRole role);
     void addCheckBox(const QString &text);
@@ -28,6 +34,7 @@ public:
     int exec();
 
 signals:
+    void commandsChanged();
     void buttonChosen(int buttonId);
 
 public slots:
@@ -50,6 +57,6 @@ private:
     QString m_message;
     QString m_checkBoxText;
     StatusIcon m_statusIcon = StatusIcon::None;
-    std::optional<int> m_defaultCommand;
+    QList<DialogCommand> m_commands;
     int m_choice = -1;
 };

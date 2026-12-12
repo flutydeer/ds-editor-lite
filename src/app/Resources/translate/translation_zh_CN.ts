@@ -4703,6 +4703,11 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
 <context>
     <name>MessageDialog</name>
     <message>
+        <location filename="../../UI/Dialogs/Base/MessageDialog.cpp" line="56"/>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
         <location filename="../../UI/Quick/MessageForm.qml" line="90"/>
         <source>Hide Details...</source>
         <translation>隐藏详情...</translation>

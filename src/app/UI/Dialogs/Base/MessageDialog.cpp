@@ -49,6 +49,24 @@ void MessageDialog::showNotice(const QString &title, const QString &heading, con
     dialog->show();
 }
 
+void MessageDialog::confirmDestructive(QuickDialogWindow &owner, const QString &title,
+                                      const QString &message, const QString &action,
+                                      std::function<void()> confirmed) {
+    auto *dialog = new MessageDialog(title, message, &owner);
+    dialog->setProjectModal();
+    dialog->addButton(tr("Cancel"), QDialogButtonBox::Cancel, QDialogButtonBox::RejectRole);
+    dialog->addButton(action, QDialogButtonBox::Discard, QDialogButtonBox::DestructiveRole);
+    connect(&owner, &QuickDialogWindow::closed, dialog, &MessageDialog::reject);
+    connect(dialog, &QuickDialogWindow::closed, dialog, &QObject::deleteLater);
+    connect(dialog, &MessageDialog::buttonChosen, &owner,
+            [&owner, confirmed = std::move(confirmed)](int choice) {
+                if (choice == QDialogButtonBox::Discard && owner.isVisible())
+                    confirmed();
+            });
+    dialog->show();
+    dialog->requestActivate();
+}
+
 void MessageDialog::setMessage(const QString &message) {
     m_message = message;
     refreshText();
@@ -124,10 +142,8 @@ bool MessageDialog::isCheckBoxChecked() const {
 
 void MessageDialog::appendButton(const QString &text, int id, QDialogButtonBox::ButtonRole role,
                                  bool accent) {
-    if (!m_defaultCommand)
-        m_defaultCommand = id;
-    QMetaObject::invokeMethod(bodyItem(), "addCommand", Q_ARG(QString, text), Q_ARG(int, id),
-                              Q_ARG(int, int(role)), Q_ARG(bool, accent));
+    m_commands.append(DialogCommand{id, text, role, accent});
+    emit commandsChanged();
     if (isVisible())
         fitContent();
 }
@@ -173,8 +189,7 @@ void MessageDialog::fitContent() {
     else if (!m_message.isEmpty())
         height += bodyItem()->property("messageBottomMargin").toInt();
     height += qCeil(bodyItem()->property("detailControlsHeight").toReal());
-    if (m_defaultCommand)
-        height += 12 + 52;
+    height += bodyItem()->property("commandAreaHeight").toInt();
     resize(targetWidth, height);
     rootObject()->setSize(size());
 }
@@ -218,11 +233,11 @@ bool MessageDialog::event(QEvent *event) {
         reject();
         return true;
     }
-    if (m_defaultCommand && (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter)) {
+    if (!m_commands.isEmpty() && (key->key() == Qt::Key_Return || key->key() == Qt::Key_Enter)) {
         auto *focus = activeFocusItem();
         const QVariant command = focus ? focus->property("commandId") : QVariant{};
         event->accept();
-        choose(command.isValid() ? command.toInt() : *m_defaultCommand);
+        choose(command.isValid() ? command.toInt() : m_commands.constFirst().id);
         return true;
     }
     return handled;

@@ -11,12 +11,11 @@ Item {
     property var description: null
     readonly property alias formPane: pane
     readonly property alias commandLayout: footer.buttonLayout
+    readonly property alias commandAreaHeight: footer.reservedHeight
     readonly property real chromeHeight: header.height + formMargins.top + formMargins.bottom
-                                        + (footer.visible ? footer.height + 12 : 0)
+                                        + commandAreaHeight
     readonly property point origin: Geometry.screenOrigin(shell, shell.Window.contentItem, Qt.point(0, 0))
     readonly property point formOrigin: Geometry.screenOrigin(pane, shell, shell.origin)
-    signal chosen(int id)
-    function setCommands(definitions: var, defaultId: int) { footer.replaceCommands(definitions, defaultId) }
 
     DialogHeader {
         id: header
@@ -35,12 +34,14 @@ Item {
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.topMargin: shell.formMargins.top
-        anchors.bottomMargin: shell.formMargins.bottom + (footer.visible ? 12 : 0)
+        anchors.bottomMargin: shell.formMargins.bottom + footer.topGap
         anchors.leftMargin: shell.formMargins.left
         anchors.rightMargin: shell.formMargins.right
     }
     DialogCommandBar {
         id: footer
+        definitions: shell.dialog.commands
+        defaultId: shell.dialog.defaultCommand
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
@@ -48,6 +49,6 @@ Item {
         controlFont: shell.controlFont
         originRoot: shell
         rootOrigin: shell.origin
-        onChosen: id => shell.chosen(id)
+        onChosen: id => shell.dialog.commandTriggered(id)
     }
 }

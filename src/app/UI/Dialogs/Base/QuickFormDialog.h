@@ -1,25 +1,19 @@
 #pragma once
 
 #include "QuickDialogWindow.h"
-#include <QDialogButtonBox>
+#include "DialogCommand.h"
 #include <QMargins>
 #include <optional>
 
 class QuickFormDialog : public QuickDialogWindow {
     Q_OBJECT
     Q_PROPERTY(QVariantMap dialogColors READ dialogColors NOTIFY dialogColorsChanged)
+    Q_PROPERTY(QList<DialogCommand> commands READ commands NOTIFY commandsChanged)
+    Q_PROPERTY(int defaultCommand READ defaultCommand NOTIFY commandsChanged)
 
 public:
     enum DialogCode { Rejected, Accepted };
-    struct Command {
-        int id;
-        QString text;
-        QDialogButtonBox::ButtonRole role;
-        bool accent = false;
-        bool enabled = true;
-        QString toolTip;
-        bool operator==(const Command &) const = default;
-    };
+    using Command = DialogCommand;
 
     explicit QuickFormDialog(WindowDialogs::Owner owner = {}, Frame frame = Frame::Application);
     void setHeading(const QString &heading);
@@ -28,6 +22,8 @@ public:
     void setFormMargins(const QMargins &margins);
     QQuickItem *setFormSource(const QUrl &source, const QVariantMap &properties = {});
     QQuickItem *formItem() const { return m_form; }
+    const QList<Command> &commands() const { return m_commands; }
+    int defaultCommand() const;
     void setCommands(const QList<Command> &commands);
     void setDefaultCommand(int id);
     int chromeHeight(int preferredWidth = -1) const;
@@ -40,6 +36,7 @@ public slots:
     virtual void reject();
 
 signals:
+    void commandsChanged();
     void commandTriggered(int id);
     void accepted();
     void rejected();
@@ -56,7 +53,6 @@ protected:
 private:
     void ensureFormShell();
     void updateHeader();
-    void updateCommands();
     void finish(int result);
     Q_SLOT void updateFormOrigin();
 

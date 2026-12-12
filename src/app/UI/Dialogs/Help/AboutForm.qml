@@ -129,7 +129,7 @@ FocusScope {
         controlFont: form.controlFont
         originRoot: form
         rootOrigin: form.origin
-        Component.onCompleted: addCommand(form.okText, 0, Basic.DialogButtonBox.AcceptRole, false)
+        definitions: [{ id: 0, text: form.okText, role: Basic.DialogButtonBox.AcceptRole }]
         onChosen: form.Window.window.close()
     }
 }

@@ -10,8 +10,12 @@ Basic.DialogButtonBox {
     required property font controlFont
     required property Item originRoot
     required property point rootOrigin
+    required property var definitions
+    property int defaultId: definitions[0]?.id ?? -1
     property var formCommands: []
-    property Item preferredButton: null
+    readonly property Item preferredButton: formCommands.find(item => item.commandId === defaultId) ?? null
+    readonly property int topGap: count ? 12 : 0
+    readonly property int reservedHeight: height + topGap
     readonly property int macLeadingCount: {
         if (buttonLayout !== Basic.DialogButtonBox.MacLayout)
             return 0
@@ -34,7 +38,7 @@ Basic.DialogButtonBox {
 
     objectName: "DialogButtonBox"
     visible: count > 0
-    height: visible ? 52 : 0
+    height: count ? 52 : 0
     spacing: 12
     padding: 12
     alignment: (macLeadingCount > 0 && macLeadingCount === count ? Qt.AlignLeft : Qt.AlignRight)
@@ -52,35 +56,29 @@ Basic.DialogButtonBox {
         Repeater { model: bar.contentModel }
     }
 
-    function addCommand(label: string, commandId: int, role: int, accent: bool): Item {
-        const item = command.createObject(bar, { text: label, commandId: commandId,
-                                                 commandRole: role, accented: accent })
-        addItem(item)
-        if (count === 1)
-            preferredButton = item
-        return item
-    }
-    function replaceCommands(definitions: var, defaultId: int) {
+    // Keep the focused button alive when only its label or enabled state changes.
+    onDefinitionsChanged: {
         const sameOrder = definitions.length === formCommands.length && definitions.every((entry, i) =>
             entry.id === formCommands[i].commandId && entry.role === formCommands[i].commandRole)
         if (!sameOrder) {
             while (count > 0)
                 removeItem(itemAt(count - 1))
             const items = []
-            for (const entry of definitions)
-                items.push(addCommand(entry.text, entry.id, entry.role, entry.accent))
+            for (const entry of definitions) {
+                const item = command.createObject(bar, { commandId: entry.id, commandRole: entry.role })
+                addItem(item)
+                items.push(item)
+            }
             formCommands = items
         }
         for (let i = 0; i < definitions.length; ++i) {
             const entry = definitions[i]
             const item = formCommands[i]
             item.text = entry.text
-            item.enabled = entry.enabled
-            item.accented = entry.accent
-            item.hint = entry.toolTip
+            item.enabled = entry.enabled ?? true
+            item.accented = entry.accent ?? false
+            item.hint = entry.toolTip ?? ""
         }
-        // Setting DialogButtonBox.defaultButton removes and deletes the previous button.
-        preferredButton = formCommands.find(item => item.commandId === defaultId) ?? null
     }
     function preferredWidth(): real {
         ensurePolished()

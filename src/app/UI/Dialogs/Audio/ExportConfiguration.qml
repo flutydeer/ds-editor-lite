@@ -12,14 +12,11 @@ ExportForm {
     required property QtObject editor
     readonly property var dataValues: editor.values
     readonly property point screenOrigin: rootOrigin
-    implicitWidth: editor.advanced ? 1000 : 512
+    readonly property int sectionGap: 12
+    implicitWidth: Math.max(minimumContentWidth, editor.advanced ? 1000 : 512)
     implicitHeight: outer.implicitHeight
-    minimumContentWidth: (formLoader.item ? formLoader.item.minimumWidth : 0) + 24
-    minimumContentHeight: (warningCard.visible ? warningCard.height + 12 : 0)
-                          + (keepOpen.visible ? keepOpen.height + 12 : 0) + 50
-    function prepareForSizing() {
-        formLoader.item?.prepareForSizing()
-    }
+    minimumContentWidth: (formLoader.item?.minimumWidth ?? 0) + 2 * sectionGap
+    minimumContentHeight: outer.fixedHeight + 50
     function labelFont(px) {
         return Qt.font({family: controlFont.family, pixelSize: px, weight: controlFont.weight,
                         italic: controlFont.italic})
@@ -360,19 +357,15 @@ ExportForm {
 
     Component {
         id: simplePage
-        Column {
-            function prepareForSizing() {
-                format.prepareForSizing()
-                output.prepareForSizing()
-                forceLayout()
-            }
-            spacing: 12
+        Item {
+            implicitHeight: advancedLink.y + advancedLink.height
             readonly property real minimumWidth: Math.max(format.minimumWidth, output.minimumWidth,
                                                           advancedLink.implicitWidth)
             FormatCard { id: format; width: parent.width }
-            OutputCard { id: output; width: parent.width }
+            OutputCard { id: output; width: parent.width; y: format.height + page.sectionGap }
             Basic.Button {
                 id: advancedLink
+                y: output.y + output.height + page.sectionGap
                 objectName: "audioExportAdvancedLink"
                 text: qsTranslate("Audio::Internal::AudioExportDialog", "Advanced export...")
                 font: page.controlFont
@@ -395,51 +388,45 @@ ExportForm {
     }
     Component {
         id: advancedPage
-        Column {
+        Item {
             id: advanced
-            function prepareForSizing() {
-                preset.prepareForSizing()
-                mixer.prepareForSizing()
-                format.prepareForSizing()
-                output.prepareForSizing()
-                forceLayout()
-            }
-            spacing: 12
+            implicitHeight: columns.y + columns.height
             readonly property real rightMinimum: Math.max(format.minimumWidth, output.minimumWidth)
             readonly property real minimumWidth: Math.max(preset.minimumWidth,
-                mixer.minimumWidth + rightMinimum + spacing)
+                mixer.minimumWidth + rightMinimum + page.sectionGap)
             PresetCard { id: preset; width: parent.width }
             Item {
                 id: columns
+                y: preset.height + page.sectionGap
                 width: parent.width; height: Math.max(mixer.height, output.y + output.height)
-                readonly property real usableWidth: width - advanced.spacing
+                readonly property real usableWidth: width - page.sectionGap
                 MixerCard {
                     id: mixer
                     width: Math.max(minimumWidth, Math.min(Math.ceil(columns.usableWidth / 2),
                                                           columns.usableWidth - advanced.rightMinimum))
                 }
-                FormatCard { id: format; x: mixer.width + advanced.spacing; width: parent.width - x }
-                OutputCard { id: output; x: format.x; width: format.width; y: format.height + 12 }
+                FormatCard { id: format; x: mixer.width + page.sectionGap; width: parent.width - x }
+                OutputCard { id: output; x: format.x; width: format.width; y: format.height + page.sectionGap }
             }
         }
     }
     Item {
         id: outer
         anchors.fill: parent
-        readonly property real fixedHeight: (keepOpen.visible ? keepOpen.height + 12 : 0)
-                                            + (warningCard.visible ? warningCard.height + 12 : 0)
+        readonly property real fixedHeight: (keepOpen.visible ? keepOpen.height + page.sectionGap : 0)
+                                            + (warningCard.visible ? warningCard.height + page.sectionGap : 0)
         implicitHeight: scroller.contentHeight + fixedHeight
         Flickable {
             id: scroller
             width: parent.width; height: Math.max(0, parent.height - outer.fixedHeight)
             contentWidth: Math.max(width, page.minimumContentWidth)
-            contentHeight: formLoader.height + 12
+            contentHeight: formLoader.height + page.sectionGap
             boundsBehavior: Flickable.StopAtBounds
             flickableDirection: Flickable.AutoFlickIfNeeded
             clip: true
             Loader {
                 id: formLoader
-                x: 12; width: Math.max(0, scroller.contentWidth - 24)
+                x: page.sectionGap; width: Math.max(0, scroller.contentWidth - 2 * page.sectionGap)
                 sourceComponent: page.editor.advanced ? advancedPage : simplePage
             }
             ViewportOverlayBar {
@@ -452,7 +439,7 @@ ExportForm {
         DialogCheckBox {
             id: keepOpen
             objectName: "audioExportKeepOpen"
-            x: 12; y: scroller.height + 12
+            x: page.sectionGap; y: scroller.height + page.sectionGap
             visible: page.editor.advanced
             mnemonicText: qsTranslate("Audio::Internal::AudioExportDialog", "&Keep this dialog open after successful export")
             font: page.controlFont
@@ -469,8 +456,8 @@ ExportForm {
         Item {
             id: warningCard
             objectName: "audioExportWarningCard"
-            x: 12; anchors.bottom: parent.bottom
-            width: Math.max(0, parent.width - 24)
+            x: page.sectionGap; anchors.bottom: parent.bottom
+            width: Math.max(0, parent.width - 2 * page.sectionGap)
             height: Math.max(16, warningText.implicitHeight) + 20
             visible: page.dataValues.warnings.length > 0
             ScreenControlShape {

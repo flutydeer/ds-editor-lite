@@ -22,9 +22,7 @@ Item {
     readonly property real detailControlsHeight: detailedText.length > 0
         ? 12 + detailsToggle.height + (detailsExpanded ? 12 + report.height : 0) : 0
     readonly property point origin: Geometry.screenOrigin(form, form.Window.contentItem, Qt.point(0, 0))
-    function addCommand(label: string, commandId: int, role: int, accent: bool) {
-        footer.addCommand(label, commandId, role, accent)
-    }
+    readonly property alias commandAreaHeight: footer.reservedHeight
     function commandsWidth(): real { return footer.preferredWidth() }
     function prepareForShow() {
         footer.prepareForShow()
@@ -134,6 +132,7 @@ Item {
     }
     DialogCommandBar {
         id: footer
+        definitions: form.dialog.commands
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.bottom: parent.bottom
