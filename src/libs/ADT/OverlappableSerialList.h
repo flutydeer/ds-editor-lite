@@ -1,11 +1,13 @@
 #ifndef SERIALLIST_H
 #define SERIALLIST_H
 
+#include <algorithm>
+#include <iterator>
 #include <set>
-#include <unordered_set>
 
 #include <interval-tree/interval_tree.hpp>
 
+#include <QHash>
 #include <QList>
 
 template <typename T>
@@ -33,7 +35,8 @@ public:
     void add(T *item);
     void remove(T *item);
     void clear();
-    bool contains(const T *item);
+    [[nodiscard]] T *findById(int id) const;
+    [[nodiscard]] bool contains(const T *item) const;
     [[nodiscard]] bool hasOverlappedItem() const;
     QList<T *> findOverlappedItems(T *obj) const;
     QList<T *> findOverlappedItems(const std::tuple<qsizetype, qsizetype> &interval_) const;
@@ -96,7 +99,8 @@ public:
 private:
     lib_interval_tree::interval_tree<Interval> m_intervalTree;
     std::set<T *, ItemCmp> m_items;
-    std::unordered_set<T *> m_itemHash;
+    // Model ids stay unique within a list even when edits change its time order.
+    QHash<int, T *> m_itemsById;
     int m_overlappedCounter{};
 };
 
@@ -120,7 +124,7 @@ void OverlappableSerialList<T>::add(T *item) {
         m_overlappedCounter++;
     m_intervalTree.insert(interval);
     m_items.insert(item);
-    m_itemHash.insert(item);
+    m_itemsById.insert(item->id(), item);
 }
 
 template <typename T>
@@ -142,18 +146,25 @@ void OverlappableSerialList<T>::remove(T *item) {
     });
     m_intervalTree.erase(itToErase);
     m_items.erase(item);
-    m_itemHash.erase(item);
+    m_itemsById.remove(item->id());
 }
 
 template <typename T>
 void OverlappableSerialList<T>::clear() {
     m_intervalTree.clear();
+    m_items.clear();
+    m_itemsById.clear();
     m_overlappedCounter = 0;
 }
 
 template <typename T>
-bool OverlappableSerialList<T>::contains(const T *item) {
-    return m_itemHash.count(item);
+T *OverlappableSerialList<T>::findById(int id) const {
+    return m_itemsById.value(id);
+}
+
+template <typename T>
+bool OverlappableSerialList<T>::contains(const T *item) const {
+    return item && findById(item->id()) == item;
 }
 
 template <typename T>
@@ -181,7 +192,7 @@ QList<T *> OverlappableSerialList<T>::findOverlappedItems(
 template <typename T>
 QList<T *> OverlappableSerialList<T>::overlappedItems() const {
     QList<T *> ret;
-    std::copy_if(m_itemHash.cbegin(), m_itemHash.cend(), std::back_inserter(ret),
+    std::copy_if(m_items.cbegin(), m_items.cend(), std::back_inserter(ret),
                  [](auto item) { return item->overlapped(); });
     return ret;
 }
@@ -189,6 +200,7 @@ QList<T *> OverlappableSerialList<T>::overlappedItems() const {
 template <typename T>
 QList<T *> OverlappableSerialList<T>::toList() const {
     QList<T *> result;
+    result.reserve(count());
     for (const auto &item : m_items)
         result.append(item);
     return result;

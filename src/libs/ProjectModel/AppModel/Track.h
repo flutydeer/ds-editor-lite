@@ -32,7 +32,7 @@ public:
     TrackControl control() const override;
     void setControl(const TrackControl &control) override;
 
-    OverlappableSerialList<Clip> clips() const;
+    const OverlappableSerialList<Clip> &clips() const;
     void insertClip(Clip *clip);
     void insertClips(const QList<Clip *> &clips);
     void removeClip(Clip *clip);
