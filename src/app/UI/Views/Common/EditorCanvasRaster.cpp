@@ -295,6 +295,10 @@ namespace {
                 case EditorRhiDrawCommand::Type::Solid:
                     drawSolids(image, camera, solids.subspan(start, count));
                     break;
+                case EditorRhiDrawCommand::Type::Overlay:
+                    drawSolids(image, camera, {frame.overlayVertices.constData(),
+                                               size_t(frame.overlayVertices.size())});
+                    break;
                 case EditorRhiDrawCommand::Type::Bars:
                     drawBars(image, camera, frame.bars);
                     break;

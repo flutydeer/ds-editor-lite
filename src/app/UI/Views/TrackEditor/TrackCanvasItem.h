@@ -204,6 +204,7 @@ private:
     [[nodiscard]] double physicalViewportX(double tick, double dpr) const;
     void appendGrid(EditorRhiFrameData &frame, double dpr) const;
     void appendClips(EditorRhiFrameData &frame, double dpr);
+    void rebuildSceneOverlay(QVector<EditorRhiSolidVertex> &vertices) override;
     void appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &rects) const override;
     void appendDropOverlay(EditorRhiFrameData &frame, double dpr) const;
     void appendSplitPreviewOverlay(EditorRhiFrameData &frame, double dpr) const;
@@ -332,6 +333,7 @@ private:
     QPointF m_lastPointerPosition;
     EditorGlyphAtlas m_glyphAtlas;
     TrackClipPaintCache m_clipPaint;
+    std::optional<TrackClipRenderer::PianoRollPreview> m_pianoRollPreview;
     // Shared inline rename session for clip titles (see ClipTitleInlineEdit).
     ClipTitleInlineEdit *m_titleEditor = nullptr;
     int m_titleEditingClipId = -1;

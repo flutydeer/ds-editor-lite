@@ -76,6 +76,7 @@ namespace {
             switch (kind) {
                 case BatchType::Bars:
                     return &bars;
+                case BatchType::Overlay:
                 case BatchType::Solid:
                     return &solid;
                 case BatchType::Texture:
@@ -106,6 +107,7 @@ namespace {
             QString path;
             switch (kind) {
                 case BatchType::Bars:
+                case BatchType::Overlay:
                 case BatchType::Solid:
                     path = QStringLiteral(":/editor_rhi/solid");
                     break;
@@ -192,6 +194,7 @@ namespace {
         switch (type) {
             case BatchType::Bars:
                 return bars;
+            case BatchType::Overlay:
             case BatchType::Solid:
                 return solids;
             case BatchType::Texture:
@@ -329,9 +332,10 @@ namespace {
             }
             pages = std::move(currentPages);
 
+            overlay = nullptr;
             auto *next = content->firstChild();
             const auto draw = [&](const EditorRhiDrawCommand &command) {
-                if (command.vertexCount <= 0)
+                if (command.vertexCount <= 0 && command.type != BatchType::Overlay)
                     return;
                 const void *data = nullptr;
                 if (command.type == BatchType::Solid) {
@@ -365,7 +369,9 @@ namespace {
                     node->paint.cornerParameters = cornerParams;
                     node->markDirty(DirtyMaterial);
                 }
-                if (command.type == BatchType::Bars)
+                if (command.type == BatchType::Overlay)
+                    overlay = node;
+                else if (command.type == BatchType::Bars)
                     node->setBars(frame.bars, frame.barGeneration);
                 else
                     node->setVertices(data, int(command.vertexCount));
@@ -409,10 +415,12 @@ namespace {
         QSGTransformNode *physicalLayer = new QSGTransformNode;
         QSGTransformNode *content = new QSGTransformNode;
         QSGNode *playhead = new QSGNode;
+        BatchNode *overlay = nullptr;
         QSGImageNode *rasterNode = nullptr;
         const bool software;
         QHash<int, TexturePage> pages;
         quint64 revision = 0;
+        quint64 overlayRevision = 0;
 
     private:
         void updateCornerCoverage(QQuickWindow *window,
@@ -655,7 +663,19 @@ void EditorCanvasItem::ensureSnapshot() {
         m_snapshotDirty = false;
         rebuildSnapshot(m_frame);
         ++m_revision;
+        m_overlayDirty = true;
     }
+    if (m_overlayDirty) {
+        m_overlayDirty = false;
+        m_frame.overlayVertices.clear();
+        rebuildSceneOverlay(m_frame.overlayVertices);
+        ++m_overlayRevision;
+    }
+}
+
+void EditorCanvasItem::requestSceneOverlay() {
+    m_overlayDirty = true;
+    requestFrame();
 }
 
 void EditorCanvasItem::requestFrame() {
@@ -670,8 +690,8 @@ void EditorCanvasItem::updatePolish() {
     if (window())
         m_dpr = deviceScale();
     ensureSnapshot();
-    m_overlay.clear();
-    appendPlaybackOverlay(m_overlay);
+    m_playhead.clear();
+    appendPlaybackOverlay(m_playhead);
     if (m_measurePreparation)
         m_preparationMs = timer.nsecsElapsed() / 1.0e6;
 }
@@ -683,11 +703,20 @@ QSGNode *EditorCanvasItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData
     if (node->background->rect() != boundingRect())
         node->background->setRect(boundingRect());
     node->setPixelScale(window()->size(), m_dpr);
-    if (node->revision != m_revision) {
+    const bool overlayChanged = node->overlayRevision != m_overlayRevision;
+    if (node->revision != m_revision || (node->software && overlayChanged)) {
         node->setScene(window(), m_frame, physicalViewportSize());
         node->revision = m_revision;
     }
-    node->setPlayhead(window(), m_overlay);
+    if (overlayChanged && node->overlay) {
+        const auto &vertices = m_frame.overlayVertices;
+        if (vertices.isEmpty())
+            node->overlay->resize(0);
+        else
+            node->overlay->setVertices(vertices.constData(), int(vertices.size()));
+    }
+    node->overlayRevision = m_overlayRevision;
+    node->setPlayhead(window(), m_playhead);
     return node;
 }
 

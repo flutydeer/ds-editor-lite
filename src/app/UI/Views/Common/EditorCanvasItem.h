@@ -51,6 +51,8 @@ protected:
     };
     [[nodiscard]] RasterCoordinates rasterCoordinates(QPointF physicalCamera = {}) const;
     virtual void rebuildSnapshot(EditorRhiFrameData &frame) = 0;
+    void requestSceneOverlay();
+    virtual void rebuildSceneOverlay(QVector<EditorRhiSolidVertex> &) {}
     virtual void appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &rects) const = 0;
     void updatePolish() override;
     QSGNode *updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) override;
@@ -63,8 +65,9 @@ private:
 
     EditorScrollBars *m_scrollBars = nullptr;
     EditorRhiFrameData m_frame;
-    QVector<EditorRhiOverlayRect> m_overlay;
+    QVector<EditorRhiOverlayRect> m_playhead;
     quint64 m_revision = 0;
+    quint64 m_overlayRevision = 0;
     qreal m_dpr = 1.0;
     QFont m_font;
     struct {
@@ -76,6 +79,7 @@ private:
         QVector<QPair<QRect, float>> runs;
     } m_previousStroke;
     bool m_snapshotDirty = true;
+    bool m_overlayDirty = false;
     bool m_measurePreparation = false;
     double m_preparationMs = 0;
     QString m_diagnosticsTag;

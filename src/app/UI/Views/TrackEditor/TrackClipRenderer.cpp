@@ -1,5 +1,4 @@
 #include "TrackClipRenderer.h"
-#include "SingingClipPreviewLayout.h"
 #include "TrackClipPaintCache.h"
 #include "UI/Utils/AppColorPalette.h"
 #include "UI/Utils/WaveformRhiUtils.h"
@@ -71,6 +70,12 @@ void TrackClipRenderer::append(const TrackClipSnapshot &clip) const {
 
     if (!hasPreview || preview.width() < 16.0 * dpr || preview.height() < 32.0 * dpr)
         return;
+    // Keep titles and audio status labels in atlas order even outside the viewport.
+    const auto margin = EditorItemGeometry::clipBorderWidth * dpr * 0.5 + 1.0;
+    if (clip.loadState == AppGlobal::AudioClipLoadState::Loaded &&
+        !paintRect.adjusted(-margin, -margin, margin, margin)
+             .intersects(QRectF(QPointF(), physicalSize)))
+        return;
     if (clip.type == IClip::Singing && !clip.notes.isEmpty())
         appendNotes(clip, preview, titleColor);
     else if (clip.type == IClip::Audio)
@@ -104,23 +109,11 @@ void TrackClipRenderer::appendNotes(const TrackClipSnapshot &clip, const QRectF 
             rasterCamera);
     }
 
-    if (clip.active && !pianoRollRect.isNull() && !pianoRollRect.isEmpty()) {
-        const auto overlayStart = std::max(pianoRollRect.left() + clip.contentStartTick,
-                                           static_cast<double>(clip.visibleStartTick));
-        const auto overlayEnd = std::min(pianoRollRect.right() + clip.contentStartTick,
-                                         static_cast<double>(clip.visibleEndTick));
-        if (overlayEnd > overlayStart) {
-            const auto overlayTop = contentTop + (high - pianoRollRect.bottom()) * noteHeight;
-            const auto overlayBottom = contentTop + (high - pianoRollRect.top()) * noteHeight;
-            const QRectF overlay(QPointF(physicalX(overlayStart), overlayTop),
-                                 QPointF(physicalX(overlayEnd), overlayBottom));
-            const auto overlayColor = palette.clipBorder(clip.colorIndex);
-            const auto overlayRadius = EditorItemGeometry::adaptiveCornerRadius(
-                overlay, EditorItemGeometry::clipCornerRadius * dpr);
-            paint.append(frame.solidVertices, overlay, rasterCamera, preview,
-                               {Qt::transparent, {}, overlayColor, overlayRadius, 0.0,
-                                1.2 * dpr});
-        }
+    if (clip.active) {
+        pianoRollPreview = PianoRollPreview{preview, layout, clip.contentStartTick,
+                                            clip.visibleStartTick, clip.visibleEndTick,
+                                            palette.clipBorder(clip.colorIndex)};
+        frame.drawList.appendOverlay(frame.solidVertices.size());
     }
 }
 

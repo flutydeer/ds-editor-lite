@@ -24,6 +24,11 @@ namespace {
             requestSnapshot();
         }
 
+        void showPreview(bool visible) {
+            preview = visible;
+            requestSceneOverlay();
+        }
+
     private:
         void rebuildSnapshot(EditorRhiFrameData &frame) override {
             const auto d = deviceScale();
@@ -50,6 +55,7 @@ namespace {
             frame.textureBatches = {mask};
             frame.drawList.appendTexture({0, 0, 6, QColor(225, 210, 85)},
                                          frame.solidVertices.size());
+            frame.drawList.appendOverlay(frame.solidVertices.size());
             EditorRhiGeometry::appendRect(frame.solidVertices, QRectF(28 * d, 9 * d, 6 * d, 8 * d),
                                           QColor(40, 90, 230));
             for (const auto &[point, coverage] : {
@@ -63,6 +69,13 @@ namespace {
             frame.drawList.finish(frame.solidVertices.size());
         }
 
+        void rebuildSceneOverlay(QVector<EditorRhiSolidVertex> &vertices) override {
+            const auto d = deviceScale();
+            if (preview)
+                EditorRhiGeometry::appendRect(vertices, QRectF(20 * d, 9 * d, 12 * d, 8 * d),
+                                              Qt::cyan);
+        }
+
         void appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &overlay) const override {
             const auto d = deviceScale();
             overlay.append({QRectF(playheadX * d, 0, 3 * d, height() * d), Qt::yellow});
@@ -70,6 +83,7 @@ namespace {
 
         int playheadX = 85;
         qreal previousX = -10;
+        bool preview = false;
     };
 }
 
@@ -99,6 +113,13 @@ void EditorRenderingTests::presentsGeometryTextAndPlaybackInDrawOrder() {
     QVERIFY(!image.isNull());
     QCOMPARE(pixel(91, 28), QColor(Qt::yellow));
     QCOMPARE(pixel(86, 28), QColor(10, 20, 150));
+    QCOMPARE(pixel(22, 12), QColor(225, 25, 60));
+    canvas.showPreview(true);
+    image = window.grabWindow();
+    QCOMPARE(pixel(22, 12), QColor(Qt::cyan));
+    QCOMPARE(pixel(30, 12), QColor(40, 90, 230));
+    canvas.showPreview(false);
+    image = window.grabWindow();
     QCOMPARE(pixel(22, 12), QColor(225, 25, 60));
     canvas.setPreviousPlayhead(96.25);
     image = window.grabWindow();

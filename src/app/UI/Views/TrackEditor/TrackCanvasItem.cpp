@@ -193,8 +193,10 @@ TrackCanvasItem::TrackCanvasItem(QQuickItem *parent)
     connect(appStatus, &AppStatus::clipSelectionChanged, this,
             [this](const QList<int> &selected) { m_selectionModel.synchronize(selected); });
     connect(appStatus, &AppStatus::activeClipIdChanged, this, &TrackCanvasItem::scheduleSnapshot);
-    connect(appStatus, &AppStatus::pianoRollVisibleRectChanged, this,
-            &TrackCanvasItem::scheduleSnapshot);
+    connect(appStatus, &AppStatus::pianoRollVisibleRectChanged, this, [this] {
+        if (m_pianoRollPreview)
+            requestSceneOverlay();
+    });
     connect(appStatus, &AppStatus::pianoRollNoteEditPreviewChanged, this,
             &TrackCanvasItem::scheduleSnapshot);
     connect(appStatus, &AppStatus::pianoRollNoteErasePreviewChanged, this,
@@ -1255,10 +1257,11 @@ void TrackCanvasItem::appendGrid(EditorRhiFrameData &frame, const double dpr) co
 }
 
 void TrackCanvasItem::appendClips(EditorRhiFrameData &frame, const double dpr) {
+    m_pianoRollPreview.reset();
     const TrackClipRenderer renderer{frame, m_glyphAtlas, m_clipPaint, m_viewport,
                                      *AppColorPalette::instance(), dpr, size() * dpr,
                                      m_pixels.rasterCamera, m_pixels.windowPixelOrigin,
-                                     appStatus->pianoRollVisibleRect, m_clipSelectedBorderColor,
+                                     m_pianoRollPreview, m_clipSelectedBorderColor,
                                      canvasFont()};
     m_clipSnapshots.clear();
     m_copyGhostSnapshots.clear();
@@ -1308,6 +1311,31 @@ void TrackCanvasItem::appendClips(EditorRhiFrameData &frame, const double dpr) {
         else
             iterator = m_audioWaveformSamplers.erase(iterator);
     }
+}
+
+void TrackCanvasItem::rebuildSceneOverlay(QVector<EditorRhiSolidVertex> &vertices) {
+    if (!m_pianoRollPreview)
+        return;
+    const auto &rect = appStatus->pianoRollVisibleRect.get();
+    if (rect.isEmpty())
+        return;
+    const auto &clip = *m_pianoRollPreview;
+    const auto start = std::max(rect.left() + clip.contentStartTick, double(clip.visibleStartTick));
+    const auto end = std::min(rect.right() + clip.contentStartTick, double(clip.visibleEndTick));
+    if (end <= start)
+        return;
+
+    const auto dpr = deviceScale();
+    const auto &layout = clip.layout;
+    const auto y = [&layout](double key) {
+        return layout.contentTop + (layout.highestKeyIndex - key) * layout.noteHeight;
+    };
+    const QRectF overlay(QPointF(physicalViewportX(start, dpr), y(rect.bottom())),
+                         QPointF(physicalViewportX(end, dpr), y(rect.top())));
+    const auto radius = EditorItemGeometry::adaptiveCornerRadius(
+        overlay, EditorItemGeometry::clipCornerRadius * dpr);
+    m_clipPaint.append(vertices, overlay, m_pixels.rasterCamera, clip.bounds,
+                       {Qt::transparent, {}, clip.border, radius, 0.0, 1.2 * dpr});
 }
 
 void TrackCanvasItem::appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &rects) const {

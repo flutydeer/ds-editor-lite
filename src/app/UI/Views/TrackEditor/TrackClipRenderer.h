@@ -1,10 +1,12 @@
 #pragma once
 
 #include "AudioWaveformSampler.h"
+#include "SingingClipPreviewLayout.h"
 #include "Global/AppGlobal.h"
 #include "Model/AppStatus/EditorPreview.h"
 #include <lite/ProjectModel/AppModel/Clip.h>
 #include <QFontMetricsF>
+#include <optional>
 
 class AppColorPalette;
 class EditorGlyphAtlas;
@@ -38,6 +40,15 @@ struct TrackClipSnapshot {
 
 // All clips in a frame share the viewport, palette and drawing caches.
 struct TrackClipRenderer {
+    struct PianoRollPreview {
+        QRectF bounds;
+        SingingClipPreview::Layout layout;
+        int contentStartTick;
+        int visibleStartTick;
+        int visibleEndTick;
+        QColor border;
+    };
+
     EditorRhiFrameData &frame;
     EditorGlyphAtlas &glyphs;
     TrackClipPaintCache &paint;
@@ -47,7 +58,7 @@ struct TrackClipRenderer {
     QSizeF physicalSize;
     QPointF rasterCamera;
     QPointF windowPixelOrigin;
-    QRectF pianoRollRect;
+    std::optional<PianoRollPreview> &pianoRollPreview;
     QColor selectionBorder;
     QFont font;
     QFontMetricsF metrics{font};

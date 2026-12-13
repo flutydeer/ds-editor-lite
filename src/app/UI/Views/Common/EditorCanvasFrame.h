@@ -37,7 +37,7 @@ struct EditorRhiTextureDrawSpan {
 };
 
 struct EditorRhiDrawCommand {
-    enum class Type { Solid, Texture, RoundedRect, Bars };
+    enum class Type { Solid, Texture, RoundedRect, Bars, Overlay };
 
     Type type = Type::Solid;
     int pageId = -1;
@@ -61,6 +61,12 @@ struct EditorRhiDrawList {
 
     void finish(const qsizetype solidVertexCount) {
         appendPendingSolid(solidVertexCount);
+    }
+
+    // Reserve the overlay's place even when it currently has no visible vertices.
+    void appendOverlay(qsizetype solidVertexCount) {
+        appendPendingSolid(solidVertexCount);
+        commands.append({EditorRhiDrawCommand::Type::Overlay});
     }
 
     // The retained bar layer is a single batch between the grid and editable notes.
@@ -107,6 +113,7 @@ struct EditorRhiFrameData {
     QColor clearColor = Qt::black;
     QPointF physicalCameraOffset;
     QVector<EditorRhiSolidVertex> solidVertices;
+    QVector<EditorRhiSolidVertex> overlayVertices;
     QVector<EditorRhiBar> bars;
     quint64 barGeneration = 0;
     QVector<EditorRoundedRectVertex> roundedRects;
