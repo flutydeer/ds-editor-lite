@@ -367,9 +367,12 @@ void NativeDesktopTests::ghostNotesStayReadOnlyAcrossDisplayChanges() {
     const auto originalFactor =
         QHighDpiScaling::factor(screen) / QHighDpiScaling::factor(static_cast<QScreen *>(nullptr));
     const auto originalDpr = window->effectiveDevicePixelRatio();
-    const auto logicalSize = window->size();
-    const auto originalFrameSize = window->grabWindow().size();
-    QVERIFY(!originalFrameSize.isEmpty());
+    // Keep the larger native surface within the space already allocated on this screen.
+    constexpr qreal scaleChange = 1.25;
+    const auto logicalSize = window->size() / scaleChange;
+    resizeCanvasWindow(*fixture.canvas, logicalSize);
+    const auto originalFrameSize = logicalSize * originalDpr;
+    QTRY_COMPARE(window->grabWindow().size(), originalFrameSize);
     const auto setDisplayFactor = [&](qreal factor) {
         QHighDpiScaling::setScreenFactor(screen, factor);
         QWindowSystemInterface::handleWindowDevicePixelRatioChanged<
@@ -377,11 +380,11 @@ void NativeDesktopTests::ghostNotesStayReadOnlyAcrossDisplayChanges() {
         resizeCanvasWindow(*fixture.canvas, logicalSize);
     };
     auto restoreScale = qScopeGuard([&] { setDisplayFactor(originalFactor); });
-    setDisplayFactor(originalFactor * 1.25);
+    setDisplayFactor(originalFactor * scaleChange);
     fixture.waitForFrame();
     if (QTest::currentTestFailed())
         return;
-    QTRY_VERIFY(qFuzzyCompare(window->effectiveDevicePixelRatio(), originalDpr * 1.25));
+    QTRY_VERIFY(qFuzzyCompare(window->effectiveDevicePixelRatio(), originalDpr * scaleChange));
     // A submitted scene can precede the native surface resize.
     QTRY_COMPARE(window->grabWindow().size(), logicalSize * window->effectiveDevicePixelRatio());
     QCOMPARE(runtime.documentVersion(), before);

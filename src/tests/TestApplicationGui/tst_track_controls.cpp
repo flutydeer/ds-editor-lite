@@ -816,24 +816,29 @@ void ApplicationGuiTests::trackColorMenuPreviewsAndCommits() {
     editor.resize(1100, 500);
     editor.show();
     editor.requestActivate();
-    QTRY_VERIFY(editor.isActive() && controls->rootObject()->isVisible());
+    QVERIFY(QTest::qWaitForWindowFocused(&editor));
+    QTRY_VERIFY(TestSupport::sidebarRow(controls, 0));
     historyManager->reset();
     const auto before = runtime.documentVersion();
     const auto originalColor = track->colorIndex();
     const int chosenColor = originalColor == 1 ? 2 : 1;
     const QPoint menuPoint(48, 16);
     const auto swatchName = QStringLiteral("trackColor%1").arg(chosenColor);
+    const auto colorTitle = TrackControlView::tr("Track color");
     for (const bool commit : {false, true}) {
         if (commit) {
             TestSupport::trackMouseClick(controls->rootObject(), Qt::RightButton, Qt::NoModifier,
                                          menuPoint);
         } else {
             controls->rootObject()->forceActiveFocus(Qt::TabFocusReason);
-            QTest::keyClick(controls->rootObject()->window(), Qt::Key_Home);
-            QTest::keyClick(controls->rootObject()->window(), Qt::Key_Menu);
+            QTRY_VERIFY(controls->rootObject()->hasActiveFocus());
+            QTest::keyClick(&editor, Qt::Key_Home);
+            QCOMPARE(controls->currentRow(), 0);
+            QTest::keyClick(&editor, Qt::Key_Menu);
         }
         QQuickItem *colorAction = nullptr;
-        QTRY_VERIFY((colorAction = TestSupport::popupControl({}, TrackControlView::tr("Track color"))));
+        QTRY_VERIFY2((colorAction = TestSupport::popupControl({}, colorTitle)),
+                     commit ? "Right-click track menu" : "Keyboard track menu");
         TestSupport::clickPopupControl(colorAction);
         QQuickItem *swatch = nullptr;
         QTRY_VERIFY((swatch = TestSupport::popupControl(swatchName)));
@@ -847,6 +852,7 @@ void ApplicationGuiTests::trackColorMenuPreviewsAndCommits() {
             QTest::keyClick(swatch->window(), Qt::Key_Escape);
             QTRY_VERIFY(!TestSupport::popupControl(swatchName));
             QTest::keyClick(colorAction->window(), Qt::Key_Escape);
+            QTRY_VERIFY(!TestSupport::popupControl({}, colorTitle));
             QCOMPARE(track->colorIndex(), originalColor);
             QCOMPARE(runtime.documentVersion(), before);
         }

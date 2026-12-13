@@ -610,9 +610,9 @@ void NativeDesktopTests::cancelingExitKeepsTheRemainingProject() {
                 QVERIFY(isSaveConfirmation(prompt));
                 QVERIFY(QTest::qWaitForWindowFocused(&prompt));
                 QCOMPARE(prompt.transientParent(), origin);
-                QVERIFY2(origin->geometry().contains(prompt.frameGeometry().center()),
-                         qPrintable(QDebug::toString(std::make_pair(prompt.frameGeometry(),
-                                                                   origin->geometry()))));
+                QTRY_VERIFY2(origin->geometry().contains(prompt.frameGeometry().center()),
+                             qPrintable(QDebug::toString(std::make_pair(prompt.frameGeometry(),
+                                                                       origin->geometry()))));
                 QVERIFY(WindowDialogs::blocks(*a.window));
                 QVERIFY(WindowDialogs::blocks(*detached));
                 QVERIFY(!WindowDialogs::blocks(*b.window));
@@ -662,9 +662,10 @@ void NativeDesktopTests::cancelingExitKeepsTheRemainingProject() {
         QVERIFY(decisions <= 2);
         const auto *owner = decisions == 1 ? firstPromptOwner : b.window.get();
         QCOMPARE(prompt.transientParent(), owner);
-        const auto bounds = prompt.frameGeometry();
-        QVERIFY2(bounds.contains(owner->geometry().center()),
-                 qPrintable(QDebug::toString(std::make_pair(bounds, owner->geometry()))));
+        QTRY_VERIFY2(prompt.isExposed() &&
+                         prompt.frameGeometry().contains(owner->geometry().center()),
+                     qPrintable(QDebug::toString(std::make_pair(prompt.frameGeometry(),
+                                                               owner->geometry()))));
         const auto choice = decisions == 1 ? MainWindow::tr(save ? "Save" : "Don't save")
                                            : MainWindow::tr("Cancel");
         QVERIFY(TestSupport::clickDialogButton(prompt, choice));
