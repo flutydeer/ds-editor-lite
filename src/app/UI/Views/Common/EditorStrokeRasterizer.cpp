@@ -10,6 +10,8 @@
 #include <utility>
 #include <vector>
 
+static void drawCurvePath(QPainter &painter, const QPainterPath &path, int stripsPerWorker);
+
 namespace {
     constexpr int maximumTileWidth = 256;
     constexpr int maximumTileHeight = 1024;
@@ -90,7 +92,9 @@ namespace {
             painter.translate(-QPointF(tile.topLeft()) / dpr);
             painter.setPen(pen);
             painter.setBrush(Qt::NoBrush);
-            drawEditorCurvePath(painter, path);
+            // Tiles already run in parallel. Only split especially dense tiles again.
+            constexpr int stripsPerWorker = 12;
+            drawCurvePath(painter, path, stripsPerWorker);
         }
         if (!coverage.isEmpty()) {
             for (int column = 0; column < tile.width(); ++column) {
@@ -111,6 +115,11 @@ namespace {
 }
 
 void drawEditorCurvePath(QPainter &painter, const QPainterPath &path) {
+    // A full-width curve has no outer tile pass to distribute its strips.
+    drawCurvePath(painter, path, 1);
+}
+
+static void drawCurvePath(QPainter &painter, const QPainterPath &path, int stripsPerWorker) {
     const auto pen = painter.pen();
     const auto fill = pen.style() == Qt::NoPen;
     const auto transform = painter.deviceTransform();
@@ -145,7 +154,6 @@ void drawEditorCurvePath(QPainter &painter, const QPainterPath &path) {
     const auto brush = painter.brush();
     const auto antialias = painter.testRenderHint(QPainter::Antialiasing);
     std::vector<QImage> layers(strips.size());
-    constexpr int stripsPerWorker = 12;
     const auto workers = std::min(maximumWorkers, int(strips.size()) / stripsPerWorker);
     paintEditorRasterRanges(int(strips.size()), workers, [&](int from, int to) {
         for (int i = from; i < to; ++i) {
