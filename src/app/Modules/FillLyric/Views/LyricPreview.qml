@@ -92,9 +92,9 @@ FocusScope {
                     if (event.button === Qt.LeftButton)
                         root.editor.editAt(Qt.point(event.x, event.y))
                 }
-                onPressAndHold: event => {
-                    if (event.source !== Qt.MouseEventNotSynthesized)
-                        root.openMenu(Qt.point(event.x, event.y))
+                TapHandler {
+                    acceptedDevices: PointerDevice.TouchScreen
+                    onLongPressed: root.openMenu(point.position)
                 }
             }
             Keys.onPressed: event => {

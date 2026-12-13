@@ -19,6 +19,7 @@
 #include <QScopeGuard>
 #include <QScreen>
 #include <QSignalSpy>
+#include <QStyleHints>
 #include <QTimer>
 #include <QWindow>
 #include <QWheelEvent>
@@ -395,6 +396,11 @@ void ApplicationGuiTests::lyricGridMenusInsertAndClearWords() {
     createLyricSelection();
     if (QTest::currentTestFailed())
         return;
+    // Use the same short hold threshold for both devices.
+    auto *hints = QGuiApplication::styleHints();
+    const auto holdInterval = hints->mousePressAndHoldInterval();
+    const auto restore = qScopeGuard([&] { hints->setMousePressAndHoldInterval(holdInterval); });
+    hints->setMousePressAndHoldInterval(60);
     FillLyric::G2pService g2p(singingClip->singerIdentifier(),
                               SynthrtEngine::instance().languageService());
     QQuickWindow window;
@@ -405,6 +411,22 @@ void ApplicationGuiTests::lyricGridMenusInsertAndClearWords() {
     });
     if (QTest::currentTestFailed())
         return;
+    auto *menu = grid.findChild<QObject *>(QStringLiteral("lyricGridMenu"));
+    QVERIFY(menu);
+    const auto point = grid.mapToScene(cellPosition(grid, 0, 1)).toPoint();
+    QSignalSpy opening(menu, SIGNAL(aboutToShow()));
+    QTest::mousePress(&window, Qt::LeftButton, {}, point);
+    opening.wait(2 * hints->mousePressAndHoldInterval());
+    QTest::mouseRelease(&window, Qt::LeftButton, {}, point);
+    QVERIFY2(opening.isEmpty(), "Holding the mouse button must not open a menu");
+
+    auto touch = QTest::touchEvent(&window, QTest::createTouchDevice(), false);
+    touch.press(0, point).commit();
+    const bool opened = QTest::qWaitFor([&] { return menu->property("opened").toBool(); });
+    touch.release(0, point).commit();
+    QVERIFY(opened && menu->property("visible").toBool());
+    QTest::keyClick(&window, Qt::Key_Escape);
+    QTRY_VERIFY(!menu->property("visible").toBool());
     chooseMenu(grid, cellPosition(grid, 0, 1), cellMenuText("add prev cell"));
     if (QTest::currentTestFailed())
         return;
