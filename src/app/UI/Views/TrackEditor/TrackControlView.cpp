@@ -5,16 +5,12 @@
 #include "Controller/TrackController.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "Model/AppStatus/AppStatus.h"
-#include "Model/SpeakerMixPreset/SpeakerMixPresetStore.h"
 #include "UI/Controls/SingerMenuActions.h"
 #include "UI/Dialogs/SpeakerMix/SingerChangeDialog.h"
 #include "UI/Dialogs/SpeakerMix/SpeakerMixDialog.h"
 #include "UI/Utils/AppColorPalette.h"
-#include "UI/Utils/SpeakerMixDisplayUtils.h"
 #include <lite/GUI/Utils/QuickItemCoordinates.h>
-#include "Utils/UiLanguageManager.h"
 #include <lite/GUI/Controls/LevelMeterViewModel.h>
-#include <lite/GUI/Controls/Toast.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/PackageManager/PackageManager.h>
 #include <lite/ProjectModel/AppModel/SingingClip.h>
@@ -26,7 +22,6 @@
 #include <QQuickItem>
 #include <QWindow>
 #include <utility>
-#include <optional>
 
 using SpeakerMixModel::SpeakerMixData;
 
@@ -220,24 +215,16 @@ QString TrackControlView::singerLabel() const {
         return tr("(Scanning packages...)");
     if (m_singers)
         return m_singers->currentText();
-    const auto &singer = m_track->singerInfo();
-    const auto mix = SpeakerMixDisplayUtils::comboDisplayText(singer, m_track->speakerMixData());
-    if (!mix.isEmpty())
-        return mix;
-    if (singer.isEmpty() || packageManager->findSingerByIdentifier(singer.identifier()).isEmpty())
-        return QCoreApplication::translate("TwoLevelComboBox", "(No singer)");
-    const auto languages = UiLanguageManager::currentBcp47Candidates();
-    const auto label = singer.displayName(languages);
-    const auto speaker = m_track->speakerInfo().displayName(languages);
-    return speaker.isEmpty() ? label : label + QStringLiteral(" / ") + speaker;
+    return SingerMenuActions::voiceLabel(m_track->singerInfo(), m_track->speakerInfo(),
+                                         m_track->speakerMixData());
 }
 
 SingerMenuActions *TrackControlView::singerActions() {
     const SingletonRegistry::Scope scope(m_context);
     if (!m_singers) {
         m_singers = new SingerMenuActions(this);
-        ObjectContext::connect(m_singers, &SingerMenuActions::currentTextChanged, this,
-                               [this] { selectSinger(); });
+        ObjectContext::connect(m_singers, &SingerMenuActions::singerSelected, this,
+                               &TrackControlView::selectSinger);
         ObjectContext::connect(m_singers, &SingerMenuActions::presetSelected, this,
                                &TrackControlView::onPresetApplied);
         ObjectContext::connect(m_singers, &SingerMenuActions::managePresetsRequested, this,
@@ -254,16 +241,9 @@ SingerMenuActions *TrackControlView::singerActions() {
 
 void TrackControlView::refreshSingerComboPresentation() {
     const SingletonRegistry::Scope scope(m_context);
-    if (m_track && m_singers) {
-        m_singers->setCurrentData(m_track->singerInfo(), m_track->speakerInfo());
-        const auto text = SpeakerMixDisplayUtils::comboDisplayText(m_track->singerInfo(),
-                                                                   m_track->speakerMixData());
-        if (text.isEmpty())
-            m_singers->clearDisplayTextOverride();
-        else
-            m_singers->setDisplayTextOverride(text);
-        populatePresetMenus();
-    }
+    if (m_track && m_singers)
+        m_singers->setCurrentVoice(m_track->singerInfo(), m_track->speakerInfo(),
+                                   m_track->speakerMixData());
     emit singerChanged();
     emit singerMenuInvalidated();
 }
@@ -301,34 +281,11 @@ void TrackControlView::selectSinger() {
     });
 }
 
-void TrackControlView::populatePresetMenus() {
-    if (!m_singers)
-        return;
-
-    const auto sourcePreset = m_track ? SpeakerMixPresetStore::sourcePresetForData(
-                                            m_track->singerInfo(), m_track->speakerMixData())
-                                      : std::optional<SpeakerMixPreset>();
-    m_singers->refreshPresets(sourcePreset ? sourcePreset->id : QString(),
-                              tr("Manage mix presets..."));
-}
-
-void TrackControlView::onPresetApplied(const QString &presetId) {
+void TrackControlView::onPresetApplied(const SingerInfo &singerInfo, const SpeakerMixData &data) {
     const SingletonRegistry::Scope scope(m_context);
     if (!m_track)
         return;
 
-    const auto preset = SpeakerMixPresetStore::findPreset(presetId);
-    if (!preset)
-        return;
-    const auto singerInfo = packageManager->findSingerByIdentifier(preset->singerIdentifier());
-    if (singerInfo.isEmpty())
-        return;
-
-    const auto data = SpeakerMixPresetStore::speakerMixDataFromPreset(*preset, singerInfo);
-    if (SpeakerMixModel::isSpeakerMixDataSingle(data)) {
-        Toast::show(tr("Preset speakers are unavailable"));
-        return;
-    }
     const QPointer runtime(AppContext::instance<Automation::CoreRuntime>());
     if (!runtime)
         return;

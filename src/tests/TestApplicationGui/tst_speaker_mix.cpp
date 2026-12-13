@@ -247,7 +247,7 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
     TestSupport::showQuickEditorWindow(host, {1100, clipTarget ? 48 : 400});
     QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
     const auto title = singer.displayName(UiLanguageManager::currentBcp47Candidates());
-    const auto followTrackLabel = QCoreApplication::translate("TwoLevelComboBox", "Follow Track");
+    const auto followTrackLabel = SingerMenuActions::tr("Follow Track");
     historyManager->reset();
     if (clipTarget) {
         QTRY_VERIFY(combo->isVisible() && combo->isEnabled());
@@ -354,9 +354,7 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
             QVERIFY(SpeakerMixInput::complete(dialog, true));
             inspected = true;
         });
-        choose(QCoreApplication::translate(clipTarget ? "ClipEditorToolBarViewPrivate"
-                                                      : "TrackControlView",
-                                           "Manage mix presets..."));
+        choose(SingerMenuActions::tr("Manage mix presets..."));
         QTRY_VERIFY(inspected && !openDialog);
         if (QTest::currentTestFailed())
             return;
@@ -624,9 +622,6 @@ void ApplicationGuiTests::clipVoicePresetMenusConfirmLanguageRepair() {
         QVERIFY(runtime.project().renameClip(commandContext(), Automation::ClipId(modelClip->id()),
                                              QStringLiteral("Bumped")));
     };
-    const auto translated = [](const char *text) {
-        return QCoreApplication::translate("ClipEditorToolBarViewPrivate", text);
-    };
     const auto expectUntouched = [&] {
         QCOMPARE(modelClip->fallbackLanguage(), clipFallback);
         QCOMPARE(modelClip->speakerMixData().mode, SpeakerMixModel::SingerSourceMode::Single);
@@ -721,7 +716,8 @@ void ApplicationGuiTests::clipVoicePresetMenusConfirmLanguageRepair() {
         const auto title = singer.displayName(UiLanguageManager::currentBcp47Candidates());
         TestSupport::choosePopupSubmenuAction(title, text);
     };
-    choose(entry == QStringLiteral("preset") ? saved->name : translated("Manage mix presets..."));
+    choose(entry == QStringLiteral("preset") ? saved->name
+                                              : SingerMenuActions::tr("Manage mix presets..."));
     QTRY_VERIFY2(answered && (!openConfirmation || !openConfirmation->isVisible()),
                  "the language confirmation must open and close through its buttons");
     if (QTest::currentTestFailed() || answer == QStringLiteral("cancel") ||

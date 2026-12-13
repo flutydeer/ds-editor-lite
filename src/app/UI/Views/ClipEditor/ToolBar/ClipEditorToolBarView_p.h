@@ -5,6 +5,7 @@
 #include "ClipEditorToolBarLayout.h"
 #include "UI/Views/ClipEditor/ClipEditorGlobal.h"
 #include <lite/Core/SingletonRegistry.h>
+#include <lite/ProjectModel/AppModel/SpeakerMixData.h>
 #include <QObject>
 #include <QPointer>
 #include <QVariant>
@@ -73,9 +74,8 @@ public:
     void finishEditing();
     void closePopups();
     void refreshSingerComboPresentation();
-    void populatePresetMenus();
     void onSingerEdited();
-    void onPresetApplied(const QString &presetId);
+    void onPresetApplied(const SingerInfo &singer, const SpeakerMixModel::SpeakerMixData &mix);
     void onManagePresetsAction(const SingerInfo &singerInfo);
 
     SingerMenuActions *singers() const {

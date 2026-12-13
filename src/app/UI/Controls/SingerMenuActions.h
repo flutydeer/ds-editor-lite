@@ -1,6 +1,7 @@
 #pragma once
 
 #include <lite/PackageManager/Models/PackageInfo.h>
+#include <lite/ProjectModel/AppModel/SpeakerMixData.h>
 #include <lite/ProjectModel/Voice/SingerInfo.h>
 #include "UI/Utils/QuickMenu.h"
 
@@ -13,11 +14,10 @@ public:
     SingerInfo currentSinger() const;
     SpeakerInfo currentSpeaker() const;
 
-    void setCurrentData(const SingerInfo &singer, const SpeakerInfo &speaker,
-                        bool preferInherit = false);
-    void setDisplayTextOverride(const QString &text);
-    void clearDisplayTextOverride();
-    void refreshPresets(const QString &currentId, const QString &manageText);
+    void setCurrentVoice(const SingerInfo &singer, const SpeakerInfo &speaker,
+                         const SpeakerMixModel::SpeakerMixData &mix, bool preferInherit = false);
+    static QString voiceLabel(const SingerInfo &singer, const SpeakerInfo &speaker,
+                              const SpeakerMixModel::SpeakerMixData &mix);
     bool isInheritSelected() const;
     void setShowInheritItem(bool show);
 
@@ -28,12 +28,10 @@ public:
     void setItems(const QList<PackageInfo> &packages);
 
 signals:
-    void presetSelected(const QString &presetId);
+    void presetSelected(const SingerInfo &singer, const SpeakerMixModel::SpeakerMixData &mix);
     void managePresetsRequested(const SingerInfo &singer);
-    void currentDataChanged();
-    void currentTextChanged(const QString &text);
+    void singerSelected();
     void itemsPopulated();
-    void presentationChanged();
 
 private:
     struct Choice {
@@ -49,10 +47,12 @@ private:
         QList<QAction *> presets;
     };
     void clear();
+    void matchChoice(const SingerInfo &singer, const SpeakerInfo &speaker, bool preferInherit);
+    void refreshPresets(const SingerInfo &singer, const QString &currentId);
+    void selectPreset(const QString &id);
     void selectChoice(QAction *action);
     void addChoice(QuickMenu &menu, const QString &text, const SingerInfo &singer,
                    const SpeakerInfo &speaker, bool inherit = false);
-    void updateDisplayText();
     void updateActionCheckStates() const;
 
     QuickMenu *const m_mainMenu;
@@ -62,7 +62,6 @@ private:
     bool m_showInheritItem = false;
     bool m_inheritWasSelected = false;
     QAction *m_checkedPreset = nullptr;
-    bool m_suppressCurrentActionCheck = false;
     QString m_loadingText;
     QString m_displayTextOverride;
 };

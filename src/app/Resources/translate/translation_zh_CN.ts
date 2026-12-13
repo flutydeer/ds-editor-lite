@@ -1697,14 +1697,9 @@ Right drag: Erase</source>
 <context>
     <name>ClipEditorToolBarViewPrivate</name>
     <message>
-        <location filename="../../UI/Views/ClipEditor/ToolBar/ClipEditorToolBarView.cpp" line="706"/>
-        <source>Manage mix presets...</source>
-        <translation>管理混合预设...</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Views/ClipEditor/ToolBar/ClipEditorToolBarView.cpp" line="728"/>
-        <source>Preset speakers are unavailable</source>
-        <translation>预设声线不可用</translation>
+        <location filename="../../UI/Views/ClipEditor/ToolBar/ClipEditorToolBarView.cpp" line="259"/>
+        <source>Please select</source>
+        <translation>请选择</translation>
     </message>
 </context>
 <context>
@@ -6864,16 +6859,6 @@ All current mix settings will be lost.</source>
         <source>Track color</source>
         <translation>轨道颜色</translation>
     </message>
-    <message>
-        <location filename="../../UI/Views/TrackEditor/TrackControlView.cpp" line="408"/>
-        <source>Manage mix presets...</source>
-        <translation>管理混合预设...</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Views/TrackEditor/TrackControlView.cpp" line="430"/>
-        <source>Preset speakers are unavailable</source>
-        <translation>预设声线不可用</translation>
-    </message>
 </context>
 <context>
     <name>TrackController</name>
@@ -7024,23 +7009,26 @@ All current mix settings will be lost.</source>
     </message>
 </context>
 <context>
-    <name>TwoLevelComboBox</name>
+    <name>SingerMenuActions</name>
     <message>
-        <location filename="../../UI/Controls/TwoLevelComboBox.cpp" line="39"/>
-        <location filename="../../UI/Controls/TwoLevelComboBox.cpp" line="69"/>
-        <source>Please select</source>
-        <translation>请选择</translation>
+        <location filename="../../UI/Controls/SingerMenuActions.cpp" line="208"/>
+        <source>Manage mix presets...</source>
+        <translation>管理混合预设...</translation>
     </message>
     <message>
-        <location filename="../../UI/Controls/TwoLevelComboBox.cpp" line="151"/>
-        <location filename="../../UI/Controls/TwoLevelComboBox.cpp" line="153"/>
-        <location filename="../../UI/Controls/TwoLevelComboBox.cpp" line="216"/>
-        <location filename="../../UI/Controls/TwoLevelComboBox.cpp" line="232"/>
+        <location filename="../../UI/Controls/SingerMenuActions.cpp" line="226"/>
+        <source>Preset speakers are unavailable</source>
+        <translation>预设声线不可用</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Controls/SingerMenuActions.cpp" line="51"/>
+        <location filename="../../UI/Controls/SingerMenuActions.cpp" line="104"/>
         <source>Follow Track</source>
         <translation>跟随轨道</translation>
     </message>
     <message>
-        <location filename="../../UI/Controls/TwoLevelComboBox.cpp" line="166"/>
+        <location filename="../../UI/Controls/SingerMenuActions.cpp" line="54"/>
+        <location filename="../../UI/Controls/SingerMenuActions.cpp" line="92"/>
         <source>(No singer)</source>
         <translation>(无歌手)</translation>
     </message>

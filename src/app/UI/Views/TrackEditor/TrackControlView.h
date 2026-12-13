@@ -66,8 +66,7 @@ signals:
 private:
     void updateControl(const TrackControl &control);
     void selectSinger();
-    void populatePresetMenus();
-    void onPresetApplied(const QString &presetId);
+    void onPresetApplied(const SingerInfo &singer, const SpeakerMixModel::SpeakerMixData &mix);
     void onManagePresetsAction(const SingerInfo &singer);
     void confirmVoiceLanguageChange(const SingerInfo &singer, std::function<void()> apply);
     void closeWithTrackView(QObject &dialog) const;

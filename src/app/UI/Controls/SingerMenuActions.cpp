@@ -1,11 +1,23 @@
 #include "SingerMenuActions.h"
 #include <algorithm>
 #include "Model/SpeakerMixPreset/SpeakerMixPresetStore.h"
+#include "UI/Utils/SpeakerMixDisplayUtils.h"
 #include "Utils/UiLanguageManager.h"
+#include <lite/GUI/Controls/Toast.h>
+#include <lite/PackageManager/PackageManager.h>
+#include <lite/Support/ObjectContext.h>
 
-#include <QCoreApplication>
 #include <QAction>
 #include <utility>
+
+namespace {
+    QString speakerLabel(const SingerInfo &singer, const SpeakerInfo &speaker) {
+        const auto languages = UiLanguageManager::currentBcp47Candidates();
+        const auto name = singer.displayName(languages);
+        const auto voice = speaker.displayName(languages);
+        return name.isEmpty() || voice.isEmpty() ? name : name + QStringLiteral(" / ") + voice;
+    }
+}
 
 SingerMenuActions::SingerMenuActions(QObject *parent)
     : QObject(parent), m_mainMenu(new QuickMenu(this)) {
@@ -24,7 +36,6 @@ void SingerMenuActions::clear() {
     m_groups.clear();
     m_currentItem = {};
     m_checkedPreset = nullptr;
-    m_suppressCurrentActionCheck = false;
     m_displayTextOverride.clear();
     m_mainMenu->clear();
 }
@@ -37,11 +48,10 @@ void SingerMenuActions::setItems(const QList<PackageInfo> &packages) {
     clear();
 
     if (m_showInheritItem) {
-        addChoice(*m_mainMenu, QCoreApplication::translate("TwoLevelComboBox", "Follow Track"),
-                  {}, {}, true);
+        addChoice(*m_mainMenu, tr("Follow Track"), {}, {}, true);
         m_mainMenu->addSeparator();
     }
-    addChoice(*m_mainMenu, QCoreApplication::translate("TwoLevelComboBox", "(No singer)"), {}, {});
+    addChoice(*m_mainMenu, tr("(No singer)"), {}, {});
     for (const auto &package : std::as_const(packages)) {
         const auto singers = package.singers();
         for (const auto &singer : singers) {
@@ -66,37 +76,31 @@ void SingerMenuActions::setItems(const QList<PackageInfo> &packages) {
     if (inheritWasSelected && m_showInheritItem)
         m_inheritWasSelected = true;
     else if (!prevSinger.isEmpty() || !prevSpeaker.isEmpty())
-        setCurrentData(prevSinger, prevSpeaker);
+        matchChoice(prevSinger, prevSpeaker, false);
     m_loadingText.clear();
-    updateDisplayText();
     updateActionCheckStates();
     emit itemsPopulated();
+}
+
+QString SingerMenuActions::voiceLabel(const SingerInfo &singer, const SpeakerInfo &speaker,
+                                     const SpeakerMixModel::SpeakerMixData &mix) {
+    const auto label = SpeakerMixDisplayUtils::comboDisplayText(singer, mix);
+    if (!label.isEmpty())
+        return label;
+    if (singer.isEmpty() || packageManager->findSingerByIdentifier(singer.identifier()).isEmpty())
+        return tr("(No singer)");
+    return speakerLabel(singer, speaker);
 }
 
 QString SingerMenuActions::currentText() const {
     if (!m_loadingText.isEmpty())
         return m_loadingText;
-    if (!m_displayTextOverride.isEmpty()) {
-        if (m_currentItem.inherit)
-            return QCoreApplication::translate("TwoLevelComboBox", "Follow Track") + " (" + m_displayTextOverride + ")";
-        return m_displayTextOverride;
-    }
-    const QString singerName =
-        m_currentItem.singer.displayName(UiLanguageManager::currentBcp47Candidates());
-    const QString speakerName =
-        m_currentItem.speaker.displayName(UiLanguageManager::currentBcp47Candidates());
-    QString effectiveText;
-    if (singerName.isEmpty()) {
-        effectiveText = m_currentItem.text;
-    } else if (speakerName.isEmpty()) {
-        effectiveText = singerName;
-    } else {
-        effectiveText = singerName + " / " + speakerName;
-    }
-    if (m_currentItem.inherit && effectiveText != m_currentItem.text) {
-        return QCoreApplication::translate("TwoLevelComboBox", "Follow Track") + " (" + effectiveText + ")";
-    }
-    return effectiveText;
+    const auto label = m_displayTextOverride.isEmpty()
+                           ? speakerLabel(m_currentItem.singer, m_currentItem.speaker)
+                           : m_displayTextOverride;
+    if (label.isEmpty())
+        return m_currentItem.text;
+    return m_currentItem.inherit ? tr("Follow Track") + " (" + label + ")" : label;
 }
 
 SingerInfo SingerMenuActions::currentSinger() const {
@@ -107,11 +111,16 @@ SpeakerInfo SingerMenuActions::currentSpeaker() const {
     return m_currentItem.speaker;
 }
 
-void SingerMenuActions::setCurrentData(const SingerInfo &singer, const SpeakerInfo &speaker,
-                                      const bool preferInherit) {
-    m_displayTextOverride.clear();
-    m_checkedPreset = nullptr;
-    m_suppressCurrentActionCheck = false;
+void SingerMenuActions::setCurrentVoice(const SingerInfo &singer, const SpeakerInfo &speaker,
+                                       const SpeakerMixModel::SpeakerMixData &mix,
+                                       bool preferInherit) {
+    matchChoice(singer, speaker, preferInherit);
+    m_displayTextOverride = SpeakerMixDisplayUtils::comboDisplayText(singer, mix);
+    refreshPresets(singer, mix.sourcePresetId);
+}
+
+void SingerMenuActions::matchChoice(const SingerInfo &singer, const SpeakerInfo &speaker,
+                                   bool preferInherit) {
     if (preferInherit && m_showInheritItem) {
         // Find the inherit item and update its display singer/speaker
         for (auto &itemData : m_choices) {
@@ -120,8 +129,6 @@ void SingerMenuActions::setCurrentData(const SingerInfo &singer, const SpeakerIn
                 itemData.speaker = speaker;
                 m_currentItem = itemData;
                 m_inheritWasSelected = true;
-                updateDisplayText();
-                updateActionCheckStates();
                 return;
             }
         }
@@ -132,25 +139,9 @@ void SingerMenuActions::setCurrentData(const SingerInfo &singer, const SpeakerIn
             continue;
         if (itemData.singer == singer && itemData.speaker == speaker) {
             m_currentItem = itemData;
-            updateDisplayText();
-            updateActionCheckStates();
             return;
         }
     }
-}
-
-void SingerMenuActions::setDisplayTextOverride(const QString &text) {
-    m_displayTextOverride = text;
-    m_suppressCurrentActionCheck = !text.isEmpty();
-    updateDisplayText();
-    updateActionCheckStates();
-}
-
-void SingerMenuActions::clearDisplayTextOverride() {
-    m_displayTextOverride.clear();
-    m_suppressCurrentActionCheck = false;
-    updateDisplayText();
-    updateActionCheckStates();
 }
 
 bool SingerMenuActions::isInheritSelected() const {
@@ -170,22 +161,15 @@ void SingerMenuActions::selectChoice(QAction *action) {
     m_inheritWasSelected = selected->inherit;
     m_displayTextOverride.clear();
     m_checkedPreset = nullptr;
-    m_suppressCurrentActionCheck = false;
-    updateDisplayText();
     updateActionCheckStates();
-    emit currentDataChanged();
-    emit currentTextChanged(m_currentItem.text);
-}
-
-void SingerMenuActions::updateDisplayText() {
-    emit presentationChanged();
+    emit singerSelected();
 }
 
 void SingerMenuActions::updateActionCheckStates() const {
     for (const auto &itemData : m_choices) {
         if (!itemData.action)
             continue;
-        itemData.action->setChecked(!m_suppressCurrentActionCheck && !m_checkedPreset &&
+        itemData.action->setChecked(m_displayTextOverride.isEmpty() && !m_checkedPreset &&
                                     itemData.action == m_currentItem.action);
     }
 
@@ -195,7 +179,7 @@ void SingerMenuActions::updateActionCheckStates() const {
                 action->setChecked(action == m_checkedPreset);
 }
 
-void SingerMenuActions::refreshPresets(const QString &currentId, const QString &manageText) {
+void SingerMenuActions::refreshPresets(const SingerInfo &singer, const QString &currentId) {
     m_checkedPreset = nullptr;
     for (auto &group : m_groups) {
         for (auto *action : std::as_const(group.presets)) {
@@ -210,14 +194,14 @@ void SingerMenuActions::refreshPresets(const QString &currentId, const QString &
             auto *action = group.menu->addAction(preset.name);
             group.presets.append(action);
             action->setCheckable(true);
-            if (!currentId.isEmpty() && currentId == preset.id)
+            if (!currentId.isEmpty() && currentId == preset.id &&
+                group.singer.identifier() == singer.identifier())
                 m_checkedPreset = action;
-            connect(action, &QAction::triggered, this, [this, id = preset.id] {
-                emit presetSelected(id);
-            });
+            ObjectContext::connect(action, &QAction::triggered, this,
+                                   [this, id = preset.id] { selectPreset(id); });
         }
         group.presets.append(group.menu->addSeparator());
-        auto *manage = group.menu->addAction(manageText);
+        auto *manage = group.menu->addAction(tr("Manage mix presets..."));
         group.presets.append(manage);
         connect(manage, &QAction::triggered, this, [this, singer = group.singer] {
             emit managePresetsRequested(singer);
@@ -226,9 +210,23 @@ void SingerMenuActions::refreshPresets(const QString &currentId, const QString &
     updateActionCheckStates();
 }
 
+void SingerMenuActions::selectPreset(const QString &id) {
+    const auto preset = SpeakerMixPresetStore::findPreset(id);
+    if (!preset)
+        return;
+    const auto singer = packageManager->findSingerByIdentifier(preset->singerIdentifier());
+    if (singer.isEmpty())
+        return;
+    const auto data = SpeakerMixPresetStore::speakerMixDataFromPreset(*preset, singer);
+    if (SpeakerMixModel::isSpeakerMixDataSingle(data)) {
+        Toast::show(tr("Preset speakers are unavailable"));
+        return;
+    }
+    emit presetSelected(singer, data);
+}
+
 void SingerMenuActions::setLoadingText(const QString &text) {
     m_loadingText = text;
-    updateDisplayText();
 }
 
 QuickMenu *SingerMenuActions::mainMenu() const {

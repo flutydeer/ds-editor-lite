@@ -7,17 +7,14 @@
 #include "Controller/TrackController.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "Model/AppStatus/AppStatus.h"
-#include "Model/SpeakerMixPreset/SpeakerMixPresetStore.h"
 #include "UI/Controls/SingerMenuActions.h"
 #include "UI/Dialogs/SpeakerMix/SingerChangeDialog.h"
 #include "UI/Dialogs/SpeakerMix/SpeakerMixDialog.h"
 #include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickIconProvider.h"
 #include "UI/Utils/QuantizeOptions.h"
-#include "UI/Utils/SpeakerMixDisplayUtils.h"
 #include "UI/Views/Common/EditorShortcutUtils.h"
 #include "UI/Views/Common/QuickInlineTextEdit.h"
-#include <lite/GUI/Controls/Toast.h>
 #include <lite/GUI/Controls/ToolTipFilter.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Utils/QuickItemCoordinates.h>
@@ -36,7 +33,6 @@
 #include <QScreen>
 #include <QTimer>
 #include <algorithm>
-#include <optional>
 #include <utility>
 
 using namespace ClipEditorGlobal;
@@ -159,8 +155,8 @@ ClipEditorToolBarViewPrivate::ClipEditorToolBarViewPrivate(ClipEditorToolBarView
     ObjectContext::bind(this);
     m_cbSinger->setShowInheritItem(true);
     bindShortcuts(nullptr);
-    ObjectContext::connect(m_cbSinger, &SingerMenuActions::currentDataChanged, this,
-                           [this] { onSingerEdited(); });
+    ObjectContext::connect(m_cbSinger, &SingerMenuActions::singerSelected, this,
+                           &ClipEditorToolBarViewPrivate::onSingerEdited);
     ObjectContext::connect(m_cbSinger, &SingerMenuActions::presetSelected, this,
                            &ClipEditorToolBarViewPrivate::onPresetApplied);
     ObjectContext::connect(m_cbSinger, &SingerMenuActions::managePresetsRequested, this,
@@ -260,8 +256,7 @@ QString ClipEditorToolBarViewPrivate::clipName() const {
 
 QString ClipEditorToolBarViewPrivate::singerLabel() const {
     const auto result = m_cbSinger->currentText();
-    return result.isEmpty() ? QCoreApplication::translate("TwoLevelComboBox", "Please select")
-                            : result;
+    return result.isEmpty() ? tr("Please select") : result;
 }
 
 bool ClipEditorToolBarViewPrivate::singerAvailable() const {
@@ -578,50 +573,19 @@ void ClipEditorToolBarViewPrivate::onSingerEdited() {
 void ClipEditorToolBarViewPrivate::refreshSingerComboPresentation() {
     const SingletonRegistry::Scope scope(m_context);
     if (m_singingClip) {
-        const auto &singer = m_singingClip->singerInfo();
-        m_cbSinger->setCurrentData(singer, m_singingClip->speakerInfo(),
-                                   m_singingClip->usesTrackVoiceContext());
-        const auto text =
-            SpeakerMixDisplayUtils::comboDisplayText(singer, m_singingClip->speakerMixData());
-        if (text.isEmpty())
-            m_cbSinger->clearDisplayTextOverride();
-        else
-            m_cbSinger->setDisplayTextOverride(text);
-        populatePresetMenus();
+        m_cbSinger->setCurrentVoice(m_singingClip->singerInfo(), m_singingClip->speakerInfo(),
+                                    m_singingClip->speakerMixData(),
+                                    m_singingClip->usesTrackVoiceContext());
     }
     emit singerChanged();
     measure();
 }
 
-void ClipEditorToolBarViewPrivate::populatePresetMenus() {
-    if (!m_cbSinger)
-        return;
-
-    const auto sourcePreset =
-        m_singingClip ? SpeakerMixPresetStore::sourcePresetForData(m_singingClip->singerInfo(),
-                                                                   m_singingClip->speakerMixData())
-                      : std::optional<SpeakerMixPreset>();
-    m_cbSinger->refreshPresets(sourcePreset ? sourcePreset->id : QString(),
-                              tr("Manage mix presets..."));
-}
-
-void ClipEditorToolBarViewPrivate::onPresetApplied(const QString &presetId) {
+void ClipEditorToolBarViewPrivate::onPresetApplied(const SingerInfo &singerInfo,
+                                                   const SpeakerMixData &data) {
     const SingletonRegistry::Scope scope(m_context);
     if (!m_singingClip)
         return;
-
-    const auto preset = SpeakerMixPresetStore::findPreset(presetId);
-    if (!preset)
-        return;
-    const auto singerInfo = packageManager->findSingerByIdentifier(preset->singerIdentifier());
-    if (singerInfo.isEmpty())
-        return;
-
-    const auto data = SpeakerMixPresetStore::speakerMixDataFromPreset(*preset, singerInfo);
-    if (SpeakerMixModel::isSpeakerMixDataSingle(data)) {
-        Toast::show(tr("Preset speakers are unavailable"));
-        return;
-    }
 
     const QPointer runtime(AppContext::instance<Automation::CoreRuntime>());
     if (!runtime)
