@@ -4,6 +4,7 @@ import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import DsEditor.Options
 import "qrc:/ui" as Controls
+import "qrc:/ui/ScreenGeometry.js" as Geometry
 
 Rectangle {
     id: tools
@@ -22,12 +23,7 @@ Rectangle {
         if (control === back)
             return
         scrollBars.stop()
-        const y = control.mapToItem(toolList.contentItem, 0, 0).y
-        if (y < toolList.contentY + 6)
-            toolList.contentY = Math.max(0, y - 6)
-        else if (y + control.height > toolList.contentY + toolList.height - 6)
-            toolList.contentY = Math.min(Math.max(0, toolList.contentHeight - toolList.height),
-                                         y + control.height - toolList.height + 6)
+        Geometry.revealControl(toolList, control, 6)
     }
     Connections {
         target: controller
@@ -137,7 +133,7 @@ Rectangle {
                                 id: operation
                                 required property var modelData
                                 width: groupItems.width; height: 42
-                                SettingsStroke { width: parent.width; height: 8; form: tools; kind: SettingsControlStroke.Divider; inactive: Theme.borderSubtle }
+                                Controls.FormDivider { form: tools }
                                 Controls.ScreenLabel {
                                     y: 8; width: Math.max(0, permission.x - 6); height: parent.height - y
                                     text: operation.modelData.id

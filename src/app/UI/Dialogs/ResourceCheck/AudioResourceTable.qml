@@ -139,43 +139,17 @@ FocusScope {
             positionViewAtRow(row, TableView.Contain)
         }
 
-        property string searchPrefix
-        Timer {
-            id: searchTimeout
-            interval: Qt.styleHints.keyboardInputInterval
-            onTriggered: table.searchPrefix = ""
+        Ui.RowNavigation {
+            id: navigation
+            view: table
+            rowCount: table.rows
+            currentRow: table.currentRow
+            rowHeight: form.rowHeight
+            startAtFirst: true
+            search: Ui.RowSearch { model: table.model }
+            onNavigate: row => table.select(row)
         }
-        function search(text: string) {
-            const repeated = searchPrefix.length === 1 && searchPrefix === text
-            const start = Math.max(0, currentRow + (searchPrefix.length && !repeated ? 0 : 1))
-            searchPrefix = repeated ? text : searchPrefix + text
-            searchTimeout.restart()
-            for (let i = 0; i < rows; ++i) {
-                const row = (start + i) % rows
-                if (model.data(model.index(row, 0), Qt.DisplayRole).toLocaleLowerCase().startsWith(searchPrefix)) {
-                    select(row)
-                    break
-                }
-            }
-        }
-
-        Keys.onPressed: event => {
-            if (event.key === Qt.Key_Home || event.key === Qt.Key_End) {
-                select(event.key === Qt.Key_Home ? 0 : rows - 1)
-            } else if (event.key === Qt.Key_Up || event.key === Qt.Key_Down
-                       || event.key === Qt.Key_PageUp || event.key === Qt.Key_PageDown) {
-                const page = Math.max(1, Math.floor(height / form.rowHeight))
-                const step = event.key === Qt.Key_Up ? -1 : event.key === Qt.Key_Down ? 1
-                           : event.key === Qt.Key_PageUp ? -page : page
-                select(currentRow < 0 ? 0 : Math.max(0, Math.min(rows - 1, currentRow + step)))
-            } else if (!(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))
-                       && event.text.length && event.text.charCodeAt(0) >= 32) {
-                search(event.text.toLocaleLowerCase())
-            } else {
-                return
-            }
-            event.accepted = true
-        }
+        Keys.onPressed: event => navigation.handle(event)
 
         readonly property int hoveredRow: bodyHover.hovered
             ? cellAtPosition(Qt.point(bodyHover.point.position.x + contentX,

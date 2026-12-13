@@ -4,6 +4,7 @@ import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import DsEditor.Options
 import "qrc:/ui" as Controls
+import "qrc:/ui/ScreenGeometry.js" as Geometry
 
 FocusScope {
     id: form
@@ -43,20 +44,7 @@ FocusScope {
         if (!control)
             return
         scrollBars.stop()
-        const position = control.mapToItem(scroller.contentItem, 0, 0)
-        const y = position.y
-        if (y < scroller.contentY + 6)
-            scroller.contentY = Math.max(0, y - 6)
-        else if (y + control.height > scroller.contentY + scroller.height - 6)
-            scroller.contentY = Math.min(Math.max(0, scroller.contentHeight - scroller.height),
-                                        y + control.height - scroller.height + 6)
-        if (scroller.contentWidth > scroller.width) {
-            if (position.x < scroller.contentX + 6)
-                scroller.contentX = Math.max(0, position.x - 6)
-            else if (position.x + control.width > scroller.contentX + scroller.width - 6)
-                scroller.contentX = Math.min(scroller.contentWidth - scroller.width,
-                                             position.x + control.width - scroller.width + 6)
-        }
+        Geometry.revealControl(scroller, control, 6)
     }
     Connections {
         target: form.controller

@@ -5,19 +5,17 @@ import QtQuick.Controls.Basic as Basic
 import "MenuContents.js" as MenuContents
 import "ScreenGeometry.js" as Geometry
 
-Basic.Menu {
+ThemedMenu {
     id: menu
     required property Item strip
     required property QtObject presenter
     required property QtObject sourceMenu
     property int anchorIndex: -1
     readonly property bool topLevel: anchorIndex >= 0
-    property var openingPosition: null
     property bool prepared: false
     property bool keyboardNavigation: false
     property var spec: ({})
     readonly property point contentOrigin: Qt.point(leftPadding, topPadding)
-    popupType: Basic.Popup.Window
     cascade: true
     modal: false
     dim: false
@@ -47,10 +45,6 @@ Basic.Menu {
                                  (item, row) => { item.entry = row })
         }
         prepared = true
-    }
-    function openAt(anchor: Item, position: point) {
-        openingPosition = anchor.mapToGlobal(position)
-        popup(anchor, position)
     }
     function createRow(row) {
         return row.separator
@@ -143,11 +137,5 @@ Basic.Menu {
             menu.strip.adjacent(forward ? 1 : -1)
             event.accepted = true
         }
-    }
-    background: PopupSurface {
-        popup: menu
-        initialPosition: menu.openingPosition
-        color: Theme.surfacePopup
-        outline: Theme.controlBorderDefault
     }
 }

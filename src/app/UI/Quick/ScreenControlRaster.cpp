@@ -1,6 +1,7 @@
 #include "ScreenControlRaster.h"
 #include "DialogFocus.h"
 #include "FocusTapObserver.h"
+#include "FormStrokeRaster.h"
 #include "TextContextTarget.h"
 #include "UI/Utils/ScreenTextImage.h"
 #include "UI/Utils/QuickIconSource.h"
@@ -22,31 +23,22 @@
 #include <numbers>
 
 void registerScreenControls() {
-    static const int meter =
-        qmlRegisterType<LevelMeterItem>("DsEditor.Controls", 1, 0, "LevelMeterItem");
-    static const int label =
-        qmlRegisterType<ScreenLabelRaster>("DsEditor.Controls", 1, 0, "ScreenLabelRaster");
-    static const int shape =
-        qmlRegisterType<ScreenShapeRaster>("DsEditor.Controls", 1, 0, "ScreenShapeRaster");
-    static const int progress =
-        qmlRegisterType<ScreenProgressRaster>("DsEditor.Controls", 1, 0, "ScreenProgressRaster");
-    static const int textContextTarget =
-        qmlRegisterType<TextContextTarget>("DsEditor.Controls", 1, 0, "TextContextTarget");
-    static const int dialogFocus = qmlRegisterUncreatableType<DialogFocus>(
-        "DsEditor.Controls", 1, 0, "DialogFocus", QStringLiteral("Attached properties only"));
-    Q_UNUSED(dialogFocus)
-    static const int focusTapObserver =
-        qmlRegisterType<FocusTapObserver>("DsEditor.Controls", 1, 0, "FocusTapObserver");
-    static const int style =
-        qmlRegisterSingletonType<ScreenControlStyle>("DsEditor.Controls", 1, 0, "ScreenControlStyle",
-            [](QQmlEngine *, QJSEngine *) { return new ScreenControlStyle; });
-    Q_UNUSED(style)
-    Q_UNUSED(focusTapObserver)
-    Q_UNUSED(textContextTarget)
-    Q_UNUSED(progress)
-    Q_UNUSED(label)
-    Q_UNUSED(shape)
-    Q_UNUSED(meter)
+    static constexpr char uri[] = "DsEditor.Controls";
+    [[maybe_unused]] static const int types[] = {
+        qmlRegisterType<LevelMeterItem>(uri, 1, 0, "LevelMeterItem"),
+        qmlRegisterType<ScreenLabelRaster>(uri, 1, 0, "ScreenLabelRaster"),
+        qmlRegisterType<ScreenShapeRaster>(uri, 1, 0, "ScreenShapeRaster"),
+        qmlRegisterType<FormStrokeRaster>(uri, 1, 0, "FormStrokeRaster"),
+        qmlRegisterType<ScreenProgressRaster>(uri, 1, 0, "ScreenProgressRaster"),
+        qmlRegisterType<ContextMenuTarget>(uri, 1, 0, "ContextMenuTarget"),
+        qmlRegisterType<TextContextTarget>(uri, 1, 0, "TextContextTarget"),
+        qmlRegisterUncreatableType<DialogFocus>(uri, 1, 0, "DialogFocus",
+                                               QStringLiteral("Attached properties only")),
+        qmlRegisterType<FocusTapObserver>(uri, 1, 0, "FocusTapObserver"),
+        qmlRegisterSingletonType<ScreenControlStyle>(
+            uri, 1, 0, "ScreenControlStyle",
+            [](QQmlEngine *, QJSEngine *) { return new ScreenControlStyle; }),
+    };
 }
 Q_COREAPP_STARTUP_FUNCTION(registerScreenControls)
 

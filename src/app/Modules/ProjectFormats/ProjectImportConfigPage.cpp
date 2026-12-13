@@ -149,17 +149,6 @@ int ProjectImportConfigPage::trackDetailWidth(const QFont &font, const QString &
     return width;
 }
 
-int ProjectImportConfigPage::findTrack(const QString &prefix, int startRow) const {
-    const int count = rowCount();
-    const int start = qMax(0, startRow);
-    for (int offset = 0; offset < count; ++offset) {
-        const int row = (start + offset) % count;
-        if (m_trackNames.at(row).startsWith(prefix, Qt::CaseInsensitive))
-            return row;
-    }
-    return -1;
-}
-
 QString ProjectImportConfigPage::decodeTrackName(const QByteArray &name) const {
     return QString::fromUtf8(name);
 }

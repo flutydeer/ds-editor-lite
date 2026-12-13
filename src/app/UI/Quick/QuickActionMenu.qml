@@ -2,36 +2,17 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
-import DsEditor.Controls
 import "MenuContents.js" as MenuContents
 
-Basic.Menu {
+ThemedMenu {
     id: menu
     required property font controlFont
     property string accessibleTitle
     property Basic.Popup containingPopup
     property real measuredWidth: 114
-    property var openingPosition: null
     FontMetrics { id: measure; font: menu.controlFont }
     implicitWidth: measuredWidth + leftPadding + rightPadding
-    popupType: Basic.Popup.Window
-    padding: 6
     font: controlFont
-    background: PopupSurface {
-        popup: menu
-        initialPosition: menu.openingPosition
-        color: Theme.surfacePopup
-        outline: Theme.controlBorderDefault
-    }
-
-    function openBelow(anchor: Item) {
-        const point = PopupWindowStyle.below(anchor, Qt.size(width, height))
-        openAt(anchor, point)
-    }
-    function openAt(anchor: Item, point: point) {
-        openingPosition = anchor.mapToGlobal(point)
-        popup(anchor, point)
-    }
 
     function rowWidth(textWidth: real, hasChildren: bool, indicatorWidth: real): real {
         return 12 + (hasChildren ? 36 : 6) + Math.max(96, indicatorWidth + textWidth)

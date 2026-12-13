@@ -111,29 +111,26 @@ ColumnLayout {
                 if (event.key === Qt.Key_Escape && panel.dragRow >= 0)
                     event.accepted = true
             }
+            Ui.RowNavigation {
+                id: navigation
+                view: list
+                rowHeight: 32
+                startAtFirst: true
+                onNavigate: (next, modifiers) => {
+                    if ((modifiers & Qt.ControlModifier) && currentRow >= 0)
+                        panel.editor.moveRule(currentRow, next)
+                    else
+                        panel.editor.selectRule(next)
+                }
+            }
             Keys.onPressed: event => {
                 const row = panel.editor.currentRow
                 if (event.key === Qt.Key_Escape && panel.dragRow >= 0) {
                     panel.finishDrag(false)
-                } else if (event.key === Qt.Key_Up || event.key === Qt.Key_Down
-                           || event.key === Qt.Key_Home || event.key === Qt.Key_End
-                           || event.key === Qt.Key_PageUp || event.key === Qt.Key_PageDown) {
-                    if (!count)
-                        return
-                    const pageSize = Math.max(1, Math.floor(height / 32))
-                    const step = event.key === Qt.Key_Up ? -1
-                               : event.key === Qt.Key_Down ? 1
-                               : event.key === Qt.Key_PageUp ? -pageSize : pageSize
-                    const next = event.key === Qt.Key_Home ? 0
-                               : event.key === Qt.Key_End ? count - 1
-                               : row < 0 ? 0 : Math.max(0, Math.min(row + step, count - 1))
-                    if ((event.modifiers & Qt.ControlModifier) && row >= 0)
-                        panel.editor.moveRule(row, next)
-                    else
-                        panel.editor.selectRule(next)
                 } else if (event.key === Qt.Key_Space && row >= 0 && currentItem) {
                     panel.editor.setRuleEnabled(row, !currentItem.enabledRule)
                 } else {
+                    navigation.handle(event)
                     return
                 }
                 event.accepted = true

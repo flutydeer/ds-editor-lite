@@ -6,7 +6,6 @@
 #include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickIconProvider.h"
 #include <lite/GUI/Theme/ThemeManager.h>
-#include <QContextMenuEvent>
 #include <QGuiApplication>
 #include <QKeyEvent>
 #include <QQmlComponent>
@@ -89,17 +88,6 @@ bool TrackListView::routeWheel(QWheelEvent *event) {
     return true;
 }
 
-bool TrackListView::openContextMenu(bool keyboard, const QPointF &position) {
-    auto *root = rootObject();
-    const auto index = keyboard ? currentRow() : rowAt(position);
-    auto *track = trackAt(index);
-    if (!root || !track)
-        return false;
-    const auto point = keyboard ? rowRect(index).center() : position;
-    emit menuRequested(track, point);
-    return m_trackMenuVisible;
-}
-
 void TrackListView::restoreSingerFocus(QQuickItem *opener) {
     const auto source = m_presentationWindow;
     const QPointer<QQuickItem> returnTo(opener);
@@ -146,19 +134,6 @@ bool TrackListView::eventFilter(QObject *watched, QEvent *event) {
                                wheel->pointingDevice());
             routed.setTimestamp(wheel->timestamp());
             if (routeWheel(&routed)) {
-                event->accept();
-                return true;
-            }
-            break;
-        }
-        case QEvent::ContextMenu: {
-            const auto *menu = static_cast<QContextMenuEvent *>(event);
-            const bool keyboard = menu->reason() == QContextMenuEvent::Keyboard;
-            const auto point = root->mapFromScene(menu->pos());
-            auto *focused = m_presentationWindow->activeFocusItem();
-            const bool targetsList = keyboard ? (focused == root || root->isAncestorOf(focused))
-                                              : root->contains(point);
-            if (targetsList && openContextMenu(keyboard, point)) {
                 event->accept();
                 return true;
             }

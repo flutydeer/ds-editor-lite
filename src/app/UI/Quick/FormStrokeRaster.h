@@ -2,7 +2,7 @@
 
 #include <QQuickPaintedItem>
 
-class SettingsControlStroke : public QQuickPaintedItem {
+class FormStrokeRaster : public QQuickPaintedItem {
     Q_OBJECT
     Q_PROPERTY(Kind kind MEMBER m_kind NOTIFY inkChanged)
     Q_PROPERTY(QColor inactive MEMBER m_inactive NOTIFY inkChanged)
@@ -17,7 +17,7 @@ class SettingsControlStroke : public QQuickPaintedItem {
 public:
     enum Kind { Divider, Switch, Slider };
     Q_ENUM(Kind)
-    explicit SettingsControlStroke(QQuickItem *parent = nullptr);
+    explicit FormStrokeRaster(QQuickItem *parent = nullptr);
     void paint(QPainter *painter) override;
 
 signals:

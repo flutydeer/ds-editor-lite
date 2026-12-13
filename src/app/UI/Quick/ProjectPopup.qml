@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import "qrc:/ui/EditorIcons.js" as Icons
+import "ScreenGeometry.js" as Geometry
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import DsEditor.Controls
@@ -40,19 +41,14 @@ FocusScope {
         moreMenu.opener = anchor
         moreMenu.selectFirst = keyboard
         anchor.forceActiveFocus(Qt.PopupFocusReason)
-        moreMenu.popup(anchor, PopupWindowStyle.below(anchor, Qt.size(moreMenu.width, moreMenu.height)))
+        moreMenu.openBelow(anchor)
     }
 
     function focusControl(item: Item, reason: int) {
         if (item) {
             item.forceActiveFocus(reason)
-            const location = recentList.contentItem.mapFromItem(item, 0, 0)
-            if (location.y >= 0) {
-                const maxY = Math.max(0, recentList.contentHeight - recentList.height)
-                const bottom = location.y + item.height
-                recentList.contentY = Math.max(0, Math.min(maxY, location.y < recentList.contentY
-                    ? location.y : Math.max(recentList.contentY, bottom - recentList.height)))
-            }
+            if (item !== newProject && item !== openProject)
+                Geometry.revealControl(recentList, item)
         }
     }
 
@@ -283,7 +279,7 @@ FocusScope {
         }
     }
 
-    Basic.Menu {
+    ThemedMenu {
         id: moreMenu
         objectName: "filePopupMoreMenu"
         title: qsTr("Recent Projects")
@@ -291,10 +287,8 @@ FocusScope {
         property bool targetIsCurrent: false
         property Item opener
         property bool selectFirst: false
-        popupType: Basic.Popup.Window
         closePolicy: Basic.Popup.CloseOnEscape | Basic.Popup.CloseOnPressOutside
         focus: true
-        padding: 6
         width: Math.max(reveal.implicitWidth, remove.implicitWidth) + leftPadding + rightPadding
         contentItem: ListView {
             id: entries
@@ -303,11 +297,6 @@ FocusScope {
             currentIndex: moreMenu.currentIndex
             interactive: false
             keyNavigationEnabled: false
-        }
-        background: PopupSurface {
-            popup: moreMenu
-            color: Theme.surfacePopup
-            outline: Theme.controlBorderDefault
         }
         onOpened: {
             if (selectFirst)

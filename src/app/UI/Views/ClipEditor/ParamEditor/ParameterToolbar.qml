@@ -57,27 +57,17 @@ Item {
         }
     }
 
-    component Selector: Basic.ComboBox {
+    component Selector: ChoiceControl {
         id: control
         Window.onWindowChanged: if (popup.visible) popup.close()
         required property string title
+        originRoot: strip
+        rootOrigin: strip.windowOrigin
         height: 24
         leftPadding: 8
-        rightPadding: 28
-        topPadding: 0
-        bottomPadding: 0
         font: strip.controller.controlFont
-        hoverEnabled: true
         wheelEnabled: true
         Accessible.name: title
-        Keys.forwardTo: [navigation]
-        ChoiceNavigation {
-            id: navigation
-            popupVisible: control.popup.visible
-            popupContent: options
-            currentIndex: control.currentIndex
-            highlightedIndex: control.highlightedIndex
-        }
         background: Rectangle {
             color: "transparent"
             border.color: control.visualFocus ? Theme.accentDefault : "transparent"
@@ -100,25 +90,16 @@ Item {
             glyph: "chevron_down_16_regular"
             iconSource: Icons.svg
         }
-        delegate: Basic.ItemDelegate {
+        delegate: ChoiceOption {
             id: option
-            required property int index
-            required property string modelData
+            selector: control
             readonly property Item surfaceRoot: Window.window ? Window.window.contentItem : null
-            readonly property bool selected: index === navigation.displayedIndex
-            readonly property bool pointerOver: pointer.hovered
-            readonly property color fill: selected ? Theme.selectionFill
-                                         : pointerOver ? Theme.controlFillHover
-                                         : "transparent"
-            width: ListView.view.width
+            pointerOver: pointer.hovered
             height: strip.controller.choiceMetrics.rowHeight
             leftPadding: strip.controller.choiceMetrics.labelInset
-            rightPadding: strip.controller.choiceMetrics.labelInset
             topPadding: strip.controller.optionTextTop
             bottomPadding: 4
-            highlighted: control.highlightedIndex === index
             hoverEnabled: false
-            text: modelData
             HoverHandler { id: pointer }
             contentItem: ScreenLabel {
                 text: option.text
@@ -127,9 +108,8 @@ Item {
                 backgroundColor: Qt.tint(Theme.surfacePopup, option.fill)
                 originRoot: option.surfaceRoot
                 rootOrigin: Qt.point(0, 0)
-                color: option.selected
-                       ? Theme.accentDefault : option.pointerOver
-                       ? Theme.textEmphasis : Theme.textPrimary
+                color: !option.selected && option.pointerOver
+                       ? Theme.textEmphasis : option.foreground
             }
             background: ScreenControlShape {
                 originRoot: option.surfaceRoot
@@ -165,19 +145,12 @@ Item {
                 function onMetricsChanged() { choices.place() }
                 function onPopupStyleChanged() { choices.place() }
             }
-            contentItem: ListView {
+            contentItem: ChoiceList {
                 id: options
+                selector: control
                 Window.onWindowChanged: strip.controller.bindPopupWindow(options)
-                clip: true
-                implicitHeight: contentHeight
-                model: control.popup.visible ? control.delegateModel : null
-                currentIndex: control.highlightedIndex
                 highlightRangeMode: ListView.ApplyRange
                 boundsBehavior: Flickable.StopAtBounds
-                ViewportOverlayBar {
-                    viewport: options
-                    geometryHost: options.parent
-                }
             }
             background: ScreenControlShape {
                 id: surface

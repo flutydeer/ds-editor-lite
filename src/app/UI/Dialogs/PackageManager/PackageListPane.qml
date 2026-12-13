@@ -123,23 +123,13 @@ FocusScope {
 
         onCurrentIndexChanged: if (currentIndex >= 0) positionViewAtIndex(currentIndex, ListView.Contain)
 
-        Keys.onPressed: event => {
-            if (!count)
-                return
-            let row = pane.controller.currentPackageRow
-            const pageSize = Math.max(1, Math.floor(height / pane.rowHeight))
-            switch (event.key) {
-            case Qt.Key_Up: row = Math.max(0, row - 1); break
-            case Qt.Key_Down: row = Math.min(count - 1, row + 1); break
-            case Qt.Key_PageUp: row = Math.max(0, row - pageSize); break
-            case Qt.Key_PageDown: row = Math.min(count - 1, row + pageSize); break
-            case Qt.Key_Home: row = 0; break
-            case Qt.Key_End: row = count - 1; break
-            default: return
-            }
-            pane.controller.selectPackage(row)
-            event.accepted = true
+        Ui.RowNavigation {
+            id: navigation
+            view: list
+            rowHeight: pane.rowHeight
+            onNavigate: row => pane.controller.selectPackage(row)
         }
+        Keys.onPressed: event => navigation.handle(event)
 
         delegate: Item {
             id: row

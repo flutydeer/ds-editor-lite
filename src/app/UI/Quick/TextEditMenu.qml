@@ -4,7 +4,7 @@ import DsEditor.Controls
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 
-Basic.Menu {
+ThemedMenu {
     id: menu
     required property Item editor
     required property TextContextTarget commandTarget
@@ -17,18 +17,12 @@ Basic.Menu {
     objectName: editor.objectName + "EditMenu"
     popupType: Qt.platform.pluginName === "wayland" ? Basic.Popup.Item : Basic.Popup.Window
     font: editor.font
-    padding: 6
     onAboutToShow: commandSelected = false
     implicitWidth: {
         let widest = 114
         for (let index = 0; index < count; ++index)
             widest = Math.max(widest, itemAt(index).implicitWidth)
         return widest + leftPadding + rightPadding
-    }
-    background: PopupSurface {
-        popup: menu
-        color: Theme.surfacePopup
-        outline: Theme.controlBorderDefault
     }
     component Entry: QuickMenuChoice {
         id: entry

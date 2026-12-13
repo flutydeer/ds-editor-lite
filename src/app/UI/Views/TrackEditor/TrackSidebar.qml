@@ -32,25 +32,26 @@ Item {
         rows.positionViewAtIndex(index, ListView.Contain)
         tracks.scrollOffset = rows.contentY
     }
-    Keys.onPressed: event => {
-        if (event.key === Qt.Key_Home || event.key === Qt.Key_End) {
-            revealRow(event.key === Qt.Key_Home ? 0 : tracks.trackCount - 1)
-            event.accepted = true
-        } else if (event.key === Qt.Key_PageUp || event.key === Qt.Key_PageDown) {
-            const count = Math.max(1, Math.floor(height / tracks.rowHeight))
-            revealRow(Math.max(0, Math.min(tracks.trackCount - 1, tracks.currentRow
-                      + (event.key === Qt.Key_PageDown ? count : -count))))
-            event.accepted = true
-        } else if (event.key === Qt.Key_Up || event.key === Qt.Key_Down) {
-            revealRow(Math.max(0, Math.min(tracks.trackCount - 1,
-                      tracks.currentRow + (event.key === Qt.Key_Down ? 1 : -1))))
-            event.accepted = true
-        } else if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && (event.modifiers & Qt.ShiftModifier))) {
-            const row = tracks.trackAt(tracks.currentRow)
-            if (row) {
-                menus.openTrackMenu(row, Qt.point(24, tracks.rowRect(tracks.currentRow).y + 20))
-                event.accepted = true
-            }
+    RowNavigation {
+        id: navigation
+        view: rows
+        currentRow: sidebar.tracks.currentRow
+        rowHeight: sidebar.tracks.rowHeight
+        onNavigate: row => sidebar.revealRow(row)
+    }
+    Keys.onPressed: event => navigation.handle(event)
+
+    ContextMenuTarget {
+        target: sidebar
+        onRequested: position => {
+            const index = sidebar.tracks.rowAt(position)
+            menus.openTrackMenu(sidebar.tracks.trackAt(index), position)
+        }
+        onKeyboardRequested: {
+            const index = sidebar.tracks.currentRow
+            const rect = sidebar.tracks.rowRect(index)
+            menus.openTrackMenu(sidebar.tracks.trackAt(index),
+                                Qt.point(rect.x + rect.width / 2, rect.y + rect.height / 2))
         }
     }
 
@@ -132,10 +133,6 @@ Item {
             TapHandler {
                 gesturePolicy: TapHandler.DragThreshold
                 onTapped: { sidebar.tracks.currentRow = row.index; sidebar.forceActiveFocus(Qt.MouseFocusReason) }
-            }
-            TapHandler {
-                acceptedButtons: Qt.RightButton
-                onTapped: eventPoint => menus.openTrackMenu(row.track, row.mapToItem(sidebar, eventPoint.position))
             }
             ScreenControlShape {
                 x: 1

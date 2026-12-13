@@ -3,9 +3,8 @@ import QtQuick
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import DsEditor.Controls
-import DsEditor.Options
 import ".."
-import "../options"
+import "qrc:/ui/ScreenGeometry.js" as Geometry
 
 ExportForm {
     id: page
@@ -22,15 +21,7 @@ ExportForm {
                         italic: controlFont.italic})
     }
     function reveal(control) {
-        const local = control.mapToItem(scroller.contentItem, 0, 0)
-        if (local.x < scroller.contentX) scroller.contentX = Math.max(0, local.x - 6)
-        else if (local.x + control.width > scroller.contentX + scroller.width)
-            scroller.contentX = Math.min(Math.max(0, scroller.contentWidth - scroller.width),
-                                         local.x + control.width - scroller.width + 6)
-        if (local.y < scroller.contentY) scroller.contentY = Math.max(0, local.y - 6)
-        else if (local.y + control.height > scroller.contentY + scroller.height)
-            scroller.contentY = Math.min(Math.max(0, scroller.contentHeight - scroller.height),
-                                         local.y + control.height - scroller.height + 6)
+        Geometry.revealControl(scroller, control, 6, 0)
     }
     component Card: ExportCard { form: page }
     component Entry: ExportRow { form: page }
@@ -78,40 +69,15 @@ ExportForm {
         Entry {
             label: qsTranslate("Audio::Internal::AudioExportDialog", "Enable m&ute/solo")
             onMnemonicActivated: muteSolo.click()
-            control: Basic.Switch {
+            control: ThemedSwitch {
                 id: muteSolo
                 objectName: "audioExportMuteSolo"
-                implicitWidth: 40; implicitHeight: 28
-                padding: 0
-                hoverEnabled: true
+                form: page
+                animationScale: page.dialog.motionScale
                 checked: page.editor.mix.muteSolo
                 Accessible.name: qsTranslate("Audio::Internal::AudioExportDialog", "Enable m&ute/solo").replace("&", "")
                 onClicked: page.editor.setMuteSolo(checked)
                 onActiveFocusChanged: if (activeFocus) page.reveal(this)
-                indicator: SettingsStroke {
-                    width: 40; height: 28
-                    form: page; kind: SettingsControlStroke.Switch
-                    inactive: Theme.switchTrackOff
-                    active: Theme.switchTrackOn
-                    thumb: Theme.switchThumbOff
-                    thumbOn: Theme.switchThumbOn
-                    position: muteSolo.visualPosition
-                    thumbScale: muteSolo.pressed ? 0.85 : muteSolo.hovered ? 1.25 : 1
-                    Behavior on position {
-                        NumberAnimation { duration: Math.round(1.6 * page.motionDuration); easing.type: Easing.OutBack }
-                    }
-                    Behavior on thumbScale {
-                        NumberAnimation { duration: Math.round(0.8 * page.motionDuration); easing.type: Easing.OutCubic }
-                    }
-                    Rectangle {
-                        anchors.fill: parent; anchors.margins: 2
-                        color: "transparent"; border.width: 1; radius: 6
-                        border.color: Theme.controlBorderFocus
-                        visible: muteSolo.visualFocus
-                    }
-                }
-                contentItem: null
-                background: null
             }
         }
         Entry {

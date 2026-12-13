@@ -308,34 +308,30 @@ Rectangle {
                     event.accepted = true
                 }
             }
+            RowNavigation {
+                id: navigation
+                view: table
+                rowCount: table.rows
+                currentRow: table.currentRow
+                rowHeight: viewer.rowExtent
+                onNavigate: (next, modifiers) => {
+                    if ((modifiers & Qt.ControlModifier) && !(modifiers & Qt.ShiftModifier))
+                        viewer.selection.setCurrentIndex(table.index(next, 0),
+                                                         ItemSelectionModel.NoUpdate)
+                    else
+                        viewer.controller.selectRow(next, modifiers)
+                    if (scroll.travel > 0)
+                        table.positionViewAtRow(next, TableView.Contain)
+                    Qt.callLater(() => follow.checked = table.atYEnd)
+                }
+            }
             Keys.onPressed: (event) => {
                 if (event.matches(StandardKey.SelectAll)) {
                     viewer.controller.selectAllRows()
                     event.accepted = true
-                    return
+                } else {
+                    navigation.handle(event)
                 }
-                const page = Math.max(1, Math.floor(height / viewer.rowExtent))
-                let next = currentRow
-                switch (event.key) {
-                    case Qt.Key_Up: --next; break
-                    case Qt.Key_Down: ++next; break
-                    case Qt.Key_PageUp: next -= page; break
-                    case Qt.Key_PageDown: next += page; break
-                    case Qt.Key_Home: next = 0; break
-                    case Qt.Key_End: next = rows - 1; break
-                    default: return
-                }
-                if (rows) {
-                    next = Math.max(0, Math.min(next, rows - 1))
-                    if ((event.modifiers & Qt.ControlModifier) && !(event.modifiers & Qt.ShiftModifier))
-                        viewer.selection.setCurrentIndex(index(next, 0), ItemSelectionModel.NoUpdate)
-                    else
-                        viewer.controller.selectRow(next, event.modifiers)
-                    if (scroll.travel > 0)
-                        positionViewAtRow(next, TableView.Contain)
-                    Qt.callLater(() => follow.checked = atYEnd)
-                }
-                event.accepted = true
             }
             delegate: Rectangle {
                 id: cell

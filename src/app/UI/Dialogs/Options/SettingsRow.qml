@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import DsEditor.Options
 import DsEditor.Theme
 import "qrc:/ui" as Controls
 
@@ -16,16 +15,9 @@ Column {
         ? 0 : title.implicitWidth + row.settingsForm.labelSpacing
     readonly property real minimumWidth: shown ? labelWidth + control.minimumWidth : 0
     visible: shown
-    Item {
-        width: parent.width
+    Controls.FormDivider {
+        form: row.settingsForm
         visible: row.index > 0
-        height: visible ? 8 : 0
-        SettingsStroke {
-            anchors.fill: parent
-            form: row.settingsForm
-            kind: SettingsControlStroke.Divider
-            inactive: Theme.borderSubtle
-        }
     }
     Item {
         id: entry

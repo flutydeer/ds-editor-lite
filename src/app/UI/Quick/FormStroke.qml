@@ -1,6 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import DsEditor.Options
+import DsEditor.Controls
 import "qrc:/ui/ScreenGeometry.js" as Geometry
 
 Item {
@@ -15,7 +15,7 @@ Item {
     property alias position: ink.position
     property alias startPosition: ink.startPosition
     property alias thumbScale: ink.thumbScale
-    SettingsControlStroke {
+    FormStrokeRaster {
         id: ink
         readonly property point nominal: Geometry.screenOrigin(bounds, bounds.form, bounds.form.screenOrigin)
         readonly property point snap: Geometry.snapOffset(nominal, bounds.form.screenOrigin, Screen.devicePixelRatio)

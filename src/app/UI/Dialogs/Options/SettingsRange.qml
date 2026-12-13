@@ -4,7 +4,6 @@ import DsEditor.Controls
 import "qrc:/ui/EditorIcons.js" as Icons
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
-import DsEditor.Options
 import "qrc:/ui" as Controls
 
 Item {
@@ -106,11 +105,11 @@ Item {
                 }
             }
         }
-        background: SettingsStroke {
+        background: Controls.FormStroke {
             x: 0; y: 0
             width: slider.width; height: slider.height
             form: range.form
-            kind: SettingsControlStroke.Slider
+            kind: FormStrokeRaster.Slider
             inactive: slider.trackInactiveColor
             active: Theme.sliderTrackActive
             thumb: Theme.sliderThumbFill

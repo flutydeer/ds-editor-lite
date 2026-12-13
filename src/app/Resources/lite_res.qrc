@@ -5,7 +5,9 @@
         <file alias="ui/packages/PackageDetailsPane.qml">../UI/Dialogs/PackageManager/PackageDetailsPane.qml</file>
         <file alias="ui/ViewportOverlayBar.qml">../UI/Quick/ViewportOverlayBar.qml</file>
         <file alias="ui/ScrollableViewport.qml">../UI/Quick/ScrollableViewport.qml</file>
-        <file alias="ui/options/SettingsStroke.qml">../UI/Dialogs/Options/SettingsStroke.qml</file>
+        <file alias="ui/FormStroke.qml">../UI/Quick/FormStroke.qml</file>
+        <file alias="ui/FormDivider.qml">../UI/Quick/FormDivider.qml</file>
+        <file alias="ui/ThemedSwitch.qml">../UI/Quick/ThemedSwitch.qml</file>
         <file alias="ui/TransportBar.qml">../UI/Quick/TransportBar.qml</file>
         <file alias="ui/TransportReadout.qml">../UI/Quick/TransportReadout.qml</file>
         <file alias="ui/TransportTimecode.qml">../UI/Quick/TransportTimecode.qml</file>
@@ -52,6 +54,7 @@
         <file alias="ui/TrackSidebarMenus.qml">../UI/Views/TrackEditor/TrackSidebarMenus.qml</file>
         <file alias="ui/TrackDragPreview.qml">../UI/Views/TrackEditor/TrackDragPreview.qml</file>
         <file alias="ui/QuickActionMenu.qml">../UI/Quick/QuickActionMenu.qml</file>
+        <file alias="ui/ThemedMenu.qml">../UI/Quick/ThemedMenu.qml</file>
         <file alias="ui/QuickMenuChoice.qml">../UI/Quick/QuickMenuChoice.qml</file>
         <file alias="ui/PopupSurface.qml">../UI/Quick/PopupSurface.qml</file>
         <file alias="ui/EditorScrollBar.qml">../UI/Quick/EditorScrollBar.qml</file>
@@ -125,6 +128,11 @@
         <file alias="ui/TextEditMenu.qml">../UI/Quick/TextEditMenu.qml</file>
         <file alias="ui/ThemedChoice.qml">../UI/Quick/ThemedChoice.qml</file>
         <file alias="ui/ChoiceNavigation.qml">../UI/Quick/ChoiceNavigation.qml</file>
+        <file alias="ui/ChoiceControl.qml">../UI/Quick/ChoiceControl.qml</file>
+        <file alias="ui/ChoiceList.qml">../UI/Quick/ChoiceList.qml</file>
+        <file alias="ui/ChoiceOption.qml">../UI/Quick/ChoiceOption.qml</file>
+        <file alias="ui/RowNavigation.qml">../UI/Quick/RowNavigation.qml</file>
+        <file alias="ui/RowSearch.qml">../UI/Quick/RowSearch.qml</file>
         <file alias="ui/ParameterTextButton.qml">../UI/Views/ClipEditor/ParamEditor/ParameterTextButton.qml</file>
         <file alias="ui/ParameterEmptyState.qml">../UI/Views/ClipEditor/ParamEditor/ParameterEmptyState.qml</file>
         <file alias="ui/ParameterEditorPane.qml">../UI/Views/ClipEditor/ParamEditor/ParameterEditorPane.qml</file>

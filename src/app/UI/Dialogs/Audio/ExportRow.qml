@@ -1,9 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import DsEditor.Theme
-import DsEditor.Options
 import ".."
-import "../options"
 
 Item {
     id: row
@@ -16,18 +14,15 @@ Item {
     property bool divider: true
     property bool expand: false
     property int gap: 40
-    readonly property real line: divider ? 8 : 0
+    readonly property real line: divider ? separator.height : 0
     readonly property real contentHeight: Math.max(control.implicitHeight,
                                                     title.implicitHeight + (help.visible ? 2 + help.implicitHeight : 0))
     width: parent.width
     implicitWidth: title.implicitWidth + gap + control.implicitWidth + 6
     implicitHeight: line + 6 + contentHeight
-    SettingsStroke {
-        width: parent.width
-        height: 8
+    FormDivider {
+        id: separator
         form: row.form
-        kind: SettingsControlStroke.Divider
-        inactive: Theme.borderSubtle
         visible: row.divider
     }
     ScreenLabel {

@@ -106,7 +106,6 @@ Item {
         Accessible.role: Accessible.List
         Accessible.name: table.importForm.midi ? qsTranslate("MidiConfigPage", "Track Selector")
                                          : qsTranslate("DspxConfigPage", "Track Selector")
-        property string searchPrefix
 
         function select(row: int) {
             if (row < 0 || row >= count)
@@ -115,39 +114,17 @@ Item {
             positionViewAtIndex(row, ListView.Contain)
         }
 
-        Timer {
-            id: searchTimeout
-            interval: Qt.styleHints.keyboardInputInterval
-            onTriggered: list.searchPrefix = ""
+        RowNavigation {
+            id: navigation
+            view: list
+            rowHeight: table.rowHeight
+            startAtFirst: true
+            search: RowSearch { model: list.model }
+            onNavigate: row => list.select(row)
         }
 
-        function search(text: string) {
-            const repeated = searchPrefix.length === 1 && searchPrefix === text
-            const start = Math.max(0, currentIndex + (searchPrefix.length && !repeated ? 0 : 1))
-            searchPrefix = repeated ? text : searchPrefix + text
-            searchTimeout.restart()
-            select(table.importForm.controller.findTrack(searchPrefix, start))
-        }
-
-        Keys.onPressed: event => {
-            if (event.key === Qt.Key_Space) {
-                table.importForm.controller.toggleTrack(currentIndex)
-            } else if (event.key === Qt.Key_Home || event.key === Qt.Key_End) {
-                select(event.key === Qt.Key_Home ? 0 : count - 1)
-            } else if (event.key === Qt.Key_Up || event.key === Qt.Key_Down
-                       || event.key === Qt.Key_PageUp || event.key === Qt.Key_PageDown) {
-                const page = Math.max(1, Math.floor(height / table.rowHeight))
-                const step = event.key === Qt.Key_Up ? -1 : event.key === Qt.Key_Down ? 1
-                           : event.key === Qt.Key_PageUp ? -page : page
-                select(currentIndex < 0 ? 0 : Math.max(0, Math.min(count - 1, currentIndex + step)))
-            } else if (!(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))
-                       && event.text.length && event.text.charCodeAt(0) >= 32) {
-                search(event.text.toLocaleLowerCase())
-            } else {
-                return
-            }
-            event.accepted = true
-        }
+        Keys.onSpacePressed: table.importForm.controller.toggleTrack(currentIndex)
+        Keys.onPressed: event => navigation.handle(event)
 
         delegate: Rectangle {
             id: row

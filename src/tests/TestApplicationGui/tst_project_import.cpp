@@ -112,15 +112,15 @@ namespace {
 
         tracks->forceActiveFocus(Qt::TabFocusReason);
         QTRY_VERIFY(tracks->hasActiveFocus());
-        QTest::keyClick(&dialog, Qt::Key_End);
+        QTest::keyClick(&dialog, Qt::Key_I);
         QQuickItem *selected = nullptr;
         QTRY_VERIFY(selected = TestSupport::findQuickItem(tracks, [](const QQuickItem *item) {
             return item->property("trackName").toString() == QStringLiteral("Imported lead");
         }));
+        const auto trackIndex = selected->property("index").toInt();
+        QCOMPARE(tracks->property("currentIndex").toInt(), trackIndex);
         clickImportControl(dialog, selected);
         QTRY_VERIFY(tracks->hasActiveFocus());
-        const auto trackIndex = selected->property("index").toInt();
-        QTRY_COMPARE(tracks->property("currentIndex").toInt(), trackIndex);
         QTest::keyClick(&dialog, Qt::Key_Space);
         QCOMPARE(page->selectedTracks(), QList<int>{trackIndex});
         QCOMPARE(all->property("checkState").toInt(), int(Qt::PartiallyChecked));

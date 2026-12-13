@@ -5,14 +5,9 @@ import QtQuick.Controls.Basic as Basic
 import DsEditor.Controls
 import "ScreenGeometry.js" as Geometry
 
-Basic.ComboBox {
+ChoiceControl {
     id: choice
-    required property Item originRoot
-    property point rootOrigin: Qt.point(0, 0)
-    property color underlyingColor: Theme.surfacePanel
     property bool showIndicator: true
-    property int excludedIndex: -1
-    property string enabledRole
     property alias popupType: choicePopup.popupType
     readonly property var optionMetrics: PopupWindowStyle.choiceMetrics(font, displayText)
     property real maximumPopupHeight: Math.max(32, (originRoot?.height ?? 0) - height - 24)
@@ -24,28 +19,12 @@ Basic.ComboBox {
         return Math.max(0, y - choicePopup.topMargin,
                         content.height - y - choice.height - choicePopup.bottomMargin)
     }
-    readonly property color fill: !enabled ? Theme.controlFillDisabled
-                                                  : hovered ? Theme.controlFillHover : Theme.controlFillDefault
-    implicitHeight: 28
     implicitWidth: Math.ceil(implicitContentWidth) + 46
     implicitContentWidthPolicy: Basic.ComboBox.WidestTextWhenCompleted
-    hoverEnabled: true
-    leftPadding: 9
-    rightPadding: 28
-    topPadding: 0
-    bottomPadding: 0
-    Keys.forwardTo: [navigation]
-    ChoiceNavigation {
-        id: navigation
-        popupVisible: choice.popup?.visible ?? false
-        popupContent: choice.popup?.contentItem ?? null
-        currentIndex: choice.currentIndex
-        highlightedIndex: choice.highlightedIndex
-    }
     contentItem: ScreenLabel {
         text: choice.displayText
         font: choice.font
-        color: choice.enabled ? Theme.controlForegroundDefault : Theme.controlForegroundDisabled
+        color: choice.foreground
         originRoot: choice.originRoot
         rootOrigin: choice.rootOrigin
         clipGlyphs: true
@@ -63,42 +42,17 @@ Basic.ComboBox {
         tint: Theme.controlForegroundDefault
         nativeSvg: true
     }
-    background: ScreenControlShape {
-        radius: 4
-        fill: choice.fill
-        stroke: choice.visualFocus ? Theme.accentDefault : Theme.controlBorderDefault
-        originRoot: choice.originRoot
-        rootOrigin: choice.rootOrigin
-    }
-    delegate: Basic.ItemDelegate {
+    delegate: ChoiceOption {
         id: option
-        required property int index
-        required property var modelData
-        readonly property bool selected: index === navigation.displayedIndex
-        readonly property color fill: selected ? Theme.selectionFill
-                                      : enabled && hovered
-                                      ? Theme.controlFillHover : "transparent"
-        width: choice.popup.availableWidth
+        selector: choice
         height: choice.optionMetrics.rowHeight
         leftPadding: choice.optionMetrics.labelInset
-        rightPadding: leftPadding
-        text: choice.textRole ? modelData[choice.textRole] : modelData
-        enabled: index !== choice.excludedIndex && (!choice.enabledRole || modelData[choice.enabledRole])
-        hoverEnabled: true
-        font: choice.font
-        highlighted: choice.highlightedIndex === index
         contentItem: Text {
-            id: optionLabel
             text: option.text
             font: option.font
-            color: !option.enabled ? Theme.controlForegroundDisabled
-                                 : option.selected ? Theme.accentDefault : Theme.textPrimary
+            color: option.foreground
             verticalAlignment: Text.AlignVCenter
             renderType: Text.NativeRendering
-        }
-        background: Rectangle {
-            color: option.fill
-            radius: 4
         }
     }
     popup: Basic.Popup {
@@ -134,17 +88,6 @@ Basic.ComboBox {
             color: Theme.surfacePopup
             outline: Theme.controlBorderDefault
         }
-        contentItem: ListView {
-            id: options
-            clip: true
-            implicitHeight: contentHeight
-            model: choice.popup.visible ? choice.delegateModel : null
-            currentIndex: choice.highlightedIndex
-            highlightMoveDuration: 0
-            ViewportOverlayBar {
-                viewport: options
-                geometryHost: options.parent
-            }
-        }
+        contentItem: ChoiceList { selector: choice; highlightMoveDuration: 0 }
     }
 }

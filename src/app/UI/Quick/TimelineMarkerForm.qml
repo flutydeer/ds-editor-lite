@@ -110,7 +110,7 @@ Item {
                 if (denominatorMenu.visible) denominatorMenu.close()
                 else {
                     denominator.forceActiveFocus(Qt.PopupFocusReason)
-                    denominatorMenu.popup(denominator, PopupWindowStyle.below(denominator, Qt.size(denominatorMenu.width, denominatorMenu.height)))
+                    denominatorMenu.openBelow(denominator)
                     denominatorMenu.currentIndex = denominator.currentIndex
                 }
             }
@@ -130,19 +130,13 @@ Item {
                 currentIndex: denominator.currentIndex
                 highlightedIndex: denominatorMenu.currentIndex
             }
-            Basic.Menu {
+            ThemedMenu {
                 id: denominatorMenu
                 objectName: "denominatorMenu"
-                popupType: Basic.Popup.Window
                 width: denominator.width
                 padding: 4
                 font: denominator.font
                 palette.window: Theme.surfacePopup
-                background: PopupSurface {
-                    popup: denominatorMenu
-                    color: Theme.surfacePopup
-                    outline: Theme.controlBorderDefault
-                }
                 Instantiator {
                     model: denominator.model
                     delegate: Basic.MenuItem {

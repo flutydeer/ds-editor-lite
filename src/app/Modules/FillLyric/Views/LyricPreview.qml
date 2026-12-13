@@ -77,17 +77,14 @@ FocusScope {
                 onPressed: event => {
                     gridViewport.forceActiveFocus(Qt.MouseFocusReason)
                     root.editor.press(Qt.point(event.x, event.y), event.button, event.modifiers)
+                    // A right-button grab suppresses Quick's press-triggered context menu event.
+                    if (event.button === Qt.RightButton)
+                        event.accepted = false
                 }
                 onPositionChanged: event => root.editor.movePointer(Qt.point(event.x, event.y), event.buttons, event.modifiers)
                 onExited: root.editor.clearHover()
-                onReleased: event => {
-                    const point = Qt.point(event.x, event.y)
-                    root.editor.release(point, event.button, event.modifiers)
-                }
-                onClicked: event => {
-                    if (event.button === Qt.RightButton)
-                        Qt.callLater(root.openMenu, Qt.point(event.x, event.y))
-                }
+                onReleased: event => root.editor.release(Qt.point(event.x, event.y),
+                                                         event.button, event.modifiers)
                 onDoubleClicked: event => {
                     if (event.button === Qt.LeftButton)
                         root.editor.editAt(Qt.point(event.x, event.y))
@@ -97,13 +94,13 @@ FocusScope {
                     onLongPressed: root.openMenu(point.position)
                 }
             }
+            ContextMenuTarget {
+                target: gridViewport
+                onRequested: position => root.openMenu(position)
+                onKeyboardRequested: root.openMenu(root.editor.menuPosition())
+            }
             Keys.onPressed: event => {
-                if (event.key === Qt.Key_Menu || (event.key === Qt.Key_F10 && event.modifiers & Qt.ShiftModifier)) {
-                    root.openMenu(root.editor.menuPosition())
-                    event.accepted = true
-                } else {
-                    event.accepted = root.editor.keyPressed(event.key, event.modifiers)
-                }
+                event.accepted = root.editor.keyPressed(event.key, event.modifiers)
             }
         }
         Ui.ScrollAreaBar {
@@ -127,10 +124,12 @@ FocusScope {
         color: Theme.textPrimary; backgroundColor: root.surface
     }
     function openMenu(point) {
+        if (menu.visible)
+            return
         const entries = root.editor.menuAt(point)
         if (entries.length) {
             menu.setEntries(entries)
-            menu.popup(gridViewport, point)
+            menu.openAt(gridViewport, point)
         }
     }
     Ui.QuickActionMenu {

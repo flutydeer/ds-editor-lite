@@ -71,18 +71,14 @@ FocusScope {
                     height: 32
                     Accessible.role: Accessible.ListItem
                     Accessible.name: model.phoneName || qsTranslate("PhonemeEditorDialog", "Phoneme")
-                    function openMenu(position: point) {
-                        if (!rowMenu.visible) {
-                            rowMenu.phoneIndex = index
-                            rowMenu.popup(phone, position)
-                        }
-                    }
-                    Basic.ContextMenu.onRequested: point => phone.openMenu(point)
-                    Keys.onPressed: event => {
-                        if (event.key === Qt.Key_Menu ||
-                            (event.key === Qt.Key_F10 && event.modifiers === Qt.ShiftModifier)) {
-                            openMenu(Qt.point(width / 2, height / 2))
-                            event.accepted = true
+                    ContextMenuTarget {
+                        target: phone
+                        onKeyboardRequested: requested(Qt.point(phone.width / 2, phone.height / 2))
+                        onRequested: position => {
+                            if (rowMenu.visible)
+                                return
+                            rowMenu.phoneIndex = phone.index
+                            rowMenu.openAt(phone, position)
                         }
                     }
                     HoverHandler { id: hover }

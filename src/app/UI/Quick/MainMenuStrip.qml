@@ -55,7 +55,7 @@ Item {
         liveMenu = popup
         if (previous)
             previous.dismiss()
-        popup.openAt(anchor, PopupWindowStyle.below(anchor, Qt.size(popup.width, popup.height)))
+        popup.openBelow(anchor)
     }
     function adjacent(direction: int) {
         for (let step = 1; step <= entries.length; ++step) {

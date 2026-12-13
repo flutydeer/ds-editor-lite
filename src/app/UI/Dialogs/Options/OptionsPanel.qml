@@ -16,7 +16,6 @@ Rectangle {
                                  "code_20_regular"]
     color: Theme.surfaceWindow
     property bool searching: false
-    property string prefix: ""
     readonly property point windowOrigin: Geometry.screenOrigin(root, null, Qt.point(0, 0))
 
     Connections {
@@ -163,16 +162,17 @@ Rectangle {
                         event.accepted = true
                         return
                     }
-                    if (event.text.length !== 1 || !event.text.trim() || event.modifiers & (Qt.ControlModifier | Qt.MetaModifier | Qt.AltModifier))
+                    if (event.text.length !== 1 || !event.text.trim())
                         return
-                    root.prefix += event.text.toLocaleLowerCase()
-                    prefixTimeout.restart()
-                    const at = root.panel.pageNames.findIndex(name => name.toLocaleLowerCase().startsWith(root.prefix))
+                    const at = categorySearch.find(event, root.panel.pageNames.length)
                     if (at >= 0)
                         root.panel.currentPage = at
-                    event.accepted = true
                 }
-                Timer { id: prefixTimeout; interval: 1000; onTriggered: root.prefix = "" }
+                Controls.RowSearch {
+                    id: categorySearch
+                    model: root.panel.pageNames
+                    interval: 1000
+                }
                 Controls.FormScrollView {
                     id: navigationScroll
                     anchors.fill: parent
@@ -180,11 +180,7 @@ Rectangle {
                     function revealCurrent() {
                         const tab = categories.itemAt(root.panel.currentPage)
                         if (!tab || !tab.visible) return
-                        const view = contentItem
-                        if (tab.y < view.contentY)
-                            view.contentY = tab.y
-                        else if (tab.y + tab.height > view.contentY + view.height)
-                            view.contentY = Math.max(0, tab.y + tab.height - view.height)
+                        Geometry.revealControl(contentItem, tab)
                     }
                     onHeightChanged: Qt.callLater(revealCurrent)
                     Connections {

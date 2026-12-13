@@ -14,12 +14,8 @@ Item {
     property TrackControl popupTrack
     property Item hintedSinger
 
-    Connections {
-        target: menus.presentation
-        function onMenuRequested(track, position) { menus.openTrackMenu(track, position) }
-    }
     function openTrackMenu(track, point) {
-        if (!track || trackMenu.opened) return
+        if (!track || trackMenu.visible) return
         hintedSinger = null
         popupTrack = track
         originalColor = track.paletteIndex
@@ -62,7 +58,6 @@ Item {
     }
     QuickActionMenu {
         id: trackMenu
-        onVisibleChanged: menus.presentation.setTrackMenuVisible(visible)
         objectName: "trackRowMenu"
         controlFont: menus.controlFont
         FontMetrics { id: menuMetrics; font: menus.controlFont }
@@ -85,16 +80,13 @@ Item {
             glyph: "delete_16_regular"
             onTriggered: if (menus.popupTrack) menus.popupTrack.remove()
         }
-        Basic.Menu {
+        ThemedMenu {
             id: colorMenu
             width: swatchGrid.implicitWidth + leftPadding + rightPadding
             objectName: "trackColorMenu"
             readonly property string glyph: "color_16_regular"
             title: qsTranslate("TrackControlView", "Track color")
-            popupType: Basic.Popup.Window
-            padding: 6
             onClosed: if (menus.popupTrack) menus.popupTrack.cancelColorPreview()
-            background: PopupSurface { popup: colorMenu; color: Theme.surfacePopup; outline: Theme.controlBorderDefault }
             Basic.MenuItem {
                 id: swatchGrid
                 readonly property int cellSide: 20

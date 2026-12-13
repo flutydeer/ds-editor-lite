@@ -824,8 +824,14 @@ void ApplicationGuiTests::trackColorMenuPreviewsAndCommits() {
     const QPoint menuPoint(48, 16);
     const auto swatchName = QStringLiteral("trackColor%1").arg(chosenColor);
     for (const bool commit : {false, true}) {
-        TestSupport::trackMouseClick(controls->rootObject(), Qt::RightButton, Qt::NoModifier,
-                                     menuPoint);
+        if (commit) {
+            TestSupport::trackMouseClick(controls->rootObject(), Qt::RightButton, Qt::NoModifier,
+                                         menuPoint);
+        } else {
+            controls->rootObject()->forceActiveFocus(Qt::TabFocusReason);
+            QTest::keyClick(controls->rootObject()->window(), Qt::Key_Home);
+            QTest::keyClick(controls->rootObject()->window(), Qt::Key_Menu);
+        }
         QQuickItem *colorAction = nullptr;
         QTRY_VERIFY((colorAction = TestSupport::popupControl({}, TrackControlView::tr("Track color"))));
         TestSupport::clickPopupControl(colorAction);

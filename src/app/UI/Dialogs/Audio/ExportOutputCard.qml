@@ -71,17 +71,10 @@ ExportCard {
                 Tool {
                     id: tags; objectName: "audioExportTemplateButton"; glyph: "chevron_down_16_regular"
                     hint: qsTranslate("Audio::Internal::AudioExportDialog", "Insert a template tag")
-                    onClicked: tagMenu.popup(tags, PopupWindowStyle.below(tags, Qt.size(tagMenu.width, tagMenu.height)))
-                    Basic.Menu {
+                    onClicked: tagMenu.openBelow(tags)
+                    ThemedMenu {
                         id: tagMenu
-                        popupType: Basic.Popup.Window
                         font: card.page.controlFont
-                        padding: 6
-                        background: PopupSurface {
-                            popup: tagMenu
-                            color: Theme.surfacePopup
-                            outline: Theme.controlBorderDefault
-                        }
                         Repeater {
                             model: ["${projectName}","${sampleRate}","${today}","${trackName}","${trackIndex}"]
                             delegate: QuickMenuChoice {

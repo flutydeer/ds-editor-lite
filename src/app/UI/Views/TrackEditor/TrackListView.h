@@ -28,10 +28,8 @@ public:
     void setScrollOffset(qreal offset);
     void setRowHeight(qreal height);
     bool moveTrackRow(int from, int to);
-    Q_INVOKABLE void setTrackMenuVisible(bool visible) { m_trackMenuVisible = visible; }
     Q_INVOKABLE void restoreSingerFocus(QQuickItem *opener);
 signals:
-    void menuRequested(TrackControlView *track, QPointF position);
     void paletteChanged();
     void currentRowChanged(int row);
     void scrollOffsetChanged(qreal value);
@@ -43,13 +41,11 @@ protected:
 
 private:
     bool routeWheel(QWheelEvent *event);
-    bool openContextMenu(bool keyboard, const QPointF &position);
     void watchQuickPresentation(QQuickWindow *window);
     QList<QColor> trackColors() const;
     void retranslate();
     TrackListModel *m_model;
     QQuickItem *m_root = nullptr;
-    bool m_trackMenuVisible = false;
     QPointer<QQuickWindow> m_presentationWindow;
     SingletonRegistry::Context m_context;
 };

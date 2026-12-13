@@ -1,20 +1,13 @@
-#include "SettingsControlStroke.h"
-#include <QCoreApplication>
+#include "FormStrokeRaster.h"
 #include <QPainter>
 #include <QQuickWindow>
-#include <qqml.h>
 
-static void registerSettingsControlStroke() {
-    qmlRegisterType<SettingsControlStroke>("DsEditor.Options", 1, 0, "SettingsControlStroke");
-}
-Q_COREAPP_STARTUP_FUNCTION(registerSettingsControlStroke)
-
-SettingsControlStroke::SettingsControlStroke(QQuickItem *parent) : QQuickPaintedItem(parent) {
+FormStrokeRaster::FormStrokeRaster(QQuickItem *parent) : QQuickPaintedItem(parent) {
     setSmooth(false);
-    connect(this, &SettingsControlStroke::inkChanged, this, &QQuickItem::update);
+    connect(this, &FormStrokeRaster::inkChanged, this, &QQuickItem::update);
 }
 
-void SettingsControlStroke::paint(QPainter *p) {
+void FormStrokeRaster::paint(QPainter *p) {
     const qreal dpr = window() ? float(window()->effectiveDevicePixelRatio()) : 1;
     const auto transform = p->deviceTransform();
     if (transform.m11() > 0 && transform.m22() > 0)

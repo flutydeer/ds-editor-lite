@@ -42,7 +42,7 @@ public:
     void setScrollOffset(qreal value);
     Q_INVOKABLE void setViewportSize(const QSizeF &size);
     Q_INVOKABLE QRectF rowRect(int index) const;
-    int rowAt(QPointF position) const;
+    Q_INVOKABLE int rowAt(QPointF position) const;
     int dragRow() const;
     qreal dropIndicatorY() const;
     Q_INVOKABLE void editName(int index, QQuickItem *viewport, QQuickItem *label);

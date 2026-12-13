@@ -4,6 +4,8 @@ import DsEditor.Controls
 
 TextContextTarget {
     id: context
+    required property Item editor
+    target: editor
     property var step: null
     property TextEditMenu editMenu: null
     property bool opening: false
@@ -23,7 +25,7 @@ TextContextTarget {
         if (!editMenu)
             editMenu = menuComponent.createObject(editor)
         opening = true
-        editMenu.popup(editor, position)
+        editMenu.openAt(editor, position)
         opening = false
     }
 

@@ -36,7 +36,6 @@ public:
     Q_INVOKABLE void toggleTrack(int row);
     Q_INVOKABLE void toggleAllTracks();
     Q_INVOKABLE int trackDetailWidth(const QFont &font, const QString &heading) const;
-    Q_INVOKABLE int findTrack(const QString &prefix, int startRow) const;
 
 signals:
     void selectAllStateChanged();

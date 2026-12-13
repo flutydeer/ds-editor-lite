@@ -51,24 +51,12 @@ FocusScope {
                 forceActiveFocus()
             }
         }
-        property string searchPrefix: ""
-        Timer {
-            id: searchTimeout
-            interval: Qt.styleHints.keyboardInputInterval
-            onTriggered: sources.searchPrefix = ""
-        }
-        function search(text: string) {
-            const repeated = searchPrefix.length === 1 && searchPrefix === text
-            const start = currentIndex + (searchPrefix.length && !repeated ? 0 : 1)
-            searchPrefix = repeated ? text : searchPrefix + text
-            searchTimeout.restart()
-            for (let i = 0; i < count; ++i) {
-                const row = (Math.max(0, start) + i) % count
-                if (form.labels[row].toLocaleLowerCase().startsWith(searchPrefix)) {
-                    select(row)
-                    break
-                }
-            }
+        RowNavigation {
+            id: navigation
+            view: sources
+            rowHeight: form.rowHeight
+            search: RowSearch { model: form.labels }
+            onNavigate: row => sources.select(row)
         }
         Keys.onPressed: function(event) {
             if (event.key === Qt.Key_Escape) {
@@ -77,18 +65,8 @@ FocusScope {
             } else if ((event.key === Qt.Key_Enter || event.key === Qt.Key_Return) && currentIndex >= 0) {
                 form.controller.accept()
                 event.accepted = true
-            } else if (event.key === Qt.Key_Home || event.key === Qt.Key_End) {
-                select(event.key === Qt.Key_Home ? 0 : count - 1)
-                event.accepted = true
-            } else if (event.key === Qt.Key_PageDown || event.key === Qt.Key_PageUp) {
-                const page = Math.max(1, Math.floor(height / form.rowHeight))
-                select(Math.max(0, Math.min(count - 1,
-                    currentIndex + (event.key === Qt.Key_PageDown ? page : -page))))
-                event.accepted = true
-            } else if (!(event.modifiers & (Qt.ControlModifier | Qt.AltModifier | Qt.MetaModifier))
-                       && event.text.length && event.text.charCodeAt(0) >= 32) {
-                search(event.text.toLocaleLowerCase())
-                event.accepted = true
+            } else {
+                navigation.handle(event)
             }
         }
         delegate: Item {

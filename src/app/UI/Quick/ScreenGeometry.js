@@ -15,6 +15,21 @@ function sceneOrigin(item) {
     return screenOrigin(item, null, Qt.point(0, 0))
 }
 
+// A form may wait until a control leaves the viewport before adding the reveal margin.
+function revealControl(view, item, margin = 0, inset = margin) {
+    const position = item.mapToItem(view.contentItem, 0, 0)
+    function offset(current, size, content, start, extent) {
+        if (start < current + inset)
+            return Math.max(0, start - margin)
+        if (start + extent > current + size - inset)
+            return Math.min(Math.max(0, content - size), start + extent - size + margin)
+        return current
+    }
+    if (view.contentWidth > view.width)
+        view.contentX = offset(view.contentX, view.width, view.contentWidth, position.x, item.width)
+    view.contentY = offset(view.contentY, view.height, view.contentHeight, position.y, item.height)
+}
+
 // Translate the scene coordinates to the declared raster origin.
 function originOffset(root, windowOrigin) {
     const scene = sceneOrigin(root)
