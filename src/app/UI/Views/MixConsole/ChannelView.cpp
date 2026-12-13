@@ -6,6 +6,7 @@
 #include "Modules/Audio/AudioContext.h"
 #include "UI/Utils/AppColorPalette.h"
 #include <lite/GUI/Theme/ThemeManager.h>
+#include <lite/GUI/Utils/VolumeUtils.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/Track.h>
 
@@ -124,7 +125,7 @@ void ChannelView::commitGain(double gain) {
     if (!std::isfinite(gain))
         return;
     auto edited = m_control;
-    edited.setGain(std::clamp(gain, -54., 6.));
+    edited.setGain(std::clamp(gain, VolumeUtils::minGain, VolumeUtils::maxGain));
     submit(edited);
 }
 
@@ -164,32 +165,10 @@ void ChannelView::submitValue(bool pan, const QString &text) {
 }
 
 QString ChannelView::gainText(double gain) const {
-    return gainValueToString(gain);
+    return VolumeUtils::gainText(gain);
 }
 
 QString ChannelView::panText(double pan) const {
-    return panValueToString(pan);
-}
-
-QString ChannelView::gainValueToString(double gain) {
-    if (gain <= -54.0)
-        return "-∞";
-
-    if (qAbs(gain) < 0.05)
-        return QLocale().toString(0.0, 'f', 1);
-
-    const QString absVal = QLocale().toString(qAbs(gain), 'f', 1);
-    QString sign;
-
-    if (gain > 0.05)
-        sign = "+";
-    else if (gain < -0.05)
-        sign = "-";
-
-    return sign + absVal;
-}
-
-QString ChannelView::panValueToString(double pan) {
     if (pan <= -0.995) {
         return "L" + QLocale().toString(100);
     }
@@ -208,7 +187,7 @@ QString ChannelView::panValueToString(double pan) {
 bool ChannelView::tryParseGainValue(const QString &text, double &gain) {
     const auto value = text.trimmed();
     if (value == QStringLiteral("-∞")) {
-        gain = -54.0;
+        gain = VolumeUtils::minGain;
         return true;
     }
     bool ok = false;

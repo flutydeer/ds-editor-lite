@@ -79,7 +79,6 @@ private:
     void layoutQuickPresentation();
     [[nodiscard]] std::array<HeaderRow, 4> headerRows() const;
     void connectCanvas();
-    void executeEditCommand(EditorInteraction::Command command) const;
     void handleExternalDrop(const TrackDropSlot &slot, const QList<QUrl> &urls);
 
     TrackListView *m_trackListView = nullptr;

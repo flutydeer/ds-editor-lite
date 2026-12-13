@@ -94,7 +94,6 @@ private:
     void drawSegmentedBar(QPainter &painter, const QRectF &rect, double level) const;
     void drawGradientBar(QPainter &painter, const QRectF &rect, double level) const;
     void drawPeakHold(QPainter &painter, const QRectF &rect, double level) const;
-    static QString gainValueToString(double gain);
 
     struct Channel {
         double level = 0;

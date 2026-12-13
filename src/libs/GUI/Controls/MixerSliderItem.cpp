@@ -1,4 +1,5 @@
 #include "MixerSliderItem.h"
+#include <lite/GUI/Utils/VolumeUtils.h>
 
 #include <QCursor>
 #include <QGuiApplication>
@@ -14,7 +15,8 @@
 #include <utility>
 
 namespace {
-    constexpr double minGain = -54, maxGain = 6, gainExponent = 0.4;
+    constexpr double minGain = VolumeUtils::minGain, maxGain = VolumeUtils::maxGain;
+    constexpr double gainExponent = 0.4;
     constexpr qreal faderInset = 20, panInset = 5;
 
     bool fromTouch(const QMouseEvent *event) {

@@ -248,7 +248,7 @@ TrackEditorView::TrackEditorView(QObject *parent)
         editorViewController, &EditorViewController::editCommandRequested, this,
         [this](const EditorInteraction::Target target, const EditorInteraction::Command command) {
             if (target == EditorInteraction::Target::Tracks)
-                executeEditCommand(command);
+                EditorInteraction::executeSelectionCommand(command, *m_contextMenuController);
         });
     connect(m_trackListHeader, &TrackListHeaderView::tempoLaneToggled, this,
             &TrackEditorView::layoutQuickPresentation);
@@ -350,26 +350,6 @@ void TrackEditorView::layoutQuickPresentation() {
         lane->syncRasterPhase();
     }
     m_quickContent->setLayout(right, row, panelActive(), *ThemeManager::instance());
-}
-
-void TrackEditorView::executeEditCommand(const EditorInteraction::Command command) const {
-    switch (command) {
-        case EditorInteraction::Command::Cut:
-            m_contextMenuController->cutSelection();
-            break;
-        case EditorInteraction::Command::Copy:
-            m_contextMenuController->copySelection();
-            break;
-        case EditorInteraction::Command::Paste:
-            m_contextMenuController->pasteSelection();
-            break;
-        case EditorInteraction::Command::SelectAll:
-            m_contextMenuController->selectAll();
-            break;
-        case EditorInteraction::Command::DeleteSelection:
-            m_contextMenuController->deleteSelection();
-            break;
-    }
 }
 
 TrackEditorView::~TrackEditorView() {

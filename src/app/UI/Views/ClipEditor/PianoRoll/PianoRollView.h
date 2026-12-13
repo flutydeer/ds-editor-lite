@@ -61,7 +61,6 @@ private:
     void updatePresentationVisibility() const;
     void layoutQuickPresentation() const;
     void refreshQuickAppearance() const;
-    void executeEditCommand(EditorInteraction::Command command) const;
     void updateAutoPageTurnButtonView(bool available);
     void updateInfoLanesVisibility() const;
     void updatePianoRollVisibleRect() const;

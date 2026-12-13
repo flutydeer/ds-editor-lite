@@ -89,8 +89,6 @@ signals:
 private:
     void synchronize();
     void submit(const TrackControl &control);
-    static QString gainValueToString(double gain);
-    static QString panValueToString(double pan);
     static bool tryParseGainValue(const QString &text, double &gain);
     static bool tryParsePanValue(const QString &text, double &pan);
 

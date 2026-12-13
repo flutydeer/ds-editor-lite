@@ -159,8 +159,13 @@ PianoRollView::PianoRollView(QObject *parent)
     connect(
         editorViewController, &EditorViewController::editCommandRequested, this,
         [this](EditorInteraction::Target target, EditorInteraction::Command command) {
-            if (target == EditorInteraction::Target::PianoRoll)
-                executeEditCommand(command);
+            if (target != EditorInteraction::Target::PianoRoll)
+                return;
+            if (command == EditorInteraction::Command::DeleteSelection &&
+                m_editMode == EditPitchAnchor)
+                m_canvas->deleteSelectedAnchors();
+            else
+                EditorInteraction::executeSelectionCommand(command, *m_contextMenuController);
         });
     connect(appStatus, &AppStatus::bottomPanelCollapseStateChanged, this,
             [this] { updatePianoRollVisibleRect(); });
@@ -266,30 +271,6 @@ void PianoRollView::refreshQuickAppearance() const {
     m_timeSignatureLaneHeader->setTitle(tr("Time Sig."));
     m_timeLaneHeader->setTitle(tr("Time (s)"));
     layoutQuickPresentation();
-}
-
-void PianoRollView::executeEditCommand(const EditorInteraction::Command command) const {
-    switch (command) {
-        case EditorInteraction::Command::Cut:
-            m_contextMenuController->cutSelection();
-            break;
-        case EditorInteraction::Command::Copy:
-            m_contextMenuController->copySelection();
-            break;
-        case EditorInteraction::Command::Paste:
-            m_contextMenuController->pasteSelection();
-            break;
-        case EditorInteraction::Command::SelectAll:
-            m_contextMenuController->selectAll();
-            break;
-        case EditorInteraction::Command::DeleteSelection:
-            if (m_editMode == EditPitchAnchor) {
-                m_canvas->deleteSelectedAnchors();
-            } else {
-                m_contextMenuController->deleteSelection();
-            }
-            break;
-    }
 }
 
 void PianoRollView::connectCanvas() {

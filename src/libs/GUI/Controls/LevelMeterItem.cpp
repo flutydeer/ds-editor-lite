@@ -4,7 +4,6 @@
 #include <lite/GUI/Utils/ScreenTextImage.h>
 #include <QGuiApplication>
 #include <QHoverEvent>
-#include <QLocale>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QQuickWindow>
@@ -155,7 +154,7 @@ void LevelMeterItem::hoverAt(QPointF position) {
     m_mouseOnBar = channelLength > 0 && mouseY >= channelTop && mouseY <= channelTop + channelLength;
     if (m_mouseOnBar && m_showValueWhenHover) {
         const auto linear = 1 - (mouseY - channelTop) / channelLength;
-        m_currentValueText = gainValueToString(VolumeUtils::linearTodB(linear));
+        m_currentValueText = VolumeUtils::gainText(VolumeUtils::linearTodB(linear));
     }
     update();
 }
@@ -263,24 +262,6 @@ void LevelMeterItem::drawPeakHold(QPainter &painter, const QRectF &rect, double 
     auto p1 = QPointF(rect.left(), top);
     auto p2 = QPointF(rect.right(), top);
     painter.drawLine({p1, p2});
-}
-
-QString LevelMeterItem::gainValueToString(const double gain) {
-    if (gain <= -54.0)
-        return "-∞";
-
-    if (qAbs(gain) < 0.05)
-        return QLocale().toString(0.0, 'f', 1);
-
-    const QString absVal = QLocale().toString(qAbs(gain), 'f', 1);
-    QString sign;
-
-    if (gain > 0.05)
-        sign = "+";
-    else if (gain < -0.05)
-        sign = "-";
-
-    return sign + absVal;
 }
 
 double LevelMeterItem::padding() const {
