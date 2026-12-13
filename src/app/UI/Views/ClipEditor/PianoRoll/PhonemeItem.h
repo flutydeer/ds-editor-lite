@@ -10,6 +10,7 @@
 
 #include <QFont>
 #include <QImage>
+#include <QLineF>
 #include <QMap>
 #include <QPointer>
 #include <QQuickPaintedItem>
@@ -114,6 +115,7 @@ private:
 
     void refreshContents();
     void refreshTheme();
+    void paintNoteLayer(QPainter *painter) const;
     void updatePlayhead();
     QPointF devicePhase(qreal dpr) const;
     void rebuildPhonemes();
@@ -172,7 +174,8 @@ private:
     qreal m_dpr = 1;
     QPointF m_devicePhase;
     QString m_hint;
-    QList<Boundary> m_boundaries;
+    QList<QLineF> m_noteBoundaries;
+    QList<Boundary> m_phonemeBoundaries;
     QList<WaveformRenderUtils::SampledWaveform> m_waveforms;
 };
 

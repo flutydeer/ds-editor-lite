@@ -319,7 +319,8 @@ void PhonemeItem::updatePolish() {
     const SingletonRegistry::Scope scope(m_document);
     m_dpr = screenScale(window());
     m_devicePhase = devicePhase(m_dpr);
-    m_boundaries.clear();
+    m_noteBoundaries.clear();
+    m_phonemeBoundaries.clear();
     m_waveforms.clear();
     m_hint.clear();
     if (!canEdit()) {
@@ -328,17 +329,20 @@ void PhonemeItem::updatePolish() {
     }
 
     sampleWaveforms();
+    const auto addBoundary = [this](int tick) {
+        const auto x = tickToX(tick);
+        m_noteBoundaries.emplaceBack(x, 0, x, height());
+    };
     auto note =
         std::lower_bound(m_notes.cbegin(), m_notes.cend(), m_startTick,
                          [](const Note *n, double tick) { return n->globalStart() < tick; });
     for (; note != m_notes.cend() && (*note)->globalStart() <= m_endTick; ++note) {
         const auto start = (*note)->globalStart();
         if (!(*note)->isSlur())
-            m_boundaries.append({tickToX(start), 1, m_noteBoundaryColor, {}, {}});
+            addBoundary(start);
         const auto next = std::next(note);
         if (next == m_notes.cend() || !(*next)->isSlur())
-            m_boundaries.append(
-                {tickToX(start + (*note)->length()), 1, m_noteBoundaryColor, {}, {}});
+            addBoundary(start + (*note)->length());
     }
 
     const auto edited = AppColorPalette::instance()->phonemeEdited(m_trackColorIndex);
@@ -354,7 +358,7 @@ void PhonemeItem::updatePolish() {
         const qreal labelX =
             x + 2 + std::max(0.0, (tickToX(endTick) - x - 4 - image.width() / m_dpr) / 2);
         const qreal labelY = (height() - image.height() / m_dpr) / 2;
-        m_boundaries.append({
+        m_phonemeBoundaries.append({
             x,
             p == m_hovered ? 2.5 : 1.5,
             p->offsetEdited ? edited : m_textColor,
@@ -364,20 +368,50 @@ void PhonemeItem::updatePolish() {
     }
 }
 
+void PhonemeItem::paintNoteLayer(QPainter *painter) const {
+    painter->translate(m_devicePhase / m_dpr);
+    for (const auto &waveform : m_waveforms)
+        WaveformRenderUtils::renderWaveform(painter, m_waveformColor,
+                                            WaveformRenderUtils::FilledMode, waveform);
+    painter->setRenderHint(QPainter::Antialiasing);
+    painter->setPen(QPen(m_noteBoundaryColor, 1));
+    painter->drawLines(m_noteBoundaries);
+}
+
 void PhonemeItem::paint(QPainter *painter) {
     useScreenScale(*painter, m_dpr);
-    painter->translate(m_devicePhase / m_dpr);
     if (!m_hint.isEmpty()) {
+        painter->translate(m_devicePhase / m_dpr);
         painter->setFont(m_font);
         painter->setPen(m_hintTextColor);
         painter->drawText(boundingRect(), m_hint, QTextOption(Qt::AlignCenter));
         return;
     }
-    for (const auto &waveform : std::as_const(m_waveforms))
-        WaveformRenderUtils::renderWaveform(painter, m_waveformColor,
-                                            WaveformRenderUtils::FilledMode, waveform);
-    painter->setRenderHint(QPainter::Antialiasing);
-    for (const auto &boundary : std::as_const(m_boundaries)) {
+    // Convert the note layer once instead of converting every short antialiased span.
+    // Keep label images on the original surface to preserve their subpixel sampling.
+    const auto *target = dynamic_cast<const QImage *>(painter->device());
+    QImage layer;
+    if (!m_noteBoundaries.isEmpty() && target &&
+        target->format() == QImage::Format_RGBA8888_Premultiplied)
+        layer = QImage((size() * m_dpr).toSize(), QImage::Format_ARGB32_Premultiplied);
+
+    painter->save();
+    if (layer.isNull()) {
+        paintNoteLayer(painter);
+    } else {
+        layer.setDevicePixelRatio(m_dpr);
+        layer.fill(fillColor());
+        QPainter raster(&layer);
+        useScreenScale(raster, m_dpr);
+        paintNoteLayer(&raster);
+        raster.end();
+        painter->setCompositionMode(QPainter::CompositionMode_Source);
+        painter->drawImage(QPointF(), layer);
+    }
+    painter->restore();
+
+    painter->translate(m_devicePhase / m_dpr);
+    for (const auto &boundary : std::as_const(m_phonemeBoundaries)) {
         painter->setPen(QPen(boundary.color, boundary.width));
         painter->drawLine(QLineF(boundary.x, 0, boundary.x, height()));
         if (!boundary.label.isNull())
