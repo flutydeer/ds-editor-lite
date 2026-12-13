@@ -199,7 +199,7 @@ const QVector<EditorStrokeRasterizer::Tile> &
     auto &stroke = m_strokes[m_used++];
     if (stroke.points != points || stroke.pen != pen || stroke.coverage != columnCoverage) {
         stroke = {points, pen, columnCoverage,
-                  rasterize(points, m_viewport, m_camera, m_dpr, pen, columnCoverage)};
+                  rasterize(points, m_viewport, m_camera, m_dpr, pen, columnCoverage, stroke)};
     }
     return stroke.tiles;
 }
@@ -211,7 +211,7 @@ void EditorStrokeRasterizer::endFrame() {
 QVector<EditorStrokeRasterizer::Tile>
     EditorStrokeRasterizer::rasterize(const QVector<QPointF> &points, const QSize &viewportSize,
                                      const QPointF &camera, qreal dpr, QPen pen,
-                                     const QVector<quint8> &columnCoverage) {
+                                     const QVector<quint8> &columnCoverage, const Stroke &previous) {
     if (points.size() < 2 || viewportSize.isEmpty() || dpr <= 0 || pen.widthF() <= 0 ||
         pen.style() == Qt::NoPen ||
         (!columnCoverage.isEmpty() && columnCoverage.size() != viewportSize.width()))
@@ -224,6 +224,9 @@ QVector<EditorStrokeRasterizer::Tile>
     if (leftEdge >= rightEdge)
         return {};
 
+    const bool canReuse = pen.style() == Qt::SolidLine && previous.pen == pen &&
+                          columnCoverage.isEmpty() && previous.coverage.isEmpty() &&
+                          previous.points.size() == points.size();
     pen.setColor(Qt::white);
     QVector<qreal> distances;
     const auto dashed = pen.style() != Qt::SolidLine;
@@ -243,6 +246,7 @@ QVector<EditorStrokeRasterizer::Tile>
         QPainterPath path;
         QPen pen;
         qsizetype firstTile;
+        bool unchanged;
     };
     std::vector<Column> columns;
     qsizetype visibleSegments = 0, tileCount = 0;
@@ -277,7 +281,10 @@ QVector<EditorStrokeRasterizer::Tile>
         if (dashed)
             pen.setDashOffset(dashOffset + distances[first - points.cbegin()] / pen.widthF());
         const auto bounds = QRect(left, qFloor(top), x - left, qCeil(bottom) - qFloor(top));
-        columns.push_back({bounds, std::move(path), pen, tileCount});
+        // Include both guard samples so edits to adjacent joins invalidate the tile.
+        const bool unchanged =
+            canReuse && std::equal(first, end, previous.points.cbegin() + (first - points.cbegin()));
+        columns.push_back({bounds, std::move(path), pen, tileCount, unchanged});
         tileCount += 1 + (bounds.height() - 1) / maximumTileHeight;
         visibleSegments += end - first - 1;
     }
@@ -295,6 +302,14 @@ QVector<EditorStrokeRasterizer::Tile>
             for (int y = area.top(); y <= area.bottom(); y += maximumTileHeight) {
                 const QRect tile(area.left(), y, area.width(),
                                  std::min(maximumTileHeight, area.bottom() - y + 1));
+                // A moved endpoint can shift the grid even if these samples are unchanged.
+                if (column.unchanged && index < previous.tiles.size()) {
+                    const auto &old = previous.tiles.at(index);
+                    if (old.viewportOrigin == tile.topLeft() && old.mask.size() == tile.size()) {
+                        output[index++] = old;
+                        continue;
+                    }
+                }
                 output[index++] = {tile.topLeft(),
                                    paintTile(tile, column.path, column.pen, dpr, columnCoverage)};
             }

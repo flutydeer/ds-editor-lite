@@ -35,7 +35,7 @@ private:
 
     static QVector<Tile> rasterize(const QVector<QPointF> &points, const QSize &viewportSize,
                                    const QPointF &camera, qreal dpr, QPen pen,
-                                   const QVector<quint8> &columnCoverage);
+                                   const QVector<quint8> &columnCoverage, const Stroke &previous);
     QSize m_viewport;
     QPointF m_camera;
     qreal m_dpr = 0;
