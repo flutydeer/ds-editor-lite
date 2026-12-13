@@ -141,7 +141,7 @@ static void verifyMenuNavigation(MenuBarProbe &probe) {
     auto *strip = bar.quickStrip();
     QVERIFY(strip && strip->window() == owner);
     const auto next = strip->mapToGlobal(bar.actionGeometry(edit->menuAction()).center());
-    QTest::mouseMove(grabber, grabber->mapFromGlobal(next).toPoint());
+    TestSupport::hoverWindowAtGlobal(*grabber, next.toPoint());
     QTRY_VERIFY(bar.menuSurface(edit));
     const auto attachedToHeading = [&] {
         const auto *pane = bar.menuSurface(edit);

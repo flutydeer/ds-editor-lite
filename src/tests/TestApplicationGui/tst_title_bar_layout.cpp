@@ -249,6 +249,8 @@ void ApplicationGuiTests::titleBarDropsTheLeadingDividerWhenTheMenuLeavesTheWind
 
 void ApplicationGuiTests::titleBarComboBoxCapsAndSqueezesTheProjectTitle() {
     QQuickWindow host;
+    // Native caption buttons impose their own minimum window width.
+    host.setFlag(Qt::FramelessWindowHint);
     MainTitleBar title(nullptr, &host, {.mainMenu = false, .projectSelector = true,
                                        .playback = false, .leftMargin = 0});
     title.attachQuickPresentation(host.contentItem());

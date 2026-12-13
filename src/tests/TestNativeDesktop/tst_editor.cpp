@@ -382,9 +382,8 @@ void NativeDesktopTests::ghostNotesStayReadOnlyAcrossDisplayChanges() {
     if (QTest::currentTestFailed())
         return;
     QTRY_VERIFY(qFuzzyCompare(window->effectiveDevicePixelRatio(), originalDpr * 1.25));
-    const auto scaledFrame = window->grabWindow();
-    QVERIFY(!scaledFrame.isNull());
-    QVERIFY(scaledFrame.size() != originalFrameSize);
+    // A submitted scene can precede the native surface resize.
+    QTRY_COMPARE(window->grabWindow().size(), logicalSize * window->effectiveDevicePixelRatio());
     QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*fixture.app.context->m_appModel), model);
     QVERIFY(!historyManager->canUndo());
@@ -419,7 +418,7 @@ void NativeDesktopTests::ghostNotesStayReadOnlyAcrossDisplayChanges() {
     if (QTest::currentTestFailed())
         return;
     QTRY_VERIFY(qFuzzyCompare(window->effectiveDevicePixelRatio(), originalDpr));
-    QCOMPARE(window->grabWindow().size(), originalFrameSize);
+    QTRY_COMPARE(window->grabWindow().size(), originalFrameSize);
     QCOMPARE(TestSupport::projectSnapshot(*fixture.app.context->m_appModel), model);
 }
 
