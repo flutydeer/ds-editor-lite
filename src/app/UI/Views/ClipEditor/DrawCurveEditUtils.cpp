@@ -19,26 +19,6 @@ namespace {
         return tick - remainder;
     }
 
-    std::optional<int> valueAt(const DrawCurve &curve, const int tick) {
-        if (curve.isEmpty() || curve.step <= 0 || tick < curve.localStart() ||
-            tick >= curve.localEndTick())
-            return std::nullopt;
-
-        const auto offset = tick - curve.localStart();
-        const auto leftIndex = offset / curve.step;
-        if (leftIndex >= curve.values().size() - 1)
-            return curve.values().last();
-
-        const auto remainder = offset % curve.step;
-        if (remainder == 0)
-            return curve.values().at(leftIndex);
-
-        const auto leftValue = curve.values().at(leftIndex);
-        const auto rightValue = curve.values().at(leftIndex + 1);
-        return qRound(leftValue +
-                      (rightValue - leftValue) * static_cast<double>(remainder) / curve.step);
-    }
-
     bool canMerge(const DrawCurve *curve, const LineRun &line, const int step) {
         if (!curve || curve->isEmpty() || line.values.isEmpty())
             return false;
@@ -66,7 +46,7 @@ namespace {
         QList<int> values;
         for (auto tick = startTick; tick < source.localEndTick(); tick += step) {
             values.append(tick < source.localStart() ? source.values().first()
-                                                     : *valueAt(source, tick));
+                                                     : AppModelUtils::curveValueAt(source, tick));
         }
         result->setValues(values);
         return result;
@@ -208,8 +188,8 @@ std::optional<int> DrawCurveEditUtils::generatedValueAt(const QList<DrawCurve *>
     for (const auto *curve : curves) {
         if (!curve || curve->isEmpty())
             continue;
-        if (curve->localStart() <= tick && curve->localEndTick() > tick)
-            return valueAt(*curve, tick);
+        if (curve->step > 0 && curve->localStart() <= tick && curve->localEndTick() > tick)
+            return AppModelUtils::curveValueAt(*curve, tick);
         if (curve->localStart() > tick)
             break;
     }
