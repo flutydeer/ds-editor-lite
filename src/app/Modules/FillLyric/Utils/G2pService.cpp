@@ -10,50 +10,18 @@
 #include <synthrt/G2P/LanguageService.h>
 
 #include "Modules/FillLyric/Utils/TextTagger.h"
+#include <lite/Language/G2pConvertRunner.h>
 #include <lite/SynthrtEngine/SynthrtEngine.h>
 Q_LOGGING_CATEGORY(logFillG2p, "fill.g2p")
 
 namespace FillLyric {
     namespace {
-        std::string toUtf8(const QString &value) {
-            const auto bytes = value.toUtf8();
-            return {bytes.constData(), static_cast<size_t>(bytes.size())};
-        }
-
-        QString fromUtf8(const std::string &value) {
-            return QString::fromUtf8(value.data(), static_cast<qsizetype>(value.size()));
-        }
-
         std::vector<std::string> toStdVector(const QStringList &values) {
             std::vector<std::string> result;
             result.reserve(static_cast<size_t>(values.size()));
             for (const auto &value : values)
-                result.push_back(toUtf8(value));
+                result.push_back(value.toStdString());
             return result;
-        }
-
-        /// Candidates from the g2p engine may be the split phoneme tokens of the
-        /// pronunciation itself (dict step) rather than true alternative
-        /// pronunciations; collapse them to the whole pronunciation so the
-        /// UI never offers single phonemes as switchable candidates.
-        QStringList normalizePronunciationCandidates(const QString &pronunciation,
-                                                     QStringList candidates) {
-            if (pronunciation.isEmpty())
-                return candidates;
-            const auto pronTokens = pronunciation.split(u' ', Qt::SkipEmptyParts);
-            if (pronTokens.isEmpty())
-                return candidates;
-            for (auto &c : candidates)
-                c = c.trimmed();
-            candidates.removeAll(QString());
-            const bool allArePronTokens =
-                !candidates.isEmpty() &&
-                std::all_of(candidates.cbegin(), candidates.cend(), [&](const QString &c) {
-                    return c.contains(u' ') ? c == pronunciation : pronTokens.contains(c);
-                });
-            if (allArePronTokens)
-                return {pronunciation};
-            return candidates;
         }
     }
 
@@ -87,7 +55,7 @@ namespace FillLyric {
         std::vector<std::string> taggerInput;
         taggerInput.reserve(notes.size());
         for (const auto &note : notes)
-            taggerInput.push_back(toUtf8(note.lyric));
+            taggerInput.push_back(note.lyric.toStdString());
 
         const auto taggerRes = TextTagger::tag(taggerInput, false, toStdVector(context.priorityLanguages()));
 
@@ -106,7 +74,7 @@ namespace FillLyric {
         for (int i = 0; i < commonCount; i++) {
             const auto language =
                 notes[i].language == QStringLiteral("unknown")
-                    ? context.resolvedNoteLanguage(fromUtf8(taggerRes[i].language))
+                    ? context.resolvedNoteLanguage(QString::fromStdString(taggerRes[i].language))
                     : notes[i].language;
 
             // The resolved language describes the intent of the lyric, not the
@@ -124,7 +92,7 @@ namespace FillLyric {
             if (language.isEmpty())
                 continue;
 
-            langGroups[language].emplace_back(i, toUtf8(lyric));
+            langGroups[language].emplace_back(i, lyric.toStdString());
         }
 
         if (langGroups.empty())
@@ -143,7 +111,7 @@ namespace FillLyric {
             auto exp = engine.convertG2p(m_singer, language, inputs);
             if (!exp) {
                 qCWarning(logFillG2p) << "Failed to convert G2P for language" << language << ":"
-                                      << fromUtf8(exp.error().message());
+                                      << QString::fromStdString(exp.error().message());
                 continue; // Keep original lyric for this language
             }
 
@@ -159,15 +127,10 @@ namespace FillLyric {
                 const auto noteIdx = entries[i].first;
                 auto &result = results[noteIdx];
                 const auto &outcome = outcomes[i];
-                result.g2pId = fromUtf8(outcome.g2pId);
-                result.pronunciation = fromUtf8(outcome.pronunciation);
-                QStringList rawCandidates;
-                rawCandidates.reserve(static_cast<qsizetype>(outcome.candidates.size()));
-                for (const auto &candidate : outcome.candidates) {
-                    rawCandidates.append(fromUtf8(candidate));
-                }
-                result.candidates =
-                    normalizePronunciationCandidates(result.pronunciation, rawCandidates);
+                result.g2pId = QString::fromStdString(outcome.g2pId);
+                result.pronunciation = QString::fromStdString(outcome.pronunciation);
+                result.candidates = G2pConvertRunner::pronunciationCandidates(
+                    result.pronunciation, outcome.candidates);
             }
         }
 
