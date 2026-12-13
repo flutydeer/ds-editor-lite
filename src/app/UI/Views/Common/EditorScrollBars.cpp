@@ -282,11 +282,6 @@ void EditorScrollBar::mouseMoveEvent(QMouseEvent *event) {
 }
 
 void EditorScrollBar::mouseReleaseEvent(QMouseEvent *event) {
-    if (m_contextPressed && event->button() == Qt::RightButton) {
-        QContextMenuEvent context(QContextMenuEvent::Mouse, event->position().toPoint(),
-                                  event->globalPosition().toPoint(), event->modifiers());
-        openMenu(&context);
-    }
     setHovered(contains(event->position()));
     endInteraction();
     event->accept();
@@ -391,7 +386,7 @@ bool EditorScrollBar::openMenu(QContextMenuEvent *event) {
         return false;
     const auto point = event->reason() == QContextMenuEvent::Keyboard
                            ? thumb().center()
-                           : mapFromGlobal(event->globalPos());
+                           : mapFromScene(event->pos());
     m_menuPosition = axisPosition(point);
     emit menuRequested(point);
     event->accept();
@@ -558,7 +553,7 @@ bool EditorScrollBars::handleDirectEvent(QEvent *event) {
                         ? (m_horizontal->hasActiveFocus()
                                ? m_horizontal
                                : (m_vertical->hasActiveFocus() ? m_vertical : nullptr))
-                        : barAt(m_viewport.mapFromGlobal(menu->globalPos()));
+                        : barAt(m_viewport.mapFromScene(menu->pos()));
         return bar && bar->openMenu(menu);
     }
     if (event->type() != QEvent::TabletPress && event->type() != QEvent::TabletMove &&

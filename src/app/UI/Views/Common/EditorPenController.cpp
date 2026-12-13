@@ -7,7 +7,6 @@
 
 #include <QGuiApplication>
 #include <QContextMenuEvent>
-#include <QCoreApplication>
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPixmap>
@@ -478,15 +477,12 @@ void EditorPenController::dispatch(const EditorPenStroke::Intents &intents) {
                 }
                 break;
             case EditorPenStroke::Intent::Type::ContextMenu:
-                // A right-button click, so the interaction layer that reads the
-                // press button state stays consistent, followed by the menu
-                // itself. The menu event has to be posted: it runs a nested
-                // event loop through exec().
+                // Update selection with a right click before requesting the menu.
                 sendSyntheticMouse(QEvent::MouseButtonPress, intent.position, Qt::RightButton,
                                    Qt::RightButton);
                 sendSyntheticMouse(QEvent::MouseButtonRelease, intent.position, Qt::RightButton,
                                    Qt::NoButton);
-                postContextMenu(intent.position);
+                EditorPointer::postContextMenu(m_surface, intent.position);
                 break;
         }
     }
@@ -495,24 +491,7 @@ void EditorPenController::dispatch(const EditorPenStroke::Intents &intents) {
 void EditorPenController::sendSyntheticMouse(const QEvent::Type type, const QPointF &position,
                                              const Qt::MouseButton button,
                                              const Qt::MouseButtons buttons) {
-    if (!m_surface)
-        return;
-    const auto global = m_surface->mapToGlobal(position);
-    // The pen device travels with the event, the same way the touch device
-    // does, so the rest of the codebase can tell where a stream came from.
-    QMouseEvent event(type, position, m_surface->mapToScene(position), global, button, buttons,
-                      QGuiApplication::keyboardModifiers(),
-                      m_device ? m_device : QPointingDevice::primaryPointingDevice());
-    QCoreApplication::sendEvent(m_surface, &event);
-}
-
-void EditorPenController::postContextMenu(const QPointF &position) {
-    if (!m_surface)
-        return;
-    const auto global = m_surface->mapToGlobal(position).toPoint();
-    QCoreApplication::postEvent(
-        m_surface, new QContextMenuEvent(QContextMenuEvent::Other, position.toPoint(), global,
-                                         QGuiApplication::keyboardModifiers()));
+    EditorPointer::sendSyntheticMouse(m_surface, m_device, type, position, button, buttons);
 }
 
 void EditorPenController::refreshHoverCursor(const QPointF &position) {

@@ -105,7 +105,6 @@ private:
 
     void sendSyntheticMouse(QEvent::Type type, const QPointF &position, Qt::MouseButton button,
                             Qt::MouseButtons buttons);
-    void postContextMenu(const QPointF &position);
 
     void armLongPressTimer();
     void disarmLongPressTimer();

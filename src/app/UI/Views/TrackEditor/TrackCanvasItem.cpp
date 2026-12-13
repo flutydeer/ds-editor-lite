@@ -876,7 +876,7 @@ void TrackCanvasItem::mouseDoubleClickEvent(QMouseEvent *event) {
 }
 
 bool TrackCanvasItem::showContextMenu(QContextMenuEvent *event) {
-    const auto position = mapFromGlobal(event->globalPos());
+    const auto position = mapFromScene(event->pos());
     TrackEditorMenuContext context;
     context.globalPos = event->globalPos();
     context.rawTick = tickAt(position);

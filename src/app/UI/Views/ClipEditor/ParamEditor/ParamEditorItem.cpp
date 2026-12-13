@@ -442,7 +442,7 @@ bool ParamEditorItem::event(QEvent *event) {
     if (event->type() == QEvent::ContextMenu) {
         auto *menu = static_cast<QContextMenuEvent *>(event);
         const bool keyboard = menu->reason() == QContextMenuEvent::Keyboard;
-        const auto position = keyboard ? QPointF(menu->pos()) : mapFromGlobal(menu->globalPos());
+        const auto position = keyboard ? QPointF(menu->pos()) : mapFromScene(menu->pos());
         if (!keyboard && !contains(position)) {
             menu->ignore();
             return false;

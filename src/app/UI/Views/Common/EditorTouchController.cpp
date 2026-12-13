@@ -10,7 +10,7 @@
 #include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include <QGuiApplication>
 #include <QContextMenuEvent>
-#include <QCoreApplication>
+#include <QScopedValueRollback>
 #include <QHoverEvent>
 #include <QInputDevice>
 #include <QList>
@@ -38,36 +38,6 @@ namespace {
     // --- Touch event probe ---------------------------------------------------
     // Off unless the developer option is on. Every line lands under the
     // EditorTouchController tag, which is what the log window filters by.
-    const char *pointStateName(const QEventPoint::State state) {
-        switch (state) {
-            case QEventPoint::State::Pressed:
-                return "down";
-            case QEventPoint::State::Updated:
-                return "move";
-            case QEventPoint::State::Stationary:
-                return "hold";
-            case QEventPoint::State::Released:
-                return "up";
-            default:
-                return "?";
-        }
-    }
-
-    const char *touchEventName(const QEvent::Type type) {
-        switch (type) {
-            case QEvent::TouchBegin:
-                return "begin";
-            case QEvent::TouchUpdate:
-                return "update";
-            case QEvent::TouchEnd:
-                return "end";
-            case QEvent::TouchCancel:
-                return "cancel";
-            default:
-                return "?";
-        }
-    }
-
     const char *phaseName(const EditorTouchGesture::Phase phase) {
         switch (phase) {
             case EditorTouchGesture::Phase::Idle:
@@ -262,7 +232,7 @@ bool EditorTouchController::filterContextMenuEvent(QContextMenuEvent *event) {
 void EditorTouchController::raiseContextMenu(const QPointF &position) {
     m_menuPending = false;
     m_contextMenuExpected = true;
-    postContextMenu(position);
+    EditorPointer::postContextMenu(m_surface, position);
 }
 
 void EditorTouchController::dropPendingContextMenu() {
@@ -302,7 +272,7 @@ bool EditorTouchController::handleTouchEvent(QTouchEvent *event) {
         for (const auto &point : event->points()) {
             probePoints.append(QStringLiteral("%1:%2(%3,%4)")
                                    .arg(point.id())
-                                   .arg(QLatin1String(pointStateName(point.state())))
+                                   .arg(QLatin1String(EditorTouchProbe::stateName(point.state())))
                                    .arg(qRound(point.position().x()))
                                    .arg(qRound(point.position().y())));
         }
@@ -401,7 +371,8 @@ bool EditorTouchController::handleTouchEvent(QTouchEvent *event) {
     if (m_probeActive) {
         qDebug().noquote()
             << QStringLiteral("touch %1 [%2] %3->%4 tracked=%5 out=[%6]%7")
-                   .arg(QLatin1String(touchEventName(event->type())), probePoints.join(u' '),
+                   .arg(QLatin1String(EditorTouchProbe::eventName(event->type())),
+                        probePoints.join(u' '),
                         QLatin1String(phaseName(probePhaseBefore)),
                         QLatin1String(phaseName(m_gesture.phase())))
                    .arg(m_gesture.activePointCount())
@@ -635,36 +606,15 @@ void EditorTouchController::sendSyntheticMouse(const QEvent::Type type, const QP
                                                const Qt::MouseButtons buttons) {
     if (!m_surface)
         return;
-    const auto global = m_surface->mapToGlobal(position);
-    // The touch device travels with the event: that is how the rest of the
-    // codebase recognizes a finger-driven mouse stream (EditorPointer). The
-    // flag wraps the synchronous delivery, so swallowForeignMouseEvent lets
-    // our own press, move and release through.
-    QMouseEvent event(type, position, m_surface->mapToScene(position), global, button, buttons,
-                      QGuiApplication::keyboardModifiers(),
-                      m_device ? m_device : QPointingDevice::primaryPointingDevice());
-    const auto wasSending = m_sendingSyntheticMouse;
-    m_sendingSyntheticMouse = true;
+    // Allow this stream through the filter for synthesized mouse events.
+    const QScopedValueRollback sending(m_sendingSyntheticMouse, true);
     // A finger is pressing: from here on the editor keeps its touch affordances
     // up (drawn handles, not hover cursors) until a precise pointer comes back.
     // Latched before delivery, so the press that changes the selection already
     // renders the affordance for the new state.
     if (type == QEvent::MouseButtonPress)
         EditorPointer::latchTouchAffordance();
-    QCoreApplication::sendEvent(m_surface, &event);
-    m_sendingSyntheticMouse = wasSending;
-}
-
-void EditorTouchController::postContextMenu(const QPointF &position) {
-    if (!m_surface)
-        return;
-    const auto global = m_surface->mapToGlobal(position).toPoint();
-    // Posted, never sent: context menus run a nested event loop through exec(),
-    // and doing that from inside touch delivery wedges the gesture stream.
-    QCoreApplication::postEvent(
-        m_surface, new QContextMenuEvent(QContextMenuEvent::Other,
-                                         m_surface->mapToScene(position).toPoint(), global,
-                                         QGuiApplication::keyboardModifiers()));
+    EditorPointer::sendSyntheticMouse(m_surface, m_device, type, position, button, buttons);
 }
 
 void EditorTouchController::startInertia(const QPointF &velocity) {

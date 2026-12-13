@@ -1,8 +1,12 @@
 #ifndef EDITORPOINTERUTILS_H
 #define EDITORPOINTERUTILS_H
 
+#include <QEvent>
+#include <QPointF>
+
 class QPointerEvent;
-class QSinglePointEvent;
+class QPointingDevice;
+class QQuickItem;
 
 // Helpers shared by every editor view that has to tell a finger from a mouse.
 //
@@ -19,6 +23,11 @@ namespace EditorPointer {
 
     [[nodiscard]] bool isTouchDevice(const QPointerEvent *event);
     [[nodiscard]] bool isPenDevice(const QPointerEvent *event);
+
+    void sendSyntheticMouse(QQuickItem *surface, const QPointingDevice *device, QEvent::Type type,
+                            const QPointF &position, Qt::MouseButton button,
+                            Qt::MouseButtons buttons);
+    void postContextMenu(QQuickItem *surface, const QPointF &position);
 
     // A synthetic touch stream is currently driving mouse events somewhere.
     [[nodiscard]] bool isTouchStreamActive();

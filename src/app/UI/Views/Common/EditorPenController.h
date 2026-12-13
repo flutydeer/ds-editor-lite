@@ -104,9 +104,6 @@ private:
     static void reportIntents(const EditorPenStroke::Intents &intents);
     void sendSyntheticMouse(QEvent::Type type, const QPointF &position, Qt::MouseButton button,
                             Qt::MouseButtons buttons);
-    // A side-button click is a context menu, and the menu event has to be
-    // posted rather than sent: the menu runs a nested event loop.
-    void postContextMenu(const QPointF &position);
 
     void refreshHoverCursor(const QPointF &position);
     void clearHoverCursor();

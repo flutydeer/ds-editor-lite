@@ -3772,7 +3772,7 @@ bool PianoRollCanvasItem::showContextMenu(QContextMenuEvent *event) {
     if (!d->clip)
         return false;
     const bool keyboard = event->reason() == QContextMenuEvent::Keyboard;
-    const auto position = keyboard ? QPointF(event->pos()) : mapFromGlobal(event->globalPos());
+    const auto position = keyboard ? QPointF(event->pos()) : mapFromScene(event->pos());
     if (!keyboard && !contains(position)) {
         event->ignore();
         return false;
