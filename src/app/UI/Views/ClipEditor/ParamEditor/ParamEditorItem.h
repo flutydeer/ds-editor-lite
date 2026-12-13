@@ -2,6 +2,7 @@
 #define PARAMEDITORITEM_H
 
 #include "ParamEditorRaster.h"
+#include "ParamCurveLayer.h"
 #include "ParamEditorEditMode.h"
 #include "UI/Views/ClipEditor/AnchorEditor/AnchorOverlayPainter.h"
 #include "UI/Views/ClipEditor/AnchorEditor/AnchorEditSession.h"

@@ -5,6 +5,12 @@
 #include <QPen>
 #include <QVector>
 
+class QPainter;
+class QPainterPath;
+
+// The path runs left to right. A fill returns to a horizontal baseline at both ends.
+void drawEditorCurvePath(QPainter &painter, const QPainterPath &path);
+
 class EditorStrokeRasterizer {
 public:
     struct Tile {

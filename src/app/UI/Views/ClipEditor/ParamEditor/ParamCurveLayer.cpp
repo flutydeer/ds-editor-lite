@@ -1,6 +1,7 @@
 #include "ParamCurveLayer.h"
 
 #include "UI/Views/ClipEditor/CurveRenderUtils.h"
+#include "UI/Views/Common/EditorStrokeRasterizer.h"
 #include <lite/ProjectModel/AppModel/AnchorCurve.h>
 #include <lite/ProjectModel/AppModel/ParamProperties.h>
 #include <lite/ProjectModel/AppModel/SingingClip.h>
@@ -855,7 +856,7 @@ void ParamCurveLayer::drawCurveBorder(QPainter *painter, const QList<DrawCurve *
             curvePath.lineTo(localX(start + valueIndex * curve.step),
                              valueToItemY(curve.values().at(valueIndex)));
         }
-        painter->drawPath(curvePath);
+        drawEditorCurvePath(*painter, curvePath);
     };
     for (const auto curve : curves) {
         if (curve->localEndTick() < firstVisibleTick())
@@ -896,7 +897,7 @@ void ParamCurveLayer::drawCurvePolygon(QPainter *painter, const QList<DrawCurve 
         }
         const auto lastX = localX(start + samples.lastVisitedIndex * curve.step);
         fillPath.lineTo(lastX, baseValue);
-        painter->drawPath(fillPath);
+        drawEditorCurvePath(*painter, fillPath);
     };
 
     for (const auto curve : curves) {

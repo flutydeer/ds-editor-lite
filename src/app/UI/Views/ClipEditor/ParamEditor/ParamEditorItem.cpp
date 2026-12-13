@@ -179,7 +179,7 @@ void ParamEditorItem::setWindowOrigin(const QPointF &position) {
     m_pixelPhase = phase;
     m_speakerMixView->setPixelPhase(phase);
     updatePlayheads();
-    update();
+    requestDrawing();
 }
 
 void ParamEditorItem::requestDrawing() {
@@ -197,32 +197,13 @@ void ParamEditorItem::updatePolish() {
         return;
     const SingletonRegistry::Scope scope(m_context);
     m_drawingDirty = false;
-    ParamEditorRaster next;
-    QPainter painter(&next.curves);
-    painter.setFont(m_font);
-    painter.setRenderHint(QPainter::Antialiasing);
-    const auto dpr = ParamEditorRaster::scale(window());
-    if (m_backgroundParam != ParamInfo::Unknown) {
-        painter.save();
-        m_background->draw(&painter, dpr);
-        painter.restore();
-    }
-    if (!m_speakerMixMode) {
-        painter.save();
-        m_foreground->draw(&painter, dpr, &next.label);
-        painter.restore();
-    }
-    painter.end();
-    if (!m_speakerMixMode) {
-        QPainter anchors(&next.anchors);
-        drawAnchors(&anchors, dpr);
-    }
-    m_raster = std::move(next);
+    m_raster.render(boundingRect(), ParamEditorRaster::scale(window()), m_pixelPhase, m_canvasColor,
+                    m_font, m_backgroundParam == ParamInfo::Unknown ? nullptr : m_background,
+                    m_speakerMixMode ? nullptr : m_foreground, *this);
 }
 
 void ParamEditorItem::paint(QPainter *painter) {
-    m_raster.paint(painter, boundingRect(), ParamEditorRaster::scale(window()), m_pixelPhase,
-                   m_canvasColor, m_font);
+    m_raster.paint(painter);
 }
 
 double ParamEditorItem::pixelsPerTick() const {

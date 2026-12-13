@@ -1,18 +1,22 @@
 #pragma once
 
-#include "ParamCurveLayer.h"
-#include <QPicture>
+#include <QImage>
 #include <QQuickPaintedItem>
 
-// The GUI thread records the layers during polish. Painting only reads the recorded frame.
-struct ParamEditorRaster {
-    QPicture curves;
-    QPicture anchors;
-    ParamCurveLayer::TransformLabel label;
+class AnchorOverlayPainter;
+class ParamCurveLayer;
 
+// Finish the plot during polish so scene graph synchronization only copies pixels.
+class ParamEditorRaster {
+public:
     static qreal scale(const QQuickWindow *window);
-    void paint(QPainter *painter, const QRectF &bounds, qreal dpr, const QPointF &pixelPhase,
-               const QColor &canvasColor, const QFont &font) const;
+    void render(const QRectF &bounds, qreal dpr, const QPointF &pixelPhase,
+                const QColor &canvasColor, const QFont &font, const ParamCurveLayer *background,
+                const ParamCurveLayer *foreground, const AnchorOverlayPainter &anchors);
+    void paint(QPainter *painter) const;
+
+private:
+    QImage m_image;
 };
 
 class ParamPlaybackLine final : public QQuickPaintedItem {

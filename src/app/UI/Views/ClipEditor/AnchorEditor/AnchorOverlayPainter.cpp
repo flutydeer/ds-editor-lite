@@ -1,5 +1,6 @@
 #include "AnchorOverlayPainter.h"
 #include "AnchorEditUtils.h"
+#include "UI/Views/Common/EditorStrokeRasterizer.h"
 
 #include <lite/ProjectModel/AppModel/AnchorCurve.h>
 #include "UI/Views/Common/EditorItemGeometry.h"
@@ -153,7 +154,7 @@ void AnchorOverlayPainter::drawAnchorCurves(QPainter *painter, double dpr) const
         painter->setPen(pen);
         painter->setBrush(Qt::NoBrush);
 
-        painter->drawPath(interpolatedPath(nodes, dpr));
+        drawEditorCurvePath(*painter, interpolatedPath(nodes, dpr));
 
         for (auto *node : nodes) {
             const double x = tickToLocalX(node->pos());

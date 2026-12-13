@@ -6,12 +6,76 @@
 #include <QPainterPath>
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 #include <vector>
 
 namespace {
     constexpr int maximumTileWidth = 256;
     constexpr int maximumTileHeight = 1024;
+    constexpr int maximumWorkers = 16;
+
+    struct CurveStrip {
+        int left, right; // Half-open range of physical columns.
+        int first, last; // Inclusive sample indices, including the overlap for joins.
+    };
+
+    std::vector<CurveStrip> curveStrips(const QPainterPath &path, const QTransform &transform,
+                                        const QRect &area, qreal guard) {
+        // Repeated crossings of the same scanlines are expensive to antialias. Bound
+        // the vertical travel per strip, without breaking up flat or sparse spans.
+        constexpr int travelLimit = 768;
+        constexpr int minimumWidth = 12;
+        const auto scale = transform.m11();
+        std::vector<CurveStrip> strips;
+        auto left = area.left();
+        int first = 0;
+        qreal travel = 0;
+        for (int i = 1; i < path.elementCount(); ++i) {
+            const auto p = path.elementAt(i);
+            const auto previous = path.elementAt(i - 1);
+            if (!p.isLineTo() || p.x < previous.x)
+                return {};
+            travel += std::abs(p.y - previous.y);
+            const auto x = p.x * scale + transform.dx();
+            if (travel * scale < travelLimit || x < left + minimumWidth ||
+                x > area.right() + 1 - minimumWidth)
+                continue;
+
+            const auto right = qCeil(x);
+            const auto boundary = (right - transform.dx()) / scale;
+            int last = i;
+            while (last + 1 < path.elementCount() && path.elementAt(last).x < boundary + guard)
+                ++last;
+            strips.push_back({left, right, first, last});
+            first = i;
+            while (first > 0 && path.elementAt(first).x > boundary - guard)
+                --first;
+            left = right;
+            travel = 0;
+        }
+        if (!strips.empty())
+            strips.push_back({left, area.right() + 1, first, path.elementCount() - 1});
+        return strips;
+    }
+
+    QPainterPath curveSection(const QPainterPath &path, const CurveStrip &strip, bool fill) {
+        QPainterPath part;
+        part.reserve(strip.last - strip.first + 3);
+        const auto start = path.elementAt(strip.first);
+        const auto base = path.elementAt(0).y;
+        if (fill && strip.first > 0) {
+            part.moveTo(start.x, base);
+            part.lineTo(start);
+        } else {
+            part.moveTo(start);
+        }
+        for (int i = strip.first + 1; i <= strip.last; ++i)
+            part.lineTo(path.elementAt(i));
+        if (fill && strip.last + 1 < path.elementCount())
+            part.lineTo(path.elementAt(strip.last).x, base);
+        return part;
+    }
 
     QImage paintTile(const QRect &tile, const QPainterPath &path, const QPen &pen, qreal dpr,
                      const QVector<quint8> &coverage) {
@@ -26,7 +90,7 @@ namespace {
             painter.translate(-QPointF(tile.topLeft()) / dpr);
             painter.setPen(pen);
             painter.setBrush(Qt::NoBrush);
-            painter.drawPath(path);
+            drawEditorCurvePath(painter, path);
         }
         if (!coverage.isEmpty()) {
             for (int column = 0; column < tile.width(); ++column) {
@@ -44,6 +108,74 @@ namespace {
         mask.reinterpretAsFormat(QImage::Format_RGBA8888_Premultiplied);
         return mask;
     }
+}
+
+void drawEditorCurvePath(QPainter &painter, const QPainterPath &path) {
+    const auto pen = painter.pen();
+    const auto fill = pen.style() == Qt::NoPen;
+    const auto transform = painter.deviceTransform();
+    const auto scale = transform.m11();
+    const auto *image = dynamic_cast<const QImage *>(painter.device());
+    // Keep dashes continuous and let the original painter handle small clipped tails.
+    constexpr int minimumPoints = 32;
+    constexpr int minimumArea = 16 * 1024;
+    if (path.elementCount() < minimumPoints || !image || scale <= 0 ||
+        transform.type() > QTransform::TxScale || scale != transform.m22() ||
+        painter.opacity() != 1 || painter.compositionMode() != QPainter::CompositionMode_SourceOver ||
+        (!fill && (pen.style() != Qt::SolidLine || pen.isCosmetic() ||
+                   pen.joinStyle() == Qt::MiterJoin || pen.joinStyle() == Qt::SvgMiterJoin)) ||
+        qint64(image->width()) * image->height() < minimumArea) {
+        painter.drawPath(path);
+        return;
+    }
+
+    const auto guard = fill ? 2.0 / scale : pen.widthF() + 1.0 / scale;
+    const auto bounds = path.controlPointRect().adjusted(-guard, -guard, guard, guard);
+    const auto area = transform.mapRect(bounds).intersected(image->rect()).toAlignedRect();
+    if (area.isEmpty())
+        return;
+    const auto strips = curveStrips(path, transform, area, guard);
+    if (strips.empty()) {
+        painter.drawPath(path);
+        return;
+    }
+
+    // Preserve the gradient origin and the original backdrop. Adjacent sections share
+    // samples for joins, but each physical column is blended only once.
+    const auto brush = painter.brush();
+    const auto antialias = painter.testRenderHint(QPainter::Antialiasing);
+    std::vector<QImage> layers(strips.size());
+    constexpr int stripsPerWorker = 12;
+    const auto workers = std::min(maximumWorkers, int(strips.size()) / stripsPerWorker);
+    paintEditorRasterRanges(int(strips.size()), workers, [&](int from, int to) {
+        for (int i = from; i < to; ++i) {
+            const auto &strip = strips[i];
+            auto &layer = layers[i];
+            layer = image->copy(strip.left, 0, strip.right - strip.left, image->height());
+            if (layer.isNull())
+                continue;
+            layer.setDevicePixelRatio(1);
+            QPainter plot(&layer);
+            plot.setRenderHint(QPainter::Antialiasing, antialias);
+            plot.translate(transform.dx() - strip.left, transform.dy());
+            plot.scale(scale, scale);
+            plot.setPen(pen);
+            plot.setBrush(brush);
+            plot.drawPath(curveSection(path, strip, fill));
+        }
+    });
+    if (std::ranges::any_of(layers, &QImage::isNull)) {
+        painter.drawPath(path);
+        return;
+    }
+    painter.save();
+    painter.resetTransform();
+    const auto dpr = image->devicePixelRatio();
+    painter.scale(1 / dpr, 1 / dpr);
+    painter.setCompositionMode(QPainter::CompositionMode_Source);
+    for (std::size_t i = 0; i < strips.size(); ++i)
+        painter.drawImage(strips[i].left, 0, layers[i]);
+    painter.restore();
 }
 
 void EditorStrokeRasterizer::beginFrame(QSize viewportSize, QPointF camera, qreal dpr) {
@@ -152,7 +284,7 @@ QVector<EditorStrokeRasterizer::Tile>
     // Each time column keeps its own joins, dash phase and ordered vertical tiles.
     // Short outlines can finish before dispatching a worker would pay off.
     constexpr int segmentsPerPart = 96;
-    const auto parts = int(std::min<qsizetype>(4, visibleSegments / segmentsPerPart));
+    const auto parts = int(std::min<qsizetype>(maximumWorkers, visibleSegments / segmentsPerPart));
     QVector<Tile> tiles(tileCount);
     auto *output = tiles.data();
     paintEditorRasterRanges(int(columns.size()), parts, [&](int first, int end) {

@@ -1,4 +1,6 @@
 #include "ParamEditorRaster.h"
+#include "ParamCurveLayer.h"
+#include "UI/Views/ClipEditor/AnchorEditor/AnchorOverlayPainter.h"
 #include "UI/Utils/ScreenTextImage.h"
 #include <QPainter>
 #include <QPainterPath>
@@ -44,15 +46,31 @@ void ParamPlaybackLine::paint(QPainter *painter) {
     painter->drawLine(QLineF(m_start, m_start + QPointF(0, height())));
 }
 
-
-void ParamEditorRaster::paint(QPainter *painter, const QRectF &bounds, qreal dpr,
-                              const QPointF &pixelPhase, const QColor &canvasColor,
-                              const QFont &font) const {
+void ParamEditorRaster::paint(QPainter *painter) const {
+    if (m_image.isNull())
+        return;
+    const auto dpr = m_image.devicePixelRatio();
     // A Quick texture rounds each dimension independently at fractional scale.
     const auto matrix = painter->deviceTransform();
     if (matrix.m11() > 0 && matrix.m22() > 0)
         painter->scale(dpr / matrix.m11(), dpr / matrix.m22());
-    const auto physicalPaintTransform = painter->worldTransform();
+    painter->drawImage(QPointF(), m_image);
+}
+
+void ParamEditorRaster::render(const QRectF &bounds, qreal dpr, const QPointF &pixelPhase,
+                               const QColor &canvasColor, const QFont &font,
+                               const ParamCurveLayer *background, const ParamCurveLayer *foreground,
+                               const AnchorOverlayPainter &anchors) {
+    const auto size = (bounds.size() * dpr).toSize();
+    if (m_image.size() != size)
+        m_image = QImage(size, QImage::Format_ARGB32_Premultiplied);
+    if (m_image.isNull())
+        return;
+    m_image.setDevicePixelRatio(dpr);
+    m_image.fill(Qt::transparent);
+    QPainter painter(&m_image);
+    painter.setFont(font);
+    painter.setRenderHint(QPainter::Antialiasing);
     const auto radius = std::min({6.0, bounds.width(), bounds.height()});
     const auto right = bounds.right() + pixelPhase.x() / dpr;
     const auto bottom = bounds.bottom() + pixelPhase.y() / dpr;
@@ -65,37 +83,42 @@ void ParamEditorRaster::paint(QPainter *painter, const QRectF &bounds, qreal dpr
     backdrop.lineTo(right - radius, bounds.height());
     backdrop.lineTo(0, bounds.height());
     backdrop.closeSubpath();
-    painter->fillPath(backdrop, canvasColor);
-    painter->translate(pixelPhase / dpr);
-    painter->drawPicture(QPointF(), curves);
-    if (!label.text.isEmpty()) {
-        painter->setFont(font);
-        painter->setPen(label.color);
-        ScreenTextImage::drawText(*painter, label.bounds, Qt::AlignCenter,
-                                  label.text);
+    painter.fillPath(backdrop, canvasColor);
+    painter.translate(pixelPhase / dpr);
+    if (background) {
+        painter.save();
+        background->draw(&painter, dpr);
+        painter.restore();
     }
-    if (!anchors.isNull())
-        painter->drawPicture(QPointF(), anchors);
+    if (foreground) {
+        ParamCurveLayer::TransformLabel label;
+        painter.save();
+        foreground->draw(&painter, dpr, &label);
+        painter.restore();
+        if (!label.text.isEmpty()) {
+            painter.setPen(label.color);
+            ScreenTextImage::drawText(painter, label.bounds, Qt::AlignCenter, label.text);
+        }
+        anchors.drawAnchors(&painter, dpr);
+    }
     if (!pixelPhase.isNull()) {
         // A rounded offscreen texture can contain part of the adjacent panel border.
         // Keep that coverage transparent when the two surfaces are composed.
-        const QRectF pixels(QPointF(), QSizeF(qRound(bounds.width() * dpr), qRound(bounds.height() * dpr)) / dpr);
+        const QRectF pixels(QPointF(), m_image.deviceIndependentSize());
         const auto aligned = bounds.translated(pixelPhase / dpr);
-        painter->save();
-        painter->setWorldTransform(physicalPaintTransform);
-        painter->setCompositionMode(QPainter::CompositionMode_DestinationOut);
+        painter.resetTransform();
+        painter.setCompositionMode(QPainter::CompositionMode_DestinationOut);
         if (aligned.right() < pixels.right())
-            painter->fillRect(
+            painter.fillRect(
                 QRectF(aligned.right(), 0, pixels.right() - aligned.right(), pixels.height()),
                 Qt::black);
         if (aligned.bottom() < pixels.bottom())
-            painter->fillRect(
+            painter.fillRect(
                 QRectF(0, aligned.bottom(), pixels.width(), pixels.bottom() - aligned.bottom()),
                 Qt::black);
         if (aligned.left() > 0)
-            painter->fillRect(QRectF(0, 0, aligned.left(), pixels.height()), Qt::black);
+            painter.fillRect(QRectF(0, 0, aligned.left(), pixels.height()), Qt::black);
         if (aligned.top() > 0)
-            painter->fillRect(QRectF(0, 0, pixels.width(), aligned.top()), Qt::black);
-        painter->restore();
+            painter.fillRect(QRectF(0, 0, pixels.width(), aligned.top()), Qt::black);
     }
 }
