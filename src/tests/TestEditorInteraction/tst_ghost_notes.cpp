@@ -114,25 +114,11 @@ namespace {
         QCoreApplication::sendPostedEvents(&source, QEvent::MetaCall);
     }
 
-    QRectF referenceBounds(const QVector<EditorRhiSolidVertex> &vertices, const QColor &color) {
-        const auto alpha = static_cast<float>(color.alphaF());
-        bool found = false;
+    QRectF referenceBounds(const QVector<EditorRhiBar> &bars, const QColor &color) {
         QRectF bounds;
-        for (const auto &vertex : vertices) {
-            if (std::abs(vertex.a - alpha) > 1e-5 ||
-                std::abs(vertex.r - color.redF() * alpha) > 1e-5 ||
-                std::abs(vertex.g - color.greenF() * alpha) > 1e-5 ||
-                std::abs(vertex.b - color.blueF() * alpha) > 1e-5)
-                continue;
-            const QPointF point(vertex.x, vertex.y);
-            if (!found) {
-                bounds = QRectF(point, point);
-                found = true;
-            } else {
-                bounds.setCoords(
-                    std::min(bounds.left(), point.x()), std::min(bounds.top(), point.y()),
-                    std::max(bounds.right(), point.x()), std::max(bounds.bottom(), point.y()));
-            }
+        for (const auto &bar : bars) {
+            if (bar.color == color.rgba64())
+                bounds |= QRectF(QPointF(bar.left, bar.top), QPointF(bar.right, bar.bottom));
         }
         return bounds;
     }

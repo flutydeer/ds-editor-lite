@@ -16,6 +16,11 @@ struct EditorRhiSolidVertex {
     float coverage = 1.0f;
 };
 
+struct EditorRhiBar {
+    float left, top, right, bottom;
+    QRgba64 color;
+};
+
 struct EditorRhiOverlayRect {
     QRectF physicalViewportRect;
     QColor color;

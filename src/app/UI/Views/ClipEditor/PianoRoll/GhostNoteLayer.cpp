@@ -3,40 +3,16 @@
 #include <algorithm>
 
 namespace {
-    // Emission window margins around the visible range. Scrolling inside them reuses the
-    // retained vertices; crossing them re-emits around the new visible range. Kept small
-    // on purpose: every frame splices and uploads the whole window, so a wide margin
-    // trades saved re-emissions for permanently heavier frames.
+    // Keep a margin to reuse the geometry while scrolling across the clip.
     constexpr double horizontalMarginInViews = 0.25;
     constexpr double verticalMarginInViews = 0.25;
-
-    void appendRect(QVector<EditorRhiSolidVertex> &vertices, const QRectF &logical,
-                    const QColor &color, const double dpr) {
-        if (logical.right() <= logical.left() || logical.bottom() <= logical.top() ||
-            color.alpha() == 0)
-            return;
-        const auto alpha = static_cast<float>(color.alphaF());
-        const auto r = static_cast<float>(color.redF()) * alpha;
-        const auto g = static_cast<float>(color.greenF()) * alpha;
-        const auto b = static_cast<float>(color.blueF()) * alpha;
-        const auto left = static_cast<float>(logical.left() * dpr);
-        const auto top = static_cast<float>(logical.top() * dpr);
-        const auto right = static_cast<float>(logical.right() * dpr);
-        const auto bottom = static_cast<float>(logical.bottom() * dpr);
-        vertices.append({left, top, r, g, b, alpha, 1.0f});
-        vertices.append({right, top, r, g, b, alpha, 1.0f});
-        vertices.append({right, bottom, r, g, b, alpha, 1.0f});
-        vertices.append({left, top, r, g, b, alpha, 1.0f});
-        vertices.append({right, bottom, r, g, b, alpha, 1.0f});
-        vertices.append({left, bottom, r, g, b, alpha, 1.0f});
-    }
 } // namespace
 
 void GhostNoteLayer::markDirty() {
     m_dirty = true;
 }
 
-const QVector<EditorRhiSolidVertex> &GhostNoteLayer::ensureUpToDate(
+const QVector<EditorRhiBar> &GhostNoteLayer::ensureUpToDate(
     const GhostNoteSource *source, const double clipStart, const double xAtZeroTick,
     const double pixelsPerTick, const double rowHeight, const double dpr, const double localStart,
     const double localEnd, const double sceneTop, const double sceneBottom) {
@@ -45,7 +21,7 @@ const QVector<EditorRhiSolidVertex> &GhostNoteLayer::ensureUpToDate(
         m_rowHeight == rowHeight && m_clipStart == clipStart && m_xAtZeroTick == xAtZeroTick &&
         localStart >= m_fromTick && localEnd <= m_toTick && sceneTop >= m_bandTop &&
         sceneBottom <= m_bandBottom)
-        return m_vertices;
+        return m_bars;
 
     const auto viewTicks = std::max(0.0, localEnd - localStart);
     const auto viewHeight = std::max(0.0, sceneBottom - sceneTop);
@@ -54,7 +30,7 @@ const QVector<EditorRhiSolidVertex> &GhostNoteLayer::ensureUpToDate(
             localEnd + viewTicks * horizontalMarginInViews,
             sceneTop - viewHeight * verticalMarginInViews,
             sceneBottom + viewHeight * verticalMarginInViews);
-    return m_vertices;
+    return m_bars;
 }
 
 void GhostNoteLayer::rebuild(const GhostNoteSource *source, const double clipStart,
@@ -62,6 +38,7 @@ void GhostNoteLayer::rebuild(const GhostNoteSource *source, const double clipSta
                              const double rowHeight, const double dpr, const double from,
                              const double to, const double bandTop, const double bandBottom) {
     m_dirty = false;
+    ++m_generation;
     m_enabled = source && source->enabled();
     m_dpr = dpr;
     m_pixelsPerTick = pixelsPerTick;
@@ -72,7 +49,7 @@ void GhostNoteLayer::rebuild(const GhostNoteSource *source, const double clipSta
     m_toTick = to;
     m_bandTop = bandTop;
     m_bandBottom = bandBottom;
-    m_vertices.clear();
+    m_bars.clear();
     if (!m_enabled)
         return;
     const auto &ghosts = source->notes();
@@ -100,7 +77,10 @@ void GhostNoteLayer::rebuild(const GhostNoteSource *source, const double clipSta
             continue;
         const auto left = ghostStart * pixelsPerTick + xAtZeroTick;
         const auto right = left + it->length * pixelsPerTick;
-        appendRect(m_vertices, GhostNoteStyle::barRect(left, right, top, barHeight),
-                   fillColors.fill(it->colorIndex), dpr);
+        const auto rect = GhostNoteStyle::barRect(left, right, top, barHeight);
+        const auto color = fillColors.fill(it->colorIndex);
+        if (!rect.isEmpty() && color.alpha())
+            m_bars.append({float(rect.left() * dpr), float(rect.top() * dpr),
+                           float(rect.right() * dpr), float(rect.bottom() * dpr), color.rgba64()});
     }
 }

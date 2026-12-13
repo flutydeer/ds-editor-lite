@@ -2148,6 +2148,8 @@ public:
         frame.physicalCameraOffset = coordinates.sceneGraphCamera;
         glyphAtlas.beginFrame();
         strokes.beginFrame(q->physicalViewportSize(), rasterCamera, dpr);
+        // Release the previous snapshot's share before the layer reuses its storage.
+        frame.bars = QVector<EditorRhiBar>();
 
         if (clip && q->width() > 0 && q->height() > 0) {
             const auto localStart = viewport.startTick();
@@ -2157,10 +2159,12 @@ public:
 
             appendBackground(localStart, localEnd, sceneTop, sceneBottom);
             appendTimeline(localStart, localEnd, sceneTop, sceneBottom);
-            vertices.append(ghostLayer.ensureUpToDate(
+            frame.bars = ghostLayer.ensureUpToDate(
                 &ghostNotes, clip->start(), viewport.tickToSceneX(0.0), pixelsPerTick(),
                 noteHeight * verticalScale(), dpr, localStart, localEnd, sceneTop,
-                sceneBottom));
+                sceneBottom);
+            frame.barGeneration = ghostLayer.generation();
+            drawList.appendBars(frame.bars.size(), vertices.size());
             const PianoRollNoteRenderer renderer{
                 vertices, roundedRects, drawList, glyphAtlas, viewport, dpr, rasterCamera,
                 windowPixelOrigin, lyricFont(), q->canvasFont(), q->whiteKeyColor(), q->blackKeyColor()};

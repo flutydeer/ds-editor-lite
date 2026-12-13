@@ -37,7 +37,7 @@ struct EditorRhiTextureDrawSpan {
 };
 
 struct EditorRhiDrawCommand {
-    enum class Type { Solid, Texture, RoundedRect };
+    enum class Type { Solid, Texture, RoundedRect, Bars };
 
     Type type = Type::Solid;
     int pageId = -1;
@@ -61,6 +61,12 @@ struct EditorRhiDrawList {
 
     void finish(const qsizetype solidVertexCount) {
         appendPendingSolid(solidVertexCount);
+    }
+
+    // The retained bar layer is a single batch between the grid and editable notes.
+    void appendBars(qsizetype count, qsizetype solidVertexCount) {
+        if (count > 0)
+            appendBatch({EditorRhiDrawCommand::Type::Bars, -1, 0, count * 6}, solidVertexCount);
     }
 
     void appendRoundedRect(qsizetype offset, qsizetype count, qsizetype solidVertexCount) {
@@ -101,6 +107,8 @@ struct EditorRhiFrameData {
     QColor clearColor = Qt::black;
     QPointF physicalCameraOffset;
     QVector<EditorRhiSolidVertex> solidVertices;
+    QVector<EditorRhiBar> bars;
+    quint64 barGeneration = 0;
     QVector<EditorRoundedRectVertex> roundedRects;
     QVector<EditorRhiTextureBatch> textureBatches;
     EditorRhiDrawList drawList;

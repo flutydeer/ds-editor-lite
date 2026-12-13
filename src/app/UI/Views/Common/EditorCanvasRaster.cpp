@@ -112,6 +112,30 @@ namespace {
         }
     }
 
+    void drawBars(QImage &image, const QPointF &camera, const QVector<EditorRhiBar> &bars) {
+        const auto bottom = camera.y() + image.height();
+        auto *pixels = image.bits();
+        const auto stride = image.bytesPerLine();
+        for (const auto &bar : bars) {
+            if (bar.bottom <= camera.y() || bar.top >= bottom)
+                continue;
+            const auto x1 = firstSample(bar.left - camera.x(), image.width());
+            const auto x2 = firstSample(bar.right - camera.x(), image.width());
+            if (x1 >= x2)
+                continue;
+            const auto y1 = firstSample(bar.top - camera.y(), image.height());
+            const auto y2 = firstSample(bar.bottom - camera.y(), image.height());
+            const auto tint = QColor::fromRgba64(bar.color);
+            const auto alpha = tint.alphaF();
+            const auto color = pixelColor({tint.redF() * alpha, tint.greenF() * alpha,
+                                           tint.blueF() * alpha, alpha}, 1.0f);
+            for (int y = y1; y < y2; ++y) {
+                auto *row = reinterpret_cast<QRgb *>(pixels + y * stride);
+                fillSpan(row + x1, row + x2, color);
+            }
+        }
+    }
+
     void drawSolids(QImage &image, const QPointF &camera, std::span<const EditorRhiSolidVertex> v) {
         const auto top = camera.y(), bottom = top + image.height();
         auto *pixels = image.bits();
@@ -270,6 +294,9 @@ namespace {
             switch (command.type) {
                 case EditorRhiDrawCommand::Type::Solid:
                     drawSolids(image, camera, solids.subspan(start, count));
+                    break;
+                case EditorRhiDrawCommand::Type::Bars:
+                    drawBars(image, camera, frame.bars);
                     break;
                 case EditorRhiDrawCommand::Type::RoundedRect:
                     drawRounded(image, camera, rounded.subspan(start, count));

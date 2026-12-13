@@ -72,8 +72,10 @@ namespace {
         }
 
         QSGMaterialType *type() const override {
-            static QSGMaterialType solid, glyph, roundedRect;
+            static QSGMaterialType solid, glyph, roundedRect, bars;
             switch (kind) {
+                case BatchType::Bars:
+                    return &bars;
                 case BatchType::Solid:
                     return &solid;
                 case BatchType::Texture:
@@ -103,6 +105,7 @@ namespace {
         explicit CanvasShader(BatchType kind) {
             QString path;
             switch (kind) {
+                case BatchType::Bars:
                 case BatchType::Solid:
                     path = QStringLiteral(":/editor_rhi/solid");
                     break;
@@ -160,6 +163,12 @@ namespace {
         return new CanvasShader(kind);
     }
 
+    struct BarVertex {
+        float x, y;
+        quint8 r, g, b, a;
+        float coverage;
+    };
+
     const QSGGeometry::AttributeSet &attributes(BatchType type) {
         using Attribute = QSGGeometry::Attribute;
         static const Attribute solid[] = {Attribute::create(0, 2, QSGGeometry::FloatType, true),
@@ -169,6 +178,10 @@ namespace {
                                           Attribute::create(1, 2, QSGGeometry::FloatType),
                                           Attribute::create(2, 4, QSGGeometry::FloatType)};
         static const QSGGeometry::AttributeSet solids{3, sizeof(EditorRhiSolidVertex), solid};
+        static const Attribute bar[] = {Attribute::create(0, 2, QSGGeometry::FloatType, true),
+                                        Attribute::create(1, 4, QSGGeometry::UnsignedByteType),
+                                        Attribute::create(2, 1, QSGGeometry::FloatType)};
+        static const QSGGeometry::AttributeSet bars{3, sizeof(BarVertex), bar};
         static const QSGGeometry::AttributeSet glyphs{3, sizeof(EditorRhiTextVertex), glyph};
         static const Attribute rounded[] = {Attribute::create(0, 2, QSGGeometry::FloatType, true),
                                             Attribute::create(1, 2, QSGGeometry::FloatType),
@@ -177,6 +190,8 @@ namespace {
                                             Attribute::create(4, 4, QSGGeometry::FloatType)};
         static const QSGGeometry::AttributeSet rects{5, sizeof(EditorRoundedRectVertex), rounded};
         switch (type) {
+            case BatchType::Bars:
+                return bars;
             case BatchType::Solid:
                 return solids;
             case BatchType::Texture:
@@ -195,20 +210,46 @@ namespace {
             setGeometry(&vertices);
             setMaterial(&paint);
         }
-        void setVertices(const void *data, int count) {
+        void resize(int count) {
             if (count > capacity) {
                 capacity = std::max(count, capacity + capacity / 2);
                 vertices.allocate(capacity);
             }
             vertices.setVertexCount(count);
-            std::memcpy(vertices.vertexData(), data, size_t(count) * vertices.sizeOfVertex());
             vertices.markVertexDataDirty();
             markDirty(DirtyGeometry);
+        }
+        void setVertices(const void *data, int count) {
+            resize(count);
+            std::memcpy(vertices.vertexData(), data, size_t(count) * vertices.sizeOfVertex());
+        }
+
+        void setBars(const QVector<EditorRhiBar> &bars, quint64 revision) {
+            if (revision && generation == revision)
+                return;
+            generation = revision;
+            resize(int(bars.size()) * 6);
+            auto *dst = static_cast<BarVertex *>(vertices.vertexData());
+            for (const auto &bar : bars) {
+                // The solid shader applies coverage after tinting. Keep opacity
+                // in that float channel to avoid rounding it to eight bits.
+                const auto color = bar.color;
+                const auto vertex = [color](float x, float y) {
+                    return BarVertex{x, y, color.red8(), color.green8(), color.blue8(), 255,
+                                     color.alpha() / 65535.0f};
+                };
+                dst[0] = dst[3] = vertex(bar.left, bar.top);
+                dst[1] = vertex(bar.right, bar.top);
+                dst[2] = dst[4] = vertex(bar.right, bar.bottom);
+                dst[5] = vertex(bar.left, bar.bottom);
+                dst += 6;
+            }
         }
 
         QSGGeometry vertices;
         CanvasMaterial paint;
         int capacity = 0;
+        quint64 generation = 0;
     };
 
     struct TexturePage {
@@ -292,12 +333,12 @@ namespace {
             const auto draw = [&](const EditorRhiDrawCommand &command) {
                 if (command.vertexCount <= 0)
                     return;
-                const void *data;
+                const void *data = nullptr;
                 if (command.type == BatchType::Solid) {
                     data = frame.solidVertices.constData() + command.vertexOffset;
                 } else if (command.type == BatchType::RoundedRect) {
                     data = frame.roundedRects.constData() + command.vertexOffset;
-                } else {
+                } else if (command.type == BatchType::Texture) {
                     const auto *batch = batches.value(command.pageId);
                     if (!batch)
                         return;
@@ -324,7 +365,10 @@ namespace {
                     node->paint.cornerParameters = cornerParams;
                     node->markDirty(DirtyMaterial);
                 }
-                node->setVertices(data, int(command.vertexCount));
+                if (command.type == BatchType::Bars)
+                    node->setBars(frame.bars, frame.barGeneration);
+                else
+                    node->setVertices(data, int(command.vertexCount));
             };
             if (frame.drawList.commands.isEmpty()) {
                 draw({BatchType::Solid, -1, 0, frame.solidVertices.size(), {}});
