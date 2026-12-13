@@ -4,10 +4,8 @@
 #include "Model/AppOptions/AppOptions.h"
 
 #include <lite/Support/ObjectContext.h>
-#include <utility>
 
-inline void bindEditorCanvasDiagnostics(EditorCanvasItem &canvas, QString tag) {
-    canvas.setDiagnosticsTag(std::move(tag));
+inline void bindEditorCanvasDiagnostics(EditorCanvasItem &canvas) {
     const auto update = [&canvas] {
         canvas.setDiagnosticsEnabled(appOptions->developer()->enableDiagnostics);
     };

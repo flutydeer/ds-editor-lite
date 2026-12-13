@@ -19,7 +19,7 @@ void EditorRenderingTests::imageIconsPreserveCoverageAndReuseTexturesAcrossTheme
     const auto first = atlas.appendImage(QStringLiteral("error-mark"), icon, QPointF(20.4, 30.2),
                                          Qt::white, {}, QPointF(10, 20));
     QVERIFY(first.isValid());
-    QVector<EditorRhiTextureBatch> batches;
+    QVector<EditorTextureBatch> batches;
     atlas.populateTextureBatches(batches);
     QCOMPARE(batches.size(), 1);
     const auto &batch = batches.first();
@@ -82,7 +82,7 @@ void EditorRenderingTests::coverageAndAtlasRows() {
     atlas.appendText(text, font, QPointF(0, 0), Qt::white);
     atlas.appendText(distinctText, font, QPointF(0, 20), Qt::white);
 
-    QVector<EditorRhiTextureBatch> batches;
+    QVector<EditorTextureBatch> batches;
     atlas.populateTextureBatches(batches);
     QVERIFY2((batches.size() == 1), "two small blocks must share one atlas page");
     if (batches.size() == 1) {
@@ -130,7 +130,7 @@ void EditorRenderingTests::fractionalDprAndTextureReplacement() {
     EditorGlyphAtlas fractionalAtlas(QSize(128, 128), 1);
     fractionalAtlas.beginFrame();
     fractionalAtlas.appendText(text, font, QPointF(0, 0), Qt::white, {}, 1.25);
-    QVector<EditorRhiTextureBatch> fractionalBatches;
+    QVector<EditorTextureBatch> fractionalBatches;
     fractionalAtlas.populateTextureBatches(fractionalBatches);
     QVERIFY2((fractionalBatches.size() == 1 && fractionalBatches.front().vertices.size() == 6),
              "fractional DPR text must emit one atlas quad");
@@ -145,7 +145,7 @@ void EditorRenderingTests::fractionalDprAndTextureReplacement() {
         fractionalAtlas.clear();
         fractionalAtlas.beginFrame();
         fractionalAtlas.appendText(distinctText, font, QPointF(0, 0), Qt::white, {}, 1.25);
-        QVector<EditorRhiTextureBatch> clearedBatches;
+        QVector<EditorTextureBatch> clearedBatches;
         fractionalAtlas.populateTextureBatches(clearedBatches);
         QVERIFY2(
             (clearedBatches.size() == 1 && clearedBatches.front().generation > previousGeneration),
@@ -166,7 +166,7 @@ void EditorRenderingTests::subpixelPhaseCache() {
     phaseAtlas.appendText(text, font, QPointF(10.1, 10), Qt::white);
     phaseAtlas.appendText(text, font, QPointF(10.109, 10), Qt::white);
     phaseAtlas.appendText(text, font, QPointF(10.3, 10), Qt::white);
-    QVector<EditorRhiTextureBatch> phaseBatches;
+    QVector<EditorTextureBatch> phaseBatches;
     phaseAtlas.populateTextureBatches(phaseBatches);
     QVERIFY2((phaseBatches.size() == 1 && phaseBatches.front().vertices.size() == 18),
              "Qt fixed-point phases must emit all requested atlas quads");
@@ -194,7 +194,7 @@ void EditorRenderingTests::cameraRelativeAlignment() {
     cameraAtlas.beginFrame();
     cameraAtlas.appendText(text, font, QPointF(20.4, 30.2), Qt::white, {}, 1.0, QPointF(10, 20));
     cameraAtlas.appendText(text, font, QPointF(21.4, 31.2), Qt::white, {}, 1.0, QPointF(11, 21));
-    QVector<EditorRhiTextureBatch> cameraBatches;
+    QVector<EditorTextureBatch> cameraBatches;
     cameraAtlas.populateTextureBatches(cameraBatches);
     QVERIFY2((cameraBatches.size() == 1 && cameraBatches.front().vertices.size() == 12),
              "equal viewport phases must emit two atlas quads");
@@ -235,7 +235,7 @@ void EditorRenderingTests::drawOrderPreservesOcclusion() {
         text.append(QLatin1Char('M'));
     const auto distinctText = text + QChar(0x200b);
     EditorGlyphAtlas orderedAtlas(QSize(128, 128), 1);
-    EditorRhiFrameData orderedFrame;
+    EditorCanvasFrame orderedFrame;
     orderedAtlas.beginFrame();
     orderedFrame.solidVertices.resize(6);
     const auto firstText = orderedAtlas.appendText(text, font, QPointF(0, 0), Qt::white, {}, 1.0);
@@ -248,13 +248,12 @@ void EditorRenderingTests::drawOrderPreservesOcclusion() {
     const auto &commands = orderedFrame.drawList.commands;
     QVERIFY2((commands.size() == 4), "solid and text draws must preserve their append order");
     if (commands.size() == 4) {
-        QVERIFY2((commands[0].type == EditorRhiDrawCommand::Type::Solid &&
-                  commands[0].vertexOffset == 0 && commands[0].vertexCount == 6 &&
-                  commands[1].type == EditorRhiDrawCommand::Type::Texture &&
-                  commands[2].type == EditorRhiDrawCommand::Type::Solid &&
-                  commands[2].vertexOffset == 6 && commands[2].vertexCount == 6 &&
-                  commands[3].type == EditorRhiDrawCommand::Type::Texture),
-                 "later solid geometry must be able to occlude earlier text");
+        QVERIFY2(
+            (commands[0].type == EditorDrawCommand::Type::Solid && commands[0].vertexOffset == 0 &&
+             commands[0].vertexCount == 6 && commands[1].type == EditorDrawCommand::Type::Texture &&
+             commands[2].type == EditorDrawCommand::Type::Solid && commands[2].vertexOffset == 6 &&
+             commands[2].vertexCount == 6 && commands[3].type == EditorDrawCommand::Type::Texture),
+            "later solid geometry must be able to occlude earlier text");
     }
 }
 
@@ -267,7 +266,7 @@ void EditorRenderingTests::blendColorsRemainDistinct() {
         text.append(QLatin1Char('M'));
     const auto distinctText = text + QChar(0x200b);
     EditorGlyphAtlas coloredAtlas(QSize(128, 128), 1);
-    EditorRhiDrawList coloredDrawList;
+    EditorDrawList coloredDrawList;
     coloredAtlas.beginFrame();
     const auto whiteText = coloredAtlas.appendText(text, font, QPointF(0, 0), Qt::white, {}, 1.0);
     const auto blackText = coloredAtlas.appendText(text, font, QPointF(0, 20), Qt::black, {}, 1.0);
@@ -293,7 +292,7 @@ void EditorRenderingTests::currentFramePagesAreNotEvicted() {
     EditorGlyphAtlas saturatedAtlas(QSize(64, 64), 1);
     saturatedAtlas.beginFrame();
     qsizetype previousVertexCount = 0;
-    QVector<EditorRhiTextureBatch> saturatedBatches;
+    QVector<EditorTextureBatch> saturatedBatches;
     for (int i = 0; i < 100; ++i) {
         saturatedAtlas.appendText(QString::number(i), font, QPointF(0, i * 20), Qt::white);
         qsizetype vertexCount = 0;

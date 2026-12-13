@@ -221,8 +221,7 @@ void EditorInteractionTests::clipPreviewLayout() {
     QVERIFY2((layout.valid()), "a note range must produce a valid preview layout");
     QVERIFY2((layout.lowestKeyIndex == 60 && layout.highestKeyIndex == 67),
              "preview layout must preserve the note range");
-    QVERIFY2((closeTo(layout.noteHeight, 8.0)),
-             "preview notes must use the classic backend's maximum height");
+    QVERIFY2((closeTo(layout.noteHeight, 8.0)), "preview notes must be capped at eight pixels");
     QVERIFY2((closeTo(layout.contentTop, 28.0)),
              "a compact note range must be vertically centered in the preview");
     QVERIFY2((closeTo(layout.keyIndexAt(layout.contentTop), 67.0)),

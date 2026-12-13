@@ -19,9 +19,9 @@ struct NoteColors {
 // Translate visible note bounds into frame geometry. The caller owns selection,
 // gesture previews and layer order.
 struct PianoRollNoteRenderer {
-    QVector<EditorRhiSolidVertex> &vertices;
+    QVector<EditorSolidVertex> &vertices;
     QVector<EditorRoundedRectVertex> &roundedRects;
-    EditorRhiDrawList &drawList;
+    EditorDrawList &drawList;
     EditorGlyphAtlas &glyphAtlas;
     const EditorViewportController &viewport;
     double dpr;

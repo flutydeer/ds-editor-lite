@@ -15,8 +15,7 @@ namespace AudioLoadHint {
         constexpr double minSweepDegrees = 30.0;
         constexpr double maxSweepDegrees = 90.0;
         constexpr double pulseHertz = 0.2;
-        // One segment every few degrees keeps the small circle round without flooding the vertex
-        // buffer of the RHI backend
+        // A few degrees per segment keep the small circle round with a short vertex buffer.
         constexpr double degreesPerSegment = 6.0;
         constexpr int trackSegments = 60;
 

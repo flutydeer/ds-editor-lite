@@ -114,7 +114,7 @@ namespace {
         QCoreApplication::sendPostedEvents(&source, QEvent::MetaCall);
     }
 
-    QRectF referenceBounds(const QVector<EditorRhiBar> &bars, const QColor &color) {
+    QRectF referenceBounds(const QVector<EditorBar> &bars, const QColor &color) {
         QRectF bounds;
         for (const auto &bar : bars) {
             if (bar.color == color.rgba64())

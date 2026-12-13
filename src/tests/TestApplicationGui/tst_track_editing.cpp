@@ -1564,24 +1564,6 @@ void ApplicationGuiTests::trackClipTitleRenamesInline() {
     QCOMPARE(runtime.documentVersion(), before);
     QVERIFY(!historyManager->canUndo());
 
-    // A pure host resize keeps the session alive: Windows resizes the foreground
-    // window to make room for the touch keyboard, and that must not close the
-    // rename before anything can be typed.
-    TestSupport::trackMouseDClick(canvas, Qt::LeftButton, Qt::NoModifier, titlePoint);
-    TestSupport::trackMouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, titlePoint);
-    QTRY_VERIFY(TestSupport::trackTitleField(canvas) && TestSupport::trackTitleField(canvas)->hasActiveFocus());
-    const auto editorSize = editor.size();
-    editor.resize(editorSize.width(), editorSize.height() - 60);
-    QCoreApplication::processEvents();
-    QVERIFY(overlay->isEditing());
-    TestSupport::typeTrackText(*canvas, QStringLiteral("Resized phrase"));
-    QTest::keyClick(canvas->window(), Qt::Key_Return);
-    QTRY_COMPARE(clipName(), QStringLiteral("Resized phrase"));
-    historyManager->undo();
-    QTRY_COMPARE(clipName(), clipDraft.properties.name);
-    editor.resize(editorSize);
-    QCoreApplication::processEvents();
-
     // Enter commits exactly one undoable rename, like the toolbar does.
     const auto beforeEnter = runtime.documentVersion();
     TestSupport::trackMouseDClick(canvas, Qt::LeftButton, Qt::NoModifier, titlePoint);
@@ -1880,8 +1862,8 @@ void ApplicationGuiTests::trackClipDropOnAppendRowCreatesTrack() {
     const auto clipCenter = item->sceneBounds().center();
     const auto press = TestSupport::trackScenePoint(canvas, clipCenter);
     // One row below the only real track: the virtual append row.
-    const auto release =
-        TestSupport::trackScenePoint(canvas, QPointF(clipCenter.x(), TracksEditorGlobal::trackHeight * 1.5));
+    const auto release = TestSupport::trackScenePoint(
+        canvas, QPointF(clipCenter.x(), TracksEditorGlobal::trackHeight * 1.5));
     QVERIFY(canvas->boundingRect().toRect().contains(press));
     QVERIFY(canvas->boundingRect().toRect().contains(release));
 
@@ -1903,6 +1885,8 @@ void ApplicationGuiTests::trackClipDropOnAppendRowCreatesTrack() {
     // The track only exists after the release: the drag itself writes nothing.
     QCOMPARE(context->m_appModel->tracks().size(), 1);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), modelBefore);
+    QSignalSpy submitted(canvas, &EditorCanvasItem::frameSubmitted);
+    QSignalSpy failed(canvas, &EditorCanvasItem::backendFailed);
     TestSupport::trackMouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, release);
     QVERIFY(!editSessionManager->hasActiveTransaction());
 
@@ -1915,6 +1899,9 @@ void ApplicationGuiTests::trackClipDropOnAppendRowCreatesTrack() {
     QCOMPARE((*created->clips().begin())->id(), clipId);
     QCOMPARE(source->clips().count(), 0);
     QCOMPARE(source->name(), QStringLiteral("Source"));
+    QTRY_VERIFY(!submitted.isEmpty() || !failed.isEmpty());
+    QVERIFY(failed.isEmpty());
+    QCOMPARE(item->trackIndex(), 1);
 
     QVERIFY(runtime.history().undo(commandContext()));
     QCOMPARE(context->m_appModel->tracks().size(), 1);

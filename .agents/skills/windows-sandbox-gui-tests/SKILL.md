@@ -69,7 +69,7 @@ build\SandboxGuiTrial\
 
 ```powershell
 .\.agents\skills\windows-sandbox-gui-tests\scripts\New-SandboxGuiPayload.ps1 -Preset debug `
-    -Selectors 'detachedPanelDiesWithItsMainWindow','rhiNoteDrawingCommitsAndUndoUpdatesInteraction:draw-tool'
+    -Selectors 'detachedPanelDiesWithItsMainWindow','noteDrawingCommitsAndUndoUpdatesInteraction:draw-tool'
 ```
 
 参数说明：
@@ -244,7 +244,7 @@ Windows Sandbox 里 `Midisrv` 每次启动即以 `0x80073B01` 退出。winmm 的
 
 - 沙盒没有音频设备，也没有真实 MIDI 端口。需要真实设备或回环路由的用例会 Skip，不能当作通过。
 - 触控用例是 Qt 合成事件，不是物理触摸透传。
-- RHI 用例可能使用 Null RHI 或软件渲染，不能代表 GPU 像素结果或 vGPU 性能。
+- 画布用例读取沙盒内 Qt Quick 实际呈现的画面。结果只覆盖客体使用的图形设备，不能据此判断宿主 GPU 性能。
 - 沙盒模式下宿主键鼠隔离无法由客体自动证明，汇总固定保留 `NotMeasuredByGuest-UserMustObserveHost`。全托管任务可以跳过人工观察，但不要把该字段当成已验证隔离。
 - 回退模式没有隔离可言，窗口就在当前桌面，汇总写 `NotIsolated-UserDesktopInUse`。全托管任务不需要等待用户空闲，接受窗口抢占即可。
 - 启用微软 Hypervisor 后，VMware 与 VirtualBox 的共存表现需要单独验证，本 skill 不代替这项检查。

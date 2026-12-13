@@ -123,7 +123,8 @@ distanceFromCenter = pow(10, V / 20) * halfLaneHeight
 
 ## 测试
 
-- `TestApplicationGui/tst_audio_view.cpp`：`audioDbAxisTickLadderFollowsTheLaneHeight` 覆盖上表的阶梯稀疏化、线性位置、负无穷标签与过矮车道，`audioWaveformSamplerUsesTheRequestedChannelLane` 用两份已知比例的峰值缓存验证分道采样、左右声道不对称性、缺失车道回退下混、以及 `channel = -1` 行为未变，`audioViewDrawsThePlaybackPosition` 经控制器改播放位置后要求画布上出现一条贯穿整高的新竖线，`audioLoadHintMapsTheLoadStates` 锁住三个状态各自的提示文本与缺失态的半透明处理，`audioViewStartsAtTheLeftEnd` 用起点在第 2 小节的片段要求首帧落在剪辑左边缘、`startTick()` 等于片段起点、滚动范围右端正好是素材末端，`audioViewRhiTakesTouchGestures` 用合成触控验证 Qt Quick 画布的首帧位置、单指拖动平移与双指捏合缩放，`audioViewKeepsItsLocalScrollWhenTheClipMoves` 先把生产画布和独立测试参照都滚到素材中间，再把剪辑起点从第 2 小节挪到第 51 小节，验证两份视图各自保留滚动值和素材内 tick。
+- `TestApplicationGui/tst_audio_view.cpp` 覆盖分贝刻度、声道采样、播放指针、加载提示和编辑窗分离后的视口保持。
+- `audioViewTakesTouchGestures` 检查剪辑初始位置和滚动边界、滚轮与触控板缩放锚点、单指平移和双指缩放。剪辑移动后，画布应保留相对素材起点的滚动位置。
 - `TestAudioAssets/tst_waveform_sampling.cpp`：`waveformSamplingKeepsClipLocalScenesInGlobalTicks` 用同一份立体声素材比对全局场景与剪辑局部场景（`sceneTickOffset`）的采样结果，要求每列的样本值逐一相同、只有画布位置整体平移。少了这条，`sceneTickOffset` 的实现错误会表现为波形整体错位而不是崩溃。
 - `TestEditorInteraction/tst_controllers.cpp`：`readOnlyClipEditorDropsTheEditTarget` 要求只读的剪辑编辑页在重新激活时降为 `None`、剪切与删除不可用、`Region::PianoRoll` 请求被拒，切回可编辑后恢复钢琴卷帘目标。
 - `tst_track_editing.cpp`：音频 clip 拖动后 `activeClip()` / `appStatus->activeClipId` 的期望值由"不激活"翻转为"激活"。

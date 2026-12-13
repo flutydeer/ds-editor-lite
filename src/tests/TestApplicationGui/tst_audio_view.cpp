@@ -302,9 +302,8 @@ void ApplicationGuiTests::audioEditorKeepsItsStereoViewportWhenDetached() {
     QCOMPARE(canvas->startTick(), moved);
 }
 
-// The RHI canvas is view-only, but a finger still has to pan and pinch it, the same
-// way it moves the piano roll and the arrangement
-void ApplicationGuiTests::audioViewRhiTakesTouchGestures() {
+// The read-only audio view supports the same pan and pinch gestures as the piano roll.
+void ApplicationGuiTests::audioViewTakesTouchGestures() {
     QQuickWindow window;
     window.resize(760, 300);
     auto *canvas = new AudioCanvasItem(window.contentItem());

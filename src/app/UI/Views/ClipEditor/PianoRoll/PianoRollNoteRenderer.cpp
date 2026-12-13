@@ -30,8 +30,8 @@ void PianoRollNoteRenderer::appendShape(const QRectF &rect, const NoteColors &co
         const QRectF body(bounds.left() + inset, bounds.top() + inset,
                           std::max(2.0, bounds.width() - 2 * inset),
                           std::max(2.0, bounds.height() - 2 * inset));
-        EditorRhiGeometry::appendRect(vertices, EditorItemGeometry::scaledRect(body, dpr),
-                                      colors.compactFill);
+        EditorGeometry::appendRect(vertices, EditorItemGeometry::scaledRect(body, dpr),
+                                   colors.compactFill);
         return;
     }
     if (rect.isEmpty())
@@ -41,9 +41,9 @@ void PianoRollNoteRenderer::appendShape(const QRectF &rect, const NoteColors &co
     const auto radius = EditorItemGeometry::adaptiveCornerRadius(
         physical, EditorItemGeometry::noteCornerRadius * dpr);
     const auto offset = roundedRects.size();
-    EditorRhiGeometry::appendOutlinedRectQuad(roundedRects, physical, radius,
-                                              EditorItemGeometry::noteBorderWidth * dpr, colors.fill,
-                                              colors.border);
+    EditorGeometry::appendOutlinedRectQuad(roundedRects, physical, radius,
+                                           EditorItemGeometry::noteBorderWidth * dpr, colors.fill,
+                                           colors.border);
     drawList.appendRoundedRect(offset, roundedRects.size() - offset, vertices.size());
 }
 
@@ -57,7 +57,7 @@ void PianoRollNoteRenderer::appendHandles(const QRectF &modelRect, const QColor 
 
     const auto logicalToPhysical = [this](const double logical) { return logical * dpr; };
 
-    EditorRhiGeometry::appendRoundedRectRing(
+    EditorGeometry::appendRoundedRectRing(
         vertices, inner, NoteHandleGeometry::innerRadius(physicalRect, dpr),
         logicalToPhysical(NoteHandleGeometry::sideBandWidth),
         logicalToPhysical(NoteHandleGeometry::capBandWidth), fill, 0.5);
@@ -65,7 +65,7 @@ void PianoRollNoteRenderer::appendHandles(const QRectF &modelRect, const QColor 
     // Stroke only the outer edge
     const auto outlineInset = logicalToPhysical(NoteHandleGeometry::outlineWidth) * 0.5;
     const auto outer = NoteHandleGeometry::outerRect(physicalRect, dpr);
-    EditorRhiGeometry::appendRoundedRectStroke(
+    EditorGeometry::appendRoundedRectStroke(
         vertices, outer.adjusted(outlineInset, outlineInset, -outlineInset, -outlineInset),
         NoteHandleGeometry::outerRadius(physicalRect, dpr) - outlineInset,
         logicalToPhysical(NoteHandleGeometry::outlineWidth), border);
@@ -75,9 +75,9 @@ void PianoRollNoteRenderer::appendHandles(const QRectF &modelRect, const QColor 
         const auto grip = NoteHandleGeometry::gripRect(physicalRect, right, dpr);
         if (grip.isEmpty())
             continue;
-        EditorRhiGeometry::appendAntialiasedVerticalLine(
-            vertices, grip.center().x(), grip.top(), grip.bottom(), grip.width(), gripColor,
-            rasterCamera.x());
+        EditorGeometry::appendAntialiasedVerticalLine(vertices, grip.center().x(), grip.top(),
+                                                      grip.bottom(), grip.width(), gripColor,
+                                                      rasterCamera.x());
     }
 }
 

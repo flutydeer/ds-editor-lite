@@ -1,24 +1,23 @@
-#include "WaveformRhiUtils.h"
+#include "WaveformMesh.h"
 
-#include "UI/Views/Common/EditorRhiGeometry.h"
+#include "UI/Views/Common/EditorGeometry.h"
 
 #include <algorithm>
 #include <cmath>
 #include <limits>
 
-namespace WaveformRhiUtils {
-    void appendWaveform(QVector<EditorRhiSolidVertex> &vertices,
-                        const WaveformRenderUtils::SampledWaveform &waveform,
-                        const QRectF &physicalRect, const QColor &color,
-                        const double devicePixelRatio, const QPointF &physicalCameraOffset,
-                        const QPointF &logicalOrigin) {
+namespace WaveformMesh {
+    void append(QVector<EditorSolidVertex> &vertices,
+                const WaveformRenderUtils::SampledWaveform &waveform, const QRectF &physicalRect,
+                const QColor &color, const double devicePixelRatio,
+                const QPointF &physicalCameraOffset, const QPointF &logicalOrigin) {
         if (waveform.geometry == WaveformRenderUtils::Geometry::None || physicalRect.isEmpty())
             return;
 
         const auto physicalPoint = [&](const QPointF &point) {
             return (point - logicalOrigin) * devicePixelRatio + QPointF(0.0, -0.5);
         };
-        QVector<EditorRhiSolidVertex> waveformVertices;
+        QVector<EditorSolidVertex> waveformVertices;
         auto writtenDirectly = false;
         if (waveform.geometry == WaveformRenderUtils::Geometry::FilledPeaks) {
             QVector<QPointF> top;
@@ -29,11 +28,10 @@ namespace WaveformRhiUtils {
                 top.append(physicalPoint({point.x, point.yMax}));
                 bottom.append(physicalPoint({point.x, point.yMin}));
             }
-            EditorRhiGeometry::appendAntialiasedWaveform(waveformVertices, top, bottom,
-                                                         physicalRect, color, 0.75);
+            EditorGeometry::appendAntialiasedWaveform(waveformVertices, top, bottom, physicalRect,
+                                                      color, 0.75);
 
-            // Zero-dynamic sections are drawn as a flat centre line so silent
-            // parts stay visible, mirroring the QPainter renderer
+            // A flat centre line keeps silent sections visible.
             auto flatRunStart = -1;
             for (auto index = 0; index < waveform.peaks.size(); ++index) {
                 const auto &point = waveform.peaks[index];
@@ -45,7 +43,7 @@ namespace WaveformRhiUtils {
                         {waveform.peaks[flatRunStart].x, waveform.peaks[flatRunStart].yMax});
                     const auto runEnd = physicalPoint(
                         {waveform.peaks[index - 1].x, waveform.peaks[index - 1].yMax});
-                    EditorRhiGeometry::appendPixelAlignedHorizontalLine(
+                    EditorGeometry::appendPixelAlignedHorizontalLine(
                         waveformVertices, runStart.y(), runStart.x(), runEnd.x(), color);
                     flatRunStart = -1;
                 }
@@ -55,8 +53,8 @@ namespace WaveformRhiUtils {
                     physicalPoint({waveform.peaks[flatRunStart].x, waveform.peaks[flatRunStart].yMax});
                 const auto runEnd = physicalPoint(
                     {waveform.peaks.constLast().x, waveform.peaks.constLast().yMax});
-                EditorRhiGeometry::appendPixelAlignedHorizontalLine(waveformVertices, runStart.y(),
-                                                                    runStart.x(), runEnd.x(), color);
+                EditorGeometry::appendPixelAlignedHorizontalLine(waveformVertices, runStart.y(),
+                                                                 runStart.x(), runEnd.x(), color);
             }
         } else if (waveform.geometry == WaveformRenderUtils::Geometry::VerticalPeaks) {
             // A cosmetic vertical stroke occupies one device column and includes both
@@ -70,8 +68,8 @@ namespace WaveformRhiUtils {
                                              physicalCameraOffset.y());
                 const auto bottom = columnOrRow(std::max(point.yMin, point.yMax), logicalOrigin.y(),
                                                 physicalCameraOffset.y());
-                EditorRhiGeometry::appendRect(
-                    waveformVertices, QRectF(x, top, 1.0, bottom - top + 1.0), color);
+                EditorGeometry::appendRect(waveformVertices,
+                                           QRectF(x, top, 1.0, bottom - top + 1.0), color);
             }
         } else if (waveform.geometry == WaveformRenderUtils::Geometry::Curve) {
             QVector<QPointF> curve;
@@ -103,11 +101,11 @@ namespace WaveformRhiUtils {
                               minimumY - geometryMargin >= physicalRect.top() &&
                               maximumY + geometryMargin <= physicalRect.bottom();
             auto &targetVertices = writtenDirectly ? vertices : waveformVertices;
-            EditorRhiGeometry::appendAntialiasedHairline(targetVertices, curve, color);
+            EditorGeometry::appendAntialiasedHairline(targetVertices, curve, color);
             for (const auto &center : dotCenters)
-                EditorRhiGeometry::appendAntialiasedCircle(targetVertices, center, radius, color);
+                EditorGeometry::appendAntialiasedCircle(targetVertices, center, radius, color);
         }
         if (!writtenDirectly)
-            EditorRhiGeometry::appendClippedTriangles(vertices, waveformVertices, physicalRect);
+            EditorGeometry::appendClippedTriangles(vertices, waveformVertices, physicalRect);
     }
 }

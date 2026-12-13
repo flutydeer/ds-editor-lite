@@ -91,8 +91,8 @@ protected:
     bool event(QEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
     void updatePolish() override;
-    void rebuildSnapshot(EditorRhiFrameData &frame) override;
-    void appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &rects) const override;
+    void rebuildSnapshot(EditorCanvasFrame &frame) override;
+    void appendPlaybackOverlay(QVector<EditorOverlayRect> &rects) const override;
     void geometryChange(const QRectF &next, const QRectF &previous) override;
     void itemChange(ItemChange change, const ItemChangeData &data) override;
     void stopTouchViewportAnimation() override;

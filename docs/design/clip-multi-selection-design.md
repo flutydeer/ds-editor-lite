@@ -112,4 +112,4 @@ HistoryManager::record            // 一步撤销
 - `src/app/Automation/ProjectAutomationFacade.h/.cpp`（`setClipsProperties`，`moveClips` 改用 `editClips`）
 - `src/app/Controller/TrackController.h/.cpp`（`ClipGeometryEdit`、`onMoveClips`、`onResizeClips`、`nudgeSelectedClips`）
 - `src/app/UI/Views/TrackEditor/TrackCanvasItem.h/.cpp`
-- 测试：`TestEditorInteraction/tst_tracks.cpp`（规划器）、`TestApplicationGui/tst_track_editing.cpp`（应用编辑入口）、`TestNativeDesktop/tst_rhi_tracks.cpp`（原生窗口）
+- `TestEditorInteraction/tst_tracks.cpp` 验证规划器，`TestApplicationGui/tst_track_editing.cpp` 覆盖应用编辑入口，`TestNativeDesktop/tst_tracks.cpp` 验证原生窗口中的交互。

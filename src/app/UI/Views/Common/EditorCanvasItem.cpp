@@ -1,6 +1,6 @@
 #include "EditorCanvasItem.h"
 #include "EditorScrollBars.h"
-#include "EditorRhiGeometry.h"
+#include "EditorGeometry.h"
 #include "EditorCanvasRaster.h"
 
 #include <QPainter>
@@ -21,7 +21,7 @@
 #include <utility>
 
 namespace {
-    using BatchType = EditorRhiDrawCommand::Type;
+    using BatchType = EditorDrawCommand::Type;
 
     constexpr int cornerSamples = 8;
     constexpr float maxSampledRadius = 16;
@@ -109,13 +109,13 @@ namespace {
                 case BatchType::Bars:
                 case BatchType::Overlay:
                 case BatchType::Solid:
-                    path = QStringLiteral(":/editor_rhi/solid");
+                    path = QStringLiteral(":/editor_canvas/solid");
                     break;
                 case BatchType::Texture:
-                    path = QStringLiteral(":/editor_rhi/texture");
+                    path = QStringLiteral(":/editor_canvas/texture");
                     break;
                 case BatchType::RoundedRect:
-                    path = QStringLiteral(":/editor_rhi/roundedrect");
+                    path = QStringLiteral(":/editor_canvas/roundedrect");
                     break;
             }
             setShaderFileName(VertexStage, path + QStringLiteral(".vert.qsb"));
@@ -179,12 +179,12 @@ namespace {
         static const Attribute glyph[] = {Attribute::create(0, 2, QSGGeometry::FloatType, true),
                                           Attribute::create(1, 2, QSGGeometry::FloatType),
                                           Attribute::create(2, 4, QSGGeometry::FloatType)};
-        static const QSGGeometry::AttributeSet solids{3, sizeof(EditorRhiSolidVertex), solid};
+        static const QSGGeometry::AttributeSet solids{3, sizeof(EditorSolidVertex), solid};
         static const Attribute bar[] = {Attribute::create(0, 2, QSGGeometry::FloatType, true),
                                         Attribute::create(1, 4, QSGGeometry::UnsignedByteType),
                                         Attribute::create(2, 1, QSGGeometry::FloatType)};
         static const QSGGeometry::AttributeSet bars{3, sizeof(BarVertex), bar};
-        static const QSGGeometry::AttributeSet glyphs{3, sizeof(EditorRhiTextVertex), glyph};
+        static const QSGGeometry::AttributeSet glyphs{3, sizeof(EditorTextVertex), glyph};
         static const Attribute rounded[] = {Attribute::create(0, 2, QSGGeometry::FloatType, true),
                                             Attribute::create(1, 2, QSGGeometry::FloatType),
                                             Attribute::create(2, 4, QSGGeometry::FloatType),
@@ -227,7 +227,7 @@ namespace {
             std::memcpy(vertices.vertexData(), data, size_t(count) * vertices.sizeOfVertex());
         }
 
-        void setBars(const QVector<EditorRhiBar> &bars, quint64 revision) {
+        void setBars(const QVector<EditorBar> &bars, quint64 revision) {
             if (revision && generation == revision)
                 return;
             generation = revision;
@@ -288,7 +288,7 @@ namespace {
                 physicalLayer->setMatrix(scale);
         }
 
-        void setScene(QQuickWindow *window, const EditorRhiFrameData &frame, const QSize &size) {
+        void setScene(QQuickWindow *window, const EditorCanvasFrame &frame, const QSize &size) {
             if (software) {
                 const auto image = rasterizeEditorCanvas(frame, size);
                 auto *texture = image.isNull() ? nullptr : window->createTextureFromImage(image);
@@ -317,7 +317,7 @@ namespace {
                 updateCornerCoverage(window, frame.roundedRects);
 
             QHash<int, TexturePage> currentPages;
-            QHash<int, const EditorRhiTextureBatch *> batches;
+            QHash<int, const EditorTextureBatch *> batches;
             for (const auto &batch : frame.textureBatches) {
                 auto page = pages.value(batch.pageId);
                 if (!page.texture || page.generation != batch.generation) {
@@ -334,7 +334,7 @@ namespace {
 
             overlay = nullptr;
             auto *next = content->firstChild();
-            const auto draw = [&](const EditorRhiDrawCommand &command) {
+            const auto draw = [&](const EditorDrawCommand &command) {
                 if (command.vertexCount <= 0 && command.type != BatchType::Overlay)
                     return;
                 const void *data = nullptr;
@@ -389,7 +389,7 @@ namespace {
             }
         }
 
-        void setPlayhead(QQuickWindow *window, const QVector<EditorRhiOverlayRect> &rects) {
+        void setPlayhead(QQuickWindow *window, const QVector<EditorOverlayRect> &rects) {
             auto *next = playhead->firstChild();
             for (const auto &overlay : rects) {
                 auto *node = static_cast<QSGRectangleNode *>(next);
@@ -477,10 +477,6 @@ EditorCanvasItem::~EditorCanvasItem() {
     disconnect(m_errorConnection);
 }
 
-void EditorCanvasItem::setDiagnosticsTag(QString tag) {
-    m_diagnosticsTag = std::move(tag);
-}
-
 void EditorCanvasItem::setDiagnosticsEnabled(bool enabled) {
     m_diagnosticsEnabled = enabled;
     setPreparationTimingEnabled(enabled);
@@ -534,8 +530,9 @@ void EditorCanvasItem::recordFrameTiming() {
         return;
     std::sort(m_frameIntervals.begin(), m_frameIntervals.end());
     std::sort(m_framePreparation.begin(), m_framePreparation.end());
-    qInfo().noquote() << QStringLiteral("[%1Stats] intervalMs p50=%2 p95=%3 p99=%4 prepareMs p95=%5")
-                             .arg(m_diagnosticsTag)
+    qInfo().noquote() << QStringLiteral(
+                             "[%1Stats] intervalMs p50=%2 p95=%3 p99=%4 prepareMs p95=%5")
+                             .arg(QLatin1StringView(metaObject()->className()))
                              .arg(m_frameIntervals.at(59), 0, 'f', 2)
                              .arg(m_frameIntervals.at(113), 0, 'f', 2)
                              .arg(m_frameIntervals.at(118), 0, 'f', 2)
@@ -548,7 +545,8 @@ void EditorCanvasItem::reportBackendFailure(const QString &reason) {
     if (m_failureRequested)
         return;
     m_failureRequested = true;
-    qCritical().noquote() << QStringLiteral("[%1] %2").arg(m_diagnosticsTag, reason);
+    qCritical().noquote() << QStringLiteral("[%1] %2").arg(
+        QLatin1StringView(metaObject()->className()), reason);
     QMetaObject::invokeMethod(this, [this, reason] { emit backendFailed(reason); },
                               Qt::QueuedConnection);
 }
@@ -599,19 +597,19 @@ QSize EditorCanvasItem::physicalViewportSize() const {
     return (size() * deviceScale()).toSize();
 }
 
-void EditorCanvasItem::appendPlayhead(QVector<EditorRhiOverlayRect> &rects, qreal viewportX,
+void EditorCanvasItem::appendPlayhead(QVector<EditorOverlayRect> &rects, qreal viewportX,
                                       const QColor &color) const {
     const auto scale = deviceScale();
     const auto raster = rasterCoordinates();
     const auto center = viewportX * scale - raster.rasterCamera.x();
-    EditorRhiGeometry::appendAntialiasedVerticalOverlay(
+    EditorGeometry::appendAntialiasedVerticalOverlay(
         rects, center, 0.0, physicalViewportSize().height(), scale, color,
         raster.sceneGraphCamera.x() - raster.rasterCamera.x());
 }
 
-void EditorCanvasItem::appendPreviousPlayhead(QVector<EditorRhiSolidVertex> &vertices,
-                                               qreal physicalSceneX, QPointF physicalScroll,
-                                               const QColor &color) {
+void EditorCanvasItem::appendPreviousPlayhead(QVector<EditorSolidVertex> &vertices,
+                                              qreal physicalSceneX, QPointF physicalScroll,
+                                              const QColor &color) {
     const auto viewport = physicalViewportSize();
     const auto dpr = deviceScale();
     const auto raster = rasterCoordinates(physicalScroll).rasterCamera;
@@ -655,7 +653,7 @@ void EditorCanvasItem::appendPreviousPlayhead(QVector<EditorRhiSolidVertex> &ver
     }
     const auto position = QPointF(left, 0) + raster;
     for (const auto &[rect, coverage] : std::as_const(stroke.runs))
-        EditorRhiGeometry::appendRect(vertices, QRectF(rect).translated(position), color, coverage);
+        EditorGeometry::appendRect(vertices, QRectF(rect).translated(position), color, coverage);
 }
 
 void EditorCanvasItem::ensureSnapshot() {

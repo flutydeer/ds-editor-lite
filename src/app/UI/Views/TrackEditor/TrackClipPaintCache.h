@@ -1,6 +1,6 @@
 #pragma once
 
-#include "UI/Views/Common/EditorRhiGeometry.h"
+#include "UI/Views/Common/EditorGeometry.h"
 
 #include <QCache>
 #include <array>
@@ -16,7 +16,7 @@ public:
         qreal penWidth;
     };
 
-    void append(QVector<EditorRhiSolidVertex> &vertices, const QRectF &rect,
+    void append(QVector<EditorSolidVertex> &vertices, const QRectF &rect,
                 const QPointF &rasterCamera, const QRectF &viewport, const Style &style);
 
 private:

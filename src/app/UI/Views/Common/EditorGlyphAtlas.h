@@ -24,24 +24,25 @@ public:
 
     void beginFrame();
     void clear();
-    EditorRhiTextureDrawSpan
-        appendText(const QString &text, const QFont &logicalFont, const QPointF &physicalTopLeft,
-                   const QColor &color, const QRectF &physicalClip = {},
-                   double devicePixelRatio = 1.0, const QPointF &physicalCameraOffset = {},
-                   const QPointF &physicalWindowOffset = {}, const QColor &opaqueBackground = {},
-                   std::optional<QPointF> logicalLayoutOrigin = {});
+    EditorTextureDrawSpan appendText(const QString &text, const QFont &logicalFont,
+                                     const QPointF &physicalTopLeft, const QColor &color,
+                                     const QRectF &physicalClip = {}, double devicePixelRatio = 1.0,
+                                     const QPointF &physicalCameraOffset = {},
+                                     const QPointF &physicalWindowOffset = {},
+                                     const QColor &opaqueBackground = {},
+                                     std::optional<QPointF> logicalLayoutOrigin = {});
     // Blits a rasterized ARGB image (e.g. a tinted SVG icon) as a tinted textured
     // quad. `imageKey` identifies the content for block caching; the image is only
     // consumed when the cache block is (re)created. The image dimensions are
     // physical pixels
-    EditorRhiTextureDrawSpan appendImage(const QString &imageKey, const QImage &image,
-                                         const QPointF &physicalTopLeft, const QColor &color,
-                                         const QRectF &physicalClip,
-                                         const QPointF &physicalCameraOffset);
+    EditorTextureDrawSpan appendImage(const QString &imageKey, const QImage &image,
+                                      const QPointF &physicalTopLeft, const QColor &color,
+                                      const QRectF &physicalClip,
+                                      const QPointF &physicalCameraOffset);
     // Frame masks use premultiplied white RGBA coverage at device resolution.
-    EditorRhiTextureDrawSpan appendFrameMask(QImage mask, const QPointF &physicalTopLeft,
-                                             const QColor &color, const QRect &source = {});
-    void populateTextureBatches(QVector<EditorRhiTextureBatch> &batches) const;
+    EditorTextureDrawSpan appendFrameMask(QImage mask, const QPointF &physicalTopLeft,
+                                          const QColor &color, const QRect &source = {});
+    void populateTextureBatches(QVector<EditorTextureBatch> &batches) const;
     [[nodiscard]] double hitRate() const;
 
 private:
@@ -60,7 +61,7 @@ private:
         int rowHeight = 0;
         quint64 generation = 0;
         quint64 lastUse = 0;
-        QVector<EditorRhiTextVertex> vertices;
+        QVector<EditorTextVertex> vertices;
     };
 
     Block *ensureBlock(const QFont &font, const QString &text, double devicePixelRatio,
@@ -74,7 +75,7 @@ private:
                                    const QPointF &physicalPhase) const;
     [[nodiscard]] static QSize measureTextPixels(const QFont &font, const QString &text,
                                                  int padding, double devicePixelRatio);
-    static void appendTexturedRect(QVector<EditorRhiTextVertex> &vertices, const QRectF &target,
+    static void appendTexturedRect(QVector<EditorTextVertex> &vertices, const QRectF &target,
                                    const QRectF &sourcePixels, const QSize &textureSize,
                                    const QColor &color);
 
@@ -86,7 +87,7 @@ private:
     quint64 m_hitCount = 0;
     quint64 m_missCount = 0;
     std::vector<std::unique_ptr<Page>> m_pages;
-    QVector<EditorRhiTextureBatch> m_frameMasks;
+    QVector<EditorTextureBatch> m_frameMasks;
     QHash<qint64, qsizetype> m_frameMaskIndices;
     QHash<QString, Block> m_blocks;
 };

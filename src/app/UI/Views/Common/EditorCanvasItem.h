@@ -19,7 +19,6 @@ public:
     void requestSnapshot();
     void ensureSnapshot();
     void requestFrame();
-    void setDiagnosticsTag(QString tag);
     void setDiagnosticsEnabled(bool enabled);
     void reportBackendFailure(const QString &reason);
     void setPreparationTimingEnabled(bool enabled) { m_measurePreparation = enabled; }
@@ -39,9 +38,9 @@ protected:
     [[nodiscard]] qreal deviceScale() const;
     [[nodiscard]] QSize physicalViewportSize() const;
     [[nodiscard]] QPointF physicalWindowOffset() const;
-    void appendPlayhead(QVector<EditorRhiOverlayRect> &rects, qreal viewportX,
+    void appendPlayhead(QVector<EditorOverlayRect> &rects, qreal viewportX,
                         const QColor &color) const;
-    void appendPreviousPlayhead(QVector<EditorRhiSolidVertex> &vertices, qreal physicalSceneX,
+    void appendPreviousPlayhead(QVector<EditorSolidVertex> &vertices, qreal physicalSceneX,
                                 QPointF physicalScroll, const QColor &color);
 
     struct RasterCoordinates {
@@ -50,10 +49,13 @@ protected:
         QPointF sceneGraphCamera;
     };
     [[nodiscard]] RasterCoordinates rasterCoordinates(QPointF physicalCamera = {}) const;
-    virtual void rebuildSnapshot(EditorRhiFrameData &frame) = 0;
+    virtual void rebuildSnapshot(EditorCanvasFrame &frame) = 0;
     void requestSceneOverlay();
-    virtual void rebuildSceneOverlay(QVector<EditorRhiSolidVertex> &) {}
-    virtual void appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &rects) const = 0;
+
+    virtual void rebuildSceneOverlay(QVector<EditorSolidVertex> &) {
+    }
+
+    virtual void appendPlaybackOverlay(QVector<EditorOverlayRect> &rects) const = 0;
     void updatePolish() override;
     QSGNode *updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) override;
     void itemChange(ItemChange change, const ItemChangeData &data) override;
@@ -64,8 +66,8 @@ private:
     void recordFrameTiming();
 
     EditorScrollBars *m_scrollBars = nullptr;
-    EditorRhiFrameData m_frame;
-    QVector<EditorRhiOverlayRect> m_playhead;
+    EditorCanvasFrame m_frame;
+    QVector<EditorOverlayRect> m_playhead;
     quint64 m_revision = 0;
     quint64 m_overlayRevision = 0;
     qreal m_dpr = 1.0;
@@ -82,7 +84,6 @@ private:
     bool m_overlayDirty = false;
     bool m_measurePreparation = false;
     double m_preparationMs = 0;
-    QString m_diagnosticsTag;
     QMetaObject::Connection m_frameConnection;
     QMetaObject::Connection m_errorConnection;
     QElapsedTimer m_lastFrame;

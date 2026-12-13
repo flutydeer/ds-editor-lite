@@ -9,10 +9,7 @@
 
 class Timeline;
 
-// Planning for one pointer gesture over the clip selection in the arrangement. Both render
-// backends feed it the same numbers (pointer position expressed in ticks and track rows) and read
-// back per-clip targets, so the gesture math exists exactly once while each backend keeps owning
-// its own preview and commit plumbing.
+// Map one pointer gesture in ticks and track rows to the targets for each selected clip.
 //
 // The planner never touches the model: it works from the snapshots taken when the pointer went
 // down, and its output is what the view previews and what the controller later commits. The
@@ -47,8 +44,7 @@ namespace ClipSelectionDrag {
     public:
         struct Environment {
             // Rows the gesture may target, including the virtual append row when
-            // the caller allows a drop past the last track. A backend that only
-            // wants real tracks passes the track count.
+            // the caller allows a drop past the last track.
             int rowCount = 0;
             const Timeline *timeline = nullptr;
             // Grid step, in ticks, at the requested tick. Mirrors the view's WYSIWYG grid.

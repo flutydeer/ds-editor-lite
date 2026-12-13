@@ -35,7 +35,7 @@
 #include "UI/Views/Common/EditorItemGeometry.h"
 #include "UI/Views/Common/EditorSelectionUtils.h"
 #include "UI/Views/Common/EditorResizeUtils.h"
-#include "UI/Views/Common/EditorRhiGeometry.h"
+#include "UI/Views/Common/EditorGeometry.h"
 #include "UI/Views/Common/EditorGlyphAtlas.h"
 #include "UI/Views/Common/EditorStrokeRasterizer.h"
 #include "UI/Views/Common/EditorPointerUtils.h"
@@ -91,7 +91,7 @@ using namespace ClipEditorGlobal;
 namespace {
     constexpr float kPitchLineWidth = 1.5f;
 
-    using Vertex = EditorRhiSolidVertex;
+    using Vertex = EditorSolidVertex;
 
     QList<PitchDisplayInterval> clippedCoverage(const QList<PitchDisplayInterval> &coverage,
                                                 const double start, const double end) {
@@ -197,10 +197,7 @@ public:
             ghostLayer.markDirty();
             scheduleSnapshot();
         });
-        // A theme switch re-reads every color during the next frame rebuild. Without
-        // this the widget keeps blitting the last frame texture with the old palette
-        // until the next interaction. The retained ghost layer bakes bar colors, so it
-        // must be marked dirty explicitly.
+        // Ghost bars retain their colors between frames. Refresh them on theme changes.
         ObjectContext::connect(ThemeManager::instance(), &ThemeManager::themeChanged, q, [this] {
             ghostLayer.markDirty();
             scheduleSnapshot();
@@ -485,7 +482,7 @@ public:
         q->requestFrame();
     }
 
-    void appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &rects) const {
+    void appendPlaybackOverlay(QVector<EditorOverlayRect> &rects) const {
         if (clip && q->width() > 0 && q->height() > 0) {
             const auto currentX = viewport.tickToSceneX(playbackPosition - clip->start());
             q->appendPlayhead(rects, currentX - horizontalOffset(), q->playPosIndicatorColor());
@@ -763,7 +760,7 @@ public:
     }
 
     bool noteEditingEnabled() const {
-        return editMode == Select || editMode == IntervalSelect || editMode == DrawNote;
+        return NoteHandleGeometry::toolAllowsHandles(editMode);
     }
 
     Interaction noteInteractionAt(const Note *note, const QPointF &viewportPosition) const {
@@ -2134,7 +2131,7 @@ public:
         q->requestSnapshot();
     }
 
-    void rebuildSnapshot(EditorRhiFrameData &frame) {
+    void rebuildSnapshot(EditorCanvasFrame &frame) {
         vertices = std::move(frame.solidVertices);
         vertices.clear();
         roundedRects = std::move(frame.roundedRects);
@@ -2149,7 +2146,7 @@ public:
         glyphAtlas.beginFrame();
         strokes.beginFrame(q->physicalViewportSize(), rasterCamera, dpr);
         // Release the previous snapshot's share before the layer reuses its storage.
-        frame.bars = QVector<EditorRhiBar>();
+        frame.bars = QVector<EditorBar>();
 
         if (clip && q->width() > 0 && q->height() > 0) {
             const auto localStart = viewport.startTick();
@@ -2261,21 +2258,20 @@ private:
     }
 
     void appendLogicalRect(const QRectF &rect, const QColor &color) {
-        EditorRhiGeometry::appendRect(vertices, EditorItemGeometry::scaledRect(rect, dpr), color);
+        EditorGeometry::appendRect(vertices, EditorItemGeometry::scaledRect(rect, dpr), color);
     }
 
     void appendPixelAlignedVerticalLine(const double x, const double top, const double bottom,
                                         const QColor &color, const double logicalWidth = 1.0) {
-        EditorRhiGeometry::appendAntialiasedVerticalLine(vertices, x * dpr, top * dpr, bottom * dpr,
-                                                         logicalWidth * dpr, color,
-                                                         rasterCamera.x());
+        EditorGeometry::appendAntialiasedVerticalLine(vertices, x * dpr, top * dpr, bottom * dpr,
+                                                      logicalWidth * dpr, color, rasterCamera.x());
     }
 
     void appendPixelAlignedHorizontalLine(const double y, const double left, const double right,
                                           const QColor &color) {
-        EditorRhiGeometry::appendAntialiasedHorizontalLine(
-            vertices, y * dpr, (left - 0.5) * dpr, (right + 0.5) * dpr, dpr, color,
-            rasterCamera.y());
+        EditorGeometry::appendAntialiasedHorizontalLine(vertices, y * dpr, (left - 0.5) * dpr,
+                                                        (right + 0.5) * dpr, dpr, color,
+                                                        rasterCamera.y());
     }
 
     void appendLine(const QPointF &from, const QPointF &to, const double logicalWidth,
@@ -2317,7 +2313,7 @@ private:
         const auto rowHeight = noteHeight * verticalScale();
         for (int key = firstKey; key >= lastKey; --key) {
             const auto y = viewport.unitToSceneY(127 - key);
-            EditorRhiGeometry::appendAntialiasedRect(
+            EditorGeometry::appendAntialiasedRect(
                 vertices, {left * dpr, y * dpr, (right - left) * dpr, rowHeight * dpr},
                 PianoPaintUtils::isWhiteKey(key) ? white : black, rasterCamera);
             if ((key + 1) % 12 == 0)
@@ -2570,11 +2566,12 @@ private:
 
         const auto sceneHandle = overlay.factorHandle();
         const QRectF physicalHandle(sceneHandle.topLeft() * dpr, sceneHandle.size() * dpr);
-        EditorRhiGeometry::appendRoundedRect(vertices, physicalHandle, CurveTransform::Overlay::handleRadius * dpr,
-                                             theme->semanticColor(ThemeToken::EditorTransformHandleFill));
-        EditorRhiGeometry::appendRoundedRectStroke(vertices, physicalHandle, CurveTransform::Overlay::handleRadius * dpr,
-                                                   boundaryLineWidth * dpr,
-                                                   theme->semanticColor(ThemeToken::EditorTransformHandleBorder));
+        EditorGeometry::appendRoundedRect(
+            vertices, physicalHandle, CurveTransform::Overlay::handleRadius * dpr,
+            theme->semanticColor(ThemeToken::EditorTransformHandleFill));
+        EditorGeometry::appendRoundedRectStroke(
+            vertices, physicalHandle, CurveTransform::Overlay::handleRadius * dpr,
+            boundaryLineWidth * dpr, theme->semanticColor(ThemeToken::EditorTransformHandleBorder));
 
         const auto text = QString::number(qRound(pitchTransform.factor() * 100.0)) + "%";
         const auto font = q->canvasFont();
@@ -2921,8 +2918,8 @@ private:
         const auto physical = EditorItemGeometry::scaledRect(sceneRect, dpr);
         const auto radius = EditorItemGeometry::adaptiveCornerRadius(physical, 6.0 * dpr);
         const auto offset = roundedRects.size();
-        EditorRhiGeometry::appendOutlinedRectQuad(roundedRects, physical, radius, 1.5 * dpr,
-                                                  fill, border);
+        EditorGeometry::appendOutlinedRectQuad(roundedRects, physical, radius, 1.5 * dpr, fill,
+                                               border);
         drawList.appendRoundedRect(offset, roundedRects.size() - offset, vertices.size());
     }
 
@@ -3050,7 +3047,7 @@ public:
     EditorWheelController wheel;
     EditorTouchController *touchController = nullptr;
     EditorPenController *penController = nullptr;
-    // Last known pointer position in widget coordinates. Timer-driven auto
+    // Last known pointer position in canvas coordinates. Timer-driven auto
     // scroll must read this instead of QCursor::pos(), which does not follow a
     // finger across the glass.
     QPointF lastPointerPosition;
@@ -3068,7 +3065,7 @@ public:
     std::array<QImage, 2> anchorMasks;
     qreal anchorMaskDpr = 0;
     QVector<EditorRoundedRectVertex> roundedRects;
-    EditorRhiDrawList drawList;
+    EditorDrawList drawList;
     EdgeAutoScroller edgeAutoScroller;
     int noteFontPixelSize = 13;
     QColor whiteKeyColor{38, 40, 44};
@@ -3349,9 +3346,8 @@ EditorTouchTarget::BlankDragAction PianoRollCanvasItem::touchBlankDragAction() c
 }
 
 bool PianoRollCanvasItem::touchFingerEdits() const {
-    // Mirrors the legacy backend. Only the pitch tools hand the finger over to
-    // navigation when the setting is off: Select already scrolls the blank
-    // canvas and selects with a tap, and the note tools exist to be dragged.
+    // The finger editing preference only affects pitch tools. Select already
+    // scrolls on blank space, and note tools use drags to edit notes.
     // Read per gesture, so the setting takes effect on the next one.
     if (!d->clip || !EditorViewGlobal::isPitchEditMode(d->editMode))
         return true;
@@ -3386,7 +3382,6 @@ void PianoRollCanvasItem::touchRelayTextCancel() {
 }
 
 EditorPenEraser PianoRollCanvasItem::penEraserAction() const {
-    // Mirrors the legacy piano roll: nothing to erase without a clip.
     if (!d->clip)
         return EditorPenEraser::Unsupported;
     return EditorPenPolicy::pianoRoll(d->editMode);
@@ -3861,11 +3856,11 @@ void PianoRollCanvasItem::deleteSelectedAnchors() {
     d->anchorController.deleteSelectedNodes();
 }
 
-void PianoRollCanvasItem::rebuildSnapshot(EditorRhiFrameData &frame) {
+void PianoRollCanvasItem::rebuildSnapshot(EditorCanvasFrame &frame) {
     d->rebuildSnapshot(frame);
 }
 
-void PianoRollCanvasItem::appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &rects) const {
+void PianoRollCanvasItem::appendPlaybackOverlay(QVector<EditorOverlayRect> &rects) const {
     d->appendPlaybackOverlay(rects);
 }
 

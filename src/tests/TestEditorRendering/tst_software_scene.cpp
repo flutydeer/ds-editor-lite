@@ -1,7 +1,7 @@
 #include "tst_editor_rendering.h"
 #include "UI/Views/Common/EditorCanvasItem.h"
 #include "UI/Views/Common/EditorCanvasRaster.h"
-#include "UI/Views/Common/EditorRhiGeometry.h"
+#include "UI/Views/Common/EditorGeometry.h"
 
 #include <QQuickWindow>
 #include <QScopeGuard>
@@ -30,25 +30,25 @@ namespace {
         }
 
     private:
-        void rebuildSnapshot(EditorRhiFrameData &frame) override {
+        void rebuildSnapshot(EditorCanvasFrame &frame) override {
             const auto d = deviceScale();
             frame = {};
             frame.clearColor = QColor(10, 20, 150);
-            EditorRhiGeometry::appendRect(frame.solidVertices, QRectF(4 * d, 4 * d, 36 * d, 18 * d),
-                                          QColor(175, 25, 35));
-            EditorRhiGeometry::appendOutlinedRectQuad(frame.roundedRects,
-                                                      QRectF(48 * d, 4 * d, 30 * d, 22 * d), 5 * d,
-                                                      2 * d, QColor(50, 160, 90), Qt::white);
+            EditorGeometry::appendRect(frame.solidVertices, QRectF(4 * d, 4 * d, 36 * d, 18 * d),
+                                       QColor(175, 25, 35));
+            EditorGeometry::appendOutlinedRectQuad(frame.roundedRects,
+                                                   QRectF(48 * d, 4 * d, 30 * d, 22 * d), 5 * d,
+                                                   2 * d, QColor(50, 160, 90), Qt::white);
             frame.drawList.appendRoundedRect(0, frame.roundedRects.size(),
                                              frame.solidVertices.size());
 
             // Each channel has different coverage, like a display-rasterized glyph.
-            EditorRhiTextureBatch mask;
+            EditorTextureBatch mask;
             mask.pageId = 0;
             mask.image = QImage(2, 2, QImage::Format_RGBA8888_Premultiplied);
             mask.image.fill(QColor(255, 0, 128));
             const auto vertex = [d](float x, float y, float u, float v) {
-                return EditorRhiTextVertex{float(x * d), float(y * d), u, v, 1, 1, 1, 1};
+                return EditorTextVertex{float(x * d), float(y * d), u, v, 1, 1, 1, 1};
             };
             mask.vertices = {vertex(16, 8, 0, 0), vertex(36, 8, 1, 0),  vertex(36, 18, 1, 1),
                              vertex(16, 8, 0, 0), vertex(36, 18, 1, 1), vertex(16, 18, 0, 1)};
@@ -56,8 +56,8 @@ namespace {
             frame.drawList.appendTexture({0, 0, 6, QColor(225, 210, 85)},
                                          frame.solidVertices.size());
             frame.drawList.appendOverlay(frame.solidVertices.size());
-            EditorRhiGeometry::appendRect(frame.solidVertices, QRectF(28 * d, 9 * d, 6 * d, 8 * d),
-                                          QColor(40, 90, 230));
+            EditorGeometry::appendRect(frame.solidVertices, QRectF(28 * d, 9 * d, 6 * d, 8 * d),
+                                       QColor(40, 90, 230));
             for (const auto &[point, coverage] : {
                      std::pair{QPointF(5,  26), 0.0f},
                      std::pair{QPointF(35, 26), 1.0f},
@@ -69,14 +69,14 @@ namespace {
             frame.drawList.finish(frame.solidVertices.size());
         }
 
-        void rebuildSceneOverlay(QVector<EditorRhiSolidVertex> &vertices) override {
+        void rebuildSceneOverlay(QVector<EditorSolidVertex> &vertices) override {
             const auto d = deviceScale();
             if (preview)
-                EditorRhiGeometry::appendRect(vertices, QRectF(20 * d, 9 * d, 12 * d, 8 * d),
-                                              Qt::cyan);
+                EditorGeometry::appendRect(vertices, QRectF(20 * d, 9 * d, 12 * d, 8 * d),
+                                           Qt::cyan);
         }
 
-        void appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &overlay) const override {
+        void appendPlaybackOverlay(QVector<EditorOverlayRect> &overlay) const override {
             const auto d = deviceScale();
             overlay.append({QRectF(playheadX * d, 0, 3 * d, height() * d), Qt::yellow});
         }
@@ -148,18 +148,18 @@ void EditorRenderingTests::largeCanvasRetainsLayerCoverageAcrossAllRows() {
     const QRectF rect(54.5, 27.25, 640, 970);
     constexpr qreal radius = 310;
     const QPointF camera(127.5, 93.25);
-    EditorRhiFrameData frame;
+    EditorCanvasFrame frame;
     frame.clearColor = background;
     frame.physicalCameraOffset = camera;
-    EditorRhiGeometry::appendOutlinedRectQuad(frame.roundedRects, rect.translated(camera), radius,
-                                              0, fill, Qt::transparent);
+    EditorGeometry::appendOutlinedRectQuad(frame.roundedRects, rect.translated(camera), radius, 0,
+                                           fill, Qt::transparent);
     frame.drawList.appendRoundedRect(0, frame.roundedRects.size(), 0);
 
-    EditorRhiTextureBatch stripe;
+    EditorTextureBatch stripe;
     stripe.pageId = -2;
     stripe.image = QImage(1, size.height(), QImage::Format_RGBA8888_Premultiplied);
     const auto corner = [camera](int x, int y, float u, float v) {
-        return EditorRhiTextVertex{float(x + camera.x()), float(y + camera.y()), u, v, 1, 1, 1, 1};
+        return EditorTextVertex{float(x + camera.x()), float(y + camera.y()), u, v, 1, 1, 1, 1};
     };
     const auto h = size.height();
     constexpr int stripeX = 370;

@@ -29,13 +29,13 @@ if(MSVC)
         PROPERTIES COMPILE_OPTIONS "/bigobj")
 endif()
 target_include_directories(${PROJECT_NAME} PRIVATE ../../app)
-find_package(Qt6 REQUIRED COMPONENTS Core Widgets Network HttpServer)
+find_package(Qt6 REQUIRED COMPONENTS Core Network HttpServer)
 find_package(re2 CONFIG REQUIRED)
 target_link_libraries(${PROJECT_NAME} PRIVATE
     AutomationTestSupport
     lite::AutomationWire
     lite::ProjectConverters
-    Qt6::Core Qt6::Widgets Qt6::Network Qt6::HttpServer
+    Qt6::Core Qt6::Network Qt6::HttpServer
     re2::re2
 )
 lite_register_test(${PROJECT_NAME} CATEGORY protocol TIMEOUT 90)

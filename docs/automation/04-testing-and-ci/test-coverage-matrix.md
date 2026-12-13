@@ -87,11 +87,11 @@
 
 | 功能域 / 关键行为 | 类别 | 原覆盖及确认缺口 | 本期处置与最终验证内容 | 最终测试引用 | 条件 |
 |---|---|---|---|---|---|
-| 音符绘制、移动、裁边和选择 | gui/domain | 几何/Facade 不能证明实际输入 | 鼠标/笔/触控复用真实场景，选择框和预览、联合边界、取消、一次提交、完整历史及命中恢复 | ApplicationGui 的 tst_piano_roll.cpp，NativeDesktop 的 tst_rhi_editor.cpp，EditorInteraction | 应用 GUI/原生 RHI |
-| 轨道片段、重排和拖入 | gui | 默认轨道输入、音频裁边和末尾区域不足 | 歌声/音频移动裁边、跨轨、文件落点、相对时间、真实重排和边缘静止滚动，取消/提交/撤销共用 | ApplicationGui 的 tst_track_editing.cpp，EditorInteraction，NativeDesktop 的 tst_rhi_tracks.cpp | 小 WAV，应用 GUI/原生 |
+| 音符绘制、移动、裁边和选择 | gui/domain | 几何/Facade 不能证明实际输入 | 鼠标/笔/触控复用真实场景，选择框和预览、联合边界、取消、一次提交、完整历史及命中恢复 | ApplicationGui 的 tst_piano_roll.cpp，NativeDesktop 的 tst_editor.cpp，EditorInteraction | 应用 GUI/原生窗口 |
+| 轨道片段、重排和拖入 | gui | 默认轨道输入、音频裁边和末尾区域不足 | 歌声/音频移动裁边、跨轨、文件落点、相对时间、真实重排和边缘静止滚动，取消/提交/撤销共用 | ApplicationGui 的 tst_track_editing.cpp，EditorInteraction，NativeDesktop 的 tst_tracks.cpp | 小 WAV，应用 GUI/原生窗口 |
 | 参数绘制、描摹、变换和锚点 | gui | 算法覆盖不能证明控件事务与接线 | 鼠标/触控/笔的局部绘制、擦除、Shape/Scale/Modulate、锚点插入及组拖动，范围外保留、预览取消、恢复输入 | ApplicationGui 的 tst_parameter_editing.cpp、tst_pitch_modulation.cpp，NativeDesktop | 调制用内置声库，其余通用 |
 | 剪贴板、菜单和快捷键 | gui | 仅测 payload，主窗口及只读文本菜单未执行 | 实际 copy/cut/paste、悬停预览、Escape、歌曲/音频重链接、Delete 与工具栏，辅助窗口不抢快捷键，菜单按语义操作 | ApplicationGui，EditorInteraction，GuiComponents | 系统剪贴板由 fixture 恢复 |
-| 文本编辑、发音和音素边界 | gui | 文字归属、触控接管、删除目标和边界不足 | 歌词/发音确认取消及 Tab，文字命中选所属音符，候选菜单、首尾/邻接音素、目标删除后丢弃草稿，撤销继续编辑 | ApplicationGui，NativeDesktop::rhiInlineTextEditingNavigatesCancelsAndUndoes | 音素实际结果用内置包 |
+| 文本编辑、发音和音素边界 | gui | 文字归属、触控接管、删除目标和边界不足 | 歌词/发音确认取消及 Tab，文字命中选所属音符，候选菜单、首尾/邻接音素、目标删除后丢弃草稿，撤销继续编辑 | ApplicationGui，NativeDesktop::inlineTextEditingNavigatesCancelsAndUndoes | 音素实际结果用内置包 |
 | 触控、笔和输入恢复 | gui/domain | 纯状态机不能证明实际配送，失活与空触点取消遗漏 | 共享意图测试，真实控件处理长按到期、双指接管、惯性、新接触停止、侧键/橡皮、窗口失活和工具恢复 | EditorInteraction 的 tst_touch_gestures.cpp、tst_pen_stroke.cpp，ApplicationGui 的 tst_pointer_delivery.cpp，NativeDesktop | 合成 Qt 输入，不代表物理驱动 |
 | 触控滚动、下拉框及重排手柄 | gui | 旧过滤器用例使用独立控件 | 日志的下拉列表可拖动滚动、点选和取消，真实设置路径从把手重排，行体拖动交给滚动容器 | ApplicationGui 的日志、设置场景，EditorInteraction 的重排场景 | 合成 Qt 触摸输入 |
 | 视口、零长度、历史和跟随 | gui/domain | 空内容恢复、逻辑视口换算及两轴缩放下限错误 | 共用缩放约束，零长度到正常工程恢复，滚轮/捏合/动画中断、窗口尺寸、历史主体定位和播放翻页 | EditorInteraction，ApplicationGui，NativeDesktop | 实际窗口及输入 |
@@ -103,7 +103,7 @@
 | 语言、主题、菜单及绘制组件 | gui/unit | token 镜像与有效行为混杂，翻译依赖 SDK，图标透明度错误 | 删除清单镜像，检查定义/引用失败恢复、系统主题与显式选择、实际菜单重译、内嵌 Qt 翻译、图集覆盖和主题复用 | GuiComponents，EditorRendering，ApplicationGui | offscreen/应用 GUI，外观另有平台图库 |
 | 数值控件、电平和播放栏 | gui | 释放/双击、键盘复位、快捷键及实时反馈遗漏 | Quick 混音推子和声像滑块的预览、提交与复位，速度表达式和菜单步进，时钟控制 Tap Tempo，任务进度动画、事件坐标电平与循环操作 | GuiComponents，ApplicationGui，NativeDesktop | 普通反馈无设备，真实播放按条件 |
 | 主窗口、设置、日志与生命周期 | gui/workflow | 独立组件不能发现全局父窗口悬空及销毁后通知 | 面板隐藏/最大化/分离/重嵌入、独立设置焦点、LogBus 过滤复制、窗口关闭及后续对话框，正常析构 | ApplicationGui，NativeDesktop | 应用 GUI/原生，日志跨线程 |
-| Qt Quick 实际画面和绘制失败 | gui | 帧提交状态不能证明实际像素正确 | 平台图形 API 和软件场景图绘制、移动与撤销、缩窗/DPI 及命中，错误通知与工程状态保留 | NativeDesktop，EditorRendering | Null 可测提交，像素检查使用实际绘制 |
+| Qt Quick 实际画面和绘制失败 | gui | 帧提交状态不能证明实际像素正确 | 平台图形 API 和软件场景图绘制、移动与撤销、缩窗/DPI 及命中，错误通知与工程状态保留 | NativeDesktop，EditorRendering | 像素检查使用实际绘制结果 |
 | 外轨参考音符 | domain/gui | 数据变化和打开工程后的画布订阅需保持一致 | 排除宿主/同轨、绝对时间、更新与清理，显示开关和输入穿透，实际画布中的显示位置和 DPI 变化 | EditorInteraction，ApplicationGui，NativeDesktop | 像素行需实际绘制 |
 | 真实设备配置及播放 | gui/workflow | 受控回调不能证明设备打开和热插拔恢复 | 实际驱动/默认别名/缓冲/采样率及持久化，主窗口和公开播放控制，三种停止策略，MIDI 回环与真实 PCM | NativeDesktop::availableAudioDeviceRunsPublicPlayback、configuredMidiLoopbackFeedsLiveSynthesizer | 音频自动探测或指定，MIDI 显式配置 |
 
@@ -134,7 +134,7 @@
 | 工作区面板分隔条、动画设置 | NativeDesktop | 原生窗口中的面板拖动、折叠和恢复，以及动画设置 |
 | EditorControllers（原 EditorViewController/UndoRedoController）、EditorViewportController、EdgeAutoScroll、PianoRollInteractions、TrackEditorInteractions、ScrollBarInterplay、EditorShortcuts | EditorInteraction | 控制器、视口、输入、焦点与滚动按组件分文件 |
 | DocumentScopedStateReset | EditorInteraction | 文档状态重置、保留布局偏好、实际通知和重复重置。文档提交顺序归入 DocumentIO 的现有生命周期场景 |
-| EditorGlyphAtlas、EditorRhiGeometry、WaveformRenderUtils | EditorRendering | 字形、几何及波形组件，保留实验后端范围说明 |
+| EditorGlyphAtlas、EditorGeometry、WaveformRenderUtils、WaveformMesh | EditorRendering | 字形、几何、波形组件及滚动后的采样点位置 |
 | ApplicationGui（原 PianoRollGuiIntegration） | ApplicationGui | 共用实际应用环境，保留钢琴窗、轨道、参数、剪贴板、导出配置并补外观设置与声线混合交互 |
 
 这些归并将原测试主体变为同一 Qt Test 类的领域 slot。需要资源、原生桌面或编译宏变体的入口按实际条件独立。fixture 的共享不等于共享每例状态，文档、历史、临时文件、任务与信号连接必须在用例边界复位。

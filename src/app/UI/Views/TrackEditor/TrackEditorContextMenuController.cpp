@@ -118,8 +118,7 @@ void TrackEditorContextMenuController::showMenu(const TrackEditorMenuContext &co
         paste->setEnabled(payload != nullptr);
         if (payload) {
             const auto previewData = makePreviewData(payload->info());
-            // The backend already snapped to the WYSIWYG grid; the preview
-            // must match the position pasteClips() will actually use.
+            // The preview and pasteClips() must use the same snapped tick.
             const auto previewTick = context.snappedTick;
             connect(paste, &QAction::hovered, this,
                     [anchor, previewHost, previewData, previewTick, context] {

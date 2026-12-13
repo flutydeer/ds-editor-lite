@@ -8,7 +8,7 @@
 #include "Modules/Inference/EditSessionManager.h"
 #include "Modules/Inference/Utils/InferenceApplyGate.h"
 #include "UI/Utils/AppColorPalette.h"
-#include "UI/Views/Common/EditorRhiGeometry.h"
+#include "UI/Views/Common/EditorGeometry.h"
 #include "UI/Views/TrackEditor/AudioWaveformSampler.h"
 
 #include <lite/GUI/Controls/ToolTip.h>
@@ -100,10 +100,10 @@ protected:
         }
         auto *root = oldNode ? oldNode : new QSGNode;
         const qreal toLocalX = qreal(viewport.width()) / pixels.width();
-        QVector<EditorRhiOverlayRect> columns;
+        QVector<EditorOverlayRect> columns;
         if (m_center >= -m_dpr && m_center <= width() * m_dpr + m_dpr)
-            EditorRhiGeometry::appendAntialiasedVerticalOverlay(columns, m_center, 0, height(),
-                                                                m_dpr, m_color);
+            EditorGeometry::appendAntialiasedVerticalOverlay(columns, m_center, 0, height(), m_dpr,
+                                                             m_color);
         auto *next = root->firstChild();
         for (const auto &column : columns) {
             auto *node = static_cast<QSGRectangleNode *>(next);
@@ -371,8 +371,7 @@ void PhonemeItem::updatePolish() {
 void PhonemeItem::paintNoteLayer(QPainter *painter) const {
     painter->translate(m_devicePhase / m_dpr);
     for (const auto &waveform : m_waveforms)
-        WaveformRenderUtils::renderWaveform(painter, m_waveformColor,
-                                            WaveformRenderUtils::FilledMode, waveform);
+        WaveformRenderUtils::renderWaveform(painter, m_waveformColor, waveform);
     painter->setRenderHint(QPainter::Antialiasing);
     painter->setPen(QPen(m_noteBoundaryColor, 1));
     painter->drawLines(m_noteBoundaries);

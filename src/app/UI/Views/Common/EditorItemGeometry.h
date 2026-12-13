@@ -14,9 +14,7 @@ namespace EditorItemGeometry {
     inline constexpr float clipVerticalPadding = 1.2f;
     inline constexpr int clipCornerRadius = 4;
     inline constexpr float clipMinimumVisualWidth = 1.0f;
-    // Height of the band that carries a clip title, in logical pixels. Both
-    // backends read it from here so the painted title, the preview area below
-    // it and the inline rename anchor share one number.
+    // The title, preview and inline rename field share this height in logical pixels.
     inline constexpr float clipTitleHeight = 20.0f;
     // Preview height below which the title is no longer drawn as its own strip
     // but centred over the whole clip, so the clip has no title band to target.

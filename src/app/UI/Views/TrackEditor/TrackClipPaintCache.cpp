@@ -7,7 +7,7 @@
 #include <cmath>
 #include <utility>
 
-void TrackClipPaintCache::append(QVector<EditorRhiSolidVertex> &vertices, const QRectF &rect,
+void TrackClipPaintCache::append(QVector<EditorSolidVertex> &vertices, const QRectF &rect,
                                  const QPointF &rasterCamera, const QRectF &viewport,
                                  const Style &style) {
     if (rect.isEmpty())
@@ -42,7 +42,7 @@ void TrackClipPaintCache::append(QVector<EditorRhiSolidVertex> &vertices, const 
         const QRectF target(QPointF(x(run.rect.x()), y(run.rect.y())),
                             QPointF(x(run.rect.x() + run.rect.width()),
                                     y(run.rect.y() + run.rect.height())));
-        EditorRhiGeometry::appendRect(vertices, target.intersected(viewport), run.color);
+        EditorGeometry::appendRect(vertices, target.intersected(viewport), run.color);
     }
 }
 

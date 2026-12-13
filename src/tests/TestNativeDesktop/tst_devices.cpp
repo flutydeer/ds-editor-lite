@@ -35,7 +35,7 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
-#include <QApplication>
+#include <QCoreApplication>
 #include <QQuickItem>
 #include <QSignalSpy>
 #include <QtTest/QTest>
@@ -278,10 +278,10 @@ void NativeDesktopTests::availableAudioDeviceRunsPublicPlayback() {
                  selectedSize);
         QCOMPARE(reopened.audio()->obj.value(QStringLiteral("adoptedSampleRate")).toDouble(),
                  selectedRate);
-        page.close();
+        QVERIFY(page.close());
+        QTRY_VERIFY(!page.isVisible());
         mainWindow.window->requestActivate();
         QTRY_VERIFY(mainWindow.window->isActive());
-        QTRY_VERIFY(!QApplication::activePopupWidget());
         QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
     }
     QCOMPARE(runtime.documentVersion(), beforeSettings);

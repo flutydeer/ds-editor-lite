@@ -3,8 +3,8 @@ find_package(RtMidi CONFIG REQUIRED)
 find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
 
 lite_add_test(${PROJECT_NAME} SOURCES
-    test_main.cpp tst_native_desktop.h tst_splitter.cpp tst_animation_settings.cpp tst_rhi_editor.cpp
-    ../TestSupport/GuiAppFixture.h tst_rhi_tracks.cpp tst_devices.cpp tst_lifecycle.cpp
+    test_main.cpp tst_native_desktop.h tst_splitter.cpp tst_animation_settings.cpp tst_editor.cpp
+    ../TestSupport/GuiAppFixture.h tst_tracks.cpp tst_devices.cpp tst_lifecycle.cpp
 )
 target_link_libraries(${PROJECT_NAME} PRIVATE
     EditorRuntime AutomationTestSupport RtMidi::rtmidi Qt6::GuiPrivate)

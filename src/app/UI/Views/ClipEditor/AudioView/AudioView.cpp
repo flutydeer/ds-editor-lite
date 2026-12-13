@@ -30,7 +30,7 @@ AudioView::AudioView(QObject *parent)
     m_canvas->setParent(this);
     m_timelineView->setParent(this);
     m_axisView->setParent(this);
-    bindEditorCanvasDiagnostics(*m_canvas, QStringLiteral("AudioViewRhi"));
+    bindEditorCanvasDiagnostics(*m_canvas);
     m_canvas->setPresentationEnabled(false);
     m_timelineView->setObjectName(QStringLiteral("audioViewTimelineView"));
     m_timelineView->setPixelsPerQuarterNote(pixelsPerQuarterNote);

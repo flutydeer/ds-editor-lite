@@ -84,7 +84,7 @@ private slots:
     void clipSelectionGroupTrim();
     void clipSelectionGroupTrimClampsPerClip();
     void clipSelectionRealTimeAnchorKeepsTruth();
-    void rhiScrollbars();
+    void editorScrollBars();
     void touchpadAndWheelDelta();
     void discreteWheelWithPixelDelta();
     void horizontalAndShiftGestures();

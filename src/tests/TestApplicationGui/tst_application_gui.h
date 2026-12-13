@@ -182,7 +182,7 @@ private slots:
     void audioWaveformSamplerUsesTheRequestedChannelLane();
     void audioViewDrawsThePlaybackPosition();
     void audioLoadHintMapsTheLoadStates();
-    void audioViewRhiTakesTouchGestures();
+    void audioViewTakesTouchGestures();
     void audioEditorKeepsItsStereoViewportWhenDetached();
     void packageSearchShowsTheSelectedPackageDetails();
     void missingAudioResourceRelinkCanBeCanceledAndCommitted();

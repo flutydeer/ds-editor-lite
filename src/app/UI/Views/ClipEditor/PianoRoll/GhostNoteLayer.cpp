@@ -12,7 +12,7 @@ void GhostNoteLayer::markDirty() {
     m_dirty = true;
 }
 
-const QVector<EditorRhiBar> &GhostNoteLayer::ensureUpToDate(
+const QVector<EditorBar> &GhostNoteLayer::ensureUpToDate(
     const GhostNoteSource *source, const double clipStart, const double xAtZeroTick,
     const double pixelsPerTick, const double rowHeight, const double dpr, const double localStart,
     const double localEnd, const double sceneTop, const double sceneBottom) {

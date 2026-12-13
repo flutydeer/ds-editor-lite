@@ -31,7 +31,6 @@ Q_COREAPP_STARTUP_FUNCTION(registerTrackItems)
 TrackListView::TrackListView(QObject *parent)
     : QObject(parent), m_model(new TrackListModel(this)),
       m_context(SingletonRegistry::current()) {
-    setObjectName(QStringLiteral("TrackListWidget"));
     auto &engine = sharedEditorQmlEngine();
     installEditorQuickIcons(engine);
     QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/ui/TrackSidebar.qml")));

@@ -149,7 +149,7 @@ void NativeDesktopTests::toolTipImmediateCompletion() {
                      [&finishedCount] { ++finishedCount; });
     toolTip.hideWithAnimation();
     expect(finishedCount == 1, "an immediate tooltip hide should preserve its completion signal");
-    expect(!toolTip.isVisible(), "an immediate tooltip hide should hide the widget");
+    expect(!toolTip.isVisible(), "an immediate hide must dismiss the tooltip synchronously");
 }
 
 void NativeDesktopTests::toolTipAnchorScreenClamping() {

@@ -7,11 +7,11 @@
 #include "Global/AppGlobal.h"
 #include "Model/AppStatus/AppStatus.h"
 #include "UI/Utils/AppColorPalette.h"
-#include "UI/Utils/WaveformRhiUtils.h"
+#include "UI/Utils/WaveformMesh.h"
 #include "UI/Views/ClipEditor/ClipEditorGlobal.h"
 #include "UI/Views/Common/AudioLoadHint.h"
 #include "UI/Views/Common/EditorGlyphAtlas.h"
-#include "UI/Views/Common/EditorRhiGeometry.h"
+#include "UI/Views/Common/EditorGeometry.h"
 #include "UI/Views/Common/EditorTouchController.h"
 #include "UI/Views/Common/EditorViewportController.h"
 #include "UI/Views/Common/EditorWheelController.h"
@@ -125,7 +125,7 @@ public:
         q->requestSnapshot();
     }
 
-    void rebuildSnapshot(EditorRhiFrameData &frame) {
+    void rebuildSnapshot(EditorCanvasFrame &frame) {
         vertices = std::move(frame.solidVertices);
         vertices.clear();
         drawList = std::move(frame.drawList);
@@ -155,7 +155,7 @@ public:
         frame.drawList = std::move(drawList);
     }
 
-    void appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &rects) const {
+    void appendPlaybackOverlay(QVector<EditorOverlayRect> &rects) const {
         if (hasContent()) {
             const auto x = viewport.tickToSceneX(playbackPosition) - viewport.horizontalOffset();
             q->appendPlayhead(rects, x, playPosIndicatorColor);
@@ -167,22 +167,21 @@ public:
     }
 
     void appendSceneRect(const QRectF &rect, const QColor &color) {
-        EditorRhiGeometry::appendAntialiasedRect(vertices, {rect.topLeft() * dpr, rect.size() * dpr},
-                                                 color, rasterCamera);
+        EditorGeometry::appendAntialiasedRect(vertices, {rect.topLeft() * dpr, rect.size() * dpr},
+                                              color, rasterCamera);
     }
 
     void appendPixelAlignedVerticalLine(const double x, const double top, const double bottom,
                                         const QColor &color, const double logicalWidth = 1.0) {
-        EditorRhiGeometry::appendAntialiasedVerticalLine(vertices, x * dpr, top * dpr, bottom * dpr,
-                                                         logicalWidth * dpr, color,
-                                                         rasterCamera.x());
+        EditorGeometry::appendAntialiasedVerticalLine(vertices, x * dpr, top * dpr, bottom * dpr,
+                                                      logicalWidth * dpr, color, rasterCamera.x());
     }
 
     void appendHorizontalLine(const double y, const double left, const double right,
                               const QColor &color) {
-        EditorRhiGeometry::appendAntialiasedHorizontalLine(vertices, y * dpr, (left - 0.5) * dpr,
-                                                           (right + 0.5) * dpr, dpr, color,
-                                                           rasterCamera.y());
+        EditorGeometry::appendAntialiasedHorizontalLine(vertices, y * dpr, (left - 0.5) * dpr,
+                                                        (right + 0.5) * dpr, dpr, color,
+                                                        rasterCamera.y());
     }
 
     void appendBackground() {
@@ -244,9 +243,8 @@ public:
             });
             const QRectF physicalBand(band.topLeft() * dpr, band.size() * dpr);
             const auto visiblePixels = physicalBand.translated(-rasterCamera).toAlignedRect();
-            WaveformRhiUtils::appendWaveform(vertices, waveform,
-                                             QRectF(visiblePixels).translated(rasterCamera),
-                                             color, dpr, rasterCamera);
+            WaveformMesh::append(vertices, waveform, QRectF(visiblePixels).translated(rasterCamera),
+                                 color, dpr, rasterCamera);
         }
     }
 
@@ -277,16 +275,16 @@ public:
             const auto block = AudioLoadHint::layout(labelRect, textSize.width(), dpr);
             auto trackColor = color;
             trackColor.setAlphaF(trackColor.alphaF() * AudioLoadHint::trackAlpha);
-            QVector<EditorRhiSolidVertex> ringVertices;
-            EditorRhiGeometry::appendAntialiasedStroke(
+            QVector<EditorSolidVertex> ringVertices;
+            EditorGeometry::appendAntialiasedStroke(
                 ringVertices, AudioLoadHint::trackCenterline(block.ringCenter, block.ringRadius),
                 AudioLoadHint::ringStrokeWidth * dpr, trackColor);
-            EditorRhiGeometry::appendAntialiasedStroke(
+            EditorGeometry::appendAntialiasedStroke(
                 ringVertices,
                 AudioLoadHint::arcCenterline(block.ringCenter, block.ringRadius,
                                              AudioLoadHint::clockMs()),
                 AudioLoadHint::ringStrokeWidth * dpr, color);
-            EditorRhiGeometry::appendClippedTriangles(vertices, ringVertices, labelRect);
+            EditorGeometry::appendClippedTriangles(vertices, ringVertices, labelRect);
             topLeft.setX(block.textLeft);
         }
         const auto span = glyphAtlas.appendText(text, font, topLeft, color, labelRect, dpr,
@@ -322,8 +320,8 @@ public:
     // Turns the loading ring, stopped as soon as the clip has something to draw
     QTimer hintTicker;
 
-    QVector<EditorRhiSolidVertex> vertices;
-    EditorRhiDrawList drawList;
+    QVector<EditorSolidVertex> vertices;
+    EditorDrawList drawList;
     QPointF rasterCamera;
     QPointF windowPixelOrigin;
     double dpr = 1.0;
@@ -606,11 +604,11 @@ void AudioCanvasItem::updatePolish() {
     EditorCanvasItem::updatePolish();
 }
 
-void AudioCanvasItem::rebuildSnapshot(EditorRhiFrameData &frame) {
+void AudioCanvasItem::rebuildSnapshot(EditorCanvasFrame &frame) {
     d->rebuildSnapshot(frame);
 }
 
-void AudioCanvasItem::appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &rects) const {
+void AudioCanvasItem::appendPlaybackOverlay(QVector<EditorOverlayRect> &rects) const {
     d->appendPlaybackOverlay(rects);
 }
 

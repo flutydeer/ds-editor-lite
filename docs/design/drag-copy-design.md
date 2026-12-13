@@ -49,8 +49,8 @@ Qt 只把键盘事件交给焦点控件，而拖动期间画布未必持焦点�
 ## 验证
 
 - 命令层：`TestProjectEditing` 覆盖多目标复制（跨轨、实时锚点毫秒真值、id 不共享、一次撤销）与 `deltaKey` 转调、越界拒绝。
-- 轨道窗的 `trackCtrlDragDuplicatesTheSelection` 与原生窗口用例 `rhiCtrlDragCopiesTheClipAndSelectsTheCopy` 验证副本落点、选择集、原件位置和一步撤销。原生窗口还会在拖动中发送 Ctrl 键事件。
-- 钢琴卷帘的 `ctrlDraggingANoteCopiesTheSelectionAndLeavesTheSources` 与原生窗口用例 `rhiCtrlDraggingANoteCopiesTheSelection` 验证相同的编辑结果和轨道缩略图预览。
+- 轨道窗的 `trackCtrlDragDuplicatesTheSelection` 验证副本落点、选择集、原件位置、一步撤销和拖动中按下 Ctrl 时的预览。
+- 钢琴卷帘的 `ctrlDraggingANoteCopiesTheSelection` 验证音符复制结果和轨道缩略图预览。
 
 ## 非目标
 

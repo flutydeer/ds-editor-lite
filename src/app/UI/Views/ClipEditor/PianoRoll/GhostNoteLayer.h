@@ -6,7 +6,7 @@
 #include <limits>
 
 #include "GhostNoteSource.h"
-#include "UI/Views/Common/EditorRhiGeometry.h"
+#include "UI/Views/Common/EditorGeometry.h"
 
 // Cached in scene coordinates so the camera can move inside the retained range
 // without changing the geometry or uploading the bars again.
@@ -20,7 +20,7 @@ public:
     // tick * pixelsPerTick + xAtZeroTick, scene y of a key row is
     // (127 - keyIndex) * rowHeight, and [localStart, localEnd] x [sceneTop, sceneBottom]
     // is the range the current frame must cover.
-    [[nodiscard]] const QVector<EditorRhiBar> &
+    [[nodiscard]] const QVector<EditorBar> &
         ensureUpToDate(const GhostNoteSource *source, double clipStart, double xAtZeroTick,
                        double pixelsPerTick, double rowHeight, double dpr, double localStart,
                        double localEnd, double sceneTop, double sceneBottom);
@@ -30,7 +30,7 @@ private:
                  double pixelsPerTick, double rowHeight, double dpr, double localStart,
                  double localEnd, double sceneTop, double sceneBottom);
 
-    QVector<EditorRhiBar> m_bars;
+    QVector<EditorBar> m_bars;
     bool m_dirty = true;
     quint64 m_generation = 0;
     // Parameters the retained geometry was built with; any mismatch triggers a rebuild.

@@ -88,7 +88,7 @@ PianoRollView::PianoRollView(QObject *parent)
     m_quick->content->setImplicitHeight(minimumHeight());
     editorViewController->registerInteractionArea(m_quick->content, AppGlobal::ClipEditor,
                                                   EditorInteraction::Target::PianoRoll);
-    bindEditorCanvasDiagnostics(*m_canvas, QStringLiteral("PianoRollRhi"));
+    bindEditorCanvasDiagnostics(*m_canvas);
     m_canvas->setObjectName(QStringLiteral("pianoRollCanvas"));
     m_canvas->setFocus(true);
     m_canvas->setPresentationEnabled(false);

@@ -52,7 +52,7 @@ void EditorGlyphAtlas::clear() {
     m_missCount = 0;
 }
 
-EditorRhiTextureDrawSpan EditorGlyphAtlas::appendText(
+EditorTextureDrawSpan EditorGlyphAtlas::appendText(
     const QString &text, const QFont &logicalFont, const QPointF &physicalTopLeft,
     const QColor &color, const QRectF &physicalClip, const double devicePixelRatio,
     const QPointF &physicalCameraOffset, const QPointF &physicalWindowOffset,
@@ -63,8 +63,8 @@ EditorRhiTextureDrawSpan EditorGlyphAtlas::appendText(
     }
 
     const auto viewportTopLeft = physicalTopLeft - physicalCameraOffset;
-    // QPainter chooses glyph coverage from the final device position. Include the widget's
-    // physical window origin for that phase, while keeping the RHI quad in viewport coordinates.
+    // Use the canvas position in the window for glyph coverage, keeping the quad
+    // in viewport coordinates.
     const auto windowTopLeft = viewportTopLeft + physicalWindowOffset;
     const auto fraction = [](qreal coordinate) { return coordinate - std::floor(coordinate); };
     const QPointF physicalPhase = logicalLayoutOrigin
@@ -106,11 +106,10 @@ EditorRhiTextureDrawSpan EditorGlyphAtlas::appendText(
     return {page.id, vertexOffset, page.vertices.size() - vertexOffset, color};
 }
 
-EditorRhiTextureDrawSpan EditorGlyphAtlas::appendImage(const QString &imageKey, const QImage &image,
-                                                       const QPointF &physicalTopLeft,
-                                                       const QColor &color,
-                                                       const QRectF &physicalClip,
-                                                       const QPointF &physicalCameraOffset) {
+EditorTextureDrawSpan EditorGlyphAtlas::appendImage(const QString &imageKey, const QImage &image,
+                                                    const QPointF &physicalTopLeft,
+                                                    const QColor &color, const QRectF &physicalClip,
+                                                    const QPointF &physicalCameraOffset) {
     if (image.isNull() || image.size().isEmpty() || color.alpha() == 0)
         return {};
 
@@ -143,10 +142,8 @@ EditorRhiTextureDrawSpan EditorGlyphAtlas::appendImage(const QString &imageKey, 
     return {page.id, vertexOffset, page.vertices.size() - vertexOffset, color};
 }
 
-EditorRhiTextureDrawSpan EditorGlyphAtlas::appendFrameMask(QImage mask,
-                                                           const QPointF &physicalTopLeft,
-                                                           const QColor &color,
-                                                           const QRect &source) {
+EditorTextureDrawSpan EditorGlyphAtlas::appendFrameMask(QImage mask, const QPointF &physicalTopLeft,
+                                                        const QColor &color, const QRect &source) {
     if (mask.isNull() || color.alpha() == 0)
         return {};
     const auto key = mask.cacheKey();
@@ -169,7 +166,7 @@ EditorRhiTextureDrawSpan EditorGlyphAtlas::appendFrameMask(QImage mask,
     return {batch.pageId, offset, batch.vertices.size() - offset, color};
 }
 
-void EditorGlyphAtlas::populateTextureBatches(QVector<EditorRhiTextureBatch> &batches) const {
+void EditorGlyphAtlas::populateTextureBatches(QVector<EditorTextureBatch> &batches) const {
     const auto batchCount = std::count_if(m_pages.cbegin(), m_pages.cend(), [](const auto &page) {
         return !page->vertices.isEmpty();
     });
@@ -420,9 +417,9 @@ QString EditorGlyphAtlas::blockKey(const QFont &font, const QString &text,
         .arg(text);
 }
 
-void EditorGlyphAtlas::appendTexturedRect(QVector<EditorRhiTextVertex> &vertices,
-                                          const QRectF &target, const QRectF &sourcePixels,
-                                          const QSize &textureSize, const QColor &color) {
+void EditorGlyphAtlas::appendTexturedRect(QVector<EditorTextVertex> &vertices, const QRectF &target,
+                                          const QRectF &sourcePixels, const QSize &textureSize,
+                                          const QColor &color) {
     if (target.isEmpty() || sourcePixels.isEmpty() || textureSize.isEmpty())
         return;
     const auto alpha = static_cast<float>(color.alphaF());

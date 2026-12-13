@@ -15,7 +15,7 @@ namespace TestSupport {
     public:
         TrackCanvasWindow() : m_canvas(new TrackCanvasItem(contentItem())) {
             ObjectContext::bind(this);
-            bindEditorCanvasDiagnostics(*m_canvas, QStringLiteral("TracksRhi"));
+            bindEditorCanvasDiagnostics(*m_canvas);
             const auto resizeCanvas = [this] { m_canvas->setSize(contentItem()->size()); };
             connect(contentItem(), &QQuickItem::widthChanged, m_canvas, resizeCanvas);
             connect(contentItem(), &QQuickItem::heightChanged, m_canvas, resizeCanvas);

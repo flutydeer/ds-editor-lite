@@ -1,13 +1,13 @@
 #ifndef EDITORCANVASFRAME_H
 #define EDITORCANVASFRAME_H
 
-#include "EditorRhiGeometry.h"
+#include "EditorGeometry.h"
 
 #include <QColor>
 #include <QImage>
 #include <QVector>
 
-struct EditorRhiTextVertex {
+struct EditorTextVertex {
     float x = 0.0f;
     float y = 0.0f;
     float u = 0.0f;
@@ -18,14 +18,14 @@ struct EditorRhiTextVertex {
     float a = 0.0f;
 };
 
-struct EditorRhiTextureBatch {
+struct EditorTextureBatch {
     int pageId = 0;
     quint64 generation = 0;
     QImage image;
-    QVector<EditorRhiTextVertex> vertices;
+    QVector<EditorTextVertex> vertices;
 };
 
-struct EditorRhiTextureDrawSpan {
+struct EditorTextureDrawSpan {
     int pageId = -1;
     qsizetype vertexOffset = 0;
     qsizetype vertexCount = 0;
@@ -36,7 +36,7 @@ struct EditorRhiTextureDrawSpan {
     }
 };
 
-struct EditorRhiDrawCommand {
+struct EditorDrawCommand {
     enum class Type { Solid, Texture, RoundedRect, Bars, Overlay };
 
     Type type = Type::Solid;
@@ -46,15 +46,15 @@ struct EditorRhiDrawCommand {
     QColor color;
 };
 
-struct EditorRhiDrawList {
+struct EditorDrawList {
     void clear() {
         commands.clear();
         committedSolidVertexCount = 0;
     }
 
-    void appendTexture(const EditorRhiTextureDrawSpan &span, const qsizetype solidVertexCount) {
+    void appendTexture(const EditorTextureDrawSpan &span, const qsizetype solidVertexCount) {
         if (span.isValid())
-            appendBatch({EditorRhiDrawCommand::Type::Texture, span.pageId, span.vertexOffset,
+            appendBatch({EditorDrawCommand::Type::Texture, span.pageId, span.vertexOffset,
                          span.vertexCount, span.color},
                         solidVertexCount);
     }
@@ -66,25 +66,25 @@ struct EditorRhiDrawList {
     // Reserve the overlay's place even when it currently has no visible vertices.
     void appendOverlay(qsizetype solidVertexCount) {
         appendPendingSolid(solidVertexCount);
-        commands.append({EditorRhiDrawCommand::Type::Overlay});
+        commands.append({EditorDrawCommand::Type::Overlay});
     }
 
     // The retained bar layer is a single batch between the grid and editable notes.
     void appendBars(qsizetype count, qsizetype solidVertexCount) {
         if (count > 0)
-            appendBatch({EditorRhiDrawCommand::Type::Bars, -1, 0, count * 6}, solidVertexCount);
+            appendBatch({EditorDrawCommand::Type::Bars, -1, 0, count * 6}, solidVertexCount);
     }
 
     void appendRoundedRect(qsizetype offset, qsizetype count, qsizetype solidVertexCount) {
         if (count > 0)
-            appendBatch({EditorRhiDrawCommand::Type::RoundedRect, -1, offset, count},
+            appendBatch({EditorDrawCommand::Type::RoundedRect, -1, offset, count},
                         solidVertexCount);
     }
 
-    QVector<EditorRhiDrawCommand> commands;
+    QVector<EditorDrawCommand> commands;
 
 private:
-    void appendBatch(const EditorRhiDrawCommand &command, qsizetype solidVertexCount) {
+    void appendBatch(const EditorDrawCommand &command, qsizetype solidVertexCount) {
         appendPendingSolid(solidVertexCount);
         if (!commands.isEmpty()) {
             auto &last = commands.last();
@@ -102,23 +102,23 @@ private:
         const auto count = solidVertexCount - committedSolidVertexCount;
         if (count <= 0)
             return;
-        commands.append({EditorRhiDrawCommand::Type::Solid, -1, committedSolidVertexCount, count});
+        commands.append({EditorDrawCommand::Type::Solid, -1, committedSolidVertexCount, count});
         committedSolidVertexCount = solidVertexCount;
     }
 
     qsizetype committedSolidVertexCount = 0;
 };
 
-struct EditorRhiFrameData {
+struct EditorCanvasFrame {
     QColor clearColor = Qt::black;
     QPointF physicalCameraOffset;
-    QVector<EditorRhiSolidVertex> solidVertices;
-    QVector<EditorRhiSolidVertex> overlayVertices;
-    QVector<EditorRhiBar> bars;
+    QVector<EditorSolidVertex> solidVertices;
+    QVector<EditorSolidVertex> overlayVertices;
+    QVector<EditorBar> bars;
     quint64 barGeneration = 0;
     QVector<EditorRoundedRectVertex> roundedRects;
-    QVector<EditorRhiTextureBatch> textureBatches;
-    EditorRhiDrawList drawList;
+    QVector<EditorTextureBatch> textureBatches;
+    EditorDrawList drawList;
 };
 
 #endif // EDITORCANVASFRAME_H

@@ -349,7 +349,7 @@ void EditorInteractionTests::penACancelledStrokeIsReleasedAndNotTurnedIntoAMenu(
 
 // --- Interrupt -----------------------------------------------------------
 
-// A system interruption (window deactivated, widget hidden) tears the
+// A system interruption (window deactivated, item hidden) tears the
 // stroke down without producing anything: no release intent follows, so
 // the view never commits what the erase staged, and the next press starts
 // a clean stroke.

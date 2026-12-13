@@ -18,7 +18,7 @@ void EditorInteractionTests::viewportMargin() {
     QVERIFY2((qFuzzyIsNull(marginViewport.horizontalOffset()) &&
               qFuzzyCompare(marginViewport.tickToSceneX(0), 10.0) &&
               qFuzzyCompare(marginViewport.startTick(), -75.0)),
-             "initializing an RHI margin must keep it visible before tick zero");
+             "the initial viewport must show the margin before tick zero");
 }
 
 void EditorInteractionTests::emptyContentKeepsViewportZoomUsable_data() {
@@ -59,7 +59,7 @@ void EditorInteractionTests::viewportResizeClamping() {
     viewport.setViewportSize(QSizeF(1000, 500));
     QVERIFY2((qFuzzyCompare(viewport.horizontalOffset(), 300.0) &&
               qFuzzyCompare(viewport.verticalOffset(), 400.0)),
-             "RHI viewport offsets must use the integer coordinates exposed by legacy scrollbars");
+             "viewport offsets must align with integer scroll bar coordinates");
 
     viewport.scrollBy(QPointF(100000, 100000));
     viewport.setViewportSize(QSizeF(1900, 1300));
@@ -85,7 +85,7 @@ void EditorInteractionTests::pianoViewportZoomAnchor() {
               qFuzzyCompare(pianoCenter.centerUnit, 67.5) &&
               qFuzzyCompare(PianoRollCoord::centerYToKeyIndex(pianoCenter.centerUnit, 1.0),
                             targetKeyIndex)),
-             "piano-roll key centers must round-trip through the shared RHI viewport");
+             "piano-roll key centers must round-trip through the viewport");
     pianoViewport.setScale(2.0, 3.0, QPointF(400.0, 180.0));
     const auto zoomedPianoCenter = pianoViewport.state();
     QVERIFY2((qFuzzyCompare(zoomedPianoCenter.centerTick, pianoCenter.centerTick) &&
@@ -106,29 +106,29 @@ void EditorInteractionTests::focusReveal() {
     QVERIFY2((focusViewport.ensureVisible(QRectF(500, 500, 100, 50), 24, 24) &&
               qFuzzyCompare(focusViewport.horizontalOffset(), 300.0) &&
               qFuzzyCompare(focusViewport.verticalOffset(), 400.0) && focusViewportChanges == 0),
-             "revealing an already visible RHI focus must not move or notify the viewport");
+             "revealing an already visible focus must not move or notify the viewport");
     QVERIFY2((focusViewport.ensureVisible(QRectF(1050, 680, 100, 40), 24, 24) &&
               qFuzzyCompare(focusViewport.horizontalOffset(), 374.0) &&
               qFuzzyCompare(focusViewport.verticalOffset(), 444.0) && focusViewportChanges == 1),
-             "revealing an obscured RHI focus must scroll only the minimum required distance");
+             "revealing an obscured focus must scroll only the minimum required distance");
     QVERIFY2((focusViewport.ensureVisible(QRectF(320, 420, 10, 10), 24, 24) &&
               qFuzzyCompare(focusViewport.horizontalOffset(), 296.0) &&
               qFuzzyCompare(focusViewport.verticalOffset(), 396.0) && focusViewportChanges == 2),
              "revealing toward the leading edges must preserve the requested margin");
     QVERIFY2((focusViewport.ensureVisible(QRectF(1500, 900, 100, 40), 24, 24, true) &&
               focusViewport.logicalVisibleSceneRect().topLeft() == QPointF(824, 664)),
-             "an animated RHI focus reveal must publish its logical destination");
+             "an animated focus reveal must publish its logical destination");
     QVERIFY2((focusViewport.ensureVisible(QRectF(1500, 900, 100, 40), 24, 24, false) &&
               qFuzzyCompare(focusViewport.horizontalOffset(), 824.0) &&
               qFuzzyCompare(focusViewport.verticalOffset(), 664.0)),
-             "a non-animated RHI focus reveal must reach the same destination");
+             "a non-animated focus reveal must reach the same destination");
     QVERIFY2((focusViewport.setOffset(QPointF(1200, 700), true) &&
               focusViewport.logicalVisibleSceneRect().topLeft() == QPointF(1200, 700)),
-             "an animated direct RHI viewport move must publish its logical destination");
+             "an animated direct viewport move must publish its logical destination");
     QVERIFY2((focusViewport.setOffset(QPointF(300, 400)) &&
               focusViewport.visibleSceneRect().topLeft() == QPointF(300, 400) &&
               focusViewport.logicalVisibleSceneRect().topLeft() == QPointF(300, 400)),
-             "an immediate RHI viewport move must replace a pending animated destination");
+             "an immediate viewport move must replace a pending animated destination");
 }
 
 void EditorInteractionTests::repeatedBoundaryScrollDoesNotNotify() {
@@ -163,7 +163,7 @@ void EditorInteractionTests::animatedAndImmediateViewportDestinations() {
     viewportAnimation.moveTo(animatedOffset, QPointF(100, 200), true);
     QVERIFY2((viewportAnimation.isRunning() &&
               viewportAnimation.logicalOffset(animatedOffset) == QPointF(100, 200)),
-             "an animated RHI viewport move must expose its logical destination immediately");
+             "an animated viewport move must expose its logical destination immediately");
     {
         const SingletonRegistry::Scope other(foreground);
         callbackContext.reset();
@@ -179,5 +179,5 @@ void EditorInteractionTests::animatedAndImmediateViewportDestinations() {
     viewportAnimation.moveTo(animatedOffset, QPointF(10, 20), true);
     viewportAnimation.moveTo(animatedOffset, QPointF(100, 200), false);
     QVERIFY2((!viewportAnimation.isRunning() && animatedOffset == QPointF(100, 200)),
-             "a non-animated RHI viewport move must apply the same destination immediately");
+             "a non-animated viewport move must apply the same destination immediately");
 }

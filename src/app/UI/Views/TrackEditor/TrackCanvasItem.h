@@ -189,9 +189,7 @@ protected:
     void touchRelayTextCancel() override;
 
     // --- EditorPenTarget ---
-    // The arrangement canvas has no tool of its own and nothing an eraser could
-    // do, so an erase stroke is swallowed before it reaches the interaction
-    // layer — the same answer the legacy arrangement view gives.
+    // An eraser stroke on the arrangement must not start a clip gesture.
     [[nodiscard]] EditorPenEraser penEraserAction() const override;
 
 private:
@@ -199,15 +197,15 @@ private:
 
     using ClipSnapshot = TrackClipSnapshot;
 
-    void rebuildSnapshot(EditorRhiFrameData &frame) override;
+    void rebuildSnapshot(EditorCanvasFrame &frame) override;
     void rebuildModelConnections();
     [[nodiscard]] double physicalViewportX(double tick, double dpr) const;
-    void appendGrid(EditorRhiFrameData &frame, double dpr) const;
-    void appendClips(EditorRhiFrameData &frame, double dpr);
-    void rebuildSceneOverlay(QVector<EditorRhiSolidVertex> &vertices) override;
-    void appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &rects) const override;
-    void appendDropOverlay(EditorRhiFrameData &frame, double dpr) const;
-    void appendSplitPreviewOverlay(EditorRhiFrameData &frame, double dpr) const;
+    void appendGrid(EditorCanvasFrame &frame, double dpr) const;
+    void appendClips(EditorCanvasFrame &frame, double dpr);
+    void rebuildSceneOverlay(QVector<EditorSolidVertex> &vertices) override;
+    void appendPlaybackOverlay(QVector<EditorOverlayRect> &rects) const override;
+    void appendDropOverlay(EditorCanvasFrame &frame, double dpr) const;
+    void appendSplitPreviewOverlay(EditorCanvasFrame &frame, double dpr) const;
     // Paints a clip somewhere other than where the model keeps it. A Ctrl drag
     // uses it for the translucent duplicate that follows the pointer while the
     // clip it copies stays put.
@@ -361,8 +359,7 @@ private:
     DragMode m_dragMode = DragMode::None;
     QPointF m_rubberBandStart;
     QPointF m_rubberBandEnd;
-    // Clip selection and the gesture in flight. The drag math and the per-clip targets live in the
-    // shared planner, so this backend only owns the preview map and the commit plumbing.
+    // The drag session computes per-clip targets for preview and commit.
     EditorSelectionUtils::OrderedSelectionModel m_selectionModel;
     ClipSelectionDrag::Session m_dragSession;
     QHash<int, ClipSelectionDrag::Placement> m_placements;

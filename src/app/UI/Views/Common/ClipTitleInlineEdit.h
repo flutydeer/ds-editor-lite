@@ -51,7 +51,7 @@ public:
 
 signals:
     // Emitted after a submit or a cancel, before any model write, so the
-    // backend can drop its "editing" visual for `clipId`.
+    // canvas can drop its "editing" visual for `clipId`.
     void sessionFinished(int clipId);
 
 private:

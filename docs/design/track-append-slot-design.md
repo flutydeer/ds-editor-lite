@@ -80,6 +80,6 @@ MoveClipsWithNewTrackActions = InsertTrackAction + ClipActions::editClips
 
 - 规划层：`TestEditorInteraction` 的 `clipSelectionGroupMoveReachesAppendRow`（追加行落点、多轨块的越界预算）。
 - 占位行：`TestApplicationGui` 的 `trackAppendSlotRemainsTheLastRow`（永远是最后一行、不计入轨道数、插入后仍在末尾）。
-- 剪辑拖放：`TestApplicationGui` 的 `trackClipDropOnAppendRowCreatesTrack`，`TestNativeDesktop` 的 `rhiTrackClipDropOnAppendRowCreatesTrack`。
-- 双击：`trackAppendRowDoubleClickCreatesTrack`、`rhiAppendRowDoubleClickCreatesTrack`。
-- 下方空白：`droppingAudioFilesCommitsOneBatchToTheSelectedTracks` 与 `rhiTrackFileDropImportsAtTheChosenSlot` 的 `below-the-append-slot` 数据行。
+- `trackClipDropOnAppendRowCreatesTrack` 验证松开鼠标后新轨道及剪辑的位置、画面更新和撤销重做。
+- `trackAppendRowDoubleClickCreatesTrack` 验证双击追加行新建轨道，双击已有轨道新建剪辑。
+- `droppingAudioFilesCommitsOneBatchToTheSelectedTracks` 与 `trackFileDropImportsAtTheChosenSlot` 的 `below-the-append-slot` 数据行覆盖追加行下方的空白区域。

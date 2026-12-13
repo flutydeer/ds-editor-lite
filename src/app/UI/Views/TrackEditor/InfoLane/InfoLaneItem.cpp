@@ -2,7 +2,7 @@
 
 #include "Controller/PlaybackController.h"
 #include "UI/Utils/ScreenTextImage.h"
-#include "UI/Views/Common/EditorRhiGeometry.h"
+#include "UI/Views/Common/EditorGeometry.h"
 #include "Utils/FontManager.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/MusicBase/MusicTime.h>
@@ -603,11 +603,11 @@ QSGNode *InfoLaneItem::updatePaintNode(QSGNode *old, UpdatePaintNodeData *) {
         node->snapshotKey = m_snapshot.cacheKey();
     }
     node->image->setRect(target);
-    QVector<EditorRhiOverlayRect> columns;
+    QVector<EditorOverlayRect> columns;
     const auto center = tickToX(m_position);
     if (m_kind != Kind::Header && center >= 0 && center <= width())
-        EditorRhiGeometry::appendAntialiasedVerticalOverlay(
-            columns, center * dpr + m_phase.x(), 0, m_snapshot.height(), dpr, m_playheadColor);
+        EditorGeometry::appendAntialiasedVerticalOverlay(columns, center * dpr + m_phase.x(), 0,
+                                                         m_snapshot.height(), dpr, m_playheadColor);
     auto *child = node->lines->firstChild();
     for (const auto &column : columns) {
         auto *rect = static_cast<QSGRectangleNode *>(child);

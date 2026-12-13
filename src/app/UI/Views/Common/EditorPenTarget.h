@@ -28,10 +28,7 @@ enum class EditorPenEraser {
     EraseParam,
 };
 
-// What a view must provide for EditorPenController to drive it. Implemented by
-// the same views as EditorTouchTarget (the legacy TimeGraphicsView family and
-// the two RHI editor widgets), so there is exactly one policy table per
-// backend.
+// EditorPenController asks the active view how its current tool handles the eraser.
 class EditorPenTarget {
 public:
     virtual ~EditorPenTarget();

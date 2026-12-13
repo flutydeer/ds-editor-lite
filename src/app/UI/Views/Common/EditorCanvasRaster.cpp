@@ -43,16 +43,16 @@ namespace {
         return int(std::clamp(std::ceil(edge - 0.5), 0.0, qreal(limit)));
     }
 
-    QVector4D colorOf(const EditorRhiSolidVertex &v) {
+    QVector4D colorOf(const EditorSolidVertex &v) {
         return {v.r, v.g, v.b, v.a};
     }
 
-    bool sameInk(const EditorRhiSolidVertex &a, const EditorRhiSolidVertex &b) {
+    bool sameInk(const EditorSolidVertex &a, const EditorSolidVertex &b) {
         return a.r == b.r && a.g == b.g && a.b == b.b && a.a == b.a &&
                a.coverage == b.coverage;
     }
 
-    bool solidRect(std::span<const EditorRhiSolidVertex> v) {
+    bool solidRect(std::span<const EditorSolidVertex> v) {
         return v.size() >= 6 && v[0].y == v[1].y && v[1].x == v[2].x &&
                v[3].x == v[0].x && v[3].y == v[0].y && v[4].x == v[2].x &&
                v[4].y == v[2].y && v[5].x == v[0].x && v[5].y == v[2].y &&
@@ -62,8 +62,8 @@ namespace {
                });
     }
 
-    void drawTriangle(QImage &image, const QPointF &camera, const EditorRhiSolidVertex &a,
-                      const EditorRhiSolidVertex &b, const EditorRhiSolidVertex &c) {
+    void drawTriangle(QImage &image, const QPointF &camera, const EditorSolidVertex &a,
+                      const EditorSolidVertex &b, const EditorSolidVertex &c) {
         const QPointF pa = QPointF(a.x, a.y) - camera;
         const QPointF pb = QPointF(b.x, b.y) - camera;
         const QPointF pc = QPointF(c.x, c.y) - camera;
@@ -112,7 +112,7 @@ namespace {
         }
     }
 
-    void drawBars(QImage &image, const QPointF &camera, const QVector<EditorRhiBar> &bars) {
+    void drawBars(QImage &image, const QPointF &camera, const QVector<EditorBar> &bars) {
         const auto bottom = camera.y() + image.height();
         auto *pixels = image.bits();
         const auto stride = image.bytesPerLine();
@@ -136,7 +136,7 @@ namespace {
         }
     }
 
-    void drawSolids(QImage &image, const QPointF &camera, std::span<const EditorRhiSolidVertex> v) {
+    void drawSolids(QImage &image, const QPointF &camera, std::span<const EditorSolidVertex> v) {
         const auto top = camera.y(), bottom = top + image.height();
         auto *pixels = image.bits();
         const auto stride = image.bytesPerLine();
@@ -204,8 +204,8 @@ namespace {
         return qRound(background + (ink - background) * mask * opacity / 255.0);
     }
 
-    void drawText(QImage &image, const QPointF &camera, const EditorRhiTextureBatch &batch,
-                  const EditorRhiDrawCommand &command) {
+    void drawText(QImage &image, const QPointF &camera, const EditorTextureBatch &batch,
+                  const EditorDrawCommand &command) {
         const auto &atlas = batch.image;
         if (atlas.isNull())
             return;
@@ -281,8 +281,8 @@ namespace {
         }
     }
 
-    void drawFrame(QImage &image, int top, const EditorRhiFrameData &frame,
-                   const QHash<int, const EditorRhiTextureBatch *> &pages) {
+    void drawFrame(QImage &image, int top, const EditorCanvasFrame &frame,
+                   const QHash<int, const EditorTextureBatch *> &pages) {
         image.fill(frame.clearColor);
         const auto camera = frame.physicalCameraOffset + QPointF(0, top);
         const std::span solids(frame.solidVertices.constData(), size_t(frame.solidVertices.size()));
@@ -292,20 +292,20 @@ namespace {
         for (const auto &command : frame.drawList.commands) {
             const size_t start = command.vertexOffset, count = command.vertexCount;
             switch (command.type) {
-                case EditorRhiDrawCommand::Type::Solid:
+                case EditorDrawCommand::Type::Solid:
                     drawSolids(image, camera, solids.subspan(start, count));
                     break;
-                case EditorRhiDrawCommand::Type::Overlay:
+                case EditorDrawCommand::Type::Overlay:
                     drawSolids(image, camera, {frame.overlayVertices.constData(),
                                                size_t(frame.overlayVertices.size())});
                     break;
-                case EditorRhiDrawCommand::Type::Bars:
+                case EditorDrawCommand::Type::Bars:
                     drawBars(image, camera, frame.bars);
                     break;
-                case EditorRhiDrawCommand::Type::RoundedRect:
+                case EditorDrawCommand::Type::RoundedRect:
                     drawRounded(image, camera, rounded.subspan(start, count));
                     break;
-                case EditorRhiDrawCommand::Type::Texture:
+                case EditorDrawCommand::Type::Texture:
                     if (const auto page = pages.constFind(command.pageId); page != pages.cend())
                         drawText(image, camera, *page.value(), command);
                     break;
@@ -314,13 +314,13 @@ namespace {
     }
 }
 
-QImage rasterizeEditorCanvas(const EditorRhiFrameData &frame, const QSize &size) {
+QImage rasterizeEditorCanvas(const EditorCanvasFrame &frame, const QSize &size) {
     const auto format = frame.clearColor.alpha() == 255 ? QImage::Format_RGB32
                                                         : QImage::Format_ARGB32_Premultiplied;
     QImage image(size, format);
     if (image.isNull())
         return {};
-    QHash<int, const EditorRhiTextureBatch *> pages;
+    QHash<int, const EditorTextureBatch *> pages;
     pages.reserve(frame.textureBatches.size());
     for (const auto &batch : frame.textureBatches)
         pages.insert(batch.pageId, &batch);

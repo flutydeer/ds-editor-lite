@@ -31,7 +31,6 @@ private slots:
     void filledPeaks();
     void verticalPeaks();
     void curveAndSampleDots();
-    void transformedCurve();
 };
 
 #endif

@@ -106,7 +106,7 @@ namespace {
     public:
         PianoCanvasWindow() : canvas(new PianoRollCanvasItem(contentItem())) {
             ObjectContext::bind(this);
-            bindEditorCanvasDiagnostics(*canvas, QStringLiteral("PianoRollRhi"));
+            bindEditorCanvasDiagnostics(*canvas);
             canvas->setFocus(true);
             const auto resizeCanvas = [this] { canvas->setSize(contentItem()->size()); };
             connect(contentItem(), &QQuickItem::widthChanged, canvas, resizeCanvas);
@@ -128,34 +128,8 @@ namespace {
             QTest::keyClick(window, character.toLatin1());
     }
 
-    bool platformRhiAvailable() {
-        QQuickWindow window;
-        window.resize(8, 8);
-        window.setColor(Qt::cyan);
-        window.create();
-        const auto image = window.grabWindow();
-        return !image.isNull() && image.pixelColor(0, 0) == Qt::cyan &&
-               window.rendererInterface()->graphicsApi() != QSGRendererInterface::Software;
-    }
-
-    auto preferSoftwareRhi(bool enabled) {
-        const auto previous = qgetenv("QSG_RHI_PREFER_SOFTWARE_RENDERER");
-#ifdef Q_OS_WIN
-        if (enabled)
-            qputenv("QSG_RHI_PREFER_SOFTWARE_RENDERER", "1");
-#else
-        Q_UNUSED(enabled)
-#endif
-        return qScopeGuard([previous] {
-            if (previous.isNull())
-                qunsetenv("QSG_RHI_PREFER_SOFTWARE_RENDERER");
-            else
-                qputenv("QSG_RHI_PREFER_SOFTWARE_RENDERER", previous);
-        });
-    }
-
-    struct ExistingRhiNoteFixture {
-        ~ExistingRhiNoteFixture() {
+    struct ExistingNoteFixture {
+        ~ExistingNoteFixture() {
             if (canvas) {
                 QTest::keyClick(canvas->window(), Qt::Key_Escape);
                 QTest::mouseRelease(canvas->window(), Qt::LeftButton, Qt::NoModifier,
@@ -233,7 +207,7 @@ namespace {
             draft.properties.clipLen = clipLength;
             draft.notes.append(note);
             Automation::TrackDraftDto track;
-            track.name = QStringLiteral("RHI existing note");
+            track.name = QStringLiteral("Existing note");
             track.clips.append(draft);
             QVERIFY(runtime().project().insertTrack(command(), 0, track));
             clip = dynamic_cast<SingingClip *>(
@@ -335,42 +309,13 @@ namespace {
     };
 }
 
-void NativeDesktopTests::rhiGhostReferencesUpdateFramesWithoutOwningEdits_data() {
-    QTest::addColumn<bool>("scaleDisplay");
-    QTest::newRow("reference-editing") << false;
-    QTest::newRow("scaled-native-renderer") << true;
-}
-
-void NativeDesktopTests::rhiGhostReferencesUpdateFramesWithoutOwningEdits() {
-    QFETCH(bool, scaleDisplay);
+void NativeDesktopTests::ghostNotesStayReadOnlyAcrossDisplayChanges() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         QSKIP("This interaction requires a native window");
-    if (scaleDisplay && !platformRhiAvailable())
-        QSKIP("No graphics backend is available for framebuffer validation");
-    const auto restoreSoftware = preferSoftwareRhi(scaleDisplay);
-    ExistingRhiNoteFixture fixture;
+    ExistingNoteFixture fixture;
     fixture.initialize(3840);
     if (QTest::currentTestFailed())
         return;
-    auto *screen = fixture.canvas->window()->screen();
-    const auto originalFactor =
-        QHighDpiScaling::factor(screen) / QHighDpiScaling::factor(static_cast<QScreen *>(nullptr));
-    const auto originalDpr = fixture.canvas->window()->effectiveDevicePixelRatio();
-    const auto logicalSize = fixture.canvas->window()->size();
-    const auto originalFrameSize =
-        scaleDisplay ? fixture.canvas->window()->grabWindow().size() : QSize{};
-    const auto setDisplayFactor = [&](qreal factor) {
-        QHighDpiScaling::setScreenFactor(screen, factor);
-        QWindowSystemInterface::handleWindowDevicePixelRatioChanged<
-            QWindowSystemInterface::SynchronousDelivery>(fixture.canvas->window());
-        resizeCanvasWindow(*fixture.canvas, logicalSize);
-    };
-    const auto restoreScale = qScopeGuard([&] {
-        if (scaleDisplay) {
-            setDisplayFactor(originalFactor);
-            QCoreApplication::processEvents();
-        }
-    });
     auto &runtime = fixture.runtime();
     const auto settings = runtime.settings().getSettings();
     QVERIFY(settings);
@@ -391,7 +336,7 @@ void NativeDesktopTests::rhiGhostReferencesUpdateFramesWithoutOwningEdits() {
     draft.properties.clipLen = 3840;
     draft.notes = {note};
     Automation::TrackDraftDto track;
-    track.name = QStringLiteral("RHI reference");
+    track.name = QStringLiteral("Reference notes");
     track.clips = {draft};
     const auto beforeInsertFrame = fixture.submitted->size();
     const auto inserted = runtime.project().insertTrack(fixture.command(), 1, track);
@@ -415,20 +360,34 @@ void NativeDesktopTests::rhiGhostReferencesUpdateFramesWithoutOwningEdits() {
     QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*fixture.app.context->m_appModel), model);
     QVERIFY(!historyManager->canUndo());
-    if (scaleDisplay) {
-        QVERIFY(!originalFrameSize.isEmpty());
-        setDisplayFactor(originalFactor * 1.25);
-        fixture.waitForFrame();
-        if (QTest::currentTestFailed())
-            return;
-        QTRY_VERIFY(qFuzzyCompare(fixture.canvas->window()->effectiveDevicePixelRatio(), originalDpr * 1.25));
-        const auto scaledFrame = fixture.canvas->window()->grabWindow();
-        QVERIFY(!scaledFrame.isNull());
-        QVERIFY(scaledFrame.size() != originalFrameSize);
-        QCOMPARE(runtime.documentVersion(), before);
-        QCOMPARE(TestSupport::projectSnapshot(*fixture.app.context->m_appModel), model);
-        QVERIFY(!historyManager->canUndo());
-    }
+
+    // Moving to a higher-DPI display must keep ghost notes out of hit testing.
+    auto *window = fixture.canvas->window();
+    auto *screen = window->screen();
+    const auto originalFactor =
+        QHighDpiScaling::factor(screen) / QHighDpiScaling::factor(static_cast<QScreen *>(nullptr));
+    const auto originalDpr = window->effectiveDevicePixelRatio();
+    const auto logicalSize = window->size();
+    const auto originalFrameSize = window->grabWindow().size();
+    QVERIFY(!originalFrameSize.isEmpty());
+    const auto setDisplayFactor = [&](qreal factor) {
+        QHighDpiScaling::setScreenFactor(screen, factor);
+        QWindowSystemInterface::handleWindowDevicePixelRatioChanged<
+            QWindowSystemInterface::SynchronousDelivery>(window);
+        resizeCanvasWindow(*fixture.canvas, logicalSize);
+    };
+    auto restoreScale = qScopeGuard([&] { setDisplayFactor(originalFactor); });
+    setDisplayFactor(originalFactor * 1.25);
+    fixture.waitForFrame();
+    if (QTest::currentTestFailed())
+        return;
+    QTRY_VERIFY(qFuzzyCompare(window->effectiveDevicePixelRatio(), originalDpr * 1.25));
+    const auto scaledFrame = window->grabWindow();
+    QVERIFY(!scaledFrame.isNull());
+    QVERIFY(scaledFrame.size() != originalFrameSize);
+    QCOMPARE(runtime.documentVersion(), before);
+    QCOMPARE(TestSupport::projectSnapshot(*fixture.app.context->m_appModel), model);
+    QVERIFY(!historyManager->canUndo());
     fixture.canvas->setEditMode(ClipEditorGlobal::DrawNote);
     const auto position = fixture.pointFor(2040, 60);
     QVERIFY(fixture.canvas->boundingRect().toRect().contains(position));
@@ -453,18 +412,18 @@ void NativeDesktopTests::rhiGhostReferencesUpdateFramesWithoutOwningEdits() {
     fixture.waitForFrame();
     QCOMPARE(TestSupport::projectSnapshot(*fixture.app.context->m_appModel), model);
     QVERIFY(!historyManager->canUndo());
-    if (scaleDisplay) {
-        setDisplayFactor(originalFactor);
-        fixture.waitForFrame();
-        if (QTest::currentTestFailed())
-            return;
-        QTRY_VERIFY(qFuzzyCompare(fixture.canvas->window()->effectiveDevicePixelRatio(), originalDpr));
-        QCOMPARE(fixture.canvas->window()->grabWindow().size(), originalFrameSize);
-        QCOMPARE(TestSupport::projectSnapshot(*fixture.app.context->m_appModel), model);
-    }
+
+    setDisplayFactor(originalFactor);
+    restoreScale.dismiss();
+    fixture.waitForFrame();
+    if (QTest::currentTestFailed())
+        return;
+    QTRY_VERIFY(qFuzzyCompare(window->effectiveDevicePixelRatio(), originalDpr));
+    QCOMPARE(window->grabWindow().size(), originalFrameSize);
+    QCOMPARE(TestSupport::projectSnapshot(*fixture.app.context->m_appModel), model);
 }
 
-void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument() {
+void NativeDesktopTests::themeAndDockingPreserveBothEditorsAndTheirDocument() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         QSKIP("This interaction requires a native window");
     GuiDocumentFixture fixture;
@@ -836,10 +795,9 @@ void NativeDesktopTests::rhiThemeAndDockingPreserveBothEditorsAndTheirDocument()
     QVERIFY(trackErrors.isEmpty() && pianoErrors.isEmpty());
 }
 
-void NativeDesktopTests::rhiTrackWaveformAndTitleStayAlignedAtHighZoom() {
-    if (QGuiApplication::platformName() == QStringLiteral("offscreen") || !platformRhiAvailable())
-        QSKIP("A native graphics backend is required for framebuffer validation");
-    const auto restoreSoftware = preferSoftwareRhi(true);
+void NativeDesktopTests::trackWaveformAndTitleStayAlignedAtHighZoom() {
+    if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
+        QSKIP("This interaction requires a native window");
     GuiDocumentFixture fixture;
     QVERIFY2(fixture.attachToApplication(), qPrintable(fixture.error));
     const auto path = fixture.directory.filePath(QStringLiteral("waveform.wav"));
@@ -916,11 +874,10 @@ void NativeDesktopTests::rhiTrackWaveformAndTitleStayAlignedAtHighZoom() {
     QCOMPARE(roundTrip.copy(title), reference.copy(title));
 }
 
-void NativeDesktopTests::rhiPianoViewportChangesReachTheNextFrame() {
-    if (QGuiApplication::platformName() == QStringLiteral("offscreen") || !platformRhiAvailable())
-        QSKIP("A native graphics backend is required for framebuffer validation");
-    const auto restoreSoftware = preferSoftwareRhi(true);
-    ExistingRhiNoteFixture fixture;
+void NativeDesktopTests::pianoViewportChangesReachTheNextFrame() {
+    if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
+        QSKIP("This interaction requires a native window");
+    ExistingNoteFixture fixture;
     fixture.initialize(38400);
     if (QTest::currentTestFailed())
         return;
@@ -962,7 +919,7 @@ void NativeDesktopTests::rhiPianoViewportChangesReachTheNextFrame() {
     QCOMPARE(firstResize.copy(exposed), settledZoom.copy(exposed));
 }
 
-void NativeDesktopTests::rhiPianoNavigationInputsReachTheActiveViewport() {
+void NativeDesktopTests::pianoNavigationInputsReachTheActiveViewport() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         QSKIP("This interaction requires a native window");
     GuiDocumentFixture fixture;
@@ -1267,7 +1224,7 @@ void NativeDesktopTests::touchpadGesturesNavigateWithoutEditing() {
     QVERIFY(!historyManager->canUndo());
 }
 
-void NativeDesktopTests::rhiNoteDrawingCommitsAndUndoUpdatesInteraction_data() {
+void NativeDesktopTests::noteDrawingCommitsAndUndoUpdatesInteraction_data() {
     QTest::addColumn<bool>("doubleClick");
     QTest::addColumn<bool>("touch");
     QTest::newRow("draw-tool") << false << false;
@@ -1275,7 +1232,7 @@ void NativeDesktopTests::rhiNoteDrawingCommitsAndUndoUpdatesInteraction_data() {
     QTest::newRow("touch-draw-tool") << false << true;
 }
 
-void NativeDesktopTests::rhiNoteDrawingCommitsAndUndoUpdatesInteraction() {
+void NativeDesktopTests::noteDrawingCommitsAndUndoUpdatesInteraction() {
     QFETCH(bool, doubleClick);
     QFETCH(bool, touch);
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
@@ -1293,7 +1250,7 @@ void NativeDesktopTests::rhiNoteDrawingCommitsAndUndoUpdatesInteraction() {
     clipDraft.properties.length = 3840;
     clipDraft.properties.clipLen = 3840;
     Automation::TrackDraftDto trackDraft;
-    trackDraft.name = QStringLiteral("RHI interaction");
+    trackDraft.name = QStringLiteral("Note drawing");
     trackDraft.clips.append(clipDraft);
     QVERIFY(runtime.project().insertTrack(command(), 0, trackDraft));
     auto *track = context.m_appModel->tracks().first();
@@ -1476,17 +1433,17 @@ void NativeDesktopTests::rhiNoteDrawingCommitsAndUndoUpdatesInteraction() {
     QVERIFY(renderFailed.isEmpty());
 }
 
-void NativeDesktopTests::rhiNoteDragKeepsScrollingUntilTheGestureEnds_data() {
+void NativeDesktopTests::noteDragKeepsScrollingUntilTheGestureEnds_data() {
     QTest::addColumn<bool>("vertical");
     QTest::newRow("horizontal") << false;
     QTest::newRow("vertical") << true;
 }
 
-void NativeDesktopTests::rhiNoteDragKeepsScrollingUntilTheGestureEnds() {
+void NativeDesktopTests::noteDragKeepsScrollingUntilTheGestureEnds() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         QSKIP("This interaction requires a native window");
     QFETCH(bool, vertical);
-    ExistingRhiNoteFixture fixture;
+    ExistingNoteFixture fixture;
     fixture.initialize();
     if (QTest::currentTestFailed())
         return;
@@ -1547,17 +1504,17 @@ void NativeDesktopTests::rhiNoteDragKeepsScrollingUntilTheGestureEnds() {
     QVERIFY(!historyManager->canUndo());
 }
 
-void NativeDesktopTests::rhiCtrlDraggingANoteCopiesTheSelection_data() {
+void NativeDesktopTests::ctrlDraggingANoteCopiesTheSelection_data() {
     QTest::addColumn<bool>("heldBeforePress");
     QTest::newRow("held-before-press") << true;
     QTest::newRow("pressed-during-drag") << false;
 }
 
-void NativeDesktopTests::rhiCtrlDraggingANoteCopiesTheSelection() {
+void NativeDesktopTests::ctrlDraggingANoteCopiesTheSelection() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         QSKIP("This interaction requires a native window");
     QFETCH(bool, heldBeforePress);
-    ExistingRhiNoteFixture fixture;
+    ExistingNoteFixture fixture;
     fixture.initialize();
     if (QTest::currentTestFailed())
         return;
@@ -1639,20 +1596,10 @@ void NativeDesktopTests::rhiCtrlDraggingANoteCopiesTheSelection() {
     QCOMPARE(TestSupport::projectSnapshot(*fixture.app.context->m_appModel), original);
 }
 
-void NativeDesktopTests::rhiNoteMoveCanBeCanceledAndThenCommitted_data() {
-    QTest::addColumn<bool>("platformRenderer");
-    QTest::newRow("null-renderer") << false;
-    QTest::newRow("platform-renderer") << true;
-}
-
-void NativeDesktopTests::rhiNoteMoveCanBeCanceledAndThenCommitted() {
+void NativeDesktopTests::noteMoveCanBeCanceledAndThenCommitted() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         QSKIP("This interaction requires a native window");
-    QFETCH(bool, platformRenderer);
-    const auto restoreSoftware = preferSoftwareRhi(platformRenderer);
-    if (platformRenderer && !platformRhiAvailable())
-        QSKIP("No graphics backend is available for framebuffer validation");
-    ExistingRhiNoteFixture fixture;
+    ExistingNoteFixture fixture;
     fixture.initialize(38400);
     if (QTest::currentTestFailed())
         return;
@@ -1695,35 +1642,39 @@ void NativeDesktopTests::rhiNoteMoveCanBeCanceledAndThenCommitted() {
     fixture.waitForFrame();
     if (QTest::currentTestFailed())
         return;
-    QImage originalFrame;
-    QRect originalRegion;
-    QRect movedRegion;
-    if (platformRenderer) {
-        const auto regionFor = [&](const QImage &frame, const QPoint &point) {
-            const QPoint pixel(qRound(point.x() * double(frame.width()) / canvas.width()),
-                               qRound(point.y() * double(frame.height()) / canvas.height()));
-            return QRect(pixel - QPoint(1, 1), QSize(3, 3));
-        };
+
+    const auto regionFor = [&](const QImage &frame, const QPoint &point) {
+        const QPoint pixel(qRound(point.x() * double(frame.width()) / canvas.width()),
+                           qRound(point.y() * double(frame.height()) / canvas.height()));
+        return QRect(pixel - QPoint(1, 1), QSize(3, 3));
+    };
+    const auto originalModel = TestSupport::projectSnapshot(*fixture.app.context->m_appModel);
+    const auto originalFrame = canvas.window()->grabWindow();
+    QVERIFY(!originalFrame.isNull());
+    const auto originalRegion = regionFor(originalFrame, fixture.pointFor(840, 60));
+    const auto movedRegion = regionFor(originalFrame, fixture.pointFor(1320, 62));
+    QVERIFY(originalFrame.rect().contains(originalRegion));
+    QVERIFY(originalFrame.rect().contains(movedRegion));
+    const auto originalNote = originalFrame.copy(originalRegion);
+    const auto destination = originalFrame.copy(movedRegion);
+
+    // The note must stay painted and selectable after resizing the viewport.
+    {
         const auto originalSize = canvas.size();
         const auto originalView = canvas.viewState();
-        const auto originalModel = TestSupport::projectSnapshot(*fixture.app.context->m_appModel);
         const auto selected = appStatus->selectedNotes.get();
-        const auto beforeResize = canvas.window()->grabWindow();
-        QVERIFY(!beforeResize.isNull());
-        const auto beforeResizeNote =
-            beforeResize.copy(regionFor(beforeResize, fixture.pointFor(840, 60)));
         resizeCanvasWindow(canvas, originalSize.toSize() - QSize(180, 120));
         fixture.waitForFrame();
         if (QTest::currentTestFailed())
             return;
         const auto resized = canvas.window()->grabWindow();
         QVERIFY(!resized.isNull());
-        QCOMPARE(resized.size(), QSize(qRound(canvas.width() * canvas.window()->effectiveDevicePixelRatio()),
-                                       qRound(canvas.height() * canvas.window()->effectiveDevicePixelRatio())));
-        QVERIFY(resized.size() != beforeResize.size());
+        QCOMPARE(resized.size(),
+                 (canvas.size() * canvas.window()->effectiveDevicePixelRatio()).toSize());
+        QVERIFY(resized.size() != originalFrame.size());
         const auto resizedNoteRegion = regionFor(resized, fixture.pointFor(840, 60));
         QVERIFY(resized.rect().contains(resizedNoteRegion));
-        QCOMPARE(resized.copy(resizedNoteRegion), beforeResizeNote);
+        QCOMPARE(resized.copy(resizedNoteRegion), originalNote);
         QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::NoModifier, fixture.pointFor(720, 60));
         QCOMPARE(appStatus->selectedNotes.get(), QList<int>{fixture.noteId});
         resizeCanvasWindow(canvas, originalSize.toSize());
@@ -1736,19 +1687,16 @@ void NativeDesktopTests::rhiNoteMoveCanBeCanceledAndThenCommitted() {
         QCOMPARE(fixture.runtime().documentVersion(), before);
         QCOMPARE(TestSupport::projectSnapshot(*fixture.app.context->m_appModel), originalModel);
         QVERIFY(!historyManager->canUndo());
-        originalFrame = canvas.window()->grabWindow();
-        QVERIFY(!originalFrame.isNull());
-        QCOMPARE(originalFrame.size(), beforeResize.size());
-        originalRegion = regionFor(originalFrame, fixture.pointFor(840, 60));
-        movedRegion = regionFor(originalFrame, fixture.pointFor(1320, 62));
-        QVERIFY(originalFrame.rect().contains(originalRegion));
-        QVERIFY(originalFrame.rect().contains(movedRegion));
-        QCOMPARE(originalFrame.copy(originalRegion), beforeResize.copy(originalRegion));
-        QCOMPARE(originalFrame.copy(movedRegion), beforeResize.copy(movedRegion));
+        const auto restored = canvas.window()->grabWindow();
+        QCOMPARE(restored.size(), originalFrame.size());
+        QCOMPARE(restored.copy(originalRegion), originalNote);
+        QCOMPARE(restored.copy(movedRegion), destination);
+    }
 
-        const auto untrimmedFrame = canvas.window()->grabWindow();
-        const auto keptRegion = regionFor(untrimmedFrame, fixture.pointFor(1320, 64));
-        QVERIFY(untrimmedFrame.rect().contains(keptRegion));
+    // Trimming the clip hides the note but leaves the rest of the viewport unchanged.
+    {
+        const auto keptRegion = regionFor(originalFrame, fixture.pointFor(1320, 64));
+        QVERIFY(originalFrame.rect().contains(keptRegion));
         QVERIFY(fixture.runtime().project().resizeClipLeft(
             fixture.command(), Automation::ClipId(fixture.clip->id()), 960));
         QCOMPARE(fixture.clip->clipStart(), 960);
@@ -1757,14 +1705,13 @@ void NativeDesktopTests::rhiNoteMoveCanBeCanceledAndThenCommitted() {
             return;
         QImage trimmedFrame;
         QTRY_VERIFY(!(trimmedFrame = canvas.window()->grabWindow()).isNull() &&
-                    trimmedFrame.copy(originalRegion) != untrimmedFrame.copy(originalRegion));
-        QCOMPARE(trimmedFrame.copy(keptRegion), untrimmedFrame.copy(keptRegion));
+                    trimmedFrame.copy(originalRegion) != originalNote);
+        QCOMPARE(trimmedFrame.copy(keptRegion), originalFrame.copy(keptRegion));
         QVERIFY(fixture.runtime().history().undo(fixture.command()));
         fixture.waitForFrame();
         if (QTest::currentTestFailed())
             return;
-        QTRY_COMPARE(canvas.window()->grabWindow().copy(originalRegion),
-                     untrimmedFrame.copy(originalRegion));
+        QTRY_COMPARE(canvas.window()->grabWindow().copy(originalRegion), originalNote);
         QCOMPARE(TestSupport::projectSnapshot(*fixture.app.context->m_appModel), originalModel);
         QVERIFY(!historyManager->canUndo());
         before = fixture.runtime().documentVersion();
@@ -1782,11 +1729,9 @@ void NativeDesktopTests::rhiNoteMoveCanBeCanceledAndThenCommitted() {
     if (QTest::currentTestFailed())
         return;
     QImage movedFrame;
-    if (platformRenderer) {
-        QTRY_VERIFY(!(movedFrame = canvas.window()->grabWindow()).isNull() &&
-                    movedFrame.copy(originalRegion) != originalFrame.copy(originalRegion));
-        QVERIFY(movedFrame.copy(movedRegion) != originalFrame.copy(movedRegion));
-    }
+    QTRY_VERIFY(!(movedFrame = canvas.window()->grabWindow()).isNull() &&
+                movedFrame.copy(originalRegion) != originalNote);
+    QVERIFY(movedFrame.copy(movedRegion) != destination);
     QVERIFY(fixture.runtime().history().undo(fixture.command()));
     QCOMPARE(note->localStart(), 480);
     QCOMPARE(note->keyIndex(), 60);
@@ -1794,12 +1739,10 @@ void NativeDesktopTests::rhiNoteMoveCanBeCanceledAndThenCommitted() {
     fixture.waitForFrame();
     if (QTest::currentTestFailed())
         return;
-    if (platformRenderer) {
-        QImage restoredFrame;
-        QTRY_VERIFY((restoredFrame = canvas.window()->grabWindow()).copy(originalRegion) ==
-                    originalFrame.copy(originalRegion));
-        QCOMPARE(restoredFrame.copy(movedRegion), originalFrame.copy(movedRegion));
-    }
+    QImage restoredFrame;
+    QTRY_VERIFY((restoredFrame = canvas.window()->grabWindow()).copy(originalRegion) ==
+                originalNote);
+    QCOMPARE(restoredFrame.copy(movedRegion), destination);
     QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::NoModifier, fixture.pointFor(1600, 70));
     QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::NoModifier, press);
     QCOMPARE(appStatus->selectedNotes.get(), QList<int>{fixture.noteId});
@@ -1830,7 +1773,7 @@ void NativeDesktopTests::rhiNoteMoveCanBeCanceledAndThenCommitted() {
     QVERIFY(!historyManager->canUndo());
 }
 
-void NativeDesktopTests::rhiNoteResizeUndoRestoresTheHitRegion_data() {
+void NativeDesktopTests::noteResizeUndoRestoresTheHitRegion_data() {
     QTest::addColumn<bool>("leftEdge");
     QTest::addColumn<bool>("touch");
     QTest::addColumn<bool>("joint");
@@ -1844,14 +1787,14 @@ void NativeDesktopTests::rhiNoteResizeUndoRestoresTheHitRegion_data() {
     QTest::newRow("joint-cancel") << false << false << true << true;
 }
 
-void NativeDesktopTests::rhiNoteResizeUndoRestoresTheHitRegion() {
+void NativeDesktopTests::noteResizeUndoRestoresTheHitRegion() {
     QFETCH(bool, leftEdge);
     QFETCH(bool, touch);
     QFETCH(bool, joint);
     QFETCH(bool, cancel);
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         QSKIP("This interaction requires a native window");
-    ExistingRhiNoteFixture fixture;
+    ExistingNoteFixture fixture;
     fixture.initialize();
     if (QTest::currentTestFailed())
         return;
@@ -2002,13 +1945,13 @@ void NativeDesktopTests::rhiNoteResizeUndoRestoresTheHitRegion() {
     }
 }
 
-void NativeDesktopTests::rhiPitchAnchorInsertionAndCanceledDragUseTheRealEditor_data() {
+void NativeDesktopTests::pitchAnchorInsertionAndCanceledDragUseTheRealEditor_data() {
     QTest::addColumn<bool>("crossCurve");
     QTest::newRow("within-curve") << false;
     QTest::newRow("across-curves") << true;
 }
 
-void NativeDesktopTests::rhiAnchorSelectionMovesTheGroupAtomically_data() {
+void NativeDesktopTests::anchorSelectionMovesTheGroupAtomically_data() {
     QTest::addColumn<bool>("acrossCurves");
     QTest::addColumn<bool>("edgeScroll");
     QTest::newRow("within-curve") << false << false;
@@ -2016,12 +1959,12 @@ void NativeDesktopTests::rhiAnchorSelectionMovesTheGroupAtomically_data() {
     QTest::newRow("edge-scroll") << false << true;
 }
 
-void NativeDesktopTests::rhiAnchorSelectionMovesTheGroupAtomically() {
+void NativeDesktopTests::anchorSelectionMovesTheGroupAtomically() {
     QFETCH(bool, acrossCurves);
     QFETCH(bool, edgeScroll);
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         QSKIP("This interaction requires a native window");
-    ExistingRhiNoteFixture fixture;
+    ExistingNoteFixture fixture;
     fixture.initialize(edgeScroll ? 38400 : 3840);
     if (QTest::currentTestFailed())
         return;
@@ -2197,11 +2140,11 @@ void NativeDesktopTests::rhiAnchorSelectionMovesTheGroupAtomically() {
     fixture.waitForFrame();
 }
 
-void NativeDesktopTests::rhiPitchAnchorInsertionAndCanceledDragUseTheRealEditor() {
+void NativeDesktopTests::pitchAnchorInsertionAndCanceledDragUseTheRealEditor() {
     QFETCH(bool, crossCurve);
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         QSKIP("This interaction requires a native window");
-    ExistingRhiNoteFixture fixture;
+    ExistingNoteFixture fixture;
     fixture.initialize();
     if (QTest::currentTestFailed())
         return;
@@ -2355,7 +2298,7 @@ void NativeDesktopTests::rhiPitchAnchorInsertionAndCanceledDragUseTheRealEditor(
     fixture.waitForFrame();
 }
 
-void NativeDesktopTests::rhiNoteEraseStrokeCancelsAndCommitsAtomically_data() {
+void NativeDesktopTests::noteEraseStrokeCancelsAndCommitsAtomically_data() {
     QTest::addColumn<bool>("penEraser");
     QTest::addColumn<bool>("edgeScroll");
     QTest::newRow("mouse") << false << false;
@@ -2363,12 +2306,12 @@ void NativeDesktopTests::rhiNoteEraseStrokeCancelsAndCommitsAtomically_data() {
     QTest::newRow("mouse-edge-scroll") << false << true;
 }
 
-void NativeDesktopTests::rhiNoteEraseStrokeCancelsAndCommitsAtomically() {
+void NativeDesktopTests::noteEraseStrokeCancelsAndCommitsAtomically() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         QSKIP("This interaction requires a native window");
     QFETCH(bool, penEraser);
     QFETCH(bool, edgeScroll);
-    ExistingRhiNoteFixture fixture;
+    ExistingNoteFixture fixture;
     fixture.initialize(edgeScroll ? 38400 : 3840);
     if (QTest::currentTestFailed())
         return;
@@ -2510,17 +2453,17 @@ void NativeDesktopTests::rhiNoteEraseStrokeCancelsAndCommitsAtomically() {
     QCOMPARE(appStatus->selectedNotes.get(), QList<int>{fixture.secondNoteId});
 }
 
-void NativeDesktopTests::rhiInlineTextEditingNavigatesCancelsAndUndoes_data() {
+void NativeDesktopTests::inlineTextEditingNavigatesCancelsAndUndoes_data() {
     QTest::addColumn<bool>("touch");
     QTest::newRow("mouse") << false;
     QTest::newRow("touch") << true;
 }
 
-void NativeDesktopTests::rhiInlineTextEditingNavigatesCancelsAndUndoes() {
+void NativeDesktopTests::inlineTextEditingNavigatesCancelsAndUndoes() {
     QFETCH(bool, touch);
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         QSKIP("This interaction requires a native window");
-    ExistingRhiNoteFixture fixture;
+    ExistingNoteFixture fixture;
     fixture.initialize(38400);
     if (QTest::currentTestFailed())
         return;
@@ -2794,7 +2737,7 @@ void NativeDesktopTests::rhiInlineTextEditingNavigatesCancelsAndUndoes() {
     QTest::keyClick(canvas.window(), Qt::Key_Escape);
 }
 
-void NativeDesktopTests::rhiPitchStrokePreviewsCancelAndCommit_data() {
+void NativeDesktopTests::pitchStrokePreviewsCancelAndCommit_data() {
     QTest::addColumn<EditorViewGlobal::PianoRollEditMode>("mode");
     QTest::addColumn<bool>("penEraser");
     QTest::addColumn<bool>("finger");
@@ -2805,13 +2748,13 @@ void NativeDesktopTests::rhiPitchStrokePreviewsCancelAndCommit_data() {
     QTest::newRow("finger-draw-and-system-cancel") << EditorViewGlobal::DrawPitch << false << true;
 }
 
-void NativeDesktopTests::rhiPitchStrokePreviewsCancelAndCommit() {
+void NativeDesktopTests::pitchStrokePreviewsCancelAndCommit() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         QSKIP("This interaction requires a native window");
     QFETCH(EditorViewGlobal::PianoRollEditMode, mode);
     QFETCH(bool, penEraser);
     QFETCH(bool, finger);
-    ExistingRhiNoteFixture fixture;
+    ExistingNoteFixture fixture;
     fixture.initialize();
     if (QTest::currentTestFailed())
         return;
@@ -2973,19 +2916,19 @@ void NativeDesktopTests::rhiPitchStrokePreviewsCancelAndCommit() {
     fixture.waitForFrame();
 }
 
-void NativeDesktopTests::rhiNoteSplittingSnapsAndUndoRestoresThePhrase_data() {
+void NativeDesktopTests::noteSplittingSnapsAndUndoRestoresThePhrase_data() {
     QTest::addColumn<bool>("refusedPen");
     QTest::newRow("mouse") << false;
     QTest::newRow("refused-eraser-then-mouse") << true;
 }
 
-void NativeDesktopTests::rhiNoteSplittingSnapsAndUndoRestoresThePhrase() {
+void NativeDesktopTests::noteSplittingSnapsAndUndoRestoresThePhrase() {
     QFETCH(bool, refusedPen);
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         QSKIP("This interaction requires a native window");
     if (refusedPen && QGuiApplication::platformName() == QStringLiteral("windows"))
         QSKIP("Windows native pen hover requires pointer messages from a physical device");
-    ExistingRhiNoteFixture fixture;
+    ExistingNoteFixture fixture;
     fixture.initialize();
     if (QTest::currentTestFailed())
         return;
@@ -3006,8 +2949,6 @@ void NativeDesktopTests::rhiNoteSplittingSnapsAndUndoRestoresThePhrase() {
                     return true;
         return false;
     };
-    const bool canInspectPixels =
-        canvas.window()->rendererInterface()->graphicsApi() != QSGRendererInterface::Null;
     QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::NoModifier, fixture.pointFor(480, 60));
     QCOMPARE(fixture.clip->notes().count(), 1);
     QCOMPARE(fixture.runtime().documentVersion(), before);
@@ -3017,13 +2958,11 @@ void NativeDesktopTests::rhiNoteSplittingSnapsAndUndoRestoresThePhrase() {
     fixture.waitForFrame();
     if (QTest::currentTestFailed())
         return;
-    if (canInspectPixels) {
-        QTRY_VERIFY(splitLineVisible());
-        QTest::mouseMove(canvas.window(), fixture.pointFor(1440, 64));
-        QTRY_VERIFY(!splitLineVisible());
-        QTest::mouseMove(canvas.window(), position);
-        QTRY_VERIFY(splitLineVisible());
-    }
+    QTRY_VERIFY(splitLineVisible());
+    QTest::mouseMove(canvas.window(), fixture.pointFor(1440, 64));
+    QTRY_VERIFY(!splitLineVisible());
+    QTest::mouseMove(canvas.window(), position);
+    QTRY_VERIFY(splitLineVisible());
     QCOMPARE(fixture.clip->notes().count(), 1);
     QCOMPARE(fixture.runtime().documentVersion(), before);
     if (refusedPen) {
@@ -3081,8 +3020,7 @@ void NativeDesktopTests::rhiNoteSplittingSnapsAndUndoRestoresThePhrase() {
     QCOMPARE(continuation->lyric(), QStringLiteral("-"));
     QCOMPARE(continuation->language(), first->language());
     QCOMPARE(fixture.runtime().documentVersion().revision, before.revision + 1);
-    if (canInspectPixels)
-        QTRY_VERIFY(!splitLineVisible());
+    QTRY_VERIFY(!splitLineVisible());
     fixture.waitForFrame();
     if (QTest::currentTestFailed())
         return;
@@ -3102,10 +3040,10 @@ void NativeDesktopTests::rhiNoteSplittingSnapsAndUndoRestoresThePhrase() {
     QCOMPARE(appStatus->selectedNotes.get(), QList<int>{fixture.noteId});
 }
 
-void NativeDesktopTests::rhiContextMenuTargetsRespectPronunciationAndSelection() {
+void NativeDesktopTests::contextMenuTargetsRespectPronunciationAndSelection() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         QSKIP("This interaction requires a native window");
-    ExistingRhiNoteFixture fixture;
+    ExistingNoteFixture fixture;
     fixture.initialize();
     if (QTest::currentTestFailed())
         return;
@@ -3174,10 +3112,10 @@ void NativeDesktopTests::rhiContextMenuTargetsRespectPronunciationAndSelection()
     QVERIFY(!historyManager->canUndo());
 }
 
-void NativeDesktopTests::rhiMultiNoteSelectionAndMoveCommitAtomically() {
+void NativeDesktopTests::movingSelectedNotesCommitsAtomically() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         QSKIP("This interaction requires a native window");
-    ExistingRhiNoteFixture fixture;
+    ExistingNoteFixture fixture;
     fixture.initialize(38400);
     if (QTest::currentTestFailed())
         return;
@@ -3312,7 +3250,7 @@ void NativeDesktopTests::rhiMultiNoteSelectionAndMoveCommitAtomically() {
     QVERIFY(!historyManager->canUndo());
 }
 
-void NativeDesktopTests::rhiPianoMenuPasteAndVisibilityUseTheFullEditor() {
+void NativeDesktopTests::pianoMenuPasteAndVisibilityUseTheFullEditor() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         QSKIP("This interaction requires a native window");
     GuiDocumentFixture fixture;
@@ -3525,7 +3463,7 @@ void NativeDesktopTests::rhiPianoMenuPasteAndVisibilityUseTheFullEditor() {
     const auto onePixelTicks = (canvas->endTick() - canvas->startTick()) / canvas->width();
     QSignalSpy failures(canvas, &EditorCanvasItem::backendFailed);
     const auto reason = QStringLiteral("graphics context unavailable");
-    QTest::ignoreMessage(QtCriticalMsg, "[PianoRollRhi] graphics context unavailable");
+    QTest::ignoreMessage(QtCriticalMsg, "[PianoRollCanvasItem] graphics context unavailable");
     editorWindow->sceneGraphError(QQuickWindow::ContextNotAvailable, reason);
     editorWindow->sceneGraphError(QQuickWindow::ContextNotAvailable, reason);
     QCOMPARE(failures.size(), 0);
@@ -3577,10 +3515,10 @@ void NativeDesktopTests::rhiPianoMenuPasteAndVisibilityUseTheFullEditor() {
     QVERIFY(!historyManager->canUndo());
 }
 
-void NativeDesktopTests::rhiInferenceErrorBadgesExplainOverlapsAndFollowUndo() {
+void NativeDesktopTests::inferenceErrorBadgesExplainOverlapsAndFollowUndo() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         QSKIP("This interaction requires a native window");
-    ExistingRhiNoteFixture fixture;
+    ExistingNoteFixture fixture;
     fixture.initialize();
     if (QTest::currentTestFailed())
         return;
@@ -3689,10 +3627,10 @@ void NativeDesktopTests::rhiInferenceErrorBadgesExplainOverlapsAndFollowUndo() {
                  qPrintable(windowInputState(*canvas.window(), canvas) + '\n' + recentInput.join('\n')));
 }
 
-void NativeDesktopTests::rhiPitchModulationUsesTheInferredBaseline() {
+void NativeDesktopTests::pitchModulationUsesTheInferredBaseline() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         QSKIP("This interaction requires a native window");
-    ExistingRhiNoteFixture fixture;
+    ExistingNoteFixture fixture;
     fixture.initialize();
     if (QTest::currentTestFailed())
         return;

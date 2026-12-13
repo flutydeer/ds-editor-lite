@@ -34,9 +34,7 @@ class QWheelEvent;
 // therefore share the axis-lock policy and zoom anchors.
 class EditorWheelController final {
 public:
-    // RHI editors: the controller owns the wheel input and binds its scroll
-    // and zoom targets to the viewport controller. `touchTarget` receives the
-    // touchpad pan and pinch strokes.
+    // Bind wheel input to the viewport and route touchpad gestures to touchTarget.
     EditorWheelController(EditorViewportController *viewport, EditorTouchTarget *touchTarget,
                           QQuickItem *surface);
     // For editors that own their wheel targets, coordinate the existing wheel

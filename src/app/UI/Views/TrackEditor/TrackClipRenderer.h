@@ -12,7 +12,7 @@ class AppColorPalette;
 class EditorGlyphAtlas;
 class EditorViewportController;
 class TrackClipPaintCache;
-struct EditorRhiFrameData;
+struct EditorCanvasFrame;
 
 struct TrackClipSnapshot {
     int id = -1;
@@ -49,7 +49,7 @@ struct TrackClipRenderer {
         QColor border;
     };
 
-    EditorRhiFrameData &frame;
+    EditorCanvasFrame &frame;
     EditorGlyphAtlas &glyphs;
     TrackClipPaintCache &paint;
     const EditorViewportController &viewport;

@@ -146,8 +146,8 @@ protected:
     void keyPressEvent(QKeyEvent *event) override;
     void hoverLeaveEvent(QHoverEvent *event) override;
     bool showContextMenu(QContextMenuEvent *event);
-    void rebuildSnapshot(EditorRhiFrameData &frame) override;
-    void appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &rects) const override;
+    void rebuildSnapshot(EditorCanvasFrame &frame) override;
+    void appendPlaybackOverlay(QVector<EditorOverlayRect> &rects) const override;
 
     // --- EditorTouchTarget ---
     void stopTouchViewportAnimation() override;
@@ -164,10 +164,7 @@ protected:
     void touchRelayTextCancel() override;
 
     // --- EditorPenTarget ---
-    // Mirrors the legacy piano roll's strategy table: the note tools erase
-    // notes, the pitch tools erase a parameter curve, everything else has the
-    // stroke swallowed. No arming hook is needed here, because this backend
-    // routes the erase intent itself when it starts an interaction.
+    // The active tool determines whether the eraser affects notes or pitch.
     [[nodiscard]] EditorPenEraser penEraserAction() const override;
 
 private:

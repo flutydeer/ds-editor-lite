@@ -112,7 +112,7 @@
 | 变速下的刻度密度 | `TestApplicationGui::timeAxisLaneStepKeepsLabelsApartAcrossTempos`（区间边界落在非整格位置时，相邻标签仍不小于 64px，只跳掉当格标签） |
 | 分段选档 | `TestApplicationGui::timeAxisLaneDividesEachTempoSegmentAtItsOwnStep`（快速段用更细的档位、慢速段用更粗的档位，两段间距都不小于 64px，且快速段不满半空） |
 | 设置页 | `TestApplicationGui::appearanceInputsPersistAcrossReopening`（新开关存在且落盘） |
-| 钢琴卷帘三轨 | `TestNativeDesktop::rhiPianoNavigationInputsReachTheActiveViewport`（三轨都可见、滚轮都转发给画布） |
+| 钢琴卷帘三轨 | `TestNativeDesktop::pianoNavigationInputsReachTheActiveViewport`（三轨都可见、滚轮都转发给画布） |
 | 设置自动化 | `TestApplicationServices::appearanceSettings`（新字段往返、越界枚举 `InvalidArgument`） |
 
 ## 明确不做

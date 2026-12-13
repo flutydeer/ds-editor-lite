@@ -1023,29 +1023,28 @@ void TrackCanvasItem::onExternalDropScrollFrame(const double dtMs) {
     updateExternalDropScrollState(pointerPos);
 }
 
-void TrackCanvasItem::appendDropOverlay(EditorRhiFrameData &frame, const double dpr) const {
+void TrackCanvasItem::appendDropOverlay(EditorCanvasFrame &frame, const double dpr) const {
     if (!m_externalDragActive || !m_dropSlot)
         return;
     const auto slot = *m_dropSlot;
     const auto trackHeightPx = trackHeight * scaleY();
     const auto top = slot.trackIndex * trackHeightPx - m_viewport.verticalOffset();
     const auto right = width() * dpr;
-    EditorRhiGeometry::appendRect(frame.solidVertices,
-                                  QRectF(0, top * dpr, right, trackHeightPx * dpr),
-                                  m_dropHighlightColor);
-    EditorRhiGeometry::appendPixelAlignedHorizontalLine(frame.solidVertices, top * dpr, 0.0,
-                                                        right, m_dropIndicatorColor);
-    EditorRhiGeometry::appendPixelAlignedHorizontalLine(frame.solidVertices,
-                                                        (top + trackHeightPx) * dpr, 0.0, right,
-                                                        m_dropIndicatorColor);
+    EditorGeometry::appendRect(frame.solidVertices,
+                               QRectF(0, top * dpr, right, trackHeightPx * dpr),
+                               m_dropHighlightColor);
+    EditorGeometry::appendPixelAlignedHorizontalLine(frame.solidVertices, top * dpr, 0.0, right,
+                                                     m_dropIndicatorColor);
+    EditorGeometry::appendPixelAlignedHorizontalLine(
+        frame.solidVertices, (top + trackHeightPx) * dpr, 0.0, right, m_dropIndicatorColor);
     const auto bottom =
         ((appModel->tracks().size() + 1) * trackHeightPx - m_viewport.verticalOffset()) * dpr;
-    EditorRhiGeometry::appendPixelAlignedVerticalLine(
-        frame.solidVertices, physicalViewportX(slot.snappedTick, dpr), 0.0, bottom,
-        m_dropIndicatorColor);
+    EditorGeometry::appendPixelAlignedVerticalLine(frame.solidVertices,
+                                                   physicalViewportX(slot.snappedTick, dpr), 0.0,
+                                                   bottom, m_dropIndicatorColor);
 }
 
-void TrackCanvasItem::appendSplitPreviewOverlay(EditorRhiFrameData &frame, const double dpr) const {
+void TrackCanvasItem::appendSplitPreviewOverlay(EditorCanvasFrame &frame, const double dpr) const {
     if (!m_splitPreviewActive || m_splitPreviewTrackIndex < 0)
         return;
 
@@ -1064,8 +1063,7 @@ void TrackCanvasItem::appendSplitPreviewOverlay(EditorRhiFrameData &frame, const
     const QColor color(255, 100, 100);
 
     const auto appendSegment = [&frame, dpr, &color](const QPointF &from, const QPointF &to) {
-        EditorRhiGeometry::appendAntialiasedStroke(frame.solidVertices, {from, to}, 2.0 * dpr,
-                                                   color);
+        EditorGeometry::appendAntialiasedStroke(frame.solidVertices, {from, to}, 2.0 * dpr, color);
     };
     appendSegment({x, lineTop}, {x, lineBottom});
     appendSegment({x, lineTop}, {x - forkOffsetX, lineTop - forkOffsetY});
@@ -1141,7 +1139,7 @@ void TrackCanvasItem::mouseUngrabEvent() {
     EditorCanvasItem::mouseUngrabEvent();
 }
 
-void TrackCanvasItem::rebuildSnapshot(EditorRhiFrameData &frame) {
+void TrackCanvasItem::rebuildSnapshot(EditorCanvasFrame &frame) {
     const auto dpr = deviceScale();
     frame.solidVertices.clear();
     frame.drawList.clear();
@@ -1227,15 +1225,15 @@ double TrackCanvasItem::physicalViewportX(const double tick, const double dpr) c
     return (m_viewport.tickToSceneX(tick) - m_viewport.horizontalOffset()) * dpr;
 }
 
-void TrackCanvasItem::appendGrid(EditorRhiFrameData &frame, const double dpr) const {
+void TrackCanvasItem::appendGrid(EditorCanvasFrame &frame, const double dpr) const {
     const auto physicalSize = physicalViewportSize();
     const auto right = physicalSize.width();
     if (appStatus->selectedTrackIndex >= 0) {
         const auto top = appStatus->selectedTrackIndex * trackHeight * scaleY() -
                          m_viewport.verticalOffset();
-        EditorRhiGeometry::appendRect(
-            frame.solidVertices, QRectF(0, top * dpr, right, trackHeight * scaleY() * dpr),
-            m_selectedTrackColor);
+        EditorGeometry::appendRect(frame.solidVertices,
+                                   QRectF(0, top * dpr, right, trackHeight * scaleY() * dpr),
+                                   m_selectedTrackColor);
     }
     TimelineLineEmitter emitter;
     // Full-width and full-height strokes cover the last client pixel even when
@@ -1244,19 +1242,19 @@ void TrackCanvasItem::appendGrid(EditorRhiFrameData &frame, const double dpr) co
         appModel->timeline(), 128, m_viewport.startTick(), m_viewport.endTick(), width(),
         m_barLineColor, m_beatLineColor, m_commonLineColor,
         [this, &frame, dpr, bottom = physicalSize.height()](const int tick, const QColor &color) {
-            EditorRhiGeometry::appendAntialiasedVerticalLine(
-                frame.solidVertices, physicalViewportX(tick, dpr), -dpr, bottom + dpr, dpr,
-                color, m_pixels.rasterCamera.x());
+            EditorGeometry::appendAntialiasedVerticalLine(
+                frame.solidVertices, physicalViewportX(tick, dpr), -dpr, bottom + dpr, dpr, color,
+                m_pixels.rasterCamera.x());
         });
     for (int row = 1; row <= appModel->tracks().size(); ++row) {
         const auto y = (row * trackHeight * scaleY() - m_viewport.verticalOffset()) * dpr;
-        EditorRhiGeometry::appendAntialiasedHorizontalLine(
-            frame.solidVertices, y, -dpr, right + dpr, dpr, m_commonLineColor,
-            m_pixels.rasterCamera.y());
+        EditorGeometry::appendAntialiasedHorizontalLine(frame.solidVertices, y, -dpr, right + dpr,
+                                                        dpr, m_commonLineColor,
+                                                        m_pixels.rasterCamera.y());
     }
 }
 
-void TrackCanvasItem::appendClips(EditorRhiFrameData &frame, const double dpr) {
+void TrackCanvasItem::appendClips(EditorCanvasFrame &frame, const double dpr) {
     m_pianoRollPreview.reset();
     const TrackClipRenderer renderer{frame, m_glyphAtlas, m_clipPaint, m_viewport,
                                      *AppColorPalette::instance(), dpr, size() * dpr,
@@ -1313,7 +1311,7 @@ void TrackCanvasItem::appendClips(EditorRhiFrameData &frame, const double dpr) {
     }
 }
 
-void TrackCanvasItem::rebuildSceneOverlay(QVector<EditorRhiSolidVertex> &vertices) {
+void TrackCanvasItem::rebuildSceneOverlay(QVector<EditorSolidVertex> &vertices) {
     if (!m_pianoRollPreview)
         return;
     const auto &rect = appStatus->pianoRollVisibleRect.get();
@@ -1338,9 +1336,9 @@ void TrackCanvasItem::rebuildSceneOverlay(QVector<EditorRhiSolidVertex> &vertice
                        {Qt::transparent, {}, clip.border, radius, 0.0, 1.2 * dpr});
 }
 
-void TrackCanvasItem::appendPlaybackOverlay(QVector<EditorRhiOverlayRect> &rects) const {
+void TrackCanvasItem::appendPlaybackOverlay(QVector<EditorOverlayRect> &rects) const {
     const auto dpr = deviceScale();
-    EditorRhiGeometry::appendAntialiasedVerticalOverlay(
+    EditorGeometry::appendAntialiasedVerticalOverlay(
         rects, physicalViewportX(m_playbackPosition, dpr) - m_pixels.rasterCamera.x(), 0.0,
         physicalViewportSize().height(), dpr, m_playPosIndicatorColor);
     const auto offset = m_pixels.rasterCamera.x() - m_pixels.sceneGraphCamera.x();
@@ -1569,8 +1567,7 @@ QRectF TrackCanvasItem::titleBandViewportRect(const ClipSnapshot &clip) const {
     const auto dpr = deviceScale();
     if (dpr <= 0.0)
         return {};
-    // Paint geometry is physical; the title band is expressed in logical units
-    // so both backends read the same constants.
+    // The title band and its hit region are defined in logical pixels.
     const auto logicalPaintRect = EditorItemGeometry::scaledRect(clip.paintPhysicalRect, 1.0 / dpr);
     if (!EditorItemGeometry::clipHasTitleStrip(logicalPaintRect))
         return {};

@@ -1,7 +1,7 @@
 #ifndef EDITORSHORTCUTUTILS_H
 #define EDITORSHORTCUTUTILS_H
 
-#include <QApplication>
+#include <QGuiApplication>
 #include <QKeyEvent>
 #include <QQuickItem>
 #include <QQuickWindow>
@@ -15,7 +15,7 @@ namespace EditorShortcutUtils {
         public:
             WindowShortcut(const QKeySequence &key, QWindow *window)
                 : QShortcut(key, window), m_window(window) {
-                qApp->installEventFilter(this);
+                qGuiApp->installEventFilter(this);
             }
 
         protected:
@@ -37,8 +37,7 @@ namespace EditorShortcutUtils {
                 const auto *target = qobject_cast<const QWindow *>(watched);
                 const auto *focusItem = qobject_cast<QQuickItem *>(QGuiApplication::focusObject());
                 event->setAccepted(acceptsText(focusItem) || isPopupOrTextEntry(target) ||
-                                   isPopupOrTextEntry(focus) || QApplication::activePopupWidget() ||
-                                   WindowDialogs::blocks(*m_window));
+                                   isPopupOrTextEntry(focus) || WindowDialogs::blocks(*m_window));
                 return true;
             }
 

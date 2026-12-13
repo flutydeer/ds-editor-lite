@@ -1,7 +1,7 @@
 #include "TrackClipRenderer.h"
 #include "TrackClipPaintCache.h"
 #include "UI/Utils/AppColorPalette.h"
-#include "UI/Utils/WaveformRhiUtils.h"
+#include "UI/Utils/WaveformMesh.h"
 #include "UI/Views/Common/AudioLoadHint.h"
 #include "UI/Views/Common/EditorCanvasFrame.h"
 #include "UI/Views/Common/EditorGlyphAtlas.h"
@@ -104,9 +104,9 @@ void TrackClipRenderer::appendNotes(const TrackClipSnapshot &clip, const QRectF 
         if (right < -1.0 || left > physicalSize.width() + 1.0)
             continue;
         const auto top = contentTop + (high - note.keyIndex) * noteHeight;
-        EditorRhiGeometry::appendAntialiasedRect(
-            frame.solidVertices, QRectF(left, top, right - left, noteHeight), noteColor,
-            rasterCamera);
+        EditorGeometry::appendAntialiasedRect(frame.solidVertices,
+                                              QRectF(left, top, right - left, noteHeight),
+                                              noteColor, rasterCamera);
     }
 
     if (clip.active) {
@@ -136,18 +136,16 @@ void TrackClipRenderer::appendAudio(const TrackClipSnapshot &clip, const QRectF 
             const auto block = AudioLoadHint::layout(labelRect, textSize.width(), dpr);
             auto trackColor = textColor;
             trackColor.setAlphaF(trackColor.alphaF() * AudioLoadHint::trackAlpha);
-            QVector<EditorRhiSolidVertex> ringVertices;
-            EditorRhiGeometry::appendAntialiasedStroke(
-                ringVertices,
-                AudioLoadHint::trackCenterline(block.ringCenter, block.ringRadius),
+            QVector<EditorSolidVertex> ringVertices;
+            EditorGeometry::appendAntialiasedStroke(
+                ringVertices, AudioLoadHint::trackCenterline(block.ringCenter, block.ringRadius),
                 AudioLoadHint::ringStrokeWidth * dpr, trackColor);
-            EditorRhiGeometry::appendAntialiasedStroke(
+            EditorGeometry::appendAntialiasedStroke(
                 ringVertices,
                 AudioLoadHint::arcCenterline(block.ringCenter, block.ringRadius,
                                              AudioLoadHint::clockMs()),
                 AudioLoadHint::ringStrokeWidth * dpr, textColor);
-            EditorRhiGeometry::appendClippedTriangles(frame.solidVertices, ringVertices,
-                                                      labelRect);
+            EditorGeometry::appendClippedTriangles(frame.solidVertices, ringVertices, labelRect);
             topLeft.setX(block.textLeft);
         }
         const auto textSpan = glyphs.appendText(
@@ -156,6 +154,6 @@ void TrackClipRenderer::appendAudio(const TrackClipSnapshot &clip, const QRectF 
         frame.drawList.appendTexture(textSpan, frame.solidVertices.size());
         return;
     }
-    WaveformRhiUtils::appendWaveform(frame.solidVertices, clip.waveform, preview, waveformColor,
-                                     dpr, rasterCamera, viewport.offset());
+    WaveformMesh::append(frame.solidVertices, clip.waveform, preview, waveformColor, dpr,
+                         rasterCamera, viewport.offset());
 }

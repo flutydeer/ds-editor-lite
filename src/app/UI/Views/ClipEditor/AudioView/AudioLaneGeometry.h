@@ -6,9 +6,7 @@
 #include <algorithm>
 
 // Vertical layout shared by the audio view canvas and its left axis column.
-// Both widgets derive the lane bands from their own height, so the split has to
-// live in one place: if the axis used a different band height than the waveform
-// it describes, the dB ticks would point at the wrong amplitude.
+// Matching lane heights keep the dB ticks aligned with the waveform.
 namespace AudioLaneGeometry {
     inline int laneCount(const int channels) {
         return std::max(1, channels);

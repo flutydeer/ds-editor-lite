@@ -10,6 +10,7 @@ add_library(EditorGuiCore STATIC
     Quick/TextContextTarget.cpp
     Utils/EditorQmlEngine.cpp
     Utils/QuickMenu.cpp
+    Utils/WaveformMesh.cpp
     Utils/WaveformRenderUtils.cpp
     Views/ClipEditor/PianoRoll/PianoRollCoord.cpp
     Views/Common/AudioLoadHint.cpp
@@ -17,7 +18,7 @@ add_library(EditorGuiCore STATIC
     Views/Common/EditorCanvasItem.cpp
     Views/Common/EditorCanvasRaster.cpp
     Views/Common/EditorGlyphAtlas.cpp
-    Views/Common/EditorRhiGeometry.cpp
+    Views/Common/EditorGeometry.cpp
     Views/Common/EditorStrokeRasterizer.cpp
     Views/Common/EditorTouchGesture.cpp
     Views/Common/EditorTouchTarget.cpp
@@ -44,10 +45,10 @@ target_link_libraries(EditorGuiCore PUBLIC
     Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Quick Qt6::Svg Qt6::GuiPrivate
 )
 
-qt_add_shaders(EditorGuiCore "editor_rhi_shaders"
+qt_add_shaders(EditorGuiCore "editor_canvas_shaders"
     BATCHABLE
     BASE Views/Common/shaders
-    PREFIX "/editor_rhi"
+    PREFIX "/editor_canvas"
     FILES
         Views/Common/shaders/solid.vert
         Views/Common/shaders/solid.frag

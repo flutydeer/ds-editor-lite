@@ -186,7 +186,7 @@ void ApplicationGuiTests::titleBarLayoutFollowsThePlatformMenuBar() {
     QVERIFY(!menu->topLevelMenuActions().isEmpty());
 
     if (!inWindow) {
-        // A global menu must retain every top-level action, regardless of widget width.
+        // A global menu must retain every top-level action regardless of the available width.
         TestSupport::resizeInlineMenu(*menu, 0);
         settleLayout();
         QVERIFY(!menu->isOverflowing());

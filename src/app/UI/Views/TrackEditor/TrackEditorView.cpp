@@ -167,7 +167,7 @@ TrackEditorView::TrackEditorView(QObject *parent)
 
     m_canvas = new TrackCanvasItem(m_quickContent);
     m_canvas->setObjectName(QStringLiteral("tracksCanvas"));
-    bindEditorCanvasDiagnostics(*m_canvas, QStringLiteral("TracksRhi"));
+    bindEditorCanvasDiagnostics(*m_canvas);
     m_canvas->setLeftMarginPx(TracksEditorGlobal::trackViewLeftMargin);
     m_canvas->setSceneLength(appStatus->projectEditableLength);
     const auto initialStartTick = m_canvas->startTick();
