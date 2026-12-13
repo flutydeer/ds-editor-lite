@@ -1,5 +1,7 @@
 #include "ModelChangeHandler.h"
 
+#include <utility>
+
 ModelChangeHandler::ModelChangeHandler(QObject *parent) : QObject(parent) {
     m_timelineSnapshot = appModel->timeline();
     connect(appModel, &AppModel::modelChanged, this, &ModelChangeHandler::onModelChanged);
@@ -17,15 +19,16 @@ void ModelChangeHandler::handleTempoChanged() {
 void ModelChangeHandler::handleModelChanged() {
 }
 
+void ModelChangeHandler::handleStructureChanged(const Clip *) {
+}
+
 void ModelChangeHandler::handleTrackInserted(Track *track) {
-    m_tracks.append(track);
     for (const auto clip : track->clips())
         handleClipInserted(clip);
     connect(track, &Track::clipChanged, this, &ModelChangeHandler::onClipChanged);
 }
 
 void ModelChangeHandler::handleTrackRemoved(Track *track) {
-    m_tracks.removeOne(track);
     for (const auto clip : track->clips())
         handleClipRemoved(clip);
     disconnect(track, &Track::clipChanged, this, &ModelChangeHandler::onClipChanged);
@@ -90,13 +93,14 @@ void ModelChangeHandler::handlePiecesChanged(const QList<InferPiece *> &pieces,
 void ModelChangeHandler::onModelChanged() {
     m_timelineSnapshot = appModel->timeline();
     m_tempoChangeRanges.clear();
+    handleStructureChanged(nullptr);
     handleModelChanged();
 
-    for (const auto track : m_tracks)
-        onTrackChanged(AppModel::Remove, -1, track);
-
-    for (const auto track : appModel->tracks())
-        onTrackChanged(AppModel::Insert, -1, track);
+    const auto previous = std::exchange(m_tracks, appModel->tracks());
+    for (const auto track : previous)
+        handleTrackRemoved(track);
+    for (const auto track : std::as_const(m_tracks))
+        handleTrackInserted(track);
 }
 
 void ModelChangeHandler::onTimelineChanged() {
@@ -112,13 +116,18 @@ void ModelChangeHandler::onTimelineChanged() {
 
 void ModelChangeHandler::onTrackChanged(const AppModel::TrackChangeType type, qsizetype index,
                                         Track *track) {
-    if (type == AppModel::Insert)
+    handleStructureChanged(nullptr);
+    if (type == AppModel::Insert) {
+        m_tracks.append(track);
         handleTrackInserted(track);
-    else if (type == AppModel::Remove)
+    } else if (type == AppModel::Remove) {
+        m_tracks.removeOne(track);
         handleTrackRemoved(track);
+    }
 }
 
 void ModelChangeHandler::onClipChanged(const Track::ClipChangeType type, Clip *clip) {
+    handleStructureChanged(clip);
     if (type == Track::Inserted)
         handleClipInserted(clip);
     else if (type == Track::Removed)

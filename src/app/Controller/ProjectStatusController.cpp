@@ -11,18 +11,17 @@ void ProjectStatusController::handleTempoChanged() {
     updateProjectEditableLength();
 }
 
-void ProjectStatusController::handleClipInserted(Clip *clip) {
-    ModelChangeHandler::handleClipInserted(clip);
+void ProjectStatusController::handleStructureChanged(const Clip *) {
     updateProjectEditableLength();
 }
 
 void ProjectStatusController::handleClipRemoved(Clip *clip) {
+    ModelChangeHandler::handleClipRemoved(clip);
     if (appStatus->activeClipId == clip->id()) {
         // If the clip still exists in a track, it's a cross-track move, not a delete
         if (!appModel->findClipById(clip->id()))
             trackController->setActiveClip(-1);
     }
-    updateProjectEditableLength();
 }
 
 void ProjectStatusController::handleClipPropertyChanged(Clip *clip) {

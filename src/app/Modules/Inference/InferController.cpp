@@ -484,9 +484,13 @@ Track *InferControllerPrivate::pipelineTrack(const InferPipeline *pipeline) cons
     return owningTrack;
 }
 
+void InferControllerPrivate::handleStructureChanged(const Clip *changedClip) {
+    if (!changedClip || changedClip->clipType() == IClip::Singing)
+        syncSingerSessions();
+}
+
 void InferControllerPrivate::handleModelChanged() {
     qInfo() << "Reset inference state for model change";
-    syncSingerSessions();
     editSessionManager->clear();
     appStatus->currentEditObject = AppStatus::EditObjectType::None;
     clearAllPendingApplies("pending-cleared-model-changed");
@@ -578,18 +582,15 @@ void InferControllerPrivate::handleTempoChanged() {
 void InferControllerPrivate::handleTrackInserted(Track *track) {
     ModelChangeHandler::handleTrackInserted(track);
     connect(track, &Track::voiceContextChanged, this, [this] { syncSingerSessions(); });
-    syncSingerSessions();
 }
 
 void InferControllerPrivate::handleTrackRemoved(Track *track) {
     disconnect(track, &Track::voiceContextChanged, this, nullptr);
     ModelChangeHandler::handleTrackRemoved(track);
-    syncSingerSessions();
 }
 
 void InferControllerPrivate::handleSingingClipInserted(SingingClip *clip) {
     ModelChangeHandler::handleSingingClipInserted(clip);
-    syncSingerSessions();
 
     if (!clip->pieces().isEmpty()) {
         // Cross-track move: keep existing pipelines only when their singer/speaker context is
@@ -627,7 +628,6 @@ void InferControllerPrivate::handleSingingClipInserted(SingingClip *clip) {
 
 void InferControllerPrivate::handleSingingClipRemoved(SingingClip *clip) {
     ModelChangeHandler::handleSingingClipRemoved(clip);
-    syncSingerSessions();
 
     if (appModel->findClipById(clip->id())) {
         // Cross-track move: inference pipelines continue running,
