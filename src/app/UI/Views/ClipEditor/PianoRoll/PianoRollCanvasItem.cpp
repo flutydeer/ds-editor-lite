@@ -1885,12 +1885,14 @@ public:
         // Hover and move are both precise pointers; once the affordance is cleared
         // the frame has to disappear with it
         syncNoteHandleFrame();
-        if (event->buttons() == Qt::NoButton)
+        if (event->buttons() == Qt::NoButton) {
             updateNoteCursor(event->position(), event->modifiers());
-        if (event->buttons() == Qt::NoButton)
             updateHoverToolTips(event->position());
-        else
+        } else if (!primaryPointerDown ||
+                   !errorToolTip->isOverVisibleBadge(event->globalPosition().toPoint())) {
+            // Pointer motion within a pressed badge still belongs to the same tap.
             hideHoverToolTips();
+        }
         // A pen offering an eraser this tool cannot honour: the stroke is
         // swallowed before it can reach the interaction layer, so no hover move
         // may feed the tool either — the split preview and the anchor hover

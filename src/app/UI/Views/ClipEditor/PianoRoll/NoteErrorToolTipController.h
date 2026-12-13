@@ -29,6 +29,7 @@ public:
     // would never raise the card
     void hoverFor(int noteId, const QString &title, const QString &message,
                   const QRect &screenAnchor);
+    [[nodiscard]] bool isOverVisibleBadge(const QPoint &screenPosition) const;
     void hide();
 
 private:
@@ -37,6 +38,7 @@ private:
     std::unique_ptr<ToolTip> m_toolTip;
     QTimer m_hoverTimer;
     int m_noteId = -1;
+    QRect m_visibleAnchor;
     QString m_title;
     QString m_message;
     int m_pendingNoteId = -1;

@@ -28,6 +28,7 @@ void NoteErrorToolTipController::showFor(const int noteId, const QString &title,
         return;
 
     m_noteId = noteId;
+    m_visibleAnchor = screenAnchor;
     m_title = title;
     m_message = message;
     m_toolTip->setTitle(Qt::convertFromPlainText(title));
@@ -59,6 +60,10 @@ void NoteErrorToolTipController::hoverFor(const int noteId, const QString &title
     const auto *style = QApplication::style();
     m_hoverTimer.start(style->styleHint(m_toolTip->isVisible() ? QStyle::SH_ToolTip_FallAsleepDelay
                                                                : QStyle::SH_ToolTip_WakeUpDelay));
+}
+
+bool NoteErrorToolTipController::isOverVisibleBadge(const QPoint &screenPosition) const {
+    return m_noteId >= 0 && m_toolTip->isVisible() && m_visibleAnchor.contains(screenPosition);
 }
 
 void NoteErrorToolTipController::hide() {

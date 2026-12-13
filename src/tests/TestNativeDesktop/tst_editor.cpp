@@ -3587,6 +3587,8 @@ void NativeDesktopTests::inferenceErrorBadgesExplainOverlapsAndFollowUndo() {
     fixture.hoverAt(fixture.pointFor(1800, 66));
     fixture.hoverAt(badgeCenter(first));
     QTRY_VERIFY2(errorToolTip(), qPrintable(recentInput.join('\n')));
+    // A fading tooltip stays visible until its animation finishes.
+    errorToolTip()->setAnimationEnabled(false);
     QTextDocument message;
     message.setHtml(errorToolTip()->message().join('\n'));
     QCOMPARE(message.toPlainText(),
@@ -3597,8 +3599,10 @@ void NativeDesktopTests::inferenceErrorBadgesExplainOverlapsAndFollowUndo() {
     fixture.hoverAt(secondBadge);
     QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, secondBadge);
     QVERIFY(errorToolTip());
-    QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::NoModifier, secondBadge);
-    QVERIFY(errorToolTip());
+    const auto release = secondBadge + QPoint(1, 0);
+    QTest::mouseMove(canvas.window(), release);
+    QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::NoModifier, release);
+    QVERIFY2(errorToolTip(), qPrintable(recentInput.join('\n')));
     QVERIFY(!editSessionManager->hasActiveTransaction());
     QCOMPARE(appStatus->selectedNotes.get(), selected);
     QCOMPARE(runtime.documentVersion(), overlappingVersion);
