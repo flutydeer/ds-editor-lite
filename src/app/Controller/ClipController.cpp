@@ -22,6 +22,7 @@
 #include <lite/Support/ObjectContext.h>
 #include "UI/Dialogs/Base/MessageDialog.h"
 #include "UI/Dialogs/FillLyric/LyricDialog.h"
+#include "UI/Dialogs/Note/NoteEditGuard.h"
 #include "UI/Dialogs/Search/SearchDialog.h"
 #include <lite/MusicBase/TimelineSnapUtils.h>
 
@@ -706,15 +707,7 @@ void ClipController::onFillLyric(WindowDialogs::Owner parent) {
                             : SingerIdentifier{};
     auto *dialog = new LyricDialog(singingClip, selectedNotes, singer, std::move(languageContext), parent);
     const auto documentId = runtime->documentVersion().documentId;
-    connect(singingClip, &SingingClip::noteChanged, dialog,
-            [dialog, targets = QSet<int>(ids.cbegin(), ids.cend())](SingingClip::NoteChangeType change,
-                                                                    const QList<Note *> &notes) {
-        if (!dialog->isVisible() || change == SingingClip::Insert ||
-            change == SingingClip::OriginalWordPropertyChange)
-            return;
-        if (std::any_of(notes.cbegin(), notes.cend(), [&](const Note *note) { return targets.contains(note->id()); }))
-            dialog->reject();
-    });
+    rejectOnNoteEdit(dialog, singingClip, ids);
     connect(dialog, &QuickFormDialog::accepted, this,
             [this, dialog, ids, clip = QPointer(singingClip), documentId, context = SingletonRegistry::current()] {
         const SingletonRegistry::Scope scope(context);

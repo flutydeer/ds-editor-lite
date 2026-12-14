@@ -9,6 +9,7 @@
 #include "Global/ControllerGlobal.h"
 #include "Model/AppStatus/AppStatus.h"
 #include "Model/ClipboardDataModel/DecodedClipboardPayload.h"
+#include "UI/Dialogs/Note/NoteEditGuard.h"
 #include "UI/Dialogs/Note/PhonemeEditorDialog.h"
 #include "UI/Views/Common/EditorContextMenuPresenter.h"
 #include "UI/Views/Common/EditorMenuPreviewGuard.h"
@@ -373,16 +374,19 @@ void PianoRollContextMenuController::openPhonemeEditor(SingingClip *clip, const 
     const QPointer runtime(AppContext::instance<Automation::CoreRuntime>());
     if (!note || !note->canEditPhonemes() || !runtime)
         return;
-    const auto version = runtime->documentVersion();
+    const auto documentId = runtime->documentVersion().documentId;
     auto *dialog = new PhonemeEditorDialog(note, owner);
     connect(dialog, &QuickFormDialog::finished, dialog, &QObject::deleteLater);
     connect(this, &QObject::destroyed, dialog, &QObject::deleteLater);
     connect(note, &QObject::destroyed, dialog, &PhonemeEditorDialog::reject);
+    rejectOnNoteEdit(dialog, clip, {noteId});
     ObjectContext::connect(dialog, &PhonemeEditorDialog::accepted, this,
-                           [dialog, runtime, version, noteId, target = QPointer(clip)] {
-        if (runtime && runtime->documentVersion() == version && target &&
-            clipController->clip() == target)
-            clipController->onNotePhonemesEdited(noteId, dialog->phonemeNames());
+                           [dialog, runtime, documentId, target = QPointer(clip),
+                            note = QPointer(note)] {
+        if (!runtime || runtime->documentVersion().documentId != documentId || !target ||
+            clipController->clip() != target || !note || target->findNoteById(note->id()) != note)
+            return;
+        clipController->onNotePhonemesEdited(note->id(), dialog->phonemeNames());
     });
     dialog->show();
     dialog->requestActivate();

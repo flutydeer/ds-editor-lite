@@ -299,12 +299,16 @@ void ApplicationGuiTests::phonemeDialogValidatesCommitsAndResetsThroughTheNoteMe
     vowel.name = QStringLiteral("a");
     vowel.isOnset = true;
     draft.phonemes.nameSeq.original = {consonant, vowel};
+    auto other = draft;
+    other.localStart = 1440;
+    other.phonemes = {};
     auto &runtime = *context->m_coreRuntime;
     const auto inserted = runtime.notes().insertNotes(
-        commandContext(), Automation::ClipId(singingClip->id()), {draft});
+        commandContext(), Automation::ClipId(singingClip->id()), {draft, other});
     QVERIFY(inserted);
-    QCOMPARE(singingClip->notes().count(), 1);
-    auto *note = *singingClip->notes().begin();
+    const auto notes = singingClip->notes().toList();
+    QCOMPARE(notes.size(), 2);
+    auto *note = notes.first();
     appStatus->selectedNotes = QList<int>{note->id()};
     TestSupport::PianoRollWindow pianoWindow;
     auto &pianoRoll = pianoWindow.view();
@@ -456,6 +460,15 @@ void ApplicationGuiTests::phonemeDialogValidatesCommitsAndResetsThroughTheNoteMe
     QCOMPARE(draftPhones.at(0).name, QStringLiteral("m"));
     QCOMPARE(draftPhones.at(1).name, QStringLiteral("n"));
     QCOMPARE(draftPhones.at(2).name, vowel.name);
+    // An inference result for another note can advance the revision while the form is open.
+    Automation::InferenceMutationRequest writeback;
+    writeback.kind = Automation::InferenceMutationKind::ApplyPhonemeNames;
+    writeback.clipId = Automation::ClipId(singingClip->id());
+    writeback.phonemeNames.append(
+        {.noteId = Automation::NoteId(notes.last()->id()), .phonemeNames = {vowel}, .success = true});
+    QVERIFY(runtime.inference().applyMutation(commandContext(), writeback));
+    const auto afterInference = runtime.documentVersion();
+    QVERIFY(afterInference.revision > before.revision);
     QVERIFY(TestSupport::clickDialogButton(*dialog, OKCancelDialog::tr("&OK").remove(u'&')));
     QTRY_VERIFY(!dialog || !dialog->isVisible());
     QCOMPARE(finished.size(), 1);
@@ -468,7 +481,7 @@ void ApplicationGuiTests::phonemeDialogValidatesCommitsAndResetsThroughTheNoteMe
     QVERIFY(!edited.at(1).isOnset);
     QCOMPARE(edited.at(2).name, vowel.name);
     QVERIFY(!edited.at(2).isOnset);
-    QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
+    QCOMPARE(runtime.documentVersion().revision, afterInference.revision + 1);
 
     openEditor();
     if (QTest::currentTestFailed())
@@ -501,6 +514,7 @@ void ApplicationGuiTests::phonemeDialogValidatesCommitsAndResetsThroughTheNoteMe
     QCOMPARE(note->phonemeNameSeq().edited, edited);
     historyManager->undo();
     QVERIFY(note->phonemeNameSeq().edited.isEmpty());
+    QCOMPARE(notes.last()->phonemeNameSeq().original, QList<PhonemeName>{vowel});
     QVERIFY(!historyManager->canUndo());
 }
 
