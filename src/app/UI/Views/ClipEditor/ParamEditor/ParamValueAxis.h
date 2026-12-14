@@ -1,10 +1,10 @@
 #ifndef PARAMVALUEAXIS_H
 #define PARAMVALUEAXIS_H
 
-#include <QQuickPaintedItem>
+#include "UI/Quick/PixelAlignment.h"
 #include <QFont>
 
-class ParamValueAxis : public QQuickPaintedItem {
+class ParamValueAxis : public PixelAlignedPaintedItem {
     Q_OBJECT
     Q_PROPERTY(QColor panelColor MEMBER m_panelColor NOTIFY appearanceChanged)
     Q_PROPERTY(QColor textColor MEMBER m_textColor NOTIFY appearanceChanged)
@@ -17,7 +17,6 @@ public:
     explicit ParamValueAxis(QQuickItem *parent = nullptr);
     int labelHeight() const;
     void setValues(const QString &upper, const QString &lower);
-    void setPixelOffset(QPointF offset);
 
 signals:
     void appearanceChanged();
@@ -29,7 +28,6 @@ private:
     QFont m_labelFont;
     QString m_upperValue;
     QString m_lowerValue;
-    QPointF m_pixelOffset;
 };
 
 #endif // PARAMVALUEAXIS_H

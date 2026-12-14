@@ -97,6 +97,7 @@ FocusScope {
                 focusPolicy: Qt.TabFocus
                 hoverEnabled: true
                 padding: 0
+                horizontalPadding: 0
                 implicitWidth: label.implicitWidth + 24
                 Layout.fillWidth: true
                 Layout.fillHeight: true

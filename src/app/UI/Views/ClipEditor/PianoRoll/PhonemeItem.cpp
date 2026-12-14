@@ -92,14 +92,12 @@ public:
 
 protected:
     QSGNode *updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) override {
-        const auto viewport = window()->size();
-        const auto pixels = viewport * m_dpr;
-        if (pixels.isEmpty()) {
+        if (size().isEmpty()) {
             delete oldNode;
             return nullptr;
         }
         auto *root = oldNode ? oldNode : new QSGNode;
-        const qreal toLocalX = qreal(viewport.width()) / pixels.width();
+        const qreal toLocalX = 1 / m_dpr;
         QVector<EditorOverlayRect> columns;
         if (m_center >= -m_dpr && m_center <= width() * m_dpr + m_dpr)
             EditorGeometry::appendAntialiasedVerticalOverlay(columns, m_center, 0, height(), m_dpr,
@@ -134,7 +132,7 @@ private:
 };
 
 PhonemeItem::PhonemeItem(QQuickItem *parent)
-    : QQuickPaintedItem(parent), m_document(SingletonRegistry::current()),
+    : PixelAlignedPaintedItem(parent), m_document(SingletonRegistry::current()),
       m_font(QGuiApplication::font()), m_playhead(new Playhead(this)) {
     ObjectContext::bind(this);
     setAcceptedMouseButtons(Qt::LeftButton);
@@ -211,26 +209,10 @@ void PhonemeItem::refreshContents() {
     updatePlayhead();
 }
 
-QPointF PhonemeItem::devicePhase(qreal dpr) const {
-    const QPointF point = m_viewportOrigin * dpr;
-    return point - QPointF(point.toPoint());
-}
-
-void PhonemeItem::setViewportOrigin(const QPointF &origin) {
-    if (origin == m_viewportOrigin)
-        return;
-    const qreal dpr = screenScale(window());
-    const auto previous = devicePhase(dpr);
-    m_viewportOrigin = origin;
-    if (devicePhase(dpr) != previous)
-        refreshContents();
-}
-
 void PhonemeItem::updatePlayhead() {
     const qreal dpr = screenScale(window());
     m_playhead->setVisible(canEdit());
-    m_playhead->place(tickToX(m_position) * dpr + devicePhase(dpr).x(), size(), dpr,
-                      m_positionLineColor);
+    m_playhead->place(tickToX(m_position) * dpr, size(), dpr, m_positionLineColor);
 }
 
 void PhonemeItem::setTimeRange(double startTick, double endTick) {
@@ -315,10 +297,9 @@ void PhonemeItem::onTimelineChanged() {
 }
 
 void PhonemeItem::updatePolish() {
-    QQuickPaintedItem::updatePolish();
+    PixelAlignedPaintedItem::updatePolish();
     const SingletonRegistry::Scope scope(m_document);
     m_dpr = screenScale(window());
-    m_devicePhase = devicePhase(m_dpr);
     m_noteBoundaries.clear();
     m_phonemeBoundaries.clear();
     m_waveforms.clear();
@@ -369,7 +350,6 @@ void PhonemeItem::updatePolish() {
 }
 
 void PhonemeItem::paintNoteLayer(QPainter *painter) const {
-    painter->translate(m_devicePhase / m_dpr);
     for (const auto &waveform : m_waveforms)
         WaveformRenderUtils::renderWaveform(painter, m_waveformColor, waveform);
     painter->setRenderHint(QPainter::Antialiasing);
@@ -380,7 +360,6 @@ void PhonemeItem::paintNoteLayer(QPainter *painter) const {
 void PhonemeItem::paint(QPainter *painter) {
     useScreenScale(*painter, m_dpr);
     if (!m_hint.isEmpty()) {
-        painter->translate(m_devicePhase / m_dpr);
         painter->setFont(m_font);
         painter->setPen(m_hintTextColor);
         painter->drawText(boundingRect(), m_hint, QTextOption(Qt::AlignCenter));
@@ -409,7 +388,6 @@ void PhonemeItem::paint(QPainter *painter) {
     }
     painter->restore();
 
-    painter->translate(m_devicePhase / m_dpr);
     for (const auto &boundary : std::as_const(m_phonemeBoundaries)) {
         painter->setPen(QPen(boundary.color, boundary.width));
         painter->drawLine(QLineF(boundary.x, 0, boundary.x, height()));
@@ -422,13 +400,13 @@ void PhonemeItem::paint(QPainter *painter) {
 }
 
 void PhonemeItem::geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry) {
-    QQuickPaintedItem::geometryChange(newGeometry, oldGeometry);
+    PixelAlignedPaintedItem::geometryChange(newGeometry, oldGeometry);
     if (newGeometry.size() != oldGeometry.size())
         refreshContents();
 }
 
 void PhonemeItem::itemChange(ItemChange change, const ItemChangeData &data) {
-    QQuickPaintedItem::itemChange(change, data);
+    PixelAlignedPaintedItem::itemChange(change, data);
     if (change == ItemSceneChange || change == ItemDevicePixelRatioHasChanged)
         refreshContents();
     if ((change == ItemVisibleHasChanged && !data.boolValue) ||

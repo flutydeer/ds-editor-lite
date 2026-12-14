@@ -2,6 +2,7 @@
 #include "DialogFocus.h"
 #include "FocusTapObserver.h"
 #include "FormStrokeRaster.h"
+#include "PixelAlignment.h"
 #include "TextContextTarget.h"
 #include "UI/Utils/ScreenTextImage.h"
 #include "UI/Utils/QuickIconSource.h"
@@ -25,6 +26,8 @@
 void registerScreenControls() {
     static constexpr char uri[] = "DsEditor.Controls";
     [[maybe_unused]] static const int types[] = {
+        qmlRegisterType<ScreenRoot>(uri, 1, 0, "ScreenRoot"),
+        qmlRegisterType<PixelAlignedRect>(uri, 1, 0, "PixelAlignedRect"),
         qmlRegisterType<LevelMeterItem>(uri, 1, 0, "LevelMeterItem"),
         qmlRegisterType<ScreenLabelRaster>(uri, 1, 0, "ScreenLabelRaster"),
         qmlRegisterType<ScreenShapeRaster>(uri, 1, 0, "ScreenShapeRaster"),

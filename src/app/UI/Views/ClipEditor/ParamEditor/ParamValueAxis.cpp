@@ -7,7 +7,7 @@
 #include <QQuickWindow>
 #include <algorithm>
 
-ParamValueAxis::ParamValueAxis(QQuickItem *parent) : QQuickPaintedItem(parent) {
+ParamValueAxis::ParamValueAxis(QQuickItem *parent) : PixelAlignedPaintedItem(parent) {
     setAntialiasing(true);
     setAcceptedMouseButtons(Qt::NoButton);
     connect(this, &ParamValueAxis::appearanceChanged, this, [this] { update(); });
@@ -19,13 +19,6 @@ void ParamValueAxis::setValues(const QString &upper, const QString &lower) {
     m_upperValue = upper;
     m_lowerValue = lower;
     emit appearanceChanged();
-}
-
-void ParamValueAxis::setPixelOffset(QPointF offset) {
-    if (m_pixelOffset == offset)
-        return;
-    m_pixelOffset = offset;
-    update();
 }
 
 int ParamValueAxis::labelHeight() const {
@@ -49,7 +42,6 @@ void ParamValueAxis::paint(QPainter *painter) {
     background.arcTo(0, height() - 2 * radius, 2 * radius, 2 * radius, -90, -90);
     background.closeSubpath();
     painter->fillPath(background, m_panelColor);
-    painter->translate(m_pixelOffset);
     painter->setFont(m_labelFont);
     painter->setPen(m_textColor);
     const qreal row = labelHeight();

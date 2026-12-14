@@ -27,16 +27,17 @@ Item {
     ScreenLabelRaster {
         id: raster
         readonly property real dpr: Math.fround(Screen.devicePixelRatio)
+        readonly property real margin: Math.round(glyphMargin * dpr) / dpr
         readonly property point originOffset: Geometry.originOffset(label.originRoot, label.rootOrigin)
-        readonly property point snap: Geometry.snapOffset(Qt.point(label.screenOrigin.x - glyphMargin,
-                                                                    label.screenOrigin.y - glyphMargin),
-                                                          originOffset, dpr)
-        x: snap.x - glyphMargin
-        y: snap.y - glyphMargin
+        readonly property point snap: Geometry.snapOffset(label.screenOrigin, originOffset, dpr)
+        x: snap.x - margin
+        y: snap.y - margin
         width: label.width + 2 * glyphMargin
         height: label.height + 2 * glyphMargin
-        pixelOffset: Geometry.paintOffset(originOffset, snap, dpr,
-                                          label.alignToScenePixelCenters)
+        // Moving the texture must not shift the glyphs inside it.
+        pixelOffset: Geometry.paintOffset(originOffset,
+                                          Qt.point(glyphMargin - margin, glyphMargin - margin),
+                                          dpr, label.alignToScenePixelCenters)
         transform: Scale {
             xScale: Geometry.paintedTextureScale(raster.width, raster.dpr)
             yScale: Geometry.paintedTextureScale(raster.height, raster.dpr)

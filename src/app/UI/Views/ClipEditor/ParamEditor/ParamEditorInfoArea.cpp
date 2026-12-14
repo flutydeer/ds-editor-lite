@@ -2,13 +2,11 @@
 #include "ParamValueAxis.h"
 #include "../QuickSlotLayout.h"
 #include "UI/Utils/EditorQmlEngine.h"
-#include <lite/GUI/Utils/QuickItemCoordinates.h>
 
 #include <lite/ProjectModel/AppModel/ParamProperties.h>
 #include <QCoreApplication>
 #include <QQmlComponent>
 #include <QQuickItem>
-#include <QQuickWindow>
 #include <qqml.h>
 
 static void registerParameterAxis() {
@@ -27,18 +25,6 @@ ParamEditorInfoArea::ParamEditorInfoArea(QObject *parent) : QObject(parent) {
 
 void ParamEditorInfoArea::attachQuickPresentation(QQuickItem *slot) {
     fillQuickSlot(*m_axis, *slot);
-}
-
-void ParamEditorInfoArea::syncQuickOrigin() {
-    if (m_axis->window())
-        setOrigin(quickItemWindowOrigin(*m_axis));
-}
-
-void ParamEditorInfoArea::setOrigin(QPointF origin) {
-    const auto *surface = m_axis->window();
-    const qreal dpr = qreal(float(surface->effectiveDevicePixelRatio()));
-    const auto pixels = origin * dpr;
-    m_axis->setPixelOffset((pixels - QPointF(pixels.toPoint())) / dpr);
 }
 
 void ParamEditorInfoArea::setParamProperties(const ParamProperties &properties) {

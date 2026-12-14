@@ -14,6 +14,7 @@ Basic.Button {
     width: 24
     height: 24
     padding: 0
+    horizontalPadding: 0
     text: muteButton ? "M" : "S"
     hoverEnabled: true
     readonly property color ink: !active ? Theme.textPrimary

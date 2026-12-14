@@ -8,6 +8,7 @@ add_library(EditorGuiCore STATIC
     Quick/ContextMenuTarget.cpp
     Quick/FocusTapObserver.cpp
     Quick/FormStrokeRaster.cpp
+    Quick/PixelAlignment.cpp
     Quick/ScreenControlRaster.cpp
     Quick/TextContextTarget.cpp
     Utils/EditorQmlEngine.cpp
@@ -70,6 +71,7 @@ qt6_wrap_cpp(EditorGuiCore
     Quick/DialogFocus.h
     Quick/FocusTapObserver.h
     Quick/FormStrokeRaster.h
+    Quick/PixelAlignment.h
     Quick/ScreenControlRaster.h
     Quick/TextContextTarget.h
     Utils/EditorQmlEngine.h

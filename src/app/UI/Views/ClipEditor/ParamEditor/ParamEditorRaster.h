@@ -1,7 +1,7 @@
 #pragma once
 
 #include <QImage>
-#include <QQuickPaintedItem>
+#include "UI/Quick/PixelAlignment.h"
 
 class AnchorOverlayPainter;
 class ParamCurveLayer;
@@ -19,7 +19,7 @@ private:
     QImage m_image;
 };
 
-class ParamPlaybackLine final : public QQuickPaintedItem {
+class ParamPlaybackLine final : public PixelAlignedPaintedItem {
 public:
     ParamPlaybackLine(Qt::PenStyle style, QQuickItem *parent);
     void setLine(double position, double extent, const QColor &color, const QPointF &phase);

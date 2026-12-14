@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Theme
 import "qrc:/ui" as Ui
 
@@ -19,7 +20,8 @@ FocusScope {
     FontMetrics { id: detailMetrics; font.family: pane.controlFont.family; font.pixelSize: 12 }
 
     Rectangle { anchors.fill: parent; color: pane.surface }
-    Rectangle {
+    PixelAlignedRect {
+        edge: Qt.RightEdge
         anchors.right: parent.right
         width: 1
         height: parent.height

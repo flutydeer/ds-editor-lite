@@ -64,7 +64,7 @@ void ParamCurveModel::notifyEdit(EditNotification stage) {
 
 ParamEditorItem::ParamEditorItem(const ParamProperties &foreground,
                                  const ParamProperties &background, QQuickItem *parent)
-    : QQuickPaintedItem(parent),
+    : PixelAlignedPaintedItem(parent),
       AnchorOverlayPainter([this](double value) { return m_foreground->sceneYForValue(value); },
                            [this](double y) { return m_foreground->valueAtSceneY(y); }),
       m_context(SingletonRegistry::current()),
@@ -168,20 +168,6 @@ void ParamEditorItem::setCanvasFont(const QFont &font) {
     }
 }
 
-void ParamEditorItem::setWindowOrigin(const QPointF &position) {
-    const auto dpr = ParamEditorRaster::scale(window());
-    const auto pixels = position * dpr;
-    const auto phase = pixels - QPointF(qRound(pixels.x()), qRound(pixels.y()));
-    if (m_pixelPhase == phase)
-        return;
-    // A window-aligned raster can begin between physical pixels. The Quick framebuffer
-    // starts on the rounded pixel, so retain the fractional part for curve coverage.
-    m_pixelPhase = phase;
-    m_speakerMixView->setPixelPhase(phase);
-    updatePlayheads();
-    requestDrawing();
-}
-
 void ParamEditorItem::requestDrawing() {
     m_drawingDirty = true;
     polish();
@@ -193,11 +179,21 @@ void ParamEditorItem::invalidateAnchors() {
 }
 
 void ParamEditorItem::updatePolish() {
+    // Only time shares a coordinate system with the piano roll. Keep values
+    // fixed relative to the panel when its vertical position changes.
+    const auto dpr = ParamEditorRaster::scale(window());
+    const QPointF phase(-textureOffset().x() * dpr, 0);
+    if (m_pixelPhase != phase) {
+        m_pixelPhase = phase;
+        m_speakerMixView->setPixelPhase(phase);
+        updatePlayheads();
+        m_drawingDirty = true;
+    }
     if (!m_drawingDirty)
         return;
     const SingletonRegistry::Scope scope(m_context);
     m_drawingDirty = false;
-    m_raster.render(boundingRect(), ParamEditorRaster::scale(window()), m_pixelPhase, m_canvasColor,
+    m_raster.render(boundingRect(), dpr, m_pixelPhase, m_canvasColor,
                     m_font, m_backgroundParam == ParamInfo::Unknown ? nullptr : m_background,
                     m_speakerMixMode ? nullptr : m_foreground, *this);
 }
@@ -282,13 +278,15 @@ void ParamEditorItem::updatePlayheads() {
 }
 
 void ParamEditorItem::geometryChange(const QRectF &current, const QRectF &previous) {
-    QQuickPaintedItem::geometryChange(current, previous);
+    PixelAlignedPaintedItem::geometryChange(current, previous);
     if (current.size() != previous.size())
         updateViewport();
 }
 
 void ParamEditorItem::itemChange(ItemChange change, const ItemChangeData &data) {
-    QQuickPaintedItem::itemChange(change, data);
+    PixelAlignedPaintedItem::itemChange(change, data);
+    if (change == ItemTransformHasChanged)
+        polish();
     if (change == ItemDevicePixelRatioHasChanged || change == ItemSceneChange)
         requestDrawing();
     if (((change == ItemVisibleHasChanged && !data.boolValue) ||
@@ -456,7 +454,7 @@ bool ParamEditorItem::event(QEvent *event) {
         event->accept();
         return true;
     }
-    return QQuickPaintedItem::event(event);
+    return PixelAlignedPaintedItem::event(event);
 }
 
 void ParamEditorItem::setDataContext(SingingClip *clip) {

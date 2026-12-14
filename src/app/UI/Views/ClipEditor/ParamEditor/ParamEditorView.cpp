@@ -6,7 +6,6 @@
 #include "SpeakerMixEditorView.h"
 #include "../QuickSlotLayout.h"
 #include "UI/Utils/EditorQmlEngine.h"
-#include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include "UI/Views/ClipEditor/ClipEditorGlobal.h"
 #include "Utils/UiLanguageManager.h"
 
@@ -73,10 +72,7 @@ ParamEditorView::ParamEditorView(QObject *parent) : QObject(parent) {
     };
     connect(m_quickContent, &QQuickItem::visibleChanged, this, syncVisibility);
     connect(m_quickContent, &QQuickItem::heightChanged, this, syncVisibility);
-    connect(m_quickContent, &QQuickItem::windowChanged, this, [this, syncVisibility] {
-        syncQuickOrigins();
-        syncVisibility();
-    });
+    connect(m_quickContent, &QQuickItem::windowChanged, this, syncVisibility);
 
     connect(m_canvas->speakerMixView(), &SpeakerMixEditorView::speakerColorsChanged, this,
             &ParamEditorView::refreshSpeakerMixToolBar);
@@ -149,13 +145,6 @@ void ParamEditorView::attachPanes(QQuickItem *axis, QQuickItem *canvas, QQuickIt
 
 void ParamEditorView::attachQuickPresentation(QQuickItem *slot) {
     m_quickContent->setParentItem(slot);
-}
-
-void ParamEditorView::syncQuickOrigins() {
-    if (!m_quickContent || !m_quickContent->window())
-        return;
-    m_canvas->setWindowOrigin(quickItemWindowOrigin(*m_canvas));
-    m_infoArea->syncQuickOrigin();
 }
 
 void ParamEditorView::executeEditCommand(const EditorInteraction::Command command) const {

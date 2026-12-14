@@ -25,7 +25,7 @@
 #include <QMouseEvent>
 #include <QPainter>
 #include <QPainterPath>
-#include <QQuickPaintedItem>
+#include "UI/Quick/PixelAlignment.h"
 #include <QQuickWindow>
 #include <QSignalBlocker>
 #include <lite/GUI/Theme/ThemeManager.h>
@@ -104,7 +104,7 @@ namespace {
     };
 }
 
-class TrackEditorPresentation final : public QQuickPaintedItem {
+class TrackEditorPresentation final : public PixelAlignedPaintedItem {
 public:
     explicit TrackEditorPresentation(TrackEditorView *owner) {
         QObject::setParent(owner);

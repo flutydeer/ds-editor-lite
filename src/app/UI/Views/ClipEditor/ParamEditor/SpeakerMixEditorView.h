@@ -3,7 +3,7 @@
 
 #include <lite/ProjectModel/AppModel/SpeakerMixData.h>
 #include <lite/ProjectModel/Voice/SpeakerInfo.h>
-#include <QQuickPaintedItem>
+#include "UI/Quick/PixelAlignment.h"
 
 #include <QColor>
 #include <QPointF>
@@ -28,7 +28,7 @@ struct SpeakerMixHitResult {
 
 class ToolTip;
 
-class SpeakerMixEditorView : public QQuickPaintedItem {
+class SpeakerMixEditorView : public PixelAlignedPaintedItem {
     Q_OBJECT
 
 public:

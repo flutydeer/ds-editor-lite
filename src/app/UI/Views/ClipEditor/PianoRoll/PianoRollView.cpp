@@ -10,6 +10,7 @@
 #include "Model/AppOptions/AppOptions.h"
 #include "Model/AppStatus/AppStatus.h"
 #include "UI/Quick/ScreenControlRaster.h"
+#include "UI/Quick/PixelAlignment.h"
 #include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Views/Common/EditorCanvasDiagnostics.h"
 #include "UI/Views/Common/TimelineItem.h"
@@ -23,7 +24,6 @@
 #include <QPointer>
 #include <QQuickWindow>
 #include <QRectF>
-#include <QSGSimpleRectNode>
 #include <QWheelEvent>
 
 #include <cmath>
@@ -31,37 +31,12 @@
 using namespace ClipEditorGlobal;
 
 namespace {
-    class ColorItem : public QQuickItem {
-    public:
-        explicit ColorItem(QQuickItem *parent = nullptr) : QQuickItem(parent) {
-            setFlag(ItemHasContents);
-        }
-        void setColor(const QColor &color) {
-            if (m_color == color)
-                return;
-            m_color = color;
-            update();
-        }
-
-    private:
-        QSGNode *updatePaintNode(QSGNode *node, UpdatePaintNodeData *) override {
-            auto *rect = static_cast<QSGSimpleRectNode *>(node);
-            if (!rect)
-                rect = new QSGSimpleRectNode;
-            rect->setRect(boundingRect());
-            rect->setColor(m_color);
-            return rect;
-        }
-
-        QColor m_color;
-    };
-
     constexpr int phonemeLaneHeight = 40;
 }
 
 struct PianoRollView::QuickPresentation {
-    ColorItem *content = new ColorItem;
-    ColorItem *divider = new ColorItem(content);
+    PixelAlignedRect *content = new PixelAlignedRect;
+    PixelAlignedRect *divider = new PixelAlignedRect(content, Qt::BottomEdge);
     ScreenLabelRaster *hint = new ScreenLabelRaster(content);
     QPointer<QQuickItem> slot;
     QMetaObject::Connection slotWidth, slotHeight, slotDestroyed, windowVisibility;
@@ -85,6 +60,7 @@ PianoRollView::PianoRollView(QObject *parent)
     m_quick->content->setObjectName(QStringLiteral("pianoRollScene"));
     m_quick->content->setFlag(QQuickItem::ItemIsFocusScope);
     m_quick->content->setClip(true);
+    m_quick->divider->setZ(1);
     m_quick->content->setImplicitHeight(minimumHeight());
     editorViewController->registerInteractionArea(m_quick->content, AppGlobal::ClipEditor,
                                                   EditorInteraction::Target::PianoRoll);

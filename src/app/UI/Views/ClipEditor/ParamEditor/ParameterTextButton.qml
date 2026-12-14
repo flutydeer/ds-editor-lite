@@ -14,6 +14,7 @@ Basic.Button {
     height: 28
     implicitWidth: Math.ceil(implicitContentWidth) + (flat ? 0 : 24)
     padding: 0
+    horizontalPadding: 0
     hoverEnabled: true
     contentItem: ScreenLabel {
         text: button.text

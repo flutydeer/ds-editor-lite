@@ -15,10 +15,8 @@ public:
     void setParamProperties(const ParamProperties &properties);
     void clearParamProperties();
     void attachQuickPresentation(QQuickItem *slot);
-    void syncQuickOrigin();
 
 private:
-    void setOrigin(QPointF origin);
     ParamValueAxis *m_axis = nullptr;
 };
 

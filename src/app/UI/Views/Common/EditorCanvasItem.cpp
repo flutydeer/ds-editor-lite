@@ -271,19 +271,9 @@ namespace {
             physicalLayer->appendChildNode(playhead);
         }
 
-        void setPixelScale(const QSize &logicalSize, qreal dpr) {
-            // Qt projects the rounded physical target onto an integer logical viewport.
-            const auto pixels = logicalSize * dpr;
-            if (pixels.isEmpty())
-                return;
+        void setPixelScale(qreal dpr) {
             QMatrix4x4 scale;
-            if (software) {
-                // The raster paint device applies its DPR directly to logical coordinates.
-                scale.scale(1.0 / dpr, 1.0 / dpr);
-            } else {
-                scale.scale(qreal(logicalSize.width()) / pixels.width(),
-                            qreal(logicalSize.height()) / pixels.height());
-            }
+            scale.scale(1.0 / dpr, 1.0 / dpr);
             if (physicalLayer->matrix() != scale)
                 physicalLayer->setMatrix(scale);
         }
@@ -465,7 +455,7 @@ namespace {
 }
 
 EditorCanvasItem::EditorCanvasItem(QQuickItem *parent)
-    : QQuickItem(parent), m_font(QGuiApplication::font()) {
+    : PixelAlignedItem(parent), m_font(QGuiApplication::font()) {
     setFlag(ItemHasContents);
     setClip(true);
     watchRenderWindow(window());
@@ -700,7 +690,7 @@ QSGNode *EditorCanvasItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData
         node = new CanvasNode(window());
     if (node->background->rect() != boundingRect())
         node->background->setRect(boundingRect());
-    node->setPixelScale(window()->size(), m_dpr);
+    node->setPixelScale(m_dpr);
     const bool overlayChanged = node->overlayRevision != m_overlayRevision;
     if (node->revision != m_revision || (node->software && overlayChanged)) {
         node->setScene(window(), m_frame, physicalViewportSize());
@@ -719,7 +709,7 @@ QSGNode *EditorCanvasItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData
 }
 
 void EditorCanvasItem::itemChange(ItemChange change, const ItemChangeData &data) {
-    QQuickItem::itemChange(change, data);
+    PixelAlignedItem::itemChange(change, data);
     if (change == ItemSceneChange)
         watchRenderWindow(data.window);
     if (change == ItemSceneChange || change == ItemDevicePixelRatioHasChanged ||
@@ -728,7 +718,7 @@ void EditorCanvasItem::itemChange(ItemChange change, const ItemChangeData &data)
 }
 
 void EditorCanvasItem::geometryChange(const QRectF &newGeometry, const QRectF &oldGeometry) {
-    QQuickItem::geometryChange(newGeometry, oldGeometry);
+    PixelAlignedItem::geometryChange(newGeometry, oldGeometry);
     if (newGeometry.size() != oldGeometry.size())
         requestSnapshot();
 }

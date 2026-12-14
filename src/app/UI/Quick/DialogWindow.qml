@@ -4,7 +4,7 @@ import DsEditor.Theme
 import DsEditor.Controls
 import "ScreenGeometry.js" as Geometry
 
-Item {
+ScreenRoot {
     id: shell
     required property bool nativeFrame
     property bool showCloseButton: true
@@ -88,7 +88,8 @@ Item {
             windowOrigin: Geometry.screenOrigin(closeButton, shell, shell.windowOrigin)
             onClicked: Qt.callLater(shell.frame.close)
         }
-        Rectangle {
+        PixelAlignedRect {
+            edge: Qt.BottomEdge
             anchors.bottom: parent.bottom
             width: parent.width
             height: 1

@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Theme
 import "qrc:/ui" as Ui
 
@@ -10,7 +11,8 @@ Item {
     required property font controlFont
     required property string title
     default property alias sectionContent: body.data
-    Rectangle {
+    PixelAlignedRect {
+        edge: Qt.TopEdge
         x: label.x + label.width + 2
         y: 8
         width: Math.max(0, section.width - x)

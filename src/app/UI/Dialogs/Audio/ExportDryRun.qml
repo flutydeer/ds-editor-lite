@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Theme
 import QtQuick.Layouts
 import QtQuick.Controls.Basic as Basic
@@ -45,7 +46,8 @@ ExportForm {
             originRoot: page; rootOrigin: page.rootOrigin
             backgroundColor: Theme.surfaceWindow
         }
-        background: Rectangle {
+        background: PixelAlignedRect {
+            edge: Qt.TopEdge
             x: heading.width
             y: 8
             width: Math.max(0, group.width - x)

@@ -52,7 +52,6 @@ public:
     static constexpr int minimumHeight() { return 128; }
 
     Q_INVOKABLE void attachPanes(QQuickItem *axis, QQuickItem *canvas, QQuickItem *toolbar);
-    Q_INVOKABLE void syncQuickOrigins();
     Q_INVOKABLE void onEmptyStateAction();
 
 signals:

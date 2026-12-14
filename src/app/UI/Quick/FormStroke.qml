@@ -17,12 +17,17 @@ Item {
     property alias thumbScale: ink.thumbScale
     FormStrokeRaster {
         id: ink
+        readonly property real dpr: Math.fround(Screen.devicePixelRatio)
         readonly property point nominal: Geometry.screenOrigin(bounds, bounds.form, bounds.form.screenOrigin)
-        readonly property point snap: Geometry.snapOffset(nominal, bounds.form.screenOrigin, Screen.devicePixelRatio)
+        readonly property point originOffset: Geometry.originOffset(bounds.form, bounds.form.screenOrigin)
+        readonly property point snap: Geometry.snapOffset(nominal, originOffset, dpr)
         x: snap.x
         y: snap.y
         width: parent.width
         height: parent.height
-        offset: Geometry.paintOffset(bounds.form.screenOrigin, snap, Screen.devicePixelRatio)
+        transform: Scale {
+            xScale: Geometry.paintedTextureScale(ink.width, ink.dpr)
+            yScale: Geometry.paintedTextureScale(ink.height, ink.dpr)
+        }
     }
 }

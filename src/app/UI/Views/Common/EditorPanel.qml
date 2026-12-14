@@ -1,4 +1,5 @@
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Theme
 
 Rectangle {
@@ -23,7 +24,8 @@ Rectangle {
         width: Math.max(0, panel.width - 2)
         height: Math.min(panel.height, panel.controller.headerHeight)
     }
-    Rectangle {
+    PixelAlignedRect {
+        edge: Qt.BottomEdge
         anchors { bottom: header.bottom; left: header.left; right: header.right }
         height: 1
         color: Theme.borderSubtle

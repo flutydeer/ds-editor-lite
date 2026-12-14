@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 
@@ -72,7 +73,8 @@ Item {
             color: Theme.textPrimary
             backgroundColor: column.color
         }
-        Rectangle {
+        PixelAlignedRect {
+            edge: Qt.RightEdge
             anchors.right: parent.right
             width: 1
             height: parent.height

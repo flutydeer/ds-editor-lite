@@ -13,17 +13,15 @@ Item {
     readonly property point windowOrigin: Geometry.screenOrigin(strip, null, Qt.point(0, 0))
     clip: true
 
-    Rectangle {
+    PixelAlignedRect {
         anchors.fill: parent
         color: Theme.surfacePanel
     }
-    ScreenControlShape {
+    PixelAlignedRect {
+        edge: Qt.TopEdge
         width: parent.width
         height: 1
-        originRoot: strip
-        rootOrigin: strip.windowOrigin
-        radius: 0
-        fill: Theme.borderSubtle
+        color: Theme.borderSubtle
     }
 
     component Glyph: Item {

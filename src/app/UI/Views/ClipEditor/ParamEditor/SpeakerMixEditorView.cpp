@@ -44,7 +44,7 @@ namespace {
     }
 }
 
-SpeakerMixEditorView::SpeakerMixEditorView(QQuickItem *parent) : QQuickPaintedItem(parent) {
+SpeakerMixEditorView::SpeakerMixEditorView(QQuickItem *parent) : PixelAlignedPaintedItem(parent) {
     setAcceptedMouseButtons(Qt::LeftButton);
     setAcceptHoverEvents(true);
     setAntialiasing(true);

@@ -13,7 +13,6 @@ class FormStrokeRaster : public QQuickPaintedItem {
     Q_PROPERTY(qreal position MEMBER m_position NOTIFY inkChanged)
     Q_PROPERTY(qreal startPosition MEMBER m_start NOTIFY inkChanged)
     Q_PROPERTY(qreal thumbScale MEMBER m_thumbScale NOTIFY inkChanged)
-    Q_PROPERTY(QPointF offset MEMBER m_offset NOTIFY inkChanged)
 public:
     enum Kind { Divider, Switch, Slider };
     Q_ENUM(Kind)
@@ -29,5 +28,4 @@ private:
     qreal m_position = 0;
     qreal m_start = 0;
     qreal m_thumbScale = 1;
-    QPointF m_offset;
 };

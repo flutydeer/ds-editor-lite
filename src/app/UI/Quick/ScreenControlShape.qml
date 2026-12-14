@@ -23,12 +23,13 @@ Item {
     ScreenShapeRaster {
         id: raster
         visible: shape.fill.a > 0 || shape.underlay.a > 0 || stroke.a > 0 || hasBackdrop
+        readonly property real dpr: Math.fround(Screen.devicePixelRatio)
+        readonly property real margin: Math.round(dpr) / dpr
         readonly property point nominal: Geometry.screenOrigin(shape, shape.originRoot, shape.rootOrigin)
         readonly property point originOffset: Geometry.originOffset(shape.originRoot, shape.rootOrigin)
-        readonly property point snap: Geometry.snapOffset(Qt.point(nominal.x - 1, nominal.y - 1),
-                                                         originOffset, Screen.devicePixelRatio)
-        x: -1 + snap.x
-        y: -1 + snap.y
+        readonly property point snap: Geometry.snapOffset(nominal, originOffset, dpr)
+        x: snap.x - margin
+        y: snap.y - margin
         width: parent.width + 2
         height: parent.height + 2
         fill: shape.fill
@@ -37,7 +38,12 @@ Item {
         radius: shape.radius
         rightRadius: shape.rightRadius
         inset: shape.inset
-        pixelOffset: Geometry.paintOffset(originOffset, snap, Screen.devicePixelRatio)
+        // Keep the border's coverage fixed as the whole control moves.
+        pixelOffset: Qt.point(margin - 1, margin - 1)
+        transform: Scale {
+            xScale: Geometry.paintedTextureScale(raster.width, raster.dpr)
+            yScale: Geometry.paintedTextureScale(raster.height, raster.dpr)
+        }
     }
     Rectangle {
         anchors.fill: parent

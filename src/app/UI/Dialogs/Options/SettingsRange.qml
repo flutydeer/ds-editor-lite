@@ -226,13 +226,7 @@ Item {
             stroke: Theme.controlBorderDefault
             originRoot: range.form
             rootOrigin: range.form.screenOrigin
-            Rectangle {
-                anchors.bottom: parent.bottom
-                anchors.horizontalCenter: parent.horizontalCenter
-                width: parent.width - 6
-                height: 1
-                color: spin.editingFocus ? Theme.controlBorderFocus : Theme.borderStrong
-            }
+            bottomStroke: spin.editingFocus ? Theme.controlBorderFocus : Theme.borderStrong
         }
     }
 }

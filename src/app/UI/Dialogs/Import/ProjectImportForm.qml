@@ -86,7 +86,8 @@ FocusScope {
             originRoot: form
             rootOrigin: form.rootOrigin
         }
-        Rectangle {
+        PixelAlignedRect {
+            edge: Qt.TopEdge
             x: heading.x + heading.width + 2
             y: 8
             width: Math.max(0, section.width - x)

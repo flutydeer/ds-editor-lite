@@ -105,36 +105,17 @@ FocusScope {
         RowLayout {
             Layout.fillWidth: true
             spacing: root.rowSpacing
-            Basic.TextField {
+            ThemedTextField {
                 id: query
                 objectName: "searchQuery"
+                originRoot: root
+                rootOrigin: root.rootOrigin
+                underlyingColor: Theme.surfaceWindow
                 Layout.fillWidth: true
                 Layout.preferredHeight: 28
                 font: root.controlFont
-                leftPadding: 11
-                rightPadding: 9
-                topPadding: 0
-                bottomPadding: 0
-                color: root.ink
-                selectionColor: Theme.selectionTextFill
-                selectedTextColor: Theme.selectionText
-                selectByMouse: true
-                renderType: Text.NativeRendering
-                TextEditContext { id: editContext; editor: query }
                 focus: true
                 Accessible.name: qsTranslate("SearchDialog", "Search Lyrics")
-                background: Rectangle {
-                    radius: 4
-                    color: query.activeFocus || editContext.visible ? Theme.surfaceInput : Theme.controlFillDefault
-                    border.color: Theme.controlBorderDefault
-                    Rectangle {
-                        anchors.horizontalCenter: parent.horizontalCenter
-                        width: parent.width - 6
-                        anchors.bottom: parent.bottom
-                        height: 1
-                        color: query.activeFocus || editContext.visible ? Theme.controlBorderFocus : Theme.borderStrong
-                    }
-                }
                 onTextChanged: root.refresh()
             }
             Flag { id: matchCase; objectName: "caseSensitive"; text: "Cc"; hint: qsTranslate("SearchDialog", "Case sensitive") }

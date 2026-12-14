@@ -12,7 +12,6 @@ void FormStrokeRaster::paint(QPainter *p) {
     const auto transform = p->deviceTransform();
     if (transform.m11() > 0 && transform.m22() > 0)
         p->scale(dpr / transform.m11(), dpr / transform.m22());
-    p->translate(m_offset);
     p->setRenderHint(QPainter::Antialiasing);
     const qreal center = int(height()) / 2;
     if (m_kind == Divider) {

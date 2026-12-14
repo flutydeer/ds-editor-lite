@@ -1,7 +1,7 @@
 import QtQuick
 import DsEditor.Controls
 
-Item {
+ScreenRoot {
     id: workspace
 
     required property QtObject host

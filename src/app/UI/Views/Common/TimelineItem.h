@@ -1,7 +1,7 @@
 #ifndef TIMELINEITEM_H
 #define TIMELINEITEM_H
 
-#include <QQuickItem>
+#include "UI/Quick/PixelAlignment.h"
 #include <QTimer>
 #include <QElapsedTimer>
 #include <QMap>
@@ -17,7 +17,7 @@
 class SingingClip;
 class InferPiece;
 
-class TimelineItem : public QQuickItem, public ITimelinePainter {
+class TimelineItem : public PixelAlignedItem, public ITimelinePainter {
     Q_OBJECT
     Q_PROPERTY(QColor playheadColor READ playheadColor WRITE setPlayheadColor)
     Q_PROPERTY(QColor barScaleColor READ barScaleColor WRITE setBarScaleColor)

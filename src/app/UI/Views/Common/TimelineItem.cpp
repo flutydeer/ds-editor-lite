@@ -132,7 +132,7 @@ namespace {
 } // namespace
 
 TimelineItem::TimelineItem(QQuickItem *parent)
-    : QQuickItem(parent), m_context(SingletonRegistry::current()) {
+    : PixelAlignedItem(parent), m_context(SingletonRegistry::current()) {
     ObjectContext::bind(this);
     setFlag(ItemHasContents);
     setClip(true);
@@ -290,7 +290,7 @@ QSGNode *TimelineItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) 
     }
     if (!node)
         node = new TimelineNode(window());
-    const auto target = boundingRect().translated(m_textureOffset);
+    const QRectF target(m_textureOffset, m_ruler.deviceIndependentSize());
     if (!node->syncRuler(window(), m_ruler, target) ||
         !node->syncMarker(window(), m_ruler, target, tickToX(m_position), m_devicePhase,
                           m_playheadColor)) {
@@ -301,13 +301,13 @@ QSGNode *TimelineItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) 
 }
 
 void TimelineItem::geometryChange(const QRectF &next, const QRectF &previous) {
-    QQuickItem::geometryChange(next, previous);
+    PixelAlignedItem::geometryChange(next, previous);
     if (next != previous)
         requestRuler();
 }
 
 void TimelineItem::itemChange(ItemChange change, const ItemChangeData &data) {
-    QQuickItem::itemChange(change, data);
+    PixelAlignedItem::itemChange(change, data);
     if (change == ItemSceneChange || change == ItemDevicePixelRatioHasChanged ||
         change == ItemTransformHasChanged)
         requestRuler();

@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Theme
 import "qrc:/ui" as Ui
 
@@ -110,7 +111,8 @@ Item {
                     text: qsTranslate("PackageDetailsHeader", "Uninstall")
                 }
             }
-            Rectangle {
+            PixelAlignedRect {
+                edge: Qt.BottomEdge
                 anchors.bottom: parent.bottom
                 width: parent.width
                 height: 1

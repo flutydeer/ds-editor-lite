@@ -12,7 +12,7 @@
 
 #include <QImage>
 #include <QPointer>
-#include <QQuickPaintedItem>
+#include "UI/Quick/PixelAlignment.h"
 
 class SingingClip;
 class SpeakerMixEditorView;
@@ -57,9 +57,9 @@ private:
     int m_trackColorIndex = 0;
 };
 
-class ParamEditorItem : public QQuickPaintedItem,
-                              public IAtomicAction,
-                              public AnchorOverlayPainter {
+class ParamEditorItem : public PixelAlignedPaintedItem,
+                        public IAtomicAction,
+                        public AnchorOverlayPainter {
     Q_OBJECT
 public:
     ParamEditorItem(const ParamProperties &foreground, const ParamProperties &background,
@@ -76,7 +76,6 @@ public:
 
     void setTrackColorIndex(int index);
     void setDataContext(SingingClip *clip);
-    void setWindowOrigin(const QPointF &position);
     void discardAction() override;
     void commitAction() override;
     void setEditMode(ParamEditorEditMode mode);

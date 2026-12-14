@@ -15,7 +15,7 @@ qreal ParamEditorRaster::scale(const QQuickWindow *window) {
 }
 
 ParamPlaybackLine::ParamPlaybackLine(Qt::PenStyle style, QQuickItem *parent)
-    : QQuickPaintedItem(parent), m_style(style) {
+    : PixelAlignedPaintedItem(parent), m_style(style) {
     setAntialiasing(true);
     setWidth(4);
     setAcceptedMouseButtons(Qt::NoButton);

@@ -65,7 +65,8 @@ FocusScope {
                 text: heading.display
                 backgroundColor: heading.color
             }
-            Rectangle {
+            PixelAlignedRect {
+                edge: Qt.RightEdge
                 anchors.right: parent.right
                 width: 1
                 height: parent.height

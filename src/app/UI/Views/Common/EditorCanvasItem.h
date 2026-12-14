@@ -4,14 +4,14 @@
 #include "EditorCanvasFrame.h"
 
 #include <QElapsedTimer>
-#include <QQuickItem>
+#include "UI/Quick/PixelAlignment.h"
 #include <QFont>
 
 class EditorScrollBars;
 
 // The GUI thread prepares the frame during polish. Scene graph synchronization
 // reads only this snapshot, including when a window has its own render thread.
-class EditorCanvasItem : public QQuickItem {
+class EditorCanvasItem : public PixelAlignedItem {
     Q_OBJECT
 public:
     explicit EditorCanvasItem(QQuickItem *parent = nullptr);

@@ -13,7 +13,7 @@
 #include <QLineF>
 #include <QMap>
 #include <QPointer>
-#include <QQuickPaintedItem>
+#include "UI/Quick/PixelAlignment.h"
 
 #include <deque>
 #include <memory>
@@ -23,7 +23,7 @@ class DecodeAudioTask;
 class InferPiece;
 class ToolTip;
 
-class PhonemeItem final : public QQuickPaintedItem {
+class PhonemeItem final : public PixelAlignedPaintedItem {
     Q_OBJECT
 
 public:
@@ -36,7 +36,6 @@ public:
     void setLastPosition(double tick);
     void setTrackColorIndex(int index);
     void setLaneFont(const QFont &font);
-    void setViewportOrigin(const QPointF &origin);
     void hoverAt(const QPointF &position);
     void clearHover();
     void cancelDrag();
@@ -117,7 +116,6 @@ private:
     void refreshTheme();
     void paintNoteLayer(QPainter *painter) const;
     void updatePlayhead();
-    QPointF devicePhase(qreal dpr) const;
     void rebuildPhonemes();
     void onTimelineChanged();
     void onPiecesChanged(const PieceList &pieces, const PieceList &newPieces,
@@ -166,13 +164,11 @@ private:
     QColor m_waveformColor{49, 53, 63};
     Playhead *m_playhead;
     ToolTip *m_tooltip = nullptr;
-    QPointF m_viewportOrigin;
     QMetaObject::Connection m_windowVisibility;
 
     // Polish resolves project services and samples audio on the GUI thread.
     // Paint reads these values while Quick synchronizes the scene graph.
     qreal m_dpr = 1;
-    QPointF m_devicePhase;
     QString m_hint;
     QList<QLineF> m_noteBoundaries;
     QList<Boundary> m_phonemeBoundaries;
