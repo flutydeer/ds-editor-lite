@@ -3,6 +3,7 @@ import QtQuick
 import DsEditor.Options
 
 OptionsForm {
+    id: form
     sections: [
         {title: qsTranslate("AppearancePage", "Theme"), rows: [
             {name: "appearanceTheme", key: Setting.Theme, kind: OptionsForm.Choice, label: qsTranslate("AppearancePage", "Color theme")}
@@ -12,7 +13,9 @@ OptionsForm {
         ]},
         {title: qsTranslate("AppearancePage", "Window"), rows: [
             {name: "appearanceNativeFrame", key: Setting.NativeFrame, kind: OptionsForm.Toggle, label: qsTranslate("AppearancePage", "Use native frame"),
-             help: qsTranslate("AppearancePage", "App needs a restart to take effect")}
+             help: qsTranslate("AppearancePage", "App needs a restart to take effect")},
+            {name: "appearanceGraphicsBackend", key: Setting.GraphicsBackend, kind: OptionsForm.Choice, label: qsTranslate("AppearancePage", "Graphics rendering backend"),
+             help: () => form.settingValues.get(Setting.GraphicsBackendHelp)}
         ]},
         {title: qsTranslate("AppearancePage", "Animation"), rows: [
             {name: "appearanceAnimationEnabled", key: Setting.Animation, kind: OptionsForm.Toggle, label: qsTranslate("AppearancePage", "Enable animations")},

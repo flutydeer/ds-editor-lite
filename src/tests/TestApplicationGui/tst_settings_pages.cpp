@@ -8,6 +8,7 @@
 #include "Automation/CoreRuntime.h"
 #include "Automation/EditorAutomationRuntimeStatus.h"
 #include "Automation/Mcp/EditorMcpController.h"
+#include "Bootstrap/AppEnvironment.h"
 #include "Bootstrap/SingleInstanceCoordinator.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "Model/AppStatus/AppStatus.h"
@@ -803,6 +804,15 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
         if (QTest::currentTestFailed())
             return;
         QCOMPARE(QApplication::font().family(), fontFamily);
+        auto *backend = TestSupport::settingsItem(panel.bodyItem(),
+                                                  QStringLiteral("appearanceGraphicsBackend"));
+        QVERIFY(backend);
+        TestSupport::chooseSetting(panel, backend,
+                                   TestSupport::settingIndex(backend, QStringLiteral("software")));
+        if (!AppEnvironment::hasGraphicsBackendEnvironment())
+            deferRestart(panel);
+        if (QTest::currentTestFailed())
+            return;
         auto *animation = TestSupport::settingsItem(panel.bodyItem(),
                                                     QStringLiteral("appearanceAnimationEnabled"));
         auto *duration = TestSupport::settingsItem(panel.bodyItem(),
@@ -872,6 +882,8 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
         QCOMPARE(appearance.value(QStringLiteral("themeId")).toString(),
                  ThemeIds::lightThemePreferenceId());
         QCOMPARE(appearance.value(QStringLiteral("uiFontFamily")).toString(), fontFamily);
+        QCOMPARE(appearance.value(QStringLiteral("graphicsBackend")).toString(),
+                 QStringLiteral("software"));
 
         // The seconds-axis lane switch owns the same option the track-editor lane
         // menu writes, so toggling it here must persist immediately.
@@ -896,6 +908,10 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
     QVERIFY(font);
     QCOMPARE(theme->property("selectedValue").toString(), ThemeIds::lightThemePreferenceId());
     QCOMPARE(font->property("selectedValue").toString(), fontFamily);
+    auto *backend =
+        TestSupport::settingsItem(reopened.bodyItem(), QStringLiteral("appearanceGraphicsBackend"));
+    QVERIFY(backend);
+    QCOMPARE(backend->property("selectedValue").toString(), QStringLiteral("software"));
     auto *animation = TestSupport::settingsItem(reopened.bodyItem(),
                                                 QStringLiteral("appearanceAnimationEnabled"));
     auto *duration = TestSupport::settingsItem(reopened.bodyItem(),

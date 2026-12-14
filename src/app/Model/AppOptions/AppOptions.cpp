@@ -8,9 +8,27 @@
 #include <lite/Support/Log.h>
 
 #include <QDir>
+#include <QFileInfo>
 
-AppOptions::AppOptions(QObject *parent) : QObject(parent) {
-    const QDir configDir(SingleInstanceIdentity::defaultDataDirectory());
+namespace {
+    QString settingsPath() {
+        return QDir(SingleInstanceIdentity::defaultDataDirectory())
+            .absoluteFilePath(QStringLiteral("appConfig.json"));
+    }
+}
+
+AppOptionsGlobal::GraphicsBackend AppOptions::savedGraphicsBackend() {
+    // Secondary instances may show a Quick handoff dialog but must never write preferences.
+    AppearanceOption appearance;
+    QJsonObject config;
+    const auto path = settingsPath();
+    if (QFile::exists(path) && JsonUtils::load(path, config))
+        appearance.load(config.value(appearance.key()).toObject());
+    return appearance.graphicsBackend;
+}
+
+AppOptions::AppOptions(QObject *parent) : QObject(parent), m_configPath(settingsPath()) {
+    const QDir configDir = QFileInfo(m_configPath).dir();
     if (!configDir.exists()) {
         if (configDir.mkpath("."))
             Log::d(CLASS_NAME, "Successfully created config directory");
@@ -18,7 +36,6 @@ AppOptions::AppOptions(QObject *parent) : QObject(parent) {
             Log::e(CLASS_NAME, "Failed to create config directory");
     } else
         Log::d(CLASS_NAME, "Config directory already exists");
-    m_configPath = configDir.absoluteFilePath(fileName);
     QJsonObject obj;
     if (QFile::exists(m_configPath))
         if (JsonUtils::load(m_configPath, obj)) {

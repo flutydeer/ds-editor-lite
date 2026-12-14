@@ -2,7 +2,10 @@
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
+#include "Bootstrap/AppEnvironment.h"
+#include "Bootstrap/StartupArguments.h"
 #include "Model/AppOptions/AppOptions.h"
+#include "Model/AppOptions/Options/GraphicsBackend.h"
 #include "UI/Dialogs/Base/RestartDialog.h"
 #include "UI/Dialogs/Options/AppOptionsDialog.h"
 #include <lite/GUI/Theme/ThemeIds.h>
@@ -18,10 +21,18 @@ AppearancePage::AppearancePage(AppOptionsDialog *host)
 
 OptionValues AppearancePage::values() const {
     const auto *value = appOptions->appearance();
+    const auto &active = GraphicsBackends::choiceFor(AppEnvironment::graphicsBackend(*m_host));
+    const auto help = StartupArguments::parseApplicationArguments().graphicsBackend
+                          ? tr("Using %1. Start without --graphics-backend to use this setting.")
+                      : AppEnvironment::hasGraphicsBackendEnvironment()
+                          ? tr("Using %1. Qt environment variables override this setting.")
+                          : tr("Using %1. Restart to apply changes.");
     return {
         {Key::Theme, value->themeId},
         {Key::Font, m_fontFamilies.contains(value->uiFontFamily) ? value->uiFontFamily : QString()},
         {Key::NativeFrame, value->useNativeFrame},
+        {Key::GraphicsBackend, GraphicsBackends::id(value->graphicsBackend)},
+        {Key::GraphicsBackendHelp, help.arg(tr(active.label))},
         {Key::Animation, value->animationEnabled},
         {Key::Duration, QLocale().toString(value->animationTimeScale)},
         {Key::Ghost, value->showGhostNotes},
@@ -39,9 +50,13 @@ OptionValues AppearancePage::choices() const {
     fonts.reserve(m_fontFamilies.size() + 1);
     for (const auto &family : m_fontFamilies)
         fonts.append(choice(family, family));
+    QVariantList backends;
+    for (const auto &backend : GraphicsBackends::choices)
+        backends.append(choice(tr(backend.label), backend.id.toString()));
     return {
         {Key::Theme, themes},
-        {Key::Font, fonts}
+        {Key::Font, fonts},
+        {Key::GraphicsBackend, backends}
     };
 }
 
@@ -72,7 +87,12 @@ bool AppearancePage::commit(Setting::Key key, const QVariant &value) {
         settings.uiFontFamily = value.toString();
     else if (key == Key::NativeFrame)
         settings.useNativeFrame = value.toBool();
-    else if (key == Key::Animation)
+    else if (key == Key::GraphicsBackend) {
+        const auto backend = GraphicsBackends::fromId(value.toString());
+        if (!backend)
+            return fail(tr("Unsupported graphics backend."));
+        settings.graphicsBackend = *backend;
+    } else if (key == Key::Animation)
         settings.animationEnabled = value.toBool();
     else if (key == Key::Duration) {
         bool valid = false;
@@ -100,8 +120,11 @@ bool AppearancePage::commit(Setting::Key key, const QVariant &value) {
                          result.getError().message, false);
         return false;
     }
-    if (key == Key::NativeFrame &&
-        settings.useNativeFrame != snapshot.get().appearance.useNativeFrame) {
+    const auto &previous = snapshot.get().appearance;
+    if (settings.useNativeFrame != previous.useNativeFrame ||
+        (settings.graphicsBackend != previous.graphicsBackend &&
+         !StartupArguments::parseApplicationArguments().graphicsBackend &&
+         !AppEnvironment::hasGraphicsBackendEnvironment())) {
         RestartDialog::showPrompt(tr("The settings will take effect after restarting the "
                                      "app. Do you want to restart now?"), m_host);
     }

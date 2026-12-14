@@ -45,9 +45,10 @@ void PreferencesTests::appearanceNativeFrameOverride() {
     QCOMPARE(option.value().value(QStringLiteral("useNativeFrame")).toBool(), savedFrame);
 }
 
-void PreferencesTests::appearanceTimecodeFormatAndTimeLane() {
+void PreferencesTests::appearancePreferencesRoundTrip() {
     // Defaults keep the pre-existing readout and hide the seconds time axis.
     AppearanceOption defaults;
+    QCOMPARE(defaults.graphicsBackend, AppOptionsGlobal::GraphicsBackend::Automatic);
     QCOMPARE(defaults.timecodeFormat, AppearanceOption::TimecodeFormat::BarBeatTick);
     QVERIFY(!defaults.showTimeLane);
     const auto savedDefaults = defaults.value();
@@ -56,14 +57,18 @@ void PreferencesTests::appearanceTimecodeFormatAndTimeLane() {
     QVERIFY(!savedDefaults.value(QStringLiteral("showTimeLane")).toBool());
 
     AppearanceOption loaded;
-    loaded.load(QJsonObject{{QStringLiteral("timecodeFormat"), QStringLiteral("both")},
+    loaded.load(QJsonObject{{QStringLiteral("graphicsBackend"), QStringLiteral("software")},
+                            {QStringLiteral("timecodeFormat"), QStringLiteral("both")},
                             {QStringLiteral("showTimeLane"), true}});
+    QCOMPARE(loaded.graphicsBackend, AppOptionsGlobal::GraphicsBackend::Software);
     QCOMPARE(loaded.timecodeFormat, AppearanceOption::TimecodeFormat::Both);
     QVERIFY(loaded.showTimeLane);
 
     // An unknown id falls back to the default instead of being written back.
     AppearanceOption unknown;
-    unknown.load(QJsonObject{{QStringLiteral("timecodeFormat"), QStringLiteral("frames")}});
+    unknown.load(QJsonObject{{QStringLiteral("graphicsBackend"), QStringLiteral("not-supported")},
+                             {QStringLiteral("timecodeFormat"), QStringLiteral("frames")}});
+    QCOMPARE(unknown.graphicsBackend, AppOptionsGlobal::GraphicsBackend::Automatic);
     QCOMPARE(unknown.timecodeFormat, AppearanceOption::TimecodeFormat::BarBeatTick);
     QCOMPARE(unknown.value().value(QStringLiteral("timecodeFormat")).toString(),
              QStringLiteral("barBeatTick"));

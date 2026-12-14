@@ -42,6 +42,8 @@ namespace Automation {
 
     struct AppearanceSettingsDto {
         bool useNativeFrame = false;
+        AppOptionsGlobal::GraphicsBackend graphicsBackend =
+            AppOptionsGlobal::GraphicsBackend::Automatic;
         bool animationEnabled = true;
         double animationTimeScale = 1.0;
         QString themeId;

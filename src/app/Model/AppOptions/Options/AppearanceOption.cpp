@@ -1,8 +1,11 @@
 #include "AppearanceOption.h"
+#include "GraphicsBackend.h"
 
 void AppearanceOption::load(const QJsonObject &object) {
     if (object.contains(useNativeFrameKey))
         useNativeFrame = object.value(useNativeFrameKey).toBool();
+    graphicsBackend = GraphicsBackends::fromId(object.value(graphicsBackendKey).toString())
+                          .value_or(AppOptionsGlobal::GraphicsBackend::Automatic);
     // Animation defaults to enabled; accept only a real bool so that legacy
     // string values ("full"/"decreased"/"none") never disable animations.
     if (object.value(animationEnabledKey).isBool())
@@ -36,6 +39,7 @@ void AppearanceOption::load(const QJsonObject &object) {
 
 void AppearanceOption::save(QJsonObject &object) {
     object.insert(useNativeFrameKey, useNativeFrame);
+    object.insert(graphicsBackendKey, GraphicsBackends::id(graphicsBackend));
     object.insert(animationEnabledKey, animationEnabled);
     object.insert(animationTimeScaleKey, animationTimeScale);
     object.insert(themeIdKey, themeId);

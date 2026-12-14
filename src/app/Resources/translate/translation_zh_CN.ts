@@ -103,6 +103,34 @@
 <context>
     <name>AppearancePage</name>
     <message>
+        <source>Graphics rendering backend</source>
+        <translation>图形渲染后端</translation>
+    </message>
+    <message>
+        <source>Automatic</source>
+        <translation>自动</translation>
+    </message>
+    <message>
+        <source>Software</source>
+        <translation>软件渲染</translation>
+    </message>
+    <message>
+        <source>Using %1. Restart to apply changes.</source>
+        <translation>当前使用 %1。更改后需要重启以生效。</translation>
+    </message>
+    <message>
+        <source>Using %1. Start without --graphics-backend to use this setting.</source>
+        <translation>当前使用 %1。下次启动时移除 --graphics-backend 参数即可使用此设置。</translation>
+    </message>
+    <message>
+        <source>Using %1. Qt environment variables override this setting.</source>
+        <translation>当前使用 %1。Qt 环境变量优先于此设置。</translation>
+    </message>
+    <message>
+        <source>Unsupported graphics backend.</source>
+        <translation>不支持此图形渲染后端。</translation>
+    </message>
+    <message>
         <source>Enter a valid duration scale.</source>
         <translation>请输入有效的时长倍率。</translation>
     </message>

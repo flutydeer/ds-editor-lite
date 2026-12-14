@@ -1,6 +1,7 @@
 #ifndef APPEARANCEOPTION_H
 #define APPEARANCEOPTION_H
 
+#include "Global/AppOptionsGlobal.h"
 #include "Model/AppOptions/IOption.h"
 
 #include <optional>
@@ -21,6 +22,8 @@ public:
 #else
     bool useNativeFrame = false;
 #endif
+    AppOptionsGlobal::GraphicsBackend graphicsBackend =
+        AppOptionsGlobal::GraphicsBackend::Automatic;
     // Runtime-only override for screenshot capture. Serialization keeps useNativeFrame.
     std::optional<bool> nativeFrameOverride;
     [[nodiscard]] bool effectiveUseNativeFrame() const {
@@ -61,6 +64,7 @@ protected:
 
 private:
     const QString useNativeFrameKey = "useNativeFrame";
+    const QString graphicsBackendKey = "graphicsBackend";
     const QString animationEnabledKey = "animationEnabled";
     const QString animationTimeScaleKey = "animationTimeScale";
     const QString themeIdKey = "themeId";

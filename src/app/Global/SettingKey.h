@@ -9,7 +9,8 @@ namespace Setting {
         UiLanguage, ProjectWindow, SingingLanguage, Lyric, FingerDraw, AutoRecovery,
         PackagePaths, GameDirectory, PitchModelPath, LibreSvipPath,
 
-        Theme, Font, NativeFrame, Animation, Duration, Ghost, Time, Tempo, Meter,
+        Theme, Font, NativeFrame, GraphicsBackend, GraphicsBackendHelp,
+        Animation, Duration, Ghost, Time, Tempo, Meter,
 
         Driver, Device, Buffer, Rate, HotPlug, Gain, Pan, Playhead, ReadAhead,
         CanSelectDevice, CanSelectBuffer, CanSelectRate, CanTest, HasControlPanel,

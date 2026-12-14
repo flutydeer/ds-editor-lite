@@ -18,6 +18,7 @@
 #include "Bootstrap/StartupDialog.h"
 #include "Bootstrap/WindowPlacement.h"
 #include "Model/AppOptions/AppOptions.h"
+#include "Model/AppOptions/Options/GraphicsBackend.h"
 #include <lite/PackageManager/PackageManager.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Theme/ThemeIds.h>
@@ -65,6 +66,7 @@ int main(int argc, char *argv[]) {
     const auto &startupPaths = parsedArguments.projectFilePaths;
     const auto nonInteractiveBootstrapErrors =
         hostMode == AppHostMode::Headless || !parsedArguments.automation.isEmpty() ||
+        parsedArguments.graphicsBackend.has_value() ||
         (hostMode == AppHostMode::Gui &&
          QApplication::platformName().compare(QStringLiteral("offscreen"), Qt::CaseInsensitive) ==
              0) ||
@@ -100,8 +102,17 @@ int main(int argc, char *argv[]) {
             SingleInstanceIdentity::normalizeDataDirectory({}), hostMode);
         return controller.run(startupRequest, options);
     };
-    switch (coordinator.start()) {
+    const auto startResult = coordinator.start();
+    if (startResult != SingleInstanceCoordinator::StartResult::Primary &&
+        !nonInteractiveBootstrapErrors)
+        AppEnvironment::configureGraphicsBackend(AppOptions::savedGraphicsBackend(), std::nullopt);
+    switch (startResult) {
         case SingleInstanceCoordinator::StartResult::Secondary: {
+            if (parsedArguments.graphicsBackend) {
+                reportBootstrapError(QStringLiteral(
+                    "Close the running editor before using --graphics-backend."));
+                return EXIT_FAILURE;
+            }
             if (!parsedArguments.automation.isEmpty()) {
                 reportBootstrapError(QStringLiteral(
                     "Automation command-line options cannot be applied while another editor "
@@ -195,6 +206,10 @@ int main(int argc, char *argv[]) {
     {
         // AppOptions must be constructed (and the UI language applied) before AppContext.
         auto options = std::make_unique<AppOptions>();
+        if (hostMode == AppHostMode::Gui &&
+            startResult == SingleInstanceCoordinator::StartResult::Primary)
+            AppEnvironment::configureGraphicsBackend(options->appearance()->graphicsBackend,
+                                                      parsedArguments.graphicsBackend);
         // The CI screenshot harness forces the frame mode for its own run only.
         // It never persists, so a capture run cannot change a user's settings.
         if (!qEnvironmentVariable("LITE_CHROME_CAPTURE").trimmed().isEmpty()) {
@@ -295,6 +310,10 @@ int main(int argc, char *argv[]) {
                 QApplication::setQuitOnLastWindowClosed(false);
             auto &first = windows.createDocument();
             auto &w = *first.window;
+            QObject::connect(&w, &QQuickWindow::sceneGraphInitialized, &w, [&w] {
+                qInfo().noquote() << "[startup] graphics backend:"
+                                  << GraphicsBackends::id(AppEnvironment::graphicsBackend(w));
+            });
             windows.configureAutomation(hostServices);
             if (!startupPaths.isEmpty())
                 windows.open(startupPaths, &first);

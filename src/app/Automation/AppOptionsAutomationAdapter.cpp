@@ -74,6 +74,7 @@ namespace Automation {
             const auto *value = options->appearance();
             return {
                 .useNativeFrame = value->useNativeFrame,
+                .graphicsBackend = value->graphicsBackend,
                 .animationEnabled = value->animationEnabled,
                 .animationTimeScale = value->animationTimeScale,
                 .themeId = value->themeId,
@@ -95,6 +96,7 @@ namespace Automation {
         void restoreAppearance(AppOptions *options, const AppearanceSettingsDto &value) {
             auto *target = options->appearance();
             target->useNativeFrame = value.useNativeFrame;
+            target->graphicsBackend = value.graphicsBackend;
             target->animationEnabled = value.animationEnabled;
             target->animationTimeScale = value.animationTimeScale;
             target->themeId = value.themeId;

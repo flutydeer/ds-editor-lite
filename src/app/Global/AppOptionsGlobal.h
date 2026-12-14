@@ -3,6 +3,15 @@
 
 namespace AppOptionsGlobal {
     enum class ProjectWindowMode { Ask, CurrentWindow, NewWindow };
+    enum class GraphicsBackend {
+        Automatic,
+        Direct3D11,
+        Direct3D12,
+        Metal,
+        OpenGL,
+        Vulkan,
+        Software
+    };
 
     inline constexpr int defaultRecoveryRetentionDays = 30;
 

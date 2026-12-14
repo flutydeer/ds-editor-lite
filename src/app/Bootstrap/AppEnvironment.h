@@ -2,6 +2,11 @@
 #define APPENVIRONMENT_H
 
 #include "AppHostMode.h"
+#include "Global/AppOptionsGlobal.h"
+
+#include <optional>
+
+class QQuickWindow;
 
 // Application-wide Qt environment setup split around QCoreApplication construction.
 namespace AppEnvironment {
@@ -12,6 +17,12 @@ namespace AppEnvironment {
 
     // Configure native windows before constructing a GUI application.
     void configureGuiPlatform();
+
+    // Qt Quick selects one API for the process when the first Quick window is constructed.
+    void configureGraphicsBackend(AppOptionsGlobal::GraphicsBackend preference,
+                                  std::optional<AppOptionsGlobal::GraphicsBackend> commandLine);
+    bool hasGraphicsBackendEnvironment();
+    AppOptionsGlobal::GraphicsBackend graphicsBackend(const QQuickWindow &window);
 
 #ifdef Q_OS_WIN
     void installWindowsGraphicsCleanup();

@@ -1,5 +1,6 @@
 #include "AppEnvironment.h"
 
+#include "Model/AppOptions/Options/GraphicsBackend.h"
 #include "Utils/ApplicationLocale.h"
 #include "Utils/FontManager.h"
 #include <lite/ProductMetadata.h>
@@ -8,14 +9,74 @@
 
 #include <QApplication>
 #include <QCoreApplication>
+#include <QQuickWindow>
 #include <QResource>
 #include <QStyleFactory>
+#include <private/qguiapplication_p.h>
+#include <qpa/qplatformintegration.h>
 
 static void initializeResources() {
     Q_INIT_RESOURCE(lite_res);
 }
 
 namespace AppEnvironment {
+
+    using AppOptionsGlobal::GraphicsBackend;
+
+    static QSGRendererInterface::GraphicsApi graphicsApi(GraphicsBackend backend) {
+        switch (backend) {
+            case GraphicsBackend::Direct3D11: return QSGRendererInterface::Direct3D11;
+            case GraphicsBackend::Direct3D12: return QSGRendererInterface::Direct3D12;
+            case GraphicsBackend::Metal: return QSGRendererInterface::Metal;
+            case GraphicsBackend::OpenGL: return QSGRendererInterface::OpenGL;
+            case GraphicsBackend::Vulkan: return QSGRendererInterface::Vulkan;
+            case GraphicsBackend::Software: return QSGRendererInterface::Software;
+            case GraphicsBackend::Automatic: return QSGRendererInterface::Unknown;
+        }
+        Q_UNREACHABLE();
+    }
+
+    GraphicsBackend graphicsBackend(const QQuickWindow &window) {
+        const auto api = window.rendererInterface()->graphicsApi();
+        for (const auto &choice : GraphicsBackends::choices)
+            if (graphicsApi(choice.backend) == api)
+                return choice.backend;
+        return GraphicsBackend::Automatic;
+    }
+
+    static QString sceneGraphOverride() {
+        const auto device = qEnvironmentVariable("QMLSCENE_DEVICE");
+        return device.isEmpty() ? qEnvironmentVariable("QT_QUICK_BACKEND") : device;
+    }
+
+    bool hasGraphicsBackendEnvironment() {
+        return !sceneGraphOverride().isEmpty() || !qEnvironmentVariableIsEmpty("QSG_RHI_BACKEND");
+    }
+
+    void configureGraphicsBackend(GraphicsBackend preference,
+                                  std::optional<GraphicsBackend> commandLine) {
+        auto backend = commandLine.value_or(
+            hasGraphicsBackendEnvironment() ? GraphicsBackend::Automatic : preference);
+        if (backend != GraphicsBackend::Automatic) {
+            if (backend != GraphicsBackend::Software) {
+                // Forcing the default adaptation bypasses Qt's platform capability check.
+                if (!QGuiApplicationPrivate::platformIntegration()->hasCapability(
+                        QPlatformIntegration::RhiBasedRendering))
+                    backend = GraphicsBackend::Software;
+                else if (!sceneGraphOverride().isEmpty())
+                    QQuickWindow::setSceneGraphBackend(QStringLiteral("rhi"));
+            }
+            QQuickWindow::setGraphicsApi(graphicsApi(backend));
+        }
+#ifdef Q_OS_WIN
+        // Software windows rely on a timer for update requests. Its idle delay can
+        // consume a full frame when Windows coarsens the process timer resolution.
+        if (!qEnvironmentVariableIsSet("QT_QPA_UPDATE_IDLE_TIME") &&
+            (backend == GraphicsBackend::Software ||
+             (backend == GraphicsBackend::Automatic && sceneGraphOverride() == "software")))
+            qputenv("QT_QPA_UPDATE_IDLE_TIME", "0");
+#endif
+    }
 
     void preInit(const AppHostMode hostMode) {
         initializeResources();
@@ -31,13 +92,6 @@ namespace AppEnvironment {
     void configureGuiPlatform() {
 #ifdef Q_OS_MACOS
         installMacReopenDelegate();
-#endif
-#ifdef Q_OS_WIN
-        // Software windows rely on a timer for update requests. Its idle delay can
-        // consume a full frame when Windows coarsens the process timer resolution.
-        if (!qEnvironmentVariableIsSet("QT_QPA_UPDATE_IDLE_TIME") &&
-            qEnvironmentVariable("QT_QUICK_BACKEND") == QStringLiteral("software"))
-            qputenv("QT_QPA_UPDATE_IDLE_TIME", "0");
 #endif
         qputenv("QT_ENABLE_HIGHDPI_SCALING", "1");
         QGuiApplication::setHighDpiScaleFactorRoundingPolicy(

@@ -31,6 +31,14 @@ void BootstrapTests::invalidArguments_data() {
         << QStringList{"--control-port=1", "--control-port=2"} << int(Error::ConflictingOptions);
     QTest::newRow("conflicting-level") << QStringList{"--control-level=l1", "--control-level=l2"}
                                        << int(Error::ConflictingOptions);
+    QTest::newRow("unknown-graphics-backend")
+        << QStringList{"--graphics-backend=invalid"} << int(Error::InvalidValue);
+    QTest::newRow("conflicting-graphics-backends")
+        << QStringList{"--graphics-backend", "software", "--graphics-backend=auto"}
+        << int(Error::ConflictingOptions);
+    QTest::newRow("headless-graphics-backend")
+        << QStringList{"--graphics-backend=software", "--headless"}
+        << int(Error::ConflictingOptions);
     QTest::newRow("unknown-option") << QStringList{"--unknown"} << int(Error::UnknownOption);
 }
 
@@ -71,6 +79,12 @@ void BootstrapTests::flagsDoNotBecomeProjectPaths() {
     QCOMPARE(parsed.automation.rpcEnabled, std::optional(true));
     QCOMPARE(parsed.automation.controlLevel, std::optional(AutomationOption::ControlLevel::Custom));
     QCOMPARE(parsed.projectFilePaths, QStringList{directory.filePath("song.dspx")});
+
+    const auto gui = StartupArguments::parseArguments(
+        {"--graphics-backend", "software", "song.dspx"}, directory.path());
+    QVERIFY(gui.isValid());
+    QCOMPARE(gui.graphicsBackend, std::optional(AppOptionsGlobal::GraphicsBackend::Software));
+    QCOMPARE(gui.projectFilePaths, parsed.projectFilePaths);
 }
 
 void BootstrapTests::delimiterAndPreparseAgree() {
