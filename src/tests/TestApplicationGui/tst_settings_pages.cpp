@@ -11,6 +11,7 @@
 #include "Bootstrap/AppEnvironment.h"
 #include "Bootstrap/SingleInstanceCoordinator.h"
 #include "Model/AppOptions/AppOptions.h"
+#include "Model/AppOptions/Options/GraphicsBackend.h"
 #include "Model/AppStatus/AppStatus.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
 #include "UI/Dialogs/Options/AppOptionsDialog.h"
@@ -706,6 +707,7 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
     const auto explicitThemeSettings = runtime.settings().getSettings();
     QVERIFY(explicitThemeSettings);
     const auto original = explicitThemeSettings.get().appearance;
+    const bool backendOverridden = AppEnvironment::hasGraphicsBackendEnvironment();
     const bool enabled = !original.animationEnabled;
     const double scale = original.animationTimeScale == 1.75 ? 0.75 : 1.75;
     QString fontFamily;
@@ -807,10 +809,13 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
         auto *backend = TestSupport::settingsItem(panel.bodyItem(),
                                                   QStringLiteral("appearanceGraphicsBackend"));
         QVERIFY(backend);
-        TestSupport::chooseSetting(panel, backend,
-                                   TestSupport::settingIndex(backend, QStringLiteral("software")));
-        if (!AppEnvironment::hasGraphicsBackendEnvironment())
+        if (backendOverridden) {
+            QVERIFY(!backend->isEnabled());
+        } else {
+            TestSupport::chooseSetting(
+                panel, backend, TestSupport::settingIndex(backend, QStringLiteral("software")));
             deferRestart(panel);
+        }
         if (QTest::currentTestFailed())
             return;
         auto *animation = TestSupport::settingsItem(panel.bodyItem(),
@@ -883,7 +888,8 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
                  ThemeIds::lightThemePreferenceId());
         QCOMPARE(appearance.value(QStringLiteral("uiFontFamily")).toString(), fontFamily);
         QCOMPARE(appearance.value(QStringLiteral("graphicsBackend")).toString(),
-                 QStringLiteral("software"));
+                 backendOverridden ? GraphicsBackends::id(original.graphicsBackend)
+                                   : QStringLiteral("software"));
 
         // The seconds-axis lane switch owns the same option the track-editor lane
         // menu writes, so toggling it here must persist immediately.
@@ -911,7 +917,9 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
     auto *backend =
         TestSupport::settingsItem(reopened.bodyItem(), QStringLiteral("appearanceGraphicsBackend"));
     QVERIFY(backend);
-    QCOMPARE(backend->property("selectedValue").toString(), QStringLiteral("software"));
+    QCOMPARE(backend->property("selectedValue").toString(),
+             backendOverridden ? GraphicsBackends::id(AppEnvironment::graphicsBackend(reopened))
+                               : QStringLiteral("software"));
     auto *animation = TestSupport::settingsItem(reopened.bodyItem(),
                                                 QStringLiteral("appearanceAnimationEnabled"));
     auto *duration = TestSupport::settingsItem(reopened.bodyItem(),

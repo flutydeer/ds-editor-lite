@@ -119,12 +119,12 @@
         <translation>当前使用 %1。更改后需要重启以生效。</translation>
     </message>
     <message>
-        <source>Using %1. Start without --graphics-backend to use this setting.</source>
-        <translation>当前使用 %1。下次启动时移除 --graphics-backend 参数即可使用此设置。</translation>
+        <source>Using %1. Locked by --graphics-backend.</source>
+        <translation>当前使用 %1。此设置已由命令行参数 --graphics-backend 锁定。</translation>
     </message>
     <message>
-        <source>Using %1. Qt environment variables override this setting.</source>
-        <translation>当前使用 %1。Qt 环境变量优先于此设置。</translation>
+        <source>Using %1. Locked by Qt environment variables.</source>
+        <translation>当前使用 %1。此设置已由 Qt 环境变量锁定。</translation>
     </message>
     <message>
         <source>Unsupported graphics backend.</source>

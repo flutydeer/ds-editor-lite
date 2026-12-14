@@ -15,7 +15,8 @@ OptionsForm {
             {name: "appearanceNativeFrame", key: Setting.NativeFrame, kind: OptionsForm.Toggle, label: qsTranslate("AppearancePage", "Use native frame"),
              help: qsTranslate("AppearancePage", "App needs a restart to take effect")},
             {name: "appearanceGraphicsBackend", key: Setting.GraphicsBackend, kind: OptionsForm.Choice, label: qsTranslate("AppearancePage", "Graphics rendering backend"),
-             help: () => form.settingValues.get(Setting.GraphicsBackendHelp)}
+             help: () => form.settingValues.get(Setting.GraphicsBackendHelp),
+             enableWhen: () => form.settingValues.get(Setting.GraphicsBackendEditable)}
         ]},
         {title: qsTranslate("AppearancePage", "Animation"), rows: [
             {name: "appearanceAnimationEnabled", key: Setting.Animation, kind: OptionsForm.Toggle, label: qsTranslate("AppearancePage", "Enable animations")},
