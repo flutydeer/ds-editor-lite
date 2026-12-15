@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
+import QtQml.Models
 import DsEditor.Theme
 
 Basic.ComboBox {
@@ -19,6 +20,25 @@ Basic.ComboBox {
     topPadding: 0
     bottomPadding: 0
     Keys.forwardTo: [navigation]
+    // The popup lives outside the clipped page. Only scrolling an ancestor dismisses it.
+    Instantiator {
+        model: {
+            const views = []
+            if (choice.popup?.opened) {
+                for (let item = choice.parent; item; item = item.parent) {
+                    if (item instanceof Flickable)
+                        views.push(item)
+                }
+            }
+            return views
+        }
+        delegate: Connections {
+            required property Flickable modelData
+            target: modelData
+            function onContentXChanged() { choice.popup.close() }
+            function onContentYChanged() { choice.popup.close() }
+        }
+    }
     ChoiceNavigation {
         id: navigation
         popupVisible: choice.popup?.visible ?? false

@@ -1,6 +1,7 @@
 #include "tst_application_gui.h"
 #include "../TestSupport/OptionsPanelFixture.h"
 #include "../TestSupport/FileWriteBlocker.h"
+#include "../TestSupport/GuiAppFixture.h"
 #include "../TestSupport/QuickItems.h"
 #include "../TestSupport/WindowDialogs.h"
 
@@ -334,22 +335,25 @@ namespace {
             auto *lastPath =
                 TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("generalLibreSvipPath"));
             QVERIFY(lastPath);
-            auto *theme = ThemeManager::instance();
             const auto pathBounds = [&] { return lastPath->mapRectToScene(lastPath->boundingRect()); };
-            const auto restoreAnimation = qScopeGuard([theme] {
-                const auto *appearance = appOptions->appearance();
-                theme->setAnimationSettings(appearance->animationEnabled, appearance->animationTimeScale);
-            });
-            theme->setAnimationSettings(true, 1.0);
+            const auto animations = TestSupport::enableAnimationsForScope();
             panel.resize(900, 600);
             QTRY_VERIFY(viewport->mapToScene({0, viewport->height()}).y() <= panel.height());
             QTRY_VERIFY(pathBounds().top() > visibleViewport().bottom());
             QCOMPARE(offset(), 0.0);
+            auto *language =
+                TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("generalUiLanguage"));
+            QVERIFY(language);
+            TestSupport::clickSetting(panel, language);
+            auto *popup = language->property("popup").value<QObject *>();
+            QVERIFY(popup);
+            QTRY_VERIFY(popup->property("opened").toBool());
             const auto position = viewport->mapToScene({8, 80}).toPoint();
             QWheelEvent burst(position, panel.mapToGlobal(position), {}, {0, -360},
                               Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
             QCoreApplication::sendEvent(&panel, &burst);
             QTRY_VERIFY(visibleViewport().contains(pathBounds()));
+            QVERIFY(!popup->property("visible").toBool());
         }
 
         void verifySelection() const {

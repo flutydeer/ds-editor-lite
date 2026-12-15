@@ -14,6 +14,7 @@
 #include <TalcsDevice/AudioDevice.h>
 
 #include <QApplication>
+#include <QScopeGuard>
 #include <QScreen>
 #include <QWindow>
 #include <QTemporaryDir>
@@ -23,6 +24,16 @@
 #include <memory>
 
 namespace TestSupport {
+    [[nodiscard]] inline auto enableAnimationsForScope() {
+        auto *theme = ThemeManager::instance();
+        theme->setAnimationSettings(true, 1.0);
+        return qScopeGuard([theme] {
+            const auto *appearance = appOptions->appearance();
+            theme->setAnimationSettings(appearance->animationEnabled,
+                                        appearance->animationTimeScale);
+        });
+    }
+
     inline void placeWindowOnScreen(QWindow &window, const QSize &preferredSize) {
         const auto available = window.screen()->availableGeometry().adjusted(40, 40, -40, -40);
         window.resize(preferredSize.boundedTo(available.size()));
