@@ -31,7 +31,7 @@ FocusScope {
         id: choice
         required property string hint
         hoverEnabled: true
-        spacing: modes.compact ? root.rowSpacing / 2 : root.rowSpacing
+        spacing: modes.labelGap
         padding: 0
         readonly property int contentSpan: indicator.width + Math.ceil(implicitContentWidth)
         leftPadding: indicator.width + spacing
@@ -102,8 +102,11 @@ FocusScope {
             Layout.fillWidth: true
             spacing: root.rowSpacing
             // Tighten the label gaps first, then wrap whole options.
-            readonly property bool compact: width < start.contentSpan + exact.contentSpan + part.contentSpan
-                                                     + 2 * spacing + 3 * root.rowSpacing
+            readonly property int labelGap: {
+                const content = start.contentSpan + exact.contentSpan + part.contentSpan
+                const gap = Math.floor((width - content - 2 * spacing) / 3)
+                return gap >= 2 ? Math.min(gap, root.rowSpacing) : root.rowSpacing
+            }
             Choice {
                 id: start
                 checked: true
