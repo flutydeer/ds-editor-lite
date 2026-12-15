@@ -30,7 +30,7 @@ PixelAlignedRect {
             return
         tracks.currentRow = index
         rows.positionViewAtIndex(index, ListView.Contain)
-        tracks.scrollOffset = rows.contentY
+        tracks.scrollOffset = rows.contentY - rows.modelScrollOrigin()
     }
     RowNavigation {
         id: navigation
@@ -99,7 +99,8 @@ PixelAlignedRect {
         onContentYChanged: if (dragging || flicking)
             sidebar.tracks.scrollOffset = contentY - modelScrollOrigin()
         onContentHeightChanged: Qt.callLater(alignScroll)
-        onOriginYChanged: Qt.callLater(alignScroll)
+        // ListView can move its origin during layout. Compensate before this frame is drawn.
+        onOriginYChanged: alignScroll()
         onMovementEnded: alignScroll()
         Connections {
             target: sidebar.tracks

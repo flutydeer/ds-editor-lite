@@ -580,6 +580,15 @@ void ApplicationGuiTests::trackHeaderAndInfoLaneWheelsKeepTheCanvasAligned() {
         QTRY_VERIFY(qFuzzyCompare(canvas->scaleY(), beforeScale.verticalScale));
         QVERIFY(aligned());
 
+        auto *sidebar = headers->rootObject();
+        sidebar->forceActiveFocus(Qt::OtherFocusReason);
+        QTest::keyClick(&editor, Qt::Key_Home);
+        QTRY_VERIFY(headers->rowRect(0).top() == 0 && aligned());
+        QTest::keyClick(&editor, Qt::Key_End);
+        const int lastRow = headers->trackCount() - 1;
+        QTRY_VERIFY(headers->currentRow() == lastRow && aligned() &&
+                    headers->rowRect(lastRow).bottom() <= sidebar->height());
+
         auto &arrangement = editor.editor();
         const auto viewport = arrangement.viewState();
         const auto canvasWidth = canvas->width();

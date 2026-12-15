@@ -126,8 +126,9 @@ void TrackListModel::setRowHeight(qreal height) {
         return;
     finishEditing();
     m_rowHeight = height;
-    syncScrollOffset(m_scrollOffset);
+    // The view needs the new delegate heights before it can map the clamped offset.
     emit rowHeightChanged();
+    syncScrollOffset(m_scrollOffset);
 }
 
 qreal TrackListModel::scrollOffset() const {
