@@ -106,7 +106,11 @@ bool PianoRollEditorView::regionVisible(const EditorViewGlobal::Region region) c
     return false;
 }
 
-void PianoRollEditorView::setDataContext(SingingClip *clip) const {
+void PianoRollEditorView::setDataContext(SingingClip *clip) {
+    if (m_hasClip != (clip != nullptr)) {
+        m_hasClip = clip != nullptr;
+        emit hasClipChanged();
+    }
     m_pianoRollView->setDataContext(clip);
     m_paramEditorView->setDataContext(clip);
 

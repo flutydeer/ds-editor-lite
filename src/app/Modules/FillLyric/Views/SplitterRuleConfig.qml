@@ -13,12 +13,9 @@ Ui.LyricRuleConfig {
     testText: qsTranslate("FillLyric::SplitterConfigTab", "Test >>")
     testTip: qsTranslate("FillLyric::SplitterConfigTab", "Jump to Test tab to preview split/tag results")
 
-    component Caption: Ui.ScreenLabel {
+    component Caption: Ui.ThemedLabel {
         Layout.preferredWidth: implicitWidth
         Layout.preferredHeight: implicitHeight
-        originRoot: page
-        rootOrigin: page.rootOrigin
-        backgroundColor: Theme.surfaceWindow
         font: page.controlFont
         color: Theme.textPrimary
     }
@@ -41,9 +38,6 @@ Ui.LyricRuleConfig {
                 objectName: "splitterRuleName"
                 Layout.fillWidth: true
                 Accessible.name: nameCaption.text
-                originRoot: page
-                rootOrigin: page.rootOrigin
-                underlyingColor: Theme.surfaceWindow
                 font: page.controlFont
                 text: page.editor.ruleTitle
                 onTextEdited: page.editor.setRuleName(text)
@@ -59,8 +53,6 @@ Ui.LyricRuleConfig {
         Ui.RuleTextArea {
             Layout.fillWidth: true
             Layout.fillHeight: true
-            originRoot: page
-            rootOrigin: page.rootOrigin
             controlFont: page.controlFont
             editorName: "splitterRulePatterns"
             accessibleName: patternCaption.text
@@ -72,7 +64,7 @@ Ui.LyricRuleConfig {
             Layout.fillWidth: true
             font.pointSize: 9
             color: Theme.statusInfo
-            wrap: true
+            wrapMode: Text.WordWrap
             text: page.editor.canRemove
                   ? qsTranslate("FillLyric::SplitterDetailPanel",
                                 "Each regex must contain one capture group ().\nMatched and unmatched parts are kept as separate tokens.\nUses RE2 syntax (no backreferences or lookahead).")

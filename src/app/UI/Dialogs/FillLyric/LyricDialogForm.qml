@@ -2,20 +2,17 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import DsEditor.Controls
 import DsEditor.Theme
-import "qrc:/ui/ScreenGeometry.js" as Geometry
 
 Item {
     id: form
     required property QtObject dialog
     required property var tabModel
-    readonly property font controlFont: ScreenControlStyle.controlFont
-    readonly property point rootOrigin: Geometry.sceneOrigin(form)
+    readonly property font controlFont: ControlStyle.controlFont
     required property Item lyricTab
     Component.onCompleted: {
         lyricTab.parent = lyricPane
         lyricTab.anchors.fill = lyricPane
     }
-    readonly property point pageOrigin: Geometry.screenOrigin(pages, form, rootOrigin)
 
     FontMetrics { id: tabMetrics; font: form.controlFont }
     SegmentedTabs {
@@ -27,8 +24,6 @@ Item {
         x: Math.floor((parent.width - width - 2) / 2)
         tabs: form.tabModel
         controlFont: form.controlFont
-        underlyingColor: Theme.surfacePanel
-        windowOrigin: Geometry.screenOrigin(tabs, form, form.rootOrigin)
         onCurrentIndexChanged: form.dialog.currentTab = currentIndex
         Connections {
             target: form.dialog
@@ -36,7 +31,6 @@ Item {
         }
     }
     Item {
-        id: pages
         anchors.top: tabs.bottom
         anchors.bottom: parent.bottom
         width: parent.width
@@ -52,7 +46,6 @@ Item {
             sourceComponent: SplitterRuleConfig {
                 editor: form.dialog.splitterPage
                 controlFont: form.controlFont
-                rootOrigin: form.pageOrigin
             }
         }
         Loader {
@@ -62,7 +55,6 @@ Item {
             sourceComponent: TaggerRuleConfig {
                 editor: form.dialog.taggerPage
                 controlFont: form.controlFont
-                rootOrigin: form.pageOrigin
             }
         }
         Loader {
@@ -72,7 +64,6 @@ Item {
             sourceComponent: LyricRuleTest {
                 editor: form.dialog.testPage
                 controlFont: form.controlFont
-                rootOrigin: form.pageOrigin
             }
         }
     }

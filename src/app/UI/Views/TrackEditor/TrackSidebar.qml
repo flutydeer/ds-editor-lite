@@ -4,19 +4,19 @@ import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import DsEditor.Tracks
 import DsEditor.Controls
-import "ScreenGeometry.js" as Geometry
+import "qrc:/ui/Viewport.js" as Viewport
 
-Item {
+PixelAlignedRect {
     id: sidebar
     implicitWidth: 256
     implicitHeight: 192
     required property TrackListModel tracks
     required property QtObject presentation
-    readonly property font controlFont: ScreenControlStyle.controlFont
+    readonly property font controlFont: ControlStyle.controlFont
     readonly property alias keyboardFocusArea: rows
-    readonly property point windowOrigin: Geometry.sceneOrigin(sidebar)
     property bool hasHostBackdrop: false
     property int narrowHeight: 72
+    color: hasHostBackdrop ? "transparent" : Theme.surfacePanel
     clip: true
     focus: true
 
@@ -55,17 +55,8 @@ Item {
         }
     }
 
-    Rectangle {
-        anchors.fill: parent
-        color: Theme.surfacePanel
-        visible: !sidebar.hasHostBackdrop
-    }
-
     component TrackToggle: ChannelToggle {
         required property TrackControl track
-        alignToScenePixelCenters: true
-        originRoot: sidebar
-        rootOrigin: sidebar.windowOrigin
         font: sidebar.controlFont
         active: track ? (muteButton ? track.muted : track.solo) : false
         onClicked: {
@@ -77,7 +68,6 @@ Item {
     ListView {
         id: rows
         anchors.fill: parent
-        clip: true
         model: sidebar.tracks
         boundsBehavior: Flickable.StopAtBounds
         currentIndex: -1
@@ -121,9 +111,10 @@ Item {
             readonly property color indexColor: track?.indexColor ?? "transparent"
             width: rows.width
             height: Math.round((index + 1) * sidebar.tracks.rowHeight) - Math.round(index * sidebar.tracks.rowHeight)
+            readonly property real bodyHeight: Math.max(0, height
+                - Viewport.aligned(separator.height, Screen.devicePixelRatio))
             readonly property color overlay: index === sidebar.tracks.currentRow ? Theme.selectionInactiveFill
                 : rowHover.hovered ? Theme.editorTrackHover : "transparent"
-            readonly property color fill: Qt.tint(Theme.surfacePanel, overlay)
             readonly property bool narrow: sidebar.tracks.rowHeight < sidebar.narrowHeight
             Accessible.role: Accessible.ListItem
             Accessible.name: (index + 1).toLocaleString(Qt.locale(), "f", 0) + " " + trackName
@@ -134,28 +125,22 @@ Item {
                 gesturePolicy: TapHandler.DragThreshold
                 onTapped: { sidebar.tracks.currentRow = row.index; sidebar.forceActiveFocus(Qt.MouseFocusReason) }
             }
-            ScreenControlShape {
+            ControlSurface {
+                id: badge
                 x: 1
                 width: 24
-                height: Math.max(0, parent.height - 1)
-                originRoot: sidebar
-                rootOrigin: sidebar.windowOrigin
-                radius: 4
-                squareEdges: Qt.RightEdge
+                height: row.bodyHeight
+                alignFill: true
+                topRightRadius: 0
+                bottomRightRadius: 0
                 fill: row.indexColor
             }
-            ScreenLabel {
+            ThemedLabel {
                 objectName: "trackIndex"
-                alignToScenePixelCenters: true
-                x: 1
-                width: 24
-                height: Math.max(0, parent.height - 1)
-                originRoot: sidebar
-                rootOrigin: sidebar.windowOrigin
+                anchors.fill: badge
                 text: (row.index + 1).toLocaleString(Qt.locale(), "f", 0)
                 font: sidebar.controlFont
                 color: row.track?.indexTextColor ?? "transparent"
-                backgroundColor: row.indexColor
                 horizontalAlignment: Qt.AlignHCenter
             }
             Item {
@@ -169,18 +154,14 @@ Item {
                 Accessible.name: row.trackName
                 Accessible.role: Accessible.EditableText
                 Accessible.onPressAction: sidebar.tracks.editName(row.index, sidebar, label)
-                ScreenLabel {
-                    alignToScenePixelCenters: true
+                ThemedLabel {
                     x: 8
                     width: Math.max(0, parent.width - x)
                     height: parent.height
-                    originRoot: sidebar
-                    rootOrigin: sidebar.windowOrigin
                     text: row.trackName
                     font: sidebar.controlFont
                     color: Theme.textPrimary
                     elide: Qt.ElideRight
-                    backgroundColor: row.fill
                 }
                 MouseArea {
                     anchors.fill: parent
@@ -195,7 +176,6 @@ Item {
                 y: 8
                 muteButton: true
                 track: row.track
-                rowFill: row.fill
             }
             TrackToggle {
                 id: solo
@@ -204,7 +184,6 @@ Item {
                 y: 8
                 muteButton: false
                 track: row.track
-                rowFill: row.fill
             }
             Basic.Button {
                 id: singer
@@ -229,25 +208,19 @@ Item {
                 HoverHandler { id: singerHover }
                 onClicked: menus.openSingers(row.track, singer)
                 contentItem: Item {
-                    ScreenLabel {
-                        alignToScenePixelCenters: true
+                    ThemedLabel {
                         x: 8
                         width: Math.max(0, parent.width - 36)
                         height: parent.height
-                        originRoot: sidebar
-                        rootOrigin: sidebar.windowOrigin
                         text: singer.text
                         font: sidebar.controlFont
                         color: singer.enabled ? Theme.textPrimary : Theme.controlForegroundDisabled
-                        backgroundColor: Qt.tint(row.fill, singer.hovered ? Theme.controlFillHover : "transparent")
-                        clipGlyphs: true
+                        clip: true
                     }
-                    ScreenPixmapIcon {
+                    EditorIcon {
                         anchors.right: parent.right
                         width: 28
                         height: parent.height
-                        originRoot: sidebar
-                        rootOrigin: sidebar.windowOrigin
                         glyph: "chevron_down_16_regular"
                         tint: singer.enabled ? Theme.textPrimary : Theme.controlForegroundDisabled
                     }
@@ -257,32 +230,23 @@ Item {
                     radius: 4
                 }
             }
-            LevelMeterItem {
+            LevelMeter {
                 objectName: "trackLevel"
                 anchors.right: parent.right
                 width: 12
-                height: Math.max(0, row.height - 1)
+                height: row.bodyHeight
                 viewModel: row.track?.levels ?? null
                 padding: 0
-                spacing: 1
-                clipIndicatorLength: 6
                 showValueWhenHover: false
-                backgroundColor: Theme.meterTrackBack
                 dimmedColor: "transparent"
-                clippedColor: Theme.meterClipped
-                safeColor: Theme.meterSafe
-                warnColor: Theme.meterWarning
-                criticalColor: Theme.meterCritical
-                currentValueColor: Theme.meterReadout
-                peakHoldColor: Theme.meterPeakHold
                 onClipResetRequested: row.track?.resetClipIndicator()
             }
-            TrackSeparatorItem {
+            PixelAlignedRect {
+                id: separator
                 width: parent.width
                 height: 1
                 y: parent.height - height
-                placement: TrackSeparatorItem.RowBottom
-                rasterOrigin: Geometry.screenOrigin(this, sidebar, sidebar.windowOrigin)
+                edge: Qt.BottomEdge
                 color: Theme.borderSubtle
             }
         }
@@ -290,13 +254,6 @@ Item {
             objectName: "trackAppendSlotView"
             width: rows.width
             height: Math.round(sidebar.tracks.rowHeight)
-            TrackSeparatorItem {
-                width: parent.width
-                height: 1
-                placement: TrackSeparatorItem.AppendTop
-                rasterOrigin: Geometry.screenOrigin(this, sidebar, sidebar.windowOrigin)
-                color: Theme.borderSubtle
-            }
         }
     }
     TrackSidebarGrip {

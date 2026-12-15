@@ -19,7 +19,7 @@ ExportForm {
             id: phaseRow
             width: parent.width
             height: Math.max(phaseLabel.implicitHeight, warningToggle.visible ? warningToggle.height : 0)
-            ScreenLabel {
+            ThemedLabel {
                 id: phaseLabel
                 objectName: "audioExportPhase"
                 anchors.left: parent.left
@@ -29,10 +29,7 @@ ExportForm {
                 text: form.exporter.phase
                 font: form.controlFont
                 color: Theme.textPrimary
-                backgroundColor: Theme.surfaceWindow
-                originRoot: form
-                rootOrigin: form.rootOrigin
-                wrap: true
+                wrapMode: Text.WordWrap
                 elide: Qt.ElideNone
             }
             Basic.ToolButton {
@@ -47,9 +44,7 @@ ExportForm {
                 padding: 6
                 Accessible.name: form.exporter.warningCountText
                 contentItem: Image { source: form.warningIcon; fillMode: Image.PreserveAspectFit }
-                background: ScreenControlShape {
-                    originRoot: form
-                    rootOrigin: form.rootOrigin
+                background: ControlSurface {
                     fill: warningToggle.down || warningToggle.checked ? Theme.controlFillPressed
                           : warningToggle.hovered ? Theme.controlFillHover : "transparent"
                 }
@@ -69,8 +64,6 @@ ExportForm {
             height: 4
             anchors.top: phaseRow.bottom
             anchors.topMargin: 12
-            originRoot: form
-            rootOrigin: form.rootOrigin
             progressValue: form.exporter.progress
             taskStatus: form.exporter.taskStatus
             motionDuration: form.motionDuration
@@ -95,16 +88,13 @@ ExportForm {
                 width: warnings.width
                 spacing: 4
                 Image { source: form.warningIcon; Layout.preferredWidth: 16; Layout.preferredHeight: 16 }
-                ScreenLabel {
+                ThemedLabel {
                     Layout.fillWidth: true
                     text: parent.modelData
                     font: form.controlFont
-                    originRoot: form
-                    rootOrigin: form.rootOrigin
                     color: Theme.textPrimary
-                    backgroundColor: Theme.surfaceWindow
                     elide: Qt.ElideNone
-                    wrap: true
+                    wrapMode: Text.WordWrap
                 }
             }
         }

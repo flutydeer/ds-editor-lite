@@ -9,7 +9,6 @@ Item {
     required property QtObject meter
     required property font musicFont
     required property font readoutFont
-    property point windowOrigin: Qt.point(0, 0)
     readonly property alias buttons: controls
     implicitWidth: signature.x + signature.width
     implicitHeight: controls.implicitHeight
@@ -18,16 +17,12 @@ Item {
         width: implicitWidth
         height: implicitHeight
         playback: bar.playback
-        windowOrigin: bar.windowOrigin
-        embedded: true
     }
     component Field: TransportReadout {
         width: implicitWidth
         height: implicitHeight
         labelFont: bar.readoutFont
         inputFont: bar.musicFont
-        originRoot: bar
-        rootOrigin: bar.windowOrigin
     }
     Field {
         id: position

@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Shapes
 import DsEditor.Controls
 import "qrc:/ui/EditorIcons.js" as Icons
 import DsEditor.Theme
@@ -21,7 +22,7 @@ Item {
         const number = Number(value).toLocaleString(locale, "f", setting.decimals || 0)
         return locale.groupSeparator ? number.split(locale.groupSeparator).join("") : number
     }
-    implicitWidth: (setting.spinOnly ? 0 : (setting.sliderWidth || 256) + 6) + spin.implicitWidth
+    implicitWidth: (setting.spinOnly ? 0 : slider.implicitWidth + 6) + spin.implicitWidth
     implicitHeight: setting.stacked ? 52 : 28
     function save(value) {
         form.errorText = ""
@@ -35,6 +36,7 @@ Item {
         anchors.right: range.setting.stacked ? parent.right : spin.left
         anchors.rightMargin: range.setting.stacked ? 0 : 6
         y: range.setting.stacked ? 32 : (parent.height - height) / 2
+        implicitWidth: range.setting.sliderWidth || 256
         height: 20
         visible: !range.setting.spinOnly
         hoverEnabled: true
@@ -105,24 +107,54 @@ Item {
                 }
             }
         }
-        background: Controls.FormStroke {
-            x: 0; y: 0
-            width: slider.width; height: slider.height
-            form: range.form
-            kind: FormStrokeRaster.Slider
-            inactive: slider.trackInactiveColor
-            active: Theme.sliderTrackActive
-            thumb: Theme.sliderThumbFill
-            border: slider.visualFocus ? Theme.controlBorderFocus : Theme.sliderThumbBorder
-            position: slider.visualPosition
-            startPosition: (range.sliderPosition(range.setting.activeStart ?? 0) - slider.from) / (slider.to - slider.from)
-            thumbScale: (slider.pointerDown ? 114 : slider.hovered ? 77 : 102) / 255
-            Behavior on thumbScale {
+        background: Shape {
+            id: track
+            readonly property real start: (range.sliderPosition(range.setting.activeStart ?? 0) - slider.from)
+                                          / (slider.to - slider.from)
+            readonly property real thumbX: slider.leftPadding + Math.trunc(slider.visualPosition * slider.availableWidth)
+            preferredRendererType: Shape.CurveRenderer
+            component Rail: ShapePath {
+                strokeWidth: Math.floor(slider.height / 3)
+                capStyle: ShapePath.RoundCap
+                startY: slider.height / 2
+            }
+            Rail {
+                strokeColor: slider.trackInactiveColor
+                startX: slider.leftPadding
+                PathLine { x: slider.width - slider.rightPadding - 1; y: slider.height / 2 }
+            }
+            Rail {
+                strokeColor: Theme.sliderTrackActive
+                startX: slider.leftPadding + Math.trunc(track.start * slider.availableWidth)
+                PathLine { x: track.thumbX; y: slider.height / 2 }
+            }
+        }
+        handle: Shape {
+            id: thumb
+            preferredRendererType: Shape.CurveRenderer
+            // A thinner ring exposes more of the fill on hover, keeping the centre fixed.
+            property real ringWidth: slider.height / 2 * (slider.pointerDown ? 0.45 : slider.hovered ? 0.3 : 0.4)
+            x: track.thumbX - width / 2
+            y: (slider.height - height) / 2
+            width: slider.height
+            height: width
+            ShapePath {
+                strokeWidth: thumb.ringWidth
+                strokeColor: slider.visualFocus ? Theme.controlBorderFocus : Theme.sliderThumbBorder
+                fillColor: Theme.sliderThumbFill
+                PathAngleArc {
+                    centerX: thumb.width / 2
+                    centerY: thumb.height / 2
+                    radiusX: centerX - thumb.ringWidth
+                    radiusY: radiusX
+                    sweepAngle: 360
+                }
+            }
+            Behavior on ringWidth {
                 enabled: range.form.panel.animationScale > 0
                 NumberAnimation { duration: Math.round(150 * range.form.panel.animationScale); easing.type: Easing.OutCubic }
             }
         }
-        handle: Item { width: 16; height: 16 }
     }
     Basic.SpinBox {
         id: spin
@@ -190,7 +222,6 @@ Item {
             selectedTextColor: Theme.selectionText
             verticalAlignment: Text.AlignVCenter
             selectByMouse: true
-            renderType: Text.NativeRendering
             validator: spin.validator
             readOnly: !spin.editable
         }
@@ -213,20 +244,17 @@ Item {
                 anchors.centerIn: parent
                 width: 16
                 height: 16
-                source: Icons.svg(parent.icon,
+                source: Icons.source(parent.icon,
                         spin.enabled ? Theme.controlForegroundDefault : Theme.controlForegroundDisabled,
                         Screen.devicePixelRatio)
             }
         }
         up.indicator: StepArrow { increase: true; icon: "chevron_up_16_regular" }
         down.indicator: StepArrow { increase: false; icon: "chevron_down_16_regular" }
-        background: Controls.ScreenControlShape {
+        background: Controls.FieldBackground {
             radius: 4
             fill: spin.editingFocus ? Theme.surfaceInput : Theme.controlFillDefault
-            stroke: Theme.controlBorderDefault
-            originRoot: range.form
-            rootOrigin: range.form.screenOrigin
-            bottomStroke: spin.editingFocus ? Theme.controlBorderFocus : Theme.borderStrong
+            editing: spin.editingFocus
         }
     }
 }

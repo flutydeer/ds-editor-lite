@@ -3,10 +3,10 @@
 #include <lite/GUI/Controls/OverlayScrollBarVisual.h>
 #include <lite/GUI/Controls/WheelInputController.h>
 #include <QPointer>
-#include <QQuickPaintedItem>
+#include <QQuickItem>
 #include <QTimer>
 
-class EditorScrollBar : public QQuickPaintedItem, public OverlayScrollBarVisual {
+class EditorScrollBar : public QQuickItem, public OverlayScrollBarVisual {
     Q_OBJECT
     Q_PROPERTY(Qt::Orientation orientation MEMBER m_orientation NOTIFY metricsChanged)
     Q_PROPERTY(int value READ value WRITE setValue NOTIFY valueChanged)
@@ -17,7 +17,9 @@ class EditorScrollBar : public QQuickPaintedItem, public OverlayScrollBarVisual 
     Q_PROPERTY(QColor handleFill MEMBER m_handleFill NOTIFY metricsChanged)
     Q_PROPERTY(QColor handleHover MEMBER m_handleHover NOTIFY metricsChanged)
     Q_PROPERTY(QColor handlePressed MEMBER m_handlePressed NOTIFY metricsChanged)
-    Q_PROPERTY(QPointF pixelOffset READ pixelOffset WRITE setPixelOffset)
+    Q_PROPERTY(QRectF handleBounds READ handleBounds NOTIFY handleChanged)
+    Q_PROPERTY(qreal handleRadius READ handleRadius NOTIFY handleChanged)
+    Q_PROPERTY(QColor handleTint READ handleTint NOTIFY handleChanged)
     Q_PROPERTY(bool nativeMenuFrame READ nativeMenuFrame CONSTANT)
 public:
     explicit EditorScrollBar(QQuickItem *parent = nullptr, Qt::Orientation orientation = Qt::Horizontal);
@@ -60,16 +62,16 @@ public:
 
     void setPersistent(bool value);
 
-    QPointF pixelOffset() const {
-        return m_pixelOffset;
-    }
+    QRectF handleBounds() const;
+    qreal handleRadius() const;
+    QColor handleTint() const;
+
     void setValue(int value);
 
     void setRevealOnRangeChange(bool reveal) {
         m_revealOnRangeChange = reveal;
     }
 
-    void setPixelOffset(QPointF offset);
     Q_INVOKABLE void scrollToPointer();
     Q_INVOKABLE void moveByPage(int direction);
     Q_INVOKABLE void moveByStep(int direction);
@@ -80,6 +82,7 @@ public:
 signals:
     void valueChanged();
     void metricsChanged();
+    void handleChanged();
     void menuRequested(QPointF position);
     void interactionStarted();
 
@@ -93,7 +96,7 @@ private:
     void moveAt(QPointF point);
     void endInteraction();
     void repeatPage();
-    void paint(QPainter *painter) override;
+    bool thumbHovered() const;
     void hoverEnterEvent(QHoverEvent *event) override;
     void hoverMoveEvent(QHoverEvent *event) override;
     void hoverLeaveEvent(QHoverEvent *event) override;
@@ -114,7 +117,6 @@ private:
     bool m_revealOnRangeChange = true;
     int m_page = 1;
     int m_step = 1;
-    QPointF m_pixelOffset;
     Interaction m_interaction = Interaction::None;
     bool m_contextPressed = false;
     bool m_persistent = false, m_pointerInside = false;

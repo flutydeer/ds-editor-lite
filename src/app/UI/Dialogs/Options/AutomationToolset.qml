@@ -4,13 +4,12 @@ import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import DsEditor.Options
 import "qrc:/ui" as Controls
-import "qrc:/ui/ScreenGeometry.js" as Geometry
+import "qrc:/ui/Viewport.js" as Viewport
 
 Rectangle {
     id: tools
     required property QtObject panel
     required property QtObject controller
-    required property point screenOrigin
     readonly property var settingValues: controller.values
     property string errorText: ""
     signal backRequested()
@@ -23,7 +22,7 @@ Rectangle {
         if (control === back)
             return
         scrollBars.stop()
-        Geometry.revealControl(toolList, control, 6)
+        Viewport.revealControl(toolList, control, 6)
     }
     Connections {
         target: controller
@@ -42,13 +41,12 @@ Rectangle {
             label: qsTranslate("AutomationPage", "Back to Access Control")
             onClicked: tools.backRequested()
         }
-        Controls.ScreenLabel {
+        Controls.ThemedLabel {
             objectName: "automationToolsetPageTitle"
             width: parent.width - back.width - parent.spacing; height: back.height
             text: qsTranslate("AutomationPage", "Custom Toolset")
             font: Qt.font({family: tools.panel.controlFont.family, pixelSize: 15})
-            color: Theme.textSecondary; backgroundColor: tools.color
-            originRoot: tools; rootOrigin: tools.screenOrigin
+            color: Theme.textSecondary
         }
     }
     Flickable {
@@ -83,22 +81,20 @@ Rectangle {
                     objectName: "automationCustomToolGroup_" + modelData.id
                     width: cards.width
                     implicitHeight: groupItems.implicitHeight + 10
-                    Controls.ScreenControlShape {
+                    Controls.ControlSurface {
                         anchors.fill: parent
                         fill: Theme.surfacePanel; radius: 8
-                        originRoot: tools; rootOrigin: tools.screenOrigin
                     }
                     Column {
                         id: groupItems
                         x: 10; y: 5; width: parent.width - 20
                         Item {
                             width: parent.width; height: 34
-                            Controls.ScreenLabel {
+                            Controls.ThemedLabel {
                                 width: Math.max(0, expand.x - 6); height: parent.height
                                 text: tools.settingValues.get(Setting.GroupTitles)[group.modelData.id]
                                 font: Qt.font({family: tools.panel.controlFont.family, pixelSize: 13})
-                                color: Theme.textPrimary; backgroundColor: Theme.surfacePanel
-                                originRoot: tools; rootOrigin: tools.screenOrigin
+                                color: Theme.textPrimary
                             }
                             SettingsIconButton {
                                 id: expand
@@ -133,13 +129,12 @@ Rectangle {
                                 id: operation
                                 required property var modelData
                                 width: groupItems.width; height: 42
-                                Controls.FormDivider { form: tools }
-                                Controls.ScreenLabel {
+                                Controls.FormDivider {}
+                                Controls.ThemedLabel {
                                     y: 8; width: Math.max(0, permission.x - 6); height: parent.height - y
                                     text: operation.modelData.id
                                     font: Qt.font({family: tools.panel.controlFont.family, pixelSize: 13})
-                                    color: Theme.textPrimary; backgroundColor: Theme.surfacePanel
-                                    originRoot: tools; rootOrigin: tools.screenOrigin
+                                    color: Theme.textPrimary
                                 }
                                 SettingsSwitch {
                                     id: permission

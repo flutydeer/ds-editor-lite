@@ -10,6 +10,14 @@ EditorScrollBarItem {
     readonly property bool horizontal: orientation === Qt.Horizontal
     Accessible.role: Accessible.ScrollBar
     Accessible.name: horizontal ? qsTr("Horizontal scroll bar") : qsTr("Vertical scroll bar")
+    Rectangle {
+        x: bar.handleBounds.x
+        y: bar.handleBounds.y
+        width: bar.handleBounds.width
+        height: bar.handleBounds.height
+        radius: bar.handleRadius
+        color: bar.handleTint
+    }
     Connections {
         target: Theme
         function onChanged() {
@@ -34,19 +42,12 @@ EditorScrollBarItem {
         bottomPadding: 0
         leftPadding: 12
         rightPadding: 6
-        contentItem: ScreenLabel {
+        contentItem: ThemedLabel {
             text: entry.text
             color: Theme.textPrimary
             font: entry.font
-            backgroundColor: entry.highlighted ? Qt.tint(Theme.surfacePopup,
-                                                         Theme.controlFillHover)
-                                               : Theme.surfacePopup
-            originRoot: entry.Window.contentItem || entry
-            rootOrigin: Qt.point(0, 0)
         }
-        background: ScreenControlShape {
-            originRoot: entry.Window.contentItem || entry
-            rootOrigin: Qt.point(0, 0)
+        background: ControlSurface {
             radius: 4
             fill: entry.highlighted ? Theme.controlFillHover : "transparent"
         }

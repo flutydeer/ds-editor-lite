@@ -2,7 +2,7 @@
 
 #include "Controller/PlaybackController.h"
 #include "UI/Utils/ScreenTextImage.h"
-#include "UI/Views/Common/EditorGeometry.h"
+#include "UI/Views/Common/EditorSceneNodes.h"
 #include "Utils/FontManager.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/MusicBase/MusicTime.h>
@@ -19,8 +19,6 @@
 #include <QPainter>
 #include <QPalette>
 #include <QQuickWindow>
-#include <QSGImageNode>
-#include <QSGRectangleNode>
 #include <QWheelEvent>
 
 #include <algorithm>
@@ -84,21 +82,6 @@ namespace {
         return qRound64(milliseconds) % 1000 == 0;
     }
 } // namespace
-
-namespace {
-    struct LaneNode final : QSGNode {
-        explicit LaneNode(QQuickWindow *window) : image(window->createImageNode()) {
-            image->setOwnsTexture(true);
-            image->setFiltering(QSGTexture::Nearest);
-            appendChildNode(image);
-            appendChildNode(lines);
-        }
-
-        QSGImageNode *image;
-        QSGNode *lines = new QSGNode;
-        qint64 snapshotKey = 0;
-    };
-}
 
 InfoLaneItem::InfoLaneItem(Kind kind, QQuickItem *parent)
     : QQuickItem(parent), m_kind(kind), m_document(SingletonRegistry::current()),
@@ -584,52 +567,17 @@ void InfoLaneItem::updatePolish() {
 }
 
 QSGNode *InfoLaneItem::updatePaintNode(QSGNode *old, UpdatePaintNodeData *) {
-    auto *node = static_cast<LaneNode *>(old);
-    if (m_snapshot.isNull()) {
-        delete node;
-        return nullptr;
-    }
-    if (!node)
-        node = new LaneNode(window());
     const auto dpr = m_snapshot.devicePixelRatio();
-    const QRectF target(m_textureOffset, QSizeF(m_snapshot.size()) / dpr);
-    if (m_snapshot.cacheKey() != node->snapshotKey) {
-        auto *texture = window()->createTextureFromImage(m_snapshot);
-        if (!texture) {
-            delete node;
-            return nullptr;
-        }
-        node->image->setTexture(texture);
-        node->snapshotKey = m_snapshot.cacheKey();
-    }
-    node->image->setRect(target);
+    const QRectF target(m_textureOffset, m_snapshot.deviceIndependentSize());
+    auto *node = EditorImageNode::sync(old, *window(), m_snapshot, target);
+    if (!node)
+        return nullptr;
     QVector<EditorOverlayRect> columns;
     const auto center = tickToX(m_position);
     if (m_kind != Kind::Header && center >= 0 && center <= width())
         EditorGeometry::appendAntialiasedVerticalOverlay(columns, center * dpr + m_phase.x(), 0,
                                                          m_snapshot.height(), dpr, m_playheadColor);
-    auto *child = node->lines->firstChild();
-    for (const auto &column : columns) {
-        auto *rect = static_cast<QSGRectangleNode *>(child);
-        if (rect)
-            child = child->nextSibling();
-        else {
-            rect = window()->createRectangleNode();
-            node->lines->appendChildNode(rect);
-        }
-        auto color = column.color;
-        color.setAlphaF(color.alphaF() * column.coverage);
-        rect->setColor(color);
-        rect->setRect(
-            QRectF(target.x() + column.physicalViewportRect.x() / dpr, target.y(),
-                   column.physicalViewportRect.width() / dpr, target.height())
-                .intersected(target));
-    }
-    while (child) {
-        auto *unused = child;
-        child = child->nextSibling();
-        delete unused;
-    }
+    node->playhead().setColumns(*window(), columns, dpr, target);
     return node;
 }
 

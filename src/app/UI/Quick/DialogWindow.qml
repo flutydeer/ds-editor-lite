@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import DsEditor.Theme
 import DsEditor.Controls
-import "ScreenGeometry.js" as Geometry
 
 ScreenRoot {
     id: shell
@@ -12,8 +11,7 @@ ScreenRoot {
     required property QtObject frame
     readonly property bool windowActive: frame.frameActive
     property string captionText: shell.Window.window?.title ?? ""
-    property point windowOrigin: Qt.point(0, 0)
-    readonly property font captionFont: ScreenControlStyle.controlFont
+    readonly property font captionFont: ControlStyle.controlFont
     readonly property real animationScale: frame.motionScale
     readonly property alias titleBar: titleBar
     readonly property alias trafficArea: trafficArea
@@ -60,7 +58,6 @@ ScreenRoot {
             height: parent.height
         }
         WindowCaption {
-            id: caption
             objectName: "DialogTitleBarLabel"
             anchors.left: trafficArea.right
             anchors.right: closeButton.left
@@ -72,8 +69,6 @@ ScreenRoot {
             title: shell.captionText
             titleFont: shell.captionFont
             ink: Theme.textEmphasis
-            surface: Theme.surfaceWindow
-            windowOrigin: Geometry.screenOrigin(caption, shell, shell.windowOrigin)
         }
         SystemWindowButton {
             id: closeButton
@@ -83,9 +78,7 @@ ScreenRoot {
             width: visible ? 48 : 0
             height: parent.height
             closeControl: true
-            glyphSurface: Theme.surfaceWindow
             motionScale: shell.animationScale
-            windowOrigin: Geometry.screenOrigin(closeButton, shell, shell.windowOrigin)
             onClicked: Qt.callLater(shell.frame.close)
         }
         PixelAlignedRect {

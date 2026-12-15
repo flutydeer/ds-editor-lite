@@ -4,7 +4,6 @@
 #include "Controller/TrackController.h"
 #include "Global/TracksEditorGlobal.h"
 #include "UI/Views/Common/QuickInlineTextEdit.h"
-#include <lite/GUI/Theme/ThemeManager.h>
 #include <QGuiApplication>
 #include <QQuickItem>
 
@@ -201,17 +200,10 @@ void TrackListModel::editName(int index, QQuickItem *viewport, QQuickItem *label
                 [this] { m_editedTrack.clear(); });
     }
     m_editedTrack = row;
-    const auto *theme = ThemeManager::instance();
-    QuickInlineTextEdit::Style style{
-        theme->semanticColor(ThemeToken::ControlForegroundDefault),
-        theme->semanticColor(ThemeToken::SurfaceInput),
-        theme->semanticColor(ThemeToken::ControlBorderFocus),
-        theme->semanticColor(ThemeToken::SelectionTextFill),
-        theme->semanticColor(ThemeToken::SelectionText)};
+    QuickInlineTextEdit::Style style;
     style.horizontalPadding = 8;
     style.radius = 4;
     style.fullBorder = true;
-    style.outline = theme->semanticColor(ThemeToken::ControlBorderDefault);
     style.accessibleName = tr("Track name");
     const auto rect = label->mapRectToItem(viewport, label->boundingRect()).toAlignedRect();
     const auto font = QGuiApplication::font();

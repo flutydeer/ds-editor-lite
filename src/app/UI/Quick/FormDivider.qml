@@ -1,10 +1,13 @@
 import QtQuick
-import DsEditor.Controls
 import DsEditor.Theme
 
-FormStroke {
+Item {
     width: parent.width
     implicitHeight: 8
-    kind: FormStrokeRaster.Divider
-    inactive: Theme.borderSubtle
+    Rectangle {
+        anchors.verticalCenter: parent.verticalCenter
+        width: parent.width
+        height: 1
+        color: Theme.borderSubtle
+    }
 }

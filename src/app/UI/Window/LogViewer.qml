@@ -12,7 +12,7 @@ Rectangle {
     required property QtObject controller
     required property var messages
     required property ItemSelectionModel selection
-    readonly property font controlFont: ScreenControlStyle.controlFont
+    readonly property font controlFont: ControlStyle.controlFont
     required property font logFont
     required property int windowMargin
     required property int spacing
@@ -46,8 +46,6 @@ Rectangle {
         ThemedChoice {
             id: level
             objectName: "logLevel"
-            originRoot: viewer
-            underlyingColor: viewer.color
             font: viewer.controlFont
             model: viewer.levelNames
             showIndicator: false
@@ -59,8 +57,6 @@ Rectangle {
         ThemedChoice {
             id: tag
             objectName: "logTag"
-            originRoot: viewer
-            underlyingColor: viewer.color
             font: viewer.controlFont
             model: viewer.tagNames
             showIndicator: false
@@ -78,8 +74,6 @@ Rectangle {
             objectName: "logSearch"
             focus: Qt.styleHints.tabFocusBehavior !== Qt.TabFocusAllControls
                    && (Qt.styleHints.tabFocusBehavior & Qt.TabFocusTextControls) !== 0
-            originRoot: viewer
-            underlyingColor: viewer.color
             font: viewer.controlFont
             Layout.fillWidth: true
             Layout.minimumWidth: 30
@@ -119,10 +113,8 @@ Rectangle {
                 width: 16
                 height: 16
                 y: Math.floor((follow.height - height - 1) / 2)
-                ScreenControlShape {
+                ControlSurface {
                     anchors.fill: parent
-                    originRoot: viewer
-                    rootOrigin: Qt.point(0, 0)
                     radius: 4
                     fill: follow.checked
                         ? (follow.down ? Theme.controlFillCheckedPressed :
@@ -137,7 +129,7 @@ Rectangle {
                 }
             }
             contentItem: Item {
-                ScreenLabel {
+                ThemedLabel {
                     id: followText
                     x: 16 + follow.spacing
                     y: -1 / Screen.devicePixelRatio
@@ -146,9 +138,6 @@ Rectangle {
                     text: follow.text
                     font: follow.font
                     color: Theme.controlForegroundDefault
-                    originRoot: viewer
-                    rootOrigin: Qt.point(0, 0)
-                    backgroundColor: viewer.color
                 }
             }
         }
@@ -156,8 +145,6 @@ Rectangle {
             objectName: "logClear"
             text: qsTranslate("LogWindow", "Clear")
             font: viewer.controlFont
-            originRoot: viewer
-            underlyingColor: viewer.color
             onClicked: viewer.messages.sourceModel.clear()
         }
     }
@@ -171,13 +158,11 @@ Rectangle {
         anchors.right: toolbar.right
         anchors.bottom: parent.bottom
         anchors.bottomMargin: viewer.windowMargin
-        ScreenControlShape {
+        ControlSurface {
             anchors.fill: parent
             radius: 4
             fill: tableFrame.color
             stroke: Theme.borderDefault
-            originRoot: viewer
-            rootOrigin: Qt.point(0, 0)
         }
 
         Basic.HorizontalHeaderView {
@@ -194,14 +179,11 @@ Rectangle {
                 required property string display
                 implicitWidth: 48
                 implicitHeight: header.height
-                ScreenLabel {
+                ThemedLabel {
                     anchors.fill: parent
                     text: parent.display
                     font: viewer.logFont
                     color: Theme.textPrimary
-                    originRoot: viewer
-                    rootOrigin: Qt.point(0, 0)
-                    backgroundColor: tableFrame.color
                 }
             }
         }
@@ -347,7 +329,7 @@ Rectangle {
                 Accessible.name: display
                 Accessible.selected: selected
                 Accessible.onPressAction: viewer.controller.selectRow(row, Qt.NoModifier)
-                ScreenLabel {
+                ThemedLabel {
                     anchors.fill: parent
                     anchors.leftMargin: 3
                     anchors.rightMargin: 3
@@ -357,9 +339,6 @@ Rectangle {
                     color: cell.levelColor
                     verticalAlignment: Qt.AlignTop
                     elide: Qt.ElideRight
-                    originRoot: viewer
-                    rootOrigin: Qt.point(0, 0)
-                    backgroundColor: Qt.tint(tableFrame.color, cell.color)
                 }
                 TapHandler {
                     onTapped: {
@@ -392,7 +371,7 @@ Rectangle {
                 }
             }
             contentItem: Item {
-                ScreenControlShape {
+                ControlSurface {
                     readonly property real margin: scroll.hovered || scroll.pressed ? 5 : 6
                     x: margin
                     y: Math.round(parent.y) - parent.y + margin
@@ -401,8 +380,6 @@ Rectangle {
                     radius: scroll.hovered || scroll.pressed ? 3 : 2
                     fill: scroll.pressed ? Theme.scrollbarHandlePressed :
                                         scroll.hovered ? Theme.scrollbarHandleHover : Theme.scrollbarHandle
-                    originRoot: viewer
-                    rootOrigin: Qt.point(0, 0)
                 }
             }
             background: Item {}

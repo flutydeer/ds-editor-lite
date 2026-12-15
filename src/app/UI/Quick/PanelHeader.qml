@@ -1,18 +1,17 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import "qrc:/ui/EditorIcons.js" as Icons
 import DsEditor.Controls
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
-import "ScreenGeometry.js" as Geometry
+import "Viewport.js" as Viewport
 
 Item {
     id: header
     anchors.fill: parent
     required property QtObject panel
-    readonly property point windowOrigin: Geometry.sceneOrigin(header)
     Component.onCompleted: panel.attachToolbarPane(toolbar)
-    readonly property int actionsWidth: panel.detached ? 0 : panel.allowDetach ? 96 : 62
+    readonly property real spacing: Viewport.aligned(6, Screen.devicePixelRatio)
+    readonly property real actionsWidth: panel.detached ? 0 : actions.implicitWidth
     readonly property int controlsWidth: 5 + segments.implicitWidth + 24 + actionsWidth + 8
     readonly property real toolbarSpace: Math.max(0, width - controlsWidth)
     readonly property int minimumHeaderWidth: controlsWidth + panel.toolbarMinimum.width
@@ -27,14 +26,13 @@ Item {
     SegmentedTabs {
         id: segments
         tabs: header.panel.tabs
-        controlFont: ScreenControlStyle.controlFont
+        controlFont: ControlStyle.controlFont
         onCurrentIndexChanged: header.panel.setCurrentIndex(currentIndex)
         x: 5
-        y: 6
+        y: header.spacing
         width: implicitWidth
         implicitHeight: 28
         height: Math.max(0, header.height - 2 * y)
-        windowOrigin: Qt.point(header.windowOrigin.x + x, header.windowOrigin.y + y)
     }
     Item {
         id: toolbar
@@ -50,24 +48,15 @@ Item {
         width: 28
         height: 28
         padding: 0
+        horizontalPadding: 0
         hoverEnabled: true
         Accessible.name: text
-        contentItem: Item {
-            PixelAlignedImage {
-                originRoot: header
-                rootOrigin: header.windowOrigin
-                readonly property color tint: !button.enabled ? Theme.iconDisabled
-                                              : button.checked ? Theme.accentDefault : Theme.iconPrimary
-                width: 16
-                height: 16
-                x: (parent.width - width) / 2
-                y: (parent.height - height) / 2
-                source: Icons.source(button.glyph, tint, Screen.devicePixelRatio)
-            }
+        contentItem: EditorIcon {
+            glyph: button.glyph
+            tint: !button.enabled ? Theme.iconDisabled
+                  : button.checked ? Theme.accentDefault : Theme.iconPrimary
         }
-        background: ScreenControlShape {
-            originRoot: header
-            rootOrigin: header.windowOrigin
+        background: ControlSurface {
             radius: 6
             fill: button.down ? Theme.controlFillPressed
                 : button.checked ? (button.hovered ? Theme.selectionHoverFill : Theme.selectionFill)
@@ -78,10 +67,9 @@ Item {
     }
     Row {
         id: actions
-        x: Geometry.anchoredExtent(header.windowOrigin.x, header.width, Screen.devicePixelRatio)
-           - header.actionsWidth - 8
-        y: Math.floor((header.height - 28) / 2)
-        spacing: 6
+        x: header.width - header.actionsWidth - 8
+        y: segments.y
+        spacing: header.spacing
         visible: !header.panel.detached
         PanelButton {
             objectName: "btnPanelDetach"

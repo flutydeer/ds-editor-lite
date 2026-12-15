@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import DsEditor.Controls
-import "qrc:/ui/ScreenGeometry.js" as Geometry
 import DsEditor.Theme
 import QtQml.Models
 import QtQuick.Controls.Basic as Basic
@@ -12,8 +11,7 @@ FocusScope {
     objectName: "audioResourceView"
     focus: true
     required property var controller
-    readonly property font controlFont: ScreenControlStyle.controlFont
-    readonly property point rootOrigin: Geometry.sceneOrigin(form)
+    readonly property font controlFont: ControlStyle.controlFont
     readonly property int spacing: 6
     readonly property color surface: Theme.surfaceWindow
     readonly property int headerPadding: 4
@@ -28,22 +26,14 @@ FocusScope {
 
     FontMetrics { id: metrics; font: form.controlFont }
 
-    component Label: Ui.ScreenLabel {
+    component Label: Ui.ThemedLabel {
         font: form.controlFont
-        originRoot: form
-        rootOrigin: form.rootOrigin
         elide: Qt.ElideRight
     }
 
     component Action: Ui.ThemedTextButton {
         font: form.controlFont
-        originRoot: form
-        rootOrigin: form.rootOrigin
-        underlyingColor: form.surface
-        // The button's styled backing and face both use this fill.
-        underlay: fill
         outlined: false
-        implicitWidth: contentItem.implicitWidth + 24
     }
 
     Basic.HorizontalHeaderView {
@@ -74,7 +64,6 @@ FocusScope {
                 anchors.rightMargin: form.headerPadding + form.headerDividerWidth
                 text: heading.display
                 color: Theme.textPrimary
-                backgroundColor: heading.color
             }
             Rectangle {
                 anchors.right: parent.right
@@ -179,7 +168,6 @@ FocusScope {
                 anchors.rightMargin: form.cellPadding
                 text: cell.display
                 color: cell.selected ? Theme.textAccent : Theme.textPrimary
-                backgroundColor: cell.color
             }
         }
         Basic.ScrollBar.vertical: Ui.ScrollAreaBar {

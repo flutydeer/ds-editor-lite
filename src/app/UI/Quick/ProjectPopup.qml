@@ -1,7 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import "qrc:/ui/EditorIcons.js" as Icons
-import "ScreenGeometry.js" as Geometry
+import "Viewport.js" as Viewport
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import DsEditor.Controls
@@ -48,7 +48,7 @@ FocusScope {
         if (item) {
             item.forceActiveFocus(reason)
             if (item !== newProject && item !== openProject)
-                Geometry.revealControl(recentList, item)
+                Viewport.revealControl(recentList, item)
         }
     }
 
@@ -123,7 +123,6 @@ FocusScope {
         height: Math.ceil(metrics.height)
         text: qsTr("Recent Projects")
         font: popup.controlFont
-        renderType: Text.NativeRendering
         color: Theme.textSecondary
         verticalAlignment: Text.AlignVCenter
     }
@@ -153,7 +152,6 @@ FocusScope {
                 visible: recentRows.count === 0
                 text: qsTr("(No Recent Projects)")
                 font: popup.controlFont
-                renderType: Text.NativeRendering
                 color: Theme.textSecondary
                 horizontalAlignment: Text.AlignHCenter
                 verticalAlignment: Text.AlignVCenter
@@ -215,7 +213,6 @@ FocusScope {
                                     text: row.modelData.name
                                     font: row.current ? popup.controller.currentProjectFont
                                                       : popup.controlFont
-                                    renderType: Text.NativeRendering
                                     color: row.current ? Theme.textAccent : Theme.textPrimary
                                     textFormat: Text.PlainText
                                     elide: Text.ElideRight
@@ -225,7 +222,6 @@ FocusScope {
                                     width: parent.width
                                     text: row.fullPath
                                     font: popup.controlFont
-                                    renderType: Text.NativeRendering
                                     color: row.current ? Theme.textAccent : Theme.textSecondary
                                     textFormat: Text.PlainText
                                     clip: true
@@ -265,7 +261,7 @@ FocusScope {
                             border.color: Theme.controlBorderFocus
                         }
                         contentItem: Item {
-                            PixelAlignedImage {
+                            Image {
                                 anchors.centerIn: parent
                                 width: 16
                                 height: 16
@@ -356,7 +352,7 @@ FocusScope {
                 anchors.centerIn: parent
                 anchors.horizontalCenterOffset: -2
                 spacing: 2
-                PixelAlignedImage {
+                Image {
                     readonly property color ink: Theme.iconPrimary
                     width: 16
                     height: 16
@@ -369,7 +365,6 @@ FocusScope {
                     text: action.text
                     font: action.font
                     elide: Text.ElideRight
-                    renderType: Text.NativeRendering
                     color: action.down ? Theme.controlForegroundPressed : Theme.controlForegroundDefault
                 }
             }

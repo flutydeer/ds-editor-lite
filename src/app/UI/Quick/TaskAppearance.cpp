@@ -1,5 +1,5 @@
 #include "TaskAppearance.h"
-#include "ScreenControlRaster.h"
+#include "ControlStyle.h"
 
 #include <QEvent>
 #include <QGuiApplication>

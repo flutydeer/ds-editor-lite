@@ -14,6 +14,7 @@
 #include <QPointer>
 #include "UI/Quick/PixelAlignment.h"
 
+class EditorPlayheadItem;
 class SingingClip;
 class SpeakerMixEditorView;
 class QuickMenu;
@@ -57,7 +58,7 @@ private:
     int m_trackColorIndex = 0;
 };
 
-class ParamEditorItem : public PixelAlignedPaintedItem,
+class ParamEditorItem : public PixelAlignedItem,
                         public IAtomicAction,
                         public AnchorOverlayPainter {
     Q_OBJECT
@@ -144,7 +145,7 @@ protected:
     bool event(QEvent *event) override;
 
 private:
-    void paint(QPainter *painter) override;
+    QSGNode *updatePaintNode(QSGNode *old, UpdatePaintNodeData *) override;
     void updatePolish() override;
     void invalidateAnchors() override;
     void requestDrawing();
@@ -203,8 +204,8 @@ private:
     ParamCurveModel *m_foreground;
     ParamCurveModel *m_background;
     SpeakerMixEditorView *m_speakerMixView = nullptr;
-    ParamPlaybackLine *m_playbackLine = nullptr;
-    ParamPlaybackLine *m_lastPlaybackLine = nullptr;
+    EditorPlayheadItem *m_playbackLine = nullptr;
+    PreviousPlaybackLine *m_lastPlaybackLine = nullptr;
     QMetaObject::Connection m_windowActivation;
     QPointer<SingingClip> m_clip;
     AnchorEditor::AnchorEditController m_anchorController;
@@ -217,6 +218,7 @@ private:
     double m_lastPlaybackTick = 0.0;
     QFont m_font;
     ParamEditorRaster m_raster;
+    QRectF m_target;
     QColor m_canvasColor;
     QColor m_playheadColor;
     QColor m_lastPlayheadColor;

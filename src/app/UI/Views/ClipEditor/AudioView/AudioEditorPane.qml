@@ -36,15 +36,13 @@ Item {
         anchors { top: timeline.bottom; left: axis.right; right: parent.right; bottom: parent.bottom }
         visible: pane.hasClip
     }
-    ScreenLabel {
+    ThemedLabel {
         anchors.fill: parent
         visible: !pane.hasClip
         text: qsTranslate("AudioView", "Select a clip to edit")
-        font: ScreenControlStyle.controlFont
+        font: ControlStyle.controlFont
         color: Theme.controlForegroundDisabled
         horizontalAlignment: Qt.AlignHCenter
-        originRoot: pane.Window.window ? pane.Window.window.contentItem : pane
-        rootOrigin: Qt.point(0, 0)
         Accessible.role: Accessible.StaticText
         Accessible.name: text
     }

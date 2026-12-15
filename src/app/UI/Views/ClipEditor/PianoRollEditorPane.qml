@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import DsEditor.Theme
 import DsEditor.Controls
+import "qrc:/ui/Viewport.js" as Viewport
 
 Item {
     id: pane
@@ -17,7 +18,8 @@ Item {
     readonly property real parameterMinimum: Math.min(parameterMinimumHeight, height / 2)
     readonly property real parameterMaximum: height - Math.min(pianoMinimumHeight, height / 2)
     readonly property real parameterHeight: !showParameters ? 0 : !showPiano ? height
-        : Math.round(Math.max(parameterMinimum, Math.min(parameterMaximum, parameterExtent)))
+        : Viewport.aligned(Math.max(parameterMinimum, Math.min(parameterMaximum, parameterExtent)),
+                           Screen.devicePixelRatio)
 
     Rectangle {
         anchors.fill: parent
@@ -30,6 +32,14 @@ Item {
         anchors { top: parent.top; left: parent.left; right: parent.right }
         height: Math.max(0, pane.height - pane.parameterHeight)
         visible: pane.showPiano
+        ThemedLabel {
+            anchors.fill: parent
+            z: 1
+            visible: !pane.controller.hasClip
+            text: qsTranslate("PianoRollView", "Select a singing clip to edit")
+            color: Theme.controlForegroundDisabled
+            horizontalAlignment: Text.AlignHCenter
+        }
     }
     Item {
         id: parameters
@@ -60,7 +70,7 @@ Item {
             xAxis.enabled: false
             property real startHeight
             function resizeBy(offset) {
-                const requested = Math.round(startHeight - offset)
+                const requested = startHeight - offset
                 const collapse = pane.parameterMinimumHeight / 2
                 pane.controller.setRegionVisibility(true, requested >= collapse + (pane.showParameters ? 0 : 20))
                 if (pane.showParameters)

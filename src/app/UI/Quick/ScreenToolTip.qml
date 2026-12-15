@@ -28,22 +28,17 @@ Basic.ToolTip {
         x = pos.x
         y = pos.y
     }
-    contentItem: ScreenLabel {
-        originRoot: parent
-        rootOrigin: Qt.point(0, 0)
+    contentItem: ThemedLabel {
         text: tip.text
         font: tip.labelStyle.font
         verticalAlignment: Qt.AlignTop
-        wrap: tip.width < tip.implicitWidth
+        wrapMode: tip.width < tip.implicitWidth ? Text.WordWrap : Text.NoWrap
         color: Theme.tooltipText
-        backgroundColor: Theme.tooltipBackground
     }
     background: Rectangle {
         color: Theme.tooltipBackground
-        ScreenControlShape {
+        ControlSurface {
             anchors.fill: parent
-            originRoot: parent
-            rootOrigin: Qt.point(0, 0)
             fill: "transparent"
             stroke: Theme.tooltipBorder
             radius: 0

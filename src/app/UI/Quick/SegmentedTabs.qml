@@ -3,15 +3,12 @@ import QtQuick
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
-import "ScreenGeometry.js" as Geometry
 
 FocusScope {
     id: bar
 
     required property var tabs
     required property font controlFont
-    property point windowOrigin: Qt.point(0, 0)
-    property color underlyingColor: Theme.surfacePanel
     property bool balanceWidths: false
     readonly property var balancedWidths: {
         const revision = delegateRevision
@@ -98,7 +95,7 @@ FocusScope {
                 hoverEnabled: true
                 padding: 0
                 horizontalPadding: 0
-                implicitWidth: label.implicitWidth + 24
+                implicitWidth: Math.ceil(label.implicitWidth) + 24
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.minimumWidth: balancedWidth
@@ -111,24 +108,18 @@ FocusScope {
                 onClicked: bar.currentIndex = index
                 Keys.onLeftPressed: bar.step(-1)
                 Keys.onRightPressed: bar.step(1)
-                contentItem: ScreenLabel {
+                contentItem: ThemedLabel {
                     id: label
                     text: segment.text
                     font: segment.font
                     color: segment.checked ? Theme.textAccent : Theme.textPrimary
                     horizontalAlignment: Qt.AlignHCenter
-                    originRoot: Window.window ? Window.window.contentItem : null
-                    rootOrigin: Geometry.originOffset(bar, bar.windowOrigin)
-                    alignToScenePixelCenters: true
-                    backgroundColor: Qt.tint(bar.underlyingColor, segment.fill)
-                    layeredBackground: true
                 }
-                background: ScreenControlShape {
-                    originRoot: bar
-                    rootOrigin: bar.windowOrigin
+                background: ControlSurface {
                     fill: segment.fill
                     radius: segment.index === 0 ? 4 : 1
-                    rightRadius: segment.index === buttons.count - 1 ? 4 : 1
+                    topRightRadius: segment.index === buttons.count - 1 ? 4 : 1
+                    bottomRightRadius: topRightRadius
                 }
             }
         }

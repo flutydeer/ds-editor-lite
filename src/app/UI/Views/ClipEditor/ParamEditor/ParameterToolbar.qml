@@ -1,16 +1,13 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import "qrc:/ui/EditorIcons.js" as Icons
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import DsEditor.ClipTools
 import DsEditor.Controls
-import "ScreenGeometry.js" as Geometry
 
 Item {
     id: strip
     required property QtObject controller
-    readonly property point windowOrigin: Geometry.screenOrigin(strip, null, Qt.point(0, 0))
     clip: true
 
     PixelAlignedRect {
@@ -24,31 +21,12 @@ Item {
         color: Theme.borderSubtle
     }
 
-    component Glyph: Item {
-        id: cell
-        required property string glyph
-        required property color tint
-        property int side: 16
-        property var iconSource: Icons.source
-        PixelAlignedImage {
-            width: cell.side
-            height: cell.side
-            readonly property real dpr: Screen.devicePixelRatio
-            originRoot: strip
-            rootOrigin: strip.windowOrigin
-            x: (cell.width - width) / 2
-            y: (cell.height - height) / 2
-            source: cell.iconSource(cell.glyph, cell.tint, dpr, cell.side)
-        }
-    }
-
-    component LayerIcon: Glyph {
+    component LayerIcon: EditorIcon {
         id: layer
         required property string title
         width: 24
         height: 24
         tint: Theme.textSecondary
-        iconSource: Icons.label
         Accessible.ignored: true
         HoverHandler {
             onHoveredChanged: strip.controller.showHint(hovered ? layer.title : "", layer)
@@ -59,8 +37,6 @@ Item {
         id: control
         Window.onWindowChanged: if (popup.visible) popup.close()
         required property string title
-        originRoot: strip
-        rootOrigin: strip.windowOrigin
         height: 24
         leftPadding: 8
         font: strip.controller.controlFont
@@ -72,26 +48,21 @@ Item {
             border.width: 1
             radius: 4
         }
-        contentItem: ScreenLabel {
+        contentItem: ThemedLabel {
             text: control.displayText
             font: control.font
             color: control.hovered ? Theme.textEmphasis : Theme.textSecondary
-            backgroundColor: Theme.surfacePanel
-            originRoot: strip
-            rootOrigin: strip.windowOrigin
         }
-        indicator: Glyph {
+        indicator: EditorIcon {
             x: control.width - 28
             width: 28
             height: control.height
             tint: control.hovered ? Theme.textEmphasis : Theme.textSecondary
             glyph: "chevron_down_16_regular"
-            iconSource: Icons.svg
         }
         delegate: ChoiceOption {
             id: option
             selector: control
-            readonly property Item surfaceRoot: Window.window ? Window.window.contentItem : null
             pointerOver: pointer.hovered
             height: strip.controller.choiceMetrics.rowHeight
             leftPadding: strip.controller.choiceMetrics.labelInset
@@ -99,19 +70,14 @@ Item {
             bottomPadding: 4
             hoverEnabled: false
             HoverHandler { id: pointer }
-            contentItem: ScreenLabel {
+            contentItem: ThemedLabel {
                 text: option.text
                 font: strip.controller.controlFont
                 verticalAlignment: Qt.AlignTop
-                backgroundColor: Qt.tint(Theme.surfacePopup, option.fill)
-                originRoot: option.surfaceRoot
-                rootOrigin: Qt.point(0, 0)
                 color: !option.selected && option.pointerOver
                        ? Theme.textEmphasis : option.foreground
             }
-            background: ScreenControlShape {
-                originRoot: option.surfaceRoot
-                rootOrigin: Qt.point(0, 0)
+            background: ControlSurface {
                 fill: option.fill
             }
         }
@@ -126,12 +92,11 @@ Item {
             function place() {
                 const frame = PopupWindowStyle.placeChoice(control, control.count,
                     control.currentIndex, padding, strip.controller.choiceMetrics)
-                if (!frame.bounds.width || !frame.bounds.height) return
-                x = frame.bounds.x
-                y = frame.bounds.y
-                width = frame.bounds.width
-                height = frame.bounds.height
-                surface.backdrop = frame.backdrop
+                if (!frame.width || !frame.height) return
+                x = frame.x
+                y = frame.y
+                width = frame.width
+                height = frame.height
             }
             onAboutToShow: {
                 strip.controller.openSelectorPopup(control)
@@ -150,13 +115,10 @@ Item {
                 highlightRangeMode: ListView.ApplyRange
                 boundsBehavior: Flickable.StopAtBounds
             }
-            background: ScreenControlShape {
-                id: surface
+            background: ControlSurface {
                 radius: 6
                 fill: Theme.surfacePopup
                 stroke: strip.controller.systemPopupBorder ? "transparent" : Theme.controlBorderDefault
-                originRoot: Window.window ? Window.window.contentItem : null
-                rootOrigin: Qt.point(0, 0)
             }
         }
     }
@@ -168,18 +130,17 @@ Item {
         width: 24
         height: 24
         padding: 0
+        horizontalPadding: 0
         hoverEnabled: true
         Accessible.name: text
-        contentItem: Glyph {
+        contentItem: EditorIcon {
             glyph: tool.glyph
             side: tool.side
             tint: !tool.enabled ? Theme.iconDisabled : tool.checked
                   ? Theme.accentDefault : !tool.checkable && tool.hovered
                   ? Theme.textEmphasis : Theme.iconPrimary
         }
-        background: ScreenControlShape {
-            originRoot: strip
-            rootOrigin: strip.windowOrigin
+        background: ControlSurface {
             focusColor: tool.visualFocus ? Theme.accentDefault : "transparent"
             underlay: tool.checkable && tool.hovered ? Theme.controlFillHover : "transparent"
             fill: !tool.checkable ? "transparent" : tool.checked
@@ -203,9 +164,6 @@ Item {
     component MixButton: ParameterTextButton {
         font: strip.controller.controlFont
         height: 24
-        originRoot: strip
-        rootOrigin: strip.windowOrigin
-        underlyingColor: Theme.surfacePanel
     }
 
     Row {
@@ -335,26 +293,21 @@ Item {
                         Item {
                             width: 24
                             height: 24
-                            ScreenControlShape {
+                            ControlSurface {
                                 anchors.centerIn: parent
                                 width: 12
                                 height: 12
                                 fill: speaker.modelData.color
-                                circle: true
-                                originRoot: strip
-                                rootOrigin: strip.windowOrigin
+                                radius: width / 2
                             }
                         }
-                        ScreenLabel {
-                            clipGlyphs: true
+                        ThemedLabel {
+                            clip: true
                             width: implicitWidth
                             height: 24
                             text: speaker.modelData.name
                             font: strip.controller.controlFont
                             color: Theme.textPrimary
-                            backgroundColor: Theme.surfacePanel
-                            originRoot: strip
-                            rootOrigin: strip.windowOrigin
                             Accessible.role: Accessible.StaticText
                             Accessible.name: text
                         }

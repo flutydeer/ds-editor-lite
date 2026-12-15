@@ -3,30 +3,16 @@
 #include "AudioDbAxis.h"
 #include "AudioLaneGeometry.h"
 #include "UI/Utils/ScreenTextImage.h"
+#include "UI/Views/Common/EditorSceneNodes.h"
 #include "UI/Views/ClipEditor/ClipEditorGlobal.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <QGuiApplication>
 #include <QPainter>
 #include <QQuickWindow>
-#include <QSGImageNode>
-#include <QSGTexture>
 #include <algorithm>
 #include <utility>
 
 using namespace ClipEditorGlobal;
-
-namespace {
-    class AxisNode final : public QSGNode {
-    public:
-        explicit AxisNode(QQuickWindow *window) : image(window->createImageNode()) {
-            image->setOwnsTexture(true);
-            image->setFiltering(QSGTexture::Nearest);
-            appendChildNode(image);
-        }
-        QSGImageNode *const image;
-        qint64 key = 0;
-    };
-}
 
 AudioChannelAxisItem::AudioChannelAxisItem(QQuickItem *parent)
     : QQuickItem(parent), m_font(QGuiApplication::font()) {
@@ -98,24 +84,7 @@ void AudioChannelAxisItem::updatePolish() {
 }
 
 QSGNode *AudioChannelAxisItem::updatePaintNode(QSGNode *old, UpdatePaintNodeData *) {
-    auto *node = static_cast<AxisNode *>(old);
-    if (m_image.isNull()) {
-        delete node;
-        return nullptr;
-    }
-    if (!node)
-        node = new AxisNode(window());
-    if (node->key != m_image.cacheKey()) {
-        auto *texture = window()->createTextureFromImage(m_image);
-        if (!texture) {
-            delete node;
-            return nullptr;
-        }
-        node->image->setTexture(texture);
-        node->key = m_image.cacheKey();
-    }
-    node->image->setRect(m_target);
-    return node;
+    return EditorImageNode::sync(old, *window(), m_image, m_target);
 }
 
 void AudioChannelAxisItem::paintAxis(QImage &image, qreal dpr, const QPointF &phase) {

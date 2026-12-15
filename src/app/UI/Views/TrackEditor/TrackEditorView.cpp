@@ -5,7 +5,6 @@
 #include "TrackEditorContextMenuController.h"
 #include "TrackListHeaderView.h"
 #include "TrackListView.h"
-#include "TrackSeparatorItem.h"
 #include "Controller/EditorViewController.h"
 #include "Controller/PlaybackController.h"
 #include "Controller/TrackController.h"
@@ -104,55 +103,38 @@ namespace {
     };
 }
 
-class TrackEditorPresentation final : public PixelAlignedPaintedItem {
+class TrackEditorPresentation final : public PixelAlignedItem {
 public:
     explicit TrackEditorPresentation(TrackEditorView *owner) {
         QObject::setParent(owner);
         setObjectName(QStringLiteral("trackEditorPresentation"));
         setFlag(ItemIsFocusScope);
         setClip(true);
-        setAntialiasing(true);
-        m_columnDivider.setPlacement(TrackSeparatorItem::Splitter);
         m_columnDivider.setZ(1);
         m_bodyDivider.setZ(1);
     }
 
-    void setLayout(qreal split, qreal bodyTop, bool active, const ThemeManager &theme) {
-        m_panel = theme.semanticColor(ThemeToken::SurfacePanel);
-        m_border = theme.semanticColor(active ? ThemeToken::BorderStrong
-                                              : ThemeToken::BorderSubtle);
+    void setLayout(qreal split, qreal bodyTop, const ThemeManager &theme) {
         const auto dividerColor = theme.semanticColor(ThemeToken::BorderSubtle);
-        const auto placeDivider = [&](TrackSeparatorItem &divider, const QRectF &geometry) {
+        const auto placeDivider = [&](PixelAlignedRect &divider, const QRectF &geometry) {
             divider.setPosition(geometry.topLeft());
             divider.setSize(geometry.size());
-            divider.setRasterOrigin(quickItemWindowOrigin(divider));
             divider.setColor(dividerColor);
         };
         placeDivider(m_columnDivider,
                      {split - 1, panelInset, 1, qMax<qreal>(0, height() - 2 * panelInset)});
+        // Keep the rule inside the header, even when its thickness rounds up.
         placeDivider(m_bodyDivider,
-                     {panelInset, bodyTop, qMax<qreal>(0, width() - 2 * panelInset), 1});
+                     {panelInset, bodyTop - 1, qMax<qreal>(0, width() - 2 * panelInset), 1});
         splitter.setPosition({split - splitterHitWidth / 2, panelInset});
         splitter.setSize({splitterHitWidth, qMax<qreal>(0, height() - 2 * panelInset)});
-        update();
     }
 
     TrackSplitterHandle splitter{this};
 
 private:
-    void paint(QPainter *painter) override {
-        painter->setPen(Qt::NoPen);
-        painter->setBrush(m_panel);
-        painter->drawRoundedRect(boundingRect(), 6, 6);
-        painter->setPen(QPen(m_border, 1));
-        painter->setBrush(Qt::NoBrush);
-        painter->drawRoundedRect(boundingRect().adjusted(0.5, 0.5, -0.5, -0.5), 5.5, 5.5);
-    }
-
-    TrackSeparatorItem m_columnDivider{this};
-    TrackSeparatorItem m_bodyDivider{this};
-    QColor m_panel;
-    QColor m_border;
+    PixelAlignedRect m_columnDivider{this, Qt::RightEdge};
+    PixelAlignedRect m_bodyDivider{this, Qt::BottomEdge};
 };
 
 TrackEditorView::TrackEditorView(QObject *parent)
@@ -349,7 +331,7 @@ void TrackEditorView::layoutQuickPresentation() {
                        m_tempoLaneHeader, m_timeSignatureLaneHeader}) {
         lane->syncRasterPhase();
     }
-    m_quickContent->setLayout(right, row, panelActive(), *ThemeManager::instance());
+    m_quickContent->setLayout(right, row, *ThemeManager::instance());
 }
 
 TrackEditorView::~TrackEditorView() {
@@ -425,10 +407,6 @@ void TrackEditorView::handleExternalDrop(const TrackDropSlot &slot, const QList<
     for (auto i = slot.trackIndex; i < appModel->tracks().size(); ++i)
         target.existingTrackIds.append(appModel->tracks().at(i)->id());
     documentImportController->requestImport(paths, target);
-}
-
-void TrackEditorView::afterSetActive() {
-    layoutQuickPresentation();
 }
 
 void TrackEditorView::retranslateHeaders() {

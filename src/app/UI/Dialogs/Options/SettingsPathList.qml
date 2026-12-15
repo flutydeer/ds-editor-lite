@@ -224,7 +224,6 @@ Item {
                     clip: true
                     color: row.selected ? Theme.textAccent : Theme.textPrimary
                     font: control.form.panel.controlFont
-                    renderType: Text.NativeRendering
                 }
                 Rectangle {
                     objectName: control.setting.name + "DropIndicator" + row.index
@@ -252,7 +251,7 @@ Item {
                         anchors.centerIn: parent
                         width: 16
                         height: 16
-                        source: Icons.svg("re_order_dots_vertical_16_regular",
+                        source: Icons.source("re_order_dots_vertical_16_regular",
                                 row.selected ? Theme.textAccent : Theme.textPrimary,
                                 Screen.devicePixelRatio)
                         Accessible.ignored: true

@@ -1,6 +1,5 @@
 #include "OverlayScrollBarVisual.h"
 
-#include <QPainter>
 #include <algorithm>
 #include <utility>
 
@@ -41,18 +40,10 @@ QRectF OverlayScrollBarVisual::handleRect(Qt::Orientation axis, const QSize &siz
     return horizontal ? QRectF(pos, outer, handle, breadth) : QRectF(outer, pos, breadth, handle);
 }
 
-void OverlayScrollBarVisual::paintHandle(QPainter &painter, Qt::Orientation axis, const QSize &size,
-                                         int minimum, int maximum, int page, int value) const {
+QColor OverlayScrollBarVisual::visibleHandleColor() const {
     auto tint = m_color;
     tint.setAlpha(qRound(tint.alpha() * (0.25 + 0.10 * m_expansion) * m_visibility));
-    if (tint.alpha() == 0)
-        return;
-    painter.setRenderHint(QPainter::Antialiasing);
-    painter.setBrush(tint);
-    painter.setPen(Qt::NoPen);
-    const auto radius = 1 + m_expansion;
-    painter.drawRoundedRect(handleRect(axis, size, minimum, maximum, page, value, m_expansion),
-                            radius, radius);
+    return tint;
 }
 
 void OverlayScrollBarVisual::setHovered(bool hovered) {

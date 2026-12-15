@@ -11,7 +11,7 @@
 #include "ParamEditor/ParamEditorView.h"
 #include "PianoRoll/PianoRollView.h"
 #include "ToolBar/ClipEditorToolBarView.h"
-#include "UI/Quick/ScreenControlRaster.h"
+#include "UI/Quick/ControlStyle.h"
 #include "UI/Utils/EditorQmlEngine.h"
 
 #include <QFont>

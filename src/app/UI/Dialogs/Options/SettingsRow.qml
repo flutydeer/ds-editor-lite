@@ -16,7 +16,6 @@ Column {
     readonly property real minimumWidth: shown ? labelWidth + control.minimumWidth : 0
     visible: shown
     Controls.FormDivider {
-        form: row.settingsForm
         visible: row.index > 0
     }
     Item {
@@ -33,7 +32,7 @@ Column {
             y: !description.visible || row.modelData.topAligned
                ? 3 : Math.round((parent.height - naturalHeight) / 2)
             spacing: 2
-            Controls.ScreenLabel {
+            Controls.ThemedLabel {
                 id: title
                 width: parent.width
                 height: description.visible ? implicitHeight : entry.height - 6
@@ -41,23 +40,17 @@ Column {
                 text: row.modelData.label
                 font: row.settingsForm.labelFont(13)
                 color: Theme.textPrimary
-                backgroundColor: Theme.surfacePanel
-                originRoot: row.settingsForm
-                rootOrigin: row.settingsForm.screenOrigin
             }
-            Controls.ScreenLabel {
+            Controls.ThemedLabel {
                 id: description
                 visible: !!row.help
                 width: parent.width
                 height: implicitHeight
                 objectName: row.modelData.name + "Description"
                 text: row.help
-                wrap: true
+                wrapMode: Text.WordWrap
                 font: row.settingsForm.labelFont(12)
                 color: Theme.textSecondary
-                backgroundColor: Theme.surfacePanel
-                originRoot: row.settingsForm
-                rootOrigin: row.settingsForm.screenOrigin
             }
         }
         Loader {

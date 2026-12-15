@@ -6,7 +6,6 @@ import DsEditor.Theme
 Item {
     id: header
     required property var summary
-    property point windowOrigin: Qt.point(0, 0)
     implicitHeight: labels.implicitHeight + 12
     implicitWidth: labels.implicitWidth + 24
 
@@ -26,16 +25,13 @@ Item {
 
         Component {
             id: plainText
-            ScreenLabel {
+            ThemedLabel {
                 text: row.text
                 font: row.entry.font
                 color: Theme.textPrimary
-                backgroundColor: Theme.surfaceWindow
                 horizontalAlignment: row.entry.alignment
-                wrap: true
-                clipGlyphs: true
-                originRoot: header
-                rootOrigin: header.windowOrigin
+                wrapMode: Text.WordWrap
+                clip: true
             }
         }
         Component {
@@ -46,7 +42,6 @@ Item {
                 color: Theme.textPrimary
                 textFormat: Text.RichText
                 wrapMode: Text.WordWrap
-                renderType: Text.NativeRendering
                 verticalAlignment: Text.AlignVCenter
             }
         }

@@ -15,12 +15,9 @@ Ui.LyricRuleConfig {
     testTip: qsTranslate("FillLyric::TaggerConfigTab", "Jump to Test tab to preview split/tag results")
     minimumDetailsWidth: 434
 
-    component Caption: Ui.ScreenLabel {
+    component Caption: Ui.ThemedLabel {
         Layout.preferredWidth: implicitWidth
         Layout.preferredHeight: implicitHeight
-        originRoot: page
-        rootOrigin: page.rootOrigin
-        backgroundColor: Theme.surfaceWindow
         font: page.controlFont
         color: Theme.textPrimary
     }
@@ -28,29 +25,18 @@ Ui.LyricRuleConfig {
         Layout.fillWidth: true
         font.pointSize: 9
         color: Theme.statusInfo
-        wrap: true
+        wrapMode: Text.WordWrap
     }
     component Action: Ui.ThemedTextButton {
-        originRoot: page
-        rootOrigin: page.rootOrigin
-        underlyingColor: Theme.surfaceWindow
         font: page.controlFont
     }
     component Field: Ui.ThemedTextField {
-        originRoot: page
-        rootOrigin: page.rootOrigin
-        underlyingColor: Theme.surfaceWindow
         font: page.controlFont
     }
     component Choice: Ui.ThemedChoice {
-        originRoot: page
-        rootOrigin: page.rootOrigin
-        underlyingColor: Theme.surfaceWindow
         font: page.controlFont
     }
     component Area: Ui.RuleTextArea {
-        originRoot: page
-        rootOrigin: page.rootOrigin
         controlFont: page.controlFont
     }
 
@@ -218,8 +204,6 @@ Ui.LyricRuleConfig {
                                     objectName: "taggerEntryDiscard" + entry.index
                                     text: qsTranslate("FillLyric::TaggerDetailPanel", "Discard")
                                     font: page.controlFont
-                                    originRoot: page
-                                    rootOrigin: page.rootOrigin
                                     checked: entry.entryDiscard
                                     onToggled: page.editor.setEntryDiscard(entry.index, checked)
                                 }

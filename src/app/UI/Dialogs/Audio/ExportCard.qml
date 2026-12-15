@@ -24,7 +24,7 @@ Item {
             if (row.visible) height += row.implicitHeight
         return height
     }
-    ScreenLabel {
+    ThemedLabel {
         id: heading
         x: card.sidePadding
         width: parent.width - 2 * card.sidePadding
@@ -33,21 +33,16 @@ Item {
         text: card.title
         font: card.form.labelFont(15)
         color: Theme.textSecondary
-        backgroundColor: Theme.surfaceWindow
-        originRoot: card.form
-        rootOrigin: card.form.rootOrigin
     }
     Item {
         id: panel
         y: heading.visible ? heading.height + 6 : 0
         width: parent.width
         height: card.rowsHeight + 2 * card.rowPadding
-        ScreenControlShape {
+        ControlSurface {
             anchors.fill: parent
             fill: Theme.surfacePanel
             radius: 8
-            originRoot: card.form
-            rootOrigin: card.form.rootOrigin
         }
         Column {
             id: entries

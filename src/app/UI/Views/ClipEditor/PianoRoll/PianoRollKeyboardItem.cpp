@@ -108,6 +108,8 @@ double PianoRollKeyboardItem::whiteKeyY(const double key) const {
 void PianoRollKeyboardItem::paintKeyboard(QPainter &painter) const {
     if (m_top <= m_bottom || height() <= 0)
         return;
+    // Only the roll keyboard shares a fractional coordinate system with a note grid.
+    painter.translate(-textureOffset());
     const auto prevKeyIndex = static_cast<int>(m_top) + 1;
     const auto prevWhiteKeyIndex =
         PianoPaintUtils::isWhiteKey(prevKeyIndex) ? prevKeyIndex : prevKeyIndex + 1;

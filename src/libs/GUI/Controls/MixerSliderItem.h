@@ -1,9 +1,9 @@
 #pragma once
 
 #include <QElapsedTimer>
-#include <QQuickPaintedItem>
+#include <QQuickItem>
 
-class MixerSliderItem : public QQuickPaintedItem {
+class MixerSliderItem : public QQuickItem {
     Q_OBJECT
     Q_PROPERTY(Kind kind READ kind WRITE setKind NOTIFY kindChanged)
     Q_PROPERTY(double value READ value WRITE commit NOTIFY valueChanged)
@@ -13,11 +13,10 @@ class MixerSliderItem : public QQuickPaintedItem {
     Q_PROPERTY(double stepSize READ stepSize NOTIFY kindChanged)
     Q_PROPERTY(double sliderPosition READ sliderPosition NOTIFY positionChanged)
     Q_PROPERTY(bool pressed READ isPressed NOTIFY pressedChanged)
-    Q_PROPERTY(QColor trackInactiveColor MEMBER m_inactive NOTIFY colorsChanged)
-    Q_PROPERTY(QColor trackActiveColor MEMBER m_active NOTIFY colorsChanged)
-    Q_PROPERTY(QColor thumbFillColor MEMBER m_thumb NOTIFY colorsChanged)
-    Q_PROPERTY(QColor thumbBorderColor MEMBER m_border NOTIFY colorsChanged)
-    Q_PROPERTY(QPointF pixelOffset MEMBER m_pixelOffset NOTIFY colorsChanged)
+    Q_PROPERTY(QRectF thumbRect READ thumbRect NOTIFY thumbChanged)
+    Q_PROPERTY(qreal zeroPosition READ zeroPosition NOTIFY trackChanged)
+    Q_PROPERTY(qreal trackTop READ trackTop NOTIFY trackChanged)
+    Q_PROPERTY(qreal trackBottom READ trackBottom NOTIFY trackChanged)
 public:
     enum Kind { Gain, Pan };
     Q_ENUM(Kind)
@@ -53,7 +52,8 @@ signals:
     void valueChanged(double value);
     void positionChanged();
     void pressedChanged();
-    void colorsChanged();
+    void trackChanged();
+    void thumbChanged();
     void previewed(double value);
     void committed(double value);
     void previewCancelled();
@@ -68,7 +68,9 @@ private:
     bool beginDrag(QPointF point, bool touch);
     void updateDrag(QPointF point);
     void finishDrag();
-    void paint(QPainter *painter) override;
+    qreal trackTop() const { return thumbCenter(maximumValue()).y(); }
+    qreal trackBottom() const { return thumbCenter(minimumValue()).y(); }
+    qreal zeroPosition() const { return thumbCenter(0).y(); }
     void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
@@ -81,11 +83,9 @@ private:
     Kind m_kind = Gain;
     double m_value = 0, m_position = 0;
     bool m_pressed = false, m_warpPending = false;
-    QPointF m_offset, m_warpPoint, m_pixelOffset;
+    QPointF m_offset, m_warpPoint;
     QElapsedTimer m_previousTap, m_touchPressTime;
     QPointF m_touchStart, m_tapPosition;
     int m_touchId = -1;
     bool m_canTap = false;
-    QColor m_inactive = QColor(22, 22, 22), m_active = QColor(155, 186, 255);
-    QColor m_thumb = QColor(211, 214, 224), m_border = Qt::transparent;
 };

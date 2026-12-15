@@ -9,13 +9,15 @@ class TrackEditorView;
 class BottomPanelView;
 class QDragEnterEvent;
 class QDropEvent;
+Q_MOC_INCLUDE("UI/Views/TrackEditor/TrackEditorView.h")
+Q_MOC_INCLUDE("UI/Views/BottomPanelView.h")
 
 class EditorWorkspaceHost : public QQuickView {
     Q_OBJECT
     Q_PROPERTY(int panelInset READ panelInset CONSTANT)
     Q_PROPERTY(int dividerHeight READ dividerHeight CONSTANT)
-    Q_PROPERTY(bool hasTracks READ hasTracks NOTIFY layoutHintsChanged)
-    Q_PROPERTY(bool hasEditor READ hasEditor NOTIFY layoutHintsChanged)
+    Q_PROPERTY(TrackEditorView *tracks READ tracks NOTIFY layoutHintsChanged)
+    Q_PROPERTY(BottomPanelView *editor READ editor NOTIFY layoutHintsChanged)
     Q_PROPERTY(int titleHeight READ titleHeight NOTIFY layoutHintsChanged)
     Q_PROPERTY(int minimumTrackHeight READ minimumTrackHeight NOTIFY layoutHintsChanged)
     Q_PROPERTY(int minimumEditorHeight READ minimumEditorHeight NOTIFY layoutHintsChanged)
@@ -54,8 +56,6 @@ protected:
 private:
     static constexpr int panelInset() { return 6; }
     static constexpr int dividerHeight() { return 6; }
-    bool hasTracks() const { return m_tracks != nullptr; }
-    bool hasEditor() const { return m_editor != nullptr; }
     int titleHeight() const;
     int minimumTrackHeight() const;
     int minimumEditorHeight() const;

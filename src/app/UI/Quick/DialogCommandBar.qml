@@ -9,8 +9,6 @@ import QtQml.Models
 Basic.DialogButtonBox {
     id: bar
     required property font controlFont
-    required property Item originRoot
-    required property point rootOrigin
     required property var definitions
     property int defaultId: definitions[0]?.id ?? -1
     property var formCommands: []
@@ -116,13 +114,8 @@ Basic.DialogButtonBox {
                 ? Math.max(0, bar.availableWidth - bar.naturalContentWidth) : 0)
             Layout.rightMargin: afterMargin
             Basic.DialogButtonBox.buttonRole: commandRole
-            implicitWidth: contentItem.implicitWidth + 24
             outlined: false
             font: bar.controlFont
-            originRoot: bar.originRoot
-            rootOrigin: bar.rootOrigin
-            underlyingColor: Qt.tint(Theme.surfaceWindow, Theme.overlayScrim)
-            underlay: fill
             HoverHandler { id: hintPointer; enabled: commandButton.hint.length > 0 }
             Loader {
                 active: commandButton.hint.length > 0

@@ -4,14 +4,12 @@ import DsEditor.Controls
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import "qrc:/ui" as Ui
-import "qrc:/ui/ScreenGeometry.js" as Geometry
 
 FocusScope {
     id: root
     required property QtObject editor
-    readonly property font controlFont: ScreenControlStyle.controlFont
+    readonly property font controlFont: ControlStyle.controlFont
     readonly property font gridFont: editor.gridFont
-    readonly property point rootOrigin: Geometry.screenOrigin(root, root.Window.contentItem, Qt.point(0, 0))
     readonly property bool showControls: foldText.length > 0
     readonly property string foldText: editor.foldText
     readonly property string countText: editor.countText
@@ -20,9 +18,6 @@ FocusScope {
 
     component ToolButton: Ui.ThemedTextButton {
         font: root.controlFont
-        underlyingColor: root.surface
-        originRoot: root
-        rootOrigin: root.rootOrigin
     }
     Row {
         id: tools
@@ -31,15 +26,13 @@ FocusScope {
         ToolButton { objectName: "lyricFoldInput"; text: root.foldText; onClicked: root.editor.foldLeftRequested() }
         ToolButton { objectName: "lyricTest"; text: qsTranslate("FillLyric::LyricPreviewItem", "Test"); onClicked: root.editor.insertTextRequested() }
     }
-    Ui.ScreenControlShape {
+    Ui.ControlSurface {
         id: frame
         anchors.top: parent.top
         anchors.topMargin: root.showControls ? tools.height + 6 : 0
         anchors.bottom: parent.bottom
         anchors.bottomMargin: root.showControls ? count.height + 6 : 0
         width: parent.width
-        originRoot: root
-        rootOrigin: root.rootOrigin
         radius: 6
         fill: Theme.surfaceInput
         stroke: Theme.borderDefault
@@ -49,7 +42,7 @@ FocusScope {
             x: 1; y: 1
             readonly property real rowLayoutWidth: Math.max(0, frame.width - bar.extent)
             onRowLayoutWidthChanged: root.editor.setRowWidth(rowLayoutWidth)
-            Component.onCompleted: root.editor.attachGrid(gridViewport, pixels, rowLayoutWidth, pixels.paintOffset)
+            Component.onCompleted: root.editor.attachGrid(gridViewport, rowLayoutWidth)
             width: Math.max(0, rowLayoutWidth - 2 * x)
             height: Math.max(0, parent.height - 2)
             clip: true
@@ -57,19 +50,6 @@ FocusScope {
             activeFocusOnTab: true
             Accessible.role: Accessible.Table
             Accessible.name: qsTranslate("LyricInputItem", "Lyric Prev")
-            Item {
-                id: pixels
-                objectName: "lyricGridRaster"
-                readonly property real dpr: Math.fround(Screen.devicePixelRatio)
-                readonly property point nominal: Geometry.screenOrigin(gridViewport, root, root.rootOrigin)
-                readonly property point snap: Geometry.snapOffset(nominal, root.rootOrigin, dpr)
-                readonly property point paintOffset: Geometry.paintOffset(root.rootOrigin, snap, dpr)
-                x: snap.x; y: snap.y
-                z: 1
-                width: Math.ceil((gridViewport.width - x) * dpr) / dpr
-                height: Math.ceil((gridViewport.height - y) * dpr) / dpr
-                onPaintOffsetChanged: root.editor.setRasterOffset(paintOffset)
-            }
             MouseArea {
                 anchors.fill: parent
                 hoverEnabled: true
@@ -113,15 +93,14 @@ FocusScope {
             onPositionChanged: if (pressed) root.editor.scrollOffset = position * root.editor.contentHeight
         }
     }
-    Ui.ScreenLabel {
+    Ui.ThemedLabel {
         id: count
         visible: root.showControls
         anchors.right: parent.right; anchors.bottom: parent.bottom
         width: implicitWidth; height: implicitHeight
-        originRoot: root; rootOrigin: root.rootOrigin
         text: root.countText
         font: root.controlFont
-        color: Theme.textPrimary; backgroundColor: root.surface
+        color: Theme.textPrimary
     }
     function openMenu(point) {
         if (menu.visible)
@@ -157,7 +136,6 @@ FocusScope {
             id: field
             objectName: "lyricCellText"
             font: root.gridFont
-            originRoot: root; rootOrigin: root.rootOrigin
             onAccepted: { root.editor.commitEdit(text); edit.close() }
         }
     }
@@ -181,14 +159,12 @@ FocusScope {
                 id: prompt
                 font: root.controlFont
                 color: Theme.textPrimary
-                renderType: Text.NativeRendering
             }
             Ui.ThemedTextField {
                 id: syllableText
                 objectName: "lyricSyllableText"
                 width: parent.width
                 font: root.controlFont
-                originRoot: root; rootOrigin: root.rootOrigin
                 onAccepted: syllable.accept()
             }
         }

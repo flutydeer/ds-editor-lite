@@ -9,7 +9,6 @@
 #include <QFontMetrics>
 #include <QHoverEvent>
 #include <QKeyEvent>
-#include <QPainter>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickWindow>
@@ -34,9 +33,9 @@ namespace {
 }
 
 EditorScrollBar::EditorScrollBar(QQuickItem *parent, Qt::Orientation orientation)
-    : QQuickPaintedItem(parent), OverlayScrollBarVisual(this, [this] {
+    : QQuickItem(parent), OverlayScrollBarVisual(this, [this] {
           setOpacity(m_persistent || handleVisibility() > 0 ? 1 : 0);
-          update();
+          emit handleChanged();
       }), m_orientation(orientation) {
     setImplicitSize(thickness, thickness);
     auto *theme = ThemeManager::instance();
@@ -47,8 +46,9 @@ EditorScrollBar::EditorScrollBar(QQuickItem *parent, Qt::Orientation orientation
     connect(theme, &ThemeManager::themeChanged, this, updateInk);
     updateInk();
     setOpacity(0);
-    connect(this, &EditorScrollBar::metricsChanged, this, &QQuickItem::update);
-    setSmooth(false);
+    connect(this, &EditorScrollBar::metricsChanged, this, &EditorScrollBar::handleChanged);
+    connect(this, &QQuickItem::widthChanged, this, &EditorScrollBar::handleChanged);
+    connect(this, &QQuickItem::heightChanged, this, &EditorScrollBar::handleChanged);
     setClip(true);
     setAcceptedMouseButtons(Qt::LeftButton | Qt::MiddleButton | Qt::RightButton);
     setAcceptHoverEvents(true);
@@ -79,40 +79,39 @@ void EditorScrollBar::setPersistent(bool value) {
     emit metricsChanged();
 }
 
-void EditorScrollBar::setPixelOffset(QPointF offset) {
-    if (m_pixelOffset != offset) {
-        m_pixelOffset = offset;
-        update();
-    }
+bool EditorScrollBar::thumbHovered() const {
+    const auto rect = thumb();
+    return m_pointerInside && m_pointer >= axisPosition(rect.topLeft()) &&
+           m_pointer <= axisPosition(rect.bottomRight());
 }
 
-void EditorScrollBar::paint(QPainter *painter) {
-    const auto dpr = window() ? qreal(float(window()->effectiveDevicePixelRatio())) : 1;
-    const auto transform = painter->deviceTransform();
-    if (transform.m11() > 0 && transform.m22() > 0)
-        painter->scale(dpr / transform.m11(), dpr / transform.m22());
-    painter->translate(m_pixelOffset);
-    if (!m_persistent) {
-        paintHandle(*painter, m_orientation, size().toSize(), 0, m_maximum, m_page, m_value);
-        return;
-    }
-    if (m_maximum == 0)
-        return;
+qreal EditorScrollBar::handleRadius() const {
+    if (!m_persistent)
+        return 1 + handleExpansion();
+    return m_interaction == Interaction::Drag || thumbHovered() ? 3 : 2;
+}
+
+QColor EditorScrollBar::handleTint() const {
+    if (!m_persistent)
+        return visibleHandleColor();
+    if (m_interaction == Interaction::Drag)
+        return m_handlePressed;
+    return thumbHovered() ? m_handleHover : m_handleFill;
+}
+
+QRectF EditorScrollBar::handleBounds() const {
+    if (!m_maximum)
+        return {};
+    if (!m_persistent)
+        return handleRect(m_orientation, size().toSize(), 0, m_maximum, m_page, m_value,
+                          handleExpansion());
     const auto rect = thumb();
-    const bool pressed = m_interaction == Interaction::Drag;
-    const bool hovered = m_pointerInside && m_pointer >= axisPosition(rect.topLeft()) &&
-                         m_pointer <= axisPosition(rect.bottomRight());
-    const auto radius = pressed || hovered ? 3 : 2;
-    const auto inset = [radius](qreal extent) {
-        // A short thumb still needs a visible center after its padding is applied.
+    const auto inset = [radius = handleRadius()](qreal extent) {
         return std::clamp(extent / 2 - radius, qreal(0), qreal(thickness) / 2 - radius);
     };
-    painter->setRenderHint(QPainter::Antialiasing);
-    painter->setPen(Qt::NoPen);
-    painter->setBrush(pressed ? m_handlePressed : hovered ? m_handleHover : m_handleFill);
     const auto dx = inset(rect.width());
     const auto dy = inset(rect.height());
-    painter->drawRoundedRect(rect.adjusted(dx, dy, -dx, -dy), radius, radius);
+    return rect.adjusted(dx, dy, -dx, -dy);
 }
 
 void EditorScrollBar::setMetrics(int maximum, int page, int singleStep, int value) {
@@ -124,7 +123,6 @@ void EditorScrollBar::setMetrics(int maximum, int page, int singleStep, int valu
         if (rangeChanged && maximum > 0 && m_revealOnRangeChange)
             showActivity();
         emit metricsChanged();
-        update();
     }
     setValue(value);
 }
@@ -135,7 +133,7 @@ void EditorScrollBar::setValue(int value) {
         return;
     m_value = value;
     showActivity();
-    update();
+    emit handleChanged();
     emit valueChanged();
 }
 
@@ -210,7 +208,7 @@ void EditorScrollBar::beginAt(QPointF point, Qt::MouseButton button,
         m_repeat.start(500);
     }
     if (m_persistent)
-        update();
+        emit handleChanged();
 }
 
 void EditorScrollBar::repeatPage() {
@@ -233,7 +231,7 @@ void EditorScrollBar::endInteraction() {
     m_touchId = -1;
     setHandlePressed(false);
     if (m_persistent)
-        update();
+        emit handleChanged();
     setKeepMouseGrab(false);
     setKeepTouchGrab(false);
 }
@@ -241,7 +239,7 @@ void EditorScrollBar::endInteraction() {
 void EditorScrollBar::hoverEnterEvent(QHoverEvent *event) {
     m_pointerInside = true;
     m_pointer = axisPosition(event->position());
-    update();
+    emit handleChanged();
     showActivity();
     setHovered(true);
     event->accept();
@@ -250,14 +248,14 @@ void EditorScrollBar::hoverEnterEvent(QHoverEvent *event) {
 void EditorScrollBar::hoverMoveEvent(QHoverEvent *event) {
     if (m_persistent) {
         m_pointer = axisPosition(event->position());
-        update();
+        emit handleChanged();
     }
-    QQuickPaintedItem::hoverMoveEvent(event);
+    QQuickItem::hoverMoveEvent(event);
 }
 
 void EditorScrollBar::hoverLeaveEvent(QHoverEvent *event) {
     m_pointerInside = false;
-    update();
+    emit handleChanged();
     setHovered(false);
     event->accept();
 }
@@ -367,7 +365,7 @@ void EditorScrollBar::keyPressEvent(QKeyEvent *event) {
             moveByStep(1);
             break;
         default:
-            QQuickPaintedItem::keyPressEvent(event);
+            QQuickItem::keyPressEvent(event);
             return;
     }
     emit interactionStarted();
@@ -377,7 +375,7 @@ void EditorScrollBar::keyPressEvent(QKeyEvent *event) {
 bool EditorScrollBar::event(QEvent *event) {
     if (event->type() == QEvent::ContextMenu && openMenu(static_cast<QContextMenuEvent *>(event)))
         return true;
-    return QQuickPaintedItem::event(event);
+    return QQuickItem::event(event);
 }
 
 bool EditorScrollBar::openMenu(QContextMenuEvent *event) {
@@ -454,8 +452,6 @@ EditorScrollBars::EditorScrollBars(QQuickItem &viewport)
         updateGeometry();
     };
     connect(&viewport, &QQuickItem::windowChanged, this, changeWindow);
-    connect(&viewport, &QQuickItem::xChanged, this, &EditorScrollBars::updateGeometry);
-    connect(&viewport, &QQuickItem::yChanged, this, &EditorScrollBars::updateGeometry);
     const auto resized = [this] { setMetrics(m_content, m_offset, m_steps); };
     connect(&viewport, &QQuickItem::widthChanged, this, resized);
     connect(&viewport, &QQuickItem::heightChanged, this, resized);
@@ -482,15 +478,11 @@ void EditorScrollBars::setMetrics(const QSizeF &content, const QPointF &offset,
 }
 
 void EditorScrollBars::updateGeometry() {
-    const auto dpr = m_window ? qreal(float(m_window->effectiveDevicePixelRatio())) : 1.0;
     const auto w = m_viewport.width();
     const auto h = m_viewport.height();
     const qreal strip = OverlayScrollBarVisual::thickness;
     const auto layout = [&](EditorScrollBar *bar, QPointF at, QSizeF size) {
-        const QPointF scene = m_viewport.mapToScene(at) * dpr;
-        const auto snap = QPointF(scene.toPoint()) - scene;
-        bar->setPosition(at + snap / dpr);
-        bar->setPixelOffset(-snap / dpr);
+        bar->setPosition(at);
         bar->setSize(size.expandedTo(QSizeF(0, 0)));
         bar->setVisible(bar->maximum() > 0);
     };
@@ -537,9 +529,6 @@ bool EditorScrollBars::eventFilter(QObject *, QEvent *event) {
                 showActivity();
             break;
         }
-        case QEvent::DevicePixelRatioChange:
-            updateGeometry();
-            break;
         default:
             break;
     }

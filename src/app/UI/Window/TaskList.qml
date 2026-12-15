@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 
@@ -12,15 +13,18 @@ Item {
 
     FocusDismissal {}
 
-    ScreenControlShape {
-        anchors.fill: parent
-        anchors.bottomMargin: surface.footerMargin
-        originRoot: surface
-        rootOrigin: Qt.point(0, 0)
-        fill: "transparent"
-        radius: 0
-        strokeEdges: Qt.TopEdge | Qt.RightEdge
-        stroke: Theme.borderSubtle
+    PixelAlignedRect {
+        edge: Qt.TopEdge
+        width: parent.width
+        height: 1
+        color: Theme.borderSubtle
+    }
+    PixelAlignedRect {
+        edge: Qt.RightEdge
+        anchors.right: parent.right
+        width: 1
+        height: parent.height - surface.footerMargin
+        color: Theme.borderSubtle
     }
 
     ListView {
@@ -64,7 +68,6 @@ Item {
             readonly property color rowTint: highlighted ? Theme.selectionFill
                                              : hovered ? Theme.controlFillHover
                                                        : "transparent"
-            readonly property color rowColor: Qt.tint(Theme.surfaceWindow, rowTint)
             objectName: "taskRow"
             width: list.contentWidth
             height: 72
@@ -82,25 +85,20 @@ Item {
                 list.forceActiveFocus(Qt.MouseFocusReason)
             }
 
-            background: ScreenControlShape {
-                originRoot: surface
-                rootOrigin: Qt.point(0, 0)
+            background: ControlSurface {
                 radius: 6
                 fill: row.rowTint
             }
 
             contentItem: Column {
                 spacing: 5
-                ScreenLabel {
+                ThemedLabel {
                     objectName: "taskTitle"
                     width: parent.width
                     height: implicitHeight
                     text: row.taskTitle
                     font: surface.appearance.controlFont
                     color: Theme.textPrimary
-                    backgroundColor: row.rowColor
-                    originRoot: surface
-                    rootOrigin: Qt.point(0, 0)
                 }
                 TaskProgressBar {
                     objectName: "taskRowProgress"
@@ -108,23 +106,19 @@ Item {
                     height: implicitHeight
                     motionDuration: surface.appearance.motionDuration
                     presented: surface.appearance.presented
-                    originRoot: surface
                     range: row.taskRange
                     progressValue: row.taskProgress
                     indeterminate: row.taskBusy
                     taskStatus: row.runningStatus
                     Accessible.name: row.taskTitle
                 }
-                ScreenLabel {
+                ThemedLabel {
                     objectName: "taskMessage"
                     width: parent.width
                     height: implicitHeight
                     text: row.taskMessage
                     font: surface.appearance.controlFont
                     color: Theme.textPrimary
-                    backgroundColor: row.rowColor
-                    originRoot: surface
-                    rootOrigin: Qt.point(0, 0)
                 }
             }
         }

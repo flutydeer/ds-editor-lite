@@ -1,5 +1,4 @@
 #include "PopupWindowStyle.h"
-#include <QPainter>
 
 #include <lite/GUI/Utils/WindowFrameUtils.h>
 #include <lite/Support/SystemUtils.h>
@@ -92,8 +91,8 @@ ChoiceMetrics PopupWindowStyle::choiceMetrics(const QFont &font, const QString &
             bool(style->styleHint(QStyle::SH_ComboBox_Popup, &combo))};
 }
 
-ChoicePlacement PopupWindowStyle::placeChoice(QQuickItem *selector, int count, int currentIndex,
-                                              int padding, const ChoiceMetrics &metrics) const {
+QRectF PopupWindowStyle::placeChoice(QQuickItem *selector, int count, int currentIndex,
+                                      int padding, const ChoiceMetrics &metrics) const {
     if (!selector)
         return {};
     const auto field = selector->mapToGlobal(QPointF()).toPoint();
@@ -126,21 +125,7 @@ ChoicePlacement PopupWindowStyle::placeChoice(QQuickItem *selector, int count, i
     const int left = std::clamp(field.x(), screen.left(), screen.right() - width + 1);
     top = std::clamp(top, screen.top(), screen.bottom() - height + 1);
     const auto offset = QPointF(left, top) - selector->mapToGlobal(QPointF());
-    QImage backdrop;
-    if (metrics.menuStyle && width && height) {
-        const auto dpr = qreal(float(display->devicePixelRatio()));
-        backdrop = QImage(QSize(width, height) * dpr, QImage::Format_ARGB32_Premultiplied);
-        backdrop.setDevicePixelRatio(dpr);
-        backdrop.fill(Qt::transparent);
-        QStyleOption option;
-        option.state = QStyle::State_Enabled;
-        option.direction = QGuiApplication::layoutDirection();
-        option.palette = QGuiApplication::palette();
-        option.rect = QRect(0, 0, width, height);
-        QPainter painter(&backdrop);
-        QApplication::style()->drawPrimitive(QStyle::PE_PanelMenu, &option, &painter);
-    }
-    return {QRectF(offset, QSizeF(width, height)), backdrop};
+    return QRectF(offset, QSizeF(width, height));
 }
 
 int PopupWindowStyle::menuRowHeight(const QFont &font) const {

@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import "ScreenGeometry.js" as Geometry
 
 Item {
     id: shell
@@ -10,7 +9,6 @@ Item {
                                          + commandAreaHeight
     onChromeHeightChanged: dialog.updateChrome(commandAreaHeight)
     Component.onCompleted: dialog.attachForm(pane, footer.buttonLayout)
-    readonly property point origin: Geometry.sceneOrigin(shell)
 
     DialogHeader {
         id: header
@@ -18,7 +16,6 @@ Item {
         height: visible ? implicitHeight : 0
         summary: shell.dialog.summary
         visible: summary.heading.text.length > 0 || summary.description.text.length > 0
-        windowOrigin: shell.origin
     }
     Item {
         id: pane
@@ -39,8 +36,6 @@ Item {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         controlFont: shell.dialog.summary.description.font
-        originRoot: shell
-        rootOrigin: shell.origin
         onChosen: id => shell.dialog.commandTriggered(id)
     }
 }

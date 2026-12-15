@@ -16,7 +16,6 @@
 #include "UI/Views/Common/EditorShortcutUtils.h"
 #include "UI/Views/Common/QuickInlineTextEdit.h"
 #include <lite/GUI/Controls/ToolTipFilter.h>
-#include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include <lite/PackageManager/PackageManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
@@ -479,14 +478,8 @@ void ClipEditorToolBarViewPrivate::rename(QQuickItem *item, bool leftRounded, bo
                                    trackController->onClipPropertyChanged(properties);
                                });
     }
-    const auto *theme = ThemeManager::instance();
-    const auto fill = theme->colorType() == ThemeManager::ThemeColorType::Light
-                          ? ThemeToken::SurfaceSunken : ThemeToken::SurfaceInput;
-    QuickInlineTextEdit::Style style{theme->semanticColor(ThemeToken::TextPrimary),
-                                     theme->semanticColor(fill),
-                                     theme->semanticColor(ThemeToken::BorderFocus),
-                                     theme->semanticColor(ThemeToken::SelectionTextFill),
-                                     theme->semanticColor(ThemeToken::SelectionText)};
+    QuickInlineTextEdit::Style style;
+    style.sunken = true;
     style.horizontalPadding = 8;
     style.radius = leftRounded ? 4 : 0;
     style.rightRadius = rightRounded ? 4 : 0;

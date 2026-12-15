@@ -24,16 +24,6 @@ Item {
 
     FontMetrics { id: metrics; font: table.importForm.controlFont }
 
-    function rowBackground(overlay: color): color {
-        const surface = importForm.surface
-        // Match the premultiplied blending of the row and its text backdrop.
-        const alpha = Math.round(overlay.a * 255) / 255
-        const channel = (tint, base) => (Math.round(Math.round(tint * 255) * alpha)
-            + Math.round(Math.round(base * 255) * (1 - alpha))) / 255
-        return Qt.rgba(channel(overlay.r, surface.r), channel(overlay.g, surface.g),
-                       channel(overlay.b, surface.b), 1)
-    }
-
     function updateWidths() {
         contentDetailWidth = importForm.controller.trackDetailWidth(importForm.controlFont, detailHeading)
     }
@@ -47,10 +37,8 @@ Item {
         }
     }
 
-    component TrackLabel: ScreenLabel {
+    component TrackLabel: ThemedLabel {
         font: table.importForm.controlFont
-        originRoot: table.importForm
-        rootOrigin: table.importForm.rootOrigin
         elide: Qt.ElideRight
     }
 
@@ -71,7 +59,6 @@ Item {
             anchors.rightMargin: 5
             text: column.text
             color: Theme.textPrimary
-            backgroundColor: column.color
         }
         PixelAlignedRect {
             edge: Qt.RightEdge
@@ -141,9 +128,9 @@ Item {
             objectName: "projectImportTrack-" + index
             width: list.width
             height: table.rowHeight
-            color: table.rowBackground(selected
+            color: selected
                 ? (hover.hovered ? Theme.selectionHoverFill : Theme.selectionFill)
-                : hover.hovered ? Theme.controlFillHover : "transparent")
+                : hover.hovered ? Theme.controlFillHover : "transparent"
             Accessible.role: Accessible.CheckBox
             Accessible.name: trackName
             Accessible.description: trackDetail + ", " + table.countHeading + " " + trackNoteCount
@@ -162,24 +149,19 @@ Item {
                 width: 13
                 height: width
                 Accessible.ignored: true
-                ScreenControlShape {
+                ControlSurface {
                     anchors.fill: parent
-                    originRoot: table.importForm
-                    rootOrigin: table.importForm.rootOrigin
                     radius: 3
                     fill: row.trackChecked ? Theme.controlFillChecked : Theme.surfaceInput
                     stroke: row.trackChecked ? "transparent"
                         : (row.trackAvailable ? Theme.borderDefault : Theme.controlBorderDisabled)
                 }
-                ScreenPixmapIcon {
+                EditorIcon {
                     anchors.fill: parent
-                    originRoot: table.importForm
-                    rootOrigin: table.importForm.rootOrigin
                     side: 9
                     visible: row.trackChecked
                     glyph: "checkmark_16_filled"
                     tint: Theme.textOnAccent
-                    nativeSvg: true
                 }
             }
             TrackLabel {
@@ -188,7 +170,6 @@ Item {
                 height: row.height
                 text: row.trackName
                 color: row.trackAvailable ? row.textColor : Theme.controlForegroundDisabled
-                backgroundColor: row.color
             }
             TrackLabel {
                 x: table.nameWidth + 7
@@ -196,7 +177,6 @@ Item {
                 height: row.height
                 text: row.trackDetail
                 color: row.textColor
-                backgroundColor: row.color
             }
             TrackLabel {
                 x: table.nameWidth + table.detailWidth + 7
@@ -204,7 +184,6 @@ Item {
                 height: row.height
                 text: row.trackNoteCount
                 color: row.textColor
-                backgroundColor: row.color
             }
             HoverHandler { id: hover }
             TapHandler {

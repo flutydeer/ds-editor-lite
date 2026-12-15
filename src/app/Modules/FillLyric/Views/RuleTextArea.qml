@@ -4,7 +4,7 @@ import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import "qrc:/ui" as Ui
 
-Ui.ScreenControlShape {
+Ui.ControlSurface {
     id: frame
     required property font controlFont
     property alias editorName: input.objectName
@@ -27,7 +27,6 @@ Ui.ScreenControlShape {
             font.pointSize: 9
             wrapMode: TextEdit.Wrap
             textFormat: TextEdit.PlainText
-            renderType: Text.NativeRendering
             color: Theme.textPrimary
             placeholderTextColor: Qt.rgba(color.r, color.g, color.b, 0.5)
             selectedTextColor: Theme.selectionText

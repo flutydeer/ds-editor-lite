@@ -84,10 +84,6 @@ QSize TabPanelView::layoutSizeHint(bool minimum) const {
     return {qMax(header.width() + 2, body.width()), header.height() + body.height()};
 }
 
-void TabPanelView::afterSetActive() {
-    emit activeChanged();
-}
-
 int TabPanelView::headerHeight() const {
     return m_tabPanelTitleBar->sizeHint().height();
 }

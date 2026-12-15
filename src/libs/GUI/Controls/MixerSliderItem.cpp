@@ -5,7 +5,6 @@
 #include <QGuiApplication>
 #include <QKeyEvent>
 #include <QMouseEvent>
-#include <QPainter>
 #include <QQuickWindow>
 #include <QStyleHints>
 #include <QTouchEvent>
@@ -25,12 +24,15 @@ namespace {
     }
 }
 
-MixerSliderItem::MixerSliderItem(QQuickItem *parent) : QQuickPaintedItem(parent) {
+MixerSliderItem::MixerSliderItem(QQuickItem *parent) : QQuickItem(parent) {
     setAcceptedMouseButtons(Qt::LeftButton);
     setAcceptTouchEvents(true);
     setActiveFocusOnTab(true);
-    setSmooth(false);
-    connect(this, &MixerSliderItem::colorsChanged, this, &QQuickItem::update);
+    connect(this, &QQuickItem::widthChanged, this, &MixerSliderItem::trackChanged);
+    connect(this, &QQuickItem::heightChanged, this, &MixerSliderItem::trackChanged);
+    connect(this, &MixerSliderItem::kindChanged, this, &MixerSliderItem::trackChanged);
+    connect(this, &MixerSliderItem::trackChanged, this, &MixerSliderItem::thumbChanged);
+    connect(this, &MixerSliderItem::positionChanged, this, &MixerSliderItem::thumbChanged);
 }
 
 void MixerSliderItem::setKind(Kind kind) {
@@ -40,7 +42,6 @@ void MixerSliderItem::setKind(Kind kind) {
     m_kind = kind;
     setValue(m_value);
     emit kindChanged();
-    update();
 }
 
 double MixerSliderItem::minimumValue() const {
@@ -63,7 +64,6 @@ void MixerSliderItem::setPositionValue(double value) {
     if (!qFuzzyCompare(m_position, value)) {
         m_position = value;
         emit positionChanged();
-        update();
     }
 }
 
@@ -124,57 +124,6 @@ double MixerSliderItem::positionAt(QPointF point) const {
     const auto ratio = std::clamp((height() - 1 - faderInset - point.y()) / span, 0., 1.);
     const auto gain = minGain + (maxGain - minGain) * std::pow(ratio, gainExponent);
     return std::abs(gain) <= 0.3 ? 0 : gain;
-}
-
-void MixerSliderItem::paint(QPainter *painter) {
-    if (width() <= 0 || height() <= 0)
-        return;
-    auto transform = painter->deviceTransform();
-    const qreal dpr = window() ? qreal(float(window()->effectiveDevicePixelRatio())) : 1;
-    if (transform.m11() > 0 && transform.m22() > 0)
-        painter->scale(dpr / transform.m11(), dpr / transform.m22());
-    painter->translate(m_pixelOffset);
-    painter->setRenderHint(QPainter::Antialiasing);
-    const auto center = thumbCenter(m_position);
-    if (m_kind == Pan) {
-        painter->setPen(Qt::NoPen);
-        painter->setBrush(m_active);
-        painter->drawRect(
-            QRectF(QPointF(std::min(center.x(), width() / 2), 4),
-                   QSizeF(std::abs(center.x() - width() / 2), std::max(0., height() - 8))));
-        painter->setBrush(m_thumb);
-        painter->drawRect(thumbRect());
-        return;
-    }
-    QPen pen(m_inactive);
-    pen.setWidthF(2);
-    pen.setCapStyle(Qt::RoundCap);
-    painter->setPen(pen);
-    const auto top = thumbCenter(maxGain), bottom = thumbCenter(minGain);
-    painter->drawLine(top, bottom);
-    const auto zero = thumbCenter(0);
-    pen.setWidthF(1);
-    painter->setPen(pen);
-    painter->drawLine(QPointF(2, zero.y()), QPointF(zero.x() - 2, zero.y()));
-    painter->drawLine(QPointF(zero.x() + 2, zero.y()), QPointF(width() - 3, zero.y()));
-    pen.setColor(m_active);
-    pen.setWidthF(2);
-    painter->setPen(pen);
-    painter->drawLine(bottom, center);
-    painter->setPen(Qt::NoPen);
-    painter->setBrush(m_thumb);
-    const auto thumb = thumbRect();
-    painter->drawRoundedRect(thumb, 2, 2);
-    if (m_border.isValid() && m_border.alpha()) {
-        painter->setPen(QPen(m_border, 1));
-        painter->setBrush(Qt::NoBrush);
-        painter->drawRoundedRect(thumb, 2, 2);
-    }
-    pen.setColor(m_inactive);
-    pen.setWidthF(1);
-    painter->setPen(pen);
-    painter->drawLine(QPointF(thumb.left() + 2, center.y()),
-                      QPointF(thumb.right() - 2, center.y()));
 }
 
 bool MixerSliderItem::beginDrag(QPointF point, bool touch) {
@@ -319,7 +268,7 @@ void MixerSliderItem::mouseUngrabEvent() {
 }
 
 void MixerSliderItem::itemChange(ItemChange change, const ItemChangeData &data) {
-    QQuickPaintedItem::itemChange(change, data);
+    QQuickItem::itemChange(change, data);
     if ((change == ItemSceneChange && !data.window) ||
         (change == ItemVisibleHasChanged && !data.boolValue))
         cancel();
@@ -329,7 +278,7 @@ void MixerSliderItem::keyPressEvent(QKeyEvent *event) {
     switch (event->key()) {
         case Qt::Key_Escape:
             if (!m_pressed) {
-                QQuickPaintedItem::keyPressEvent(event);
+                QQuickItem::keyPressEvent(event);
                 return;
             }
             cancel();
@@ -349,7 +298,7 @@ void MixerSliderItem::keyPressEvent(QKeyEvent *event) {
             commit(m_kind == Gain ? maxGain : 1);
             break;
         default:
-            QQuickPaintedItem::keyPressEvent(event);
+            QQuickItem::keyPressEvent(event);
             return;
     }
     event->accept();

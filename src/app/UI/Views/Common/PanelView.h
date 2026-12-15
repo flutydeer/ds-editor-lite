@@ -9,6 +9,7 @@
 
 class PanelView : public QObject, public IPanel {
     Q_OBJECT
+    Q_PROPERTY(bool active READ panelActive NOTIFY activeChanged)
 public:
     explicit PanelView(AppGlobal::PanelType type, QObject *parent = nullptr)
         : QObject(parent), IPanel(type) {}
@@ -18,6 +19,10 @@ public:
 
 signals:
     void layoutHintsChanged();
+    void activeChanged();
+
+private:
+    void afterSetActive() final { emit activeChanged(); }
 };
 
 #endif // PANELVIEW_H

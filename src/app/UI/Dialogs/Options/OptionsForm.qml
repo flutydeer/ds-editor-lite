@@ -4,7 +4,7 @@ import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import DsEditor.Options
 import "qrc:/ui" as Controls
-import "qrc:/ui/ScreenGeometry.js" as Geometry
+import "qrc:/ui/Viewport.js" as Viewport
 
 FocusScope {
     id: form
@@ -18,7 +18,6 @@ FocusScope {
     readonly property int horizontalInsets: 2 * (pagePadding + cardPadding)
     readonly property int labelSpacing: 6
     readonly property real viewportWidth: scroller.width
-    property point screenOrigin: Qt.point(0, 0)
     readonly property var settingValues: controller.values
     readonly property var settingChoices: controller.choices
     property string errorText: ""
@@ -44,7 +43,7 @@ FocusScope {
         if (!control)
             return
         scrollBars.stop()
-        Geometry.revealControl(scroller, control, 6)
+        Viewport.revealControl(scroller, control, 6)
     }
     Connections {
         target: form.controller
@@ -111,7 +110,7 @@ FocusScope {
                         visible: !!section.modelData.title
                         width: parent.width
                         implicitHeight: Math.max(heading.implicitHeight, sectionHeader.height)
-                        Controls.ScreenLabel {
+                        Controls.ThemedLabel {
                             id: heading
                             x: form.cardPadding
                             width: Math.max(0, sectionHeader.x - x)
@@ -119,9 +118,6 @@ FocusScope {
                             text: section.modelData.title || ""
                             font: form.labelFont(15)
                             color: Theme.textSecondary
-                            backgroundColor: Theme.surfaceWindow
-                            originRoot: form
-                            rootOrigin: form.screenOrigin
                         }
                         Loader {
                             id: sectionHeader
@@ -134,12 +130,10 @@ FocusScope {
                     Item {
                         width: parent.width
                         implicitHeight: rows.implicitHeight + 10
-                        Controls.ScreenControlShape {
+                        Controls.ControlSurface {
                             anchors.fill: parent
                             fill: Theme.surfacePanel
                             radius: 8
-                            originRoot: form
-                            rootOrigin: form.screenOrigin
                         }
                         Column {
                             id: rows
@@ -180,9 +174,9 @@ FocusScope {
             wrapMode: Text.Wrap
             color: Theme.textPrimary
         }
-        background: Rectangle {
-            color: Theme.surfacePopup
-            border.color: Theme.controlBorderDefault
+        background: Controls.ControlSurface {
+            fill: Theme.surfacePopup
+            stroke: Theme.controlBorderDefault
             radius: 6
         }
         onClosed: form.errorText = ""

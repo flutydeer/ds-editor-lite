@@ -177,8 +177,8 @@ static void verifyMenuNavigation(MenuBarProbe &probe) {
     };
     QVERIFY(qAbs(right(*openShortcut) - right(*saveShortcut)) <= 2);
     const auto *theme = ThemeManager::instance();
-    QCOMPARE(openShortcut->property("color").value<QColor>(),
-             theme->semanticColor(QStringLiteral("text.secondary")));
+    QCOMPARE(openShortcut->property("color").value<QColor>().rgba(),
+             theme->semanticColor(QStringLiteral("text.secondary")).rgba());
     auto *openRow = TestSupport::menuRow(*surface, open);
     QVERIFY(openRow);
     const auto openPoint = TestSupport::quickCenter(openRow);
@@ -186,8 +186,8 @@ static void verifyMenuNavigation(MenuBarProbe &probe) {
         TestSupport::hoverWindowAtGlobal(*surface->window(), surface->window()->mapToGlobal(openPoint));
     else
         QTest::mouseMove(surface->window(), openPoint);
-    QTRY_COMPARE(openShortcut->property("color").value<QColor>(),
-                 theme->semanticColor(QStringLiteral("text.primary")));
+    QTRY_COMPARE(openShortcut->property("color").value<QColor>().rgba(),
+                 theme->semanticColor(QStringLiteral("text.primary")).rgba());
     QTest::keyClick(surface->window(), Qt::Key_Escape);
     QTRY_VERIFY(!bar.menuSurface(file));
 
@@ -224,8 +224,8 @@ static void verifyMenuNavigation(MenuBarProbe &probe) {
     QVERIFY(label && keys && chevron);
     QVERIFY(right(*label) + 8 <= keys->mapToScene(QPointF()).x());
     QVERIFY(right(*keys) + 8 <= chevron->mapToScene(QPointF()).x());
-    QCOMPARE(keys->property("color").value<QColor>(),
-             theme->semanticColor(QStringLiteral("text.secondary")));
+    QCOMPARE(keys->property("color").value<QColor>().rgba(),
+             theme->semanticColor(QStringLiteral("text.secondary")).rgba());
     QTest::keyClick(surface->window(), Qt::Key_Escape);
     QTRY_VERIFY(!bar.menuSurface(file));
 }

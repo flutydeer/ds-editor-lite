@@ -2,7 +2,6 @@
 #include "QuickInlineTextEdit.h"
 #include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include "TransportPopupWindow.h"
-#include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/Support/ObjectContext.h>
 #include <QCursor>
 #include <QFontMetricsF>
@@ -91,13 +90,7 @@ void PopupInlineEditLabel::beginEditing(QQuickItem *anchor, const QFont &font, c
         connect(anchor, &QQuickItem::widthChanged, this, resize);
         connect(anchor, &QQuickItem::heightChanged, this, resize);
     }
-    const auto *theme = ThemeManager::instance();
     QuickInlineTextEdit::Style style;
-    style.foreground = theme->semanticColor(ThemeToken::TextPrimary);
-    style.background = theme->semanticColor(ThemeToken::SurfaceInput);
-    style.underline = theme->semanticColor(ThemeToken::ControlBorderFocus);
-    style.selection = theme->semanticColor(ThemeToken::SelectionTextFill);
-    style.selectedText = theme->semanticColor(ThemeToken::SelectionText);
     // Leave two inner pixels per side and space for the caret in the inline editor.
     const int editWidth = qRound(QFontMetricsF(font).horizontalAdvance(m_text)) + 5;
     style.horizontalPadding = qBound(0, qFloor((anchor->width() - editWidth) / 2), 12);

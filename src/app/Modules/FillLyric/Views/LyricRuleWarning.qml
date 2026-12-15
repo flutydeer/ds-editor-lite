@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import DsEditor.Controls
-import "qrc:/ui/ScreenGeometry.js" as Geometry
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
@@ -10,9 +9,8 @@ import "qrc:/ui" as Ui
 FocusScope {
     id: warning
     required property QtObject dialog
-    readonly property font controlFont: ScreenControlStyle.controlFont
+    readonly property font controlFont: ControlStyle.controlFont
     required property string message
-    readonly property point rootOrigin: Geometry.sceneOrigin(warning)
     implicitWidth: 420
     implicitHeight: Math.max(108, Math.min(280, text.implicitHeight + 70))
     Keys.onReturnPressed: warning.dialog.accept()
@@ -37,7 +35,6 @@ FocusScope {
                 font: warning.controlFont
                 color: Theme.textPrimary
                 wrapMode: Text.Wrap
-                renderType: Text.NativeRendering
             }
         }
         Ui.ThemedTextButton {
@@ -45,9 +42,6 @@ FocusScope {
             Layout.alignment: Qt.AlignRight
             text: qsTranslate("QPlatformTheme", "OK")
             font: warning.controlFont
-            originRoot: warning
-            rootOrigin: warning.rootOrigin
-            underlyingColor: Theme.surfaceWindow
             minimumLabelWidth: 60
             focus: true
             onClicked: warning.dialog.accept()

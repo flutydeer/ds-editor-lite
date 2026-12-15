@@ -34,7 +34,7 @@ ExportForm {
             id: titleMetrics
             font: group.font
         }
-        label: ScreenLabel {
+        label: ThemedLabel {
             id: heading
             x: 0; y: 0
             width: Math.min(group.width, Math.max(implicitWidth,
@@ -43,8 +43,6 @@ ExportForm {
             text: group.title; font: group.font
             horizontalAlignment: Qt.AlignHCenter
             color: Theme.textPrimary
-            originRoot: page; rootOrigin: page.rootOrigin
-            backgroundColor: Theme.surfaceWindow
         }
         background: PixelAlignedRect {
             edge: Qt.TopEdge
@@ -91,16 +89,14 @@ ExportForm {
                     width: 16; height: 16
                     source: page.warningIcon; fillMode: Image.PreserveAspectFit
                 }
-                ScreenLabel {
+                ThemedLabel {
                     id: description
                     x: icon.visible ? icon.x + 20 : 2
                     width: Math.max(0, parent.width - x - 2)
                     height: parent.height
                     text: entry.text; font: page.controlFont
                     color: Theme.textPrimary
-                    wrap: !group.files
-                    originRoot: page; rootOrigin: page.rootOrigin
-                    backgroundColor: Theme.surfaceWindow
+                    wrapMode: !group.files ? Text.WordWrap : Text.NoWrap
                 }
                 HoverHandler { id: hover }
                 ScreenToolTip {
@@ -131,8 +127,6 @@ ExportForm {
             objectName: "audioExportPlanOkay"
             text: qsTranslate("Audio::Internal::AudioExportDialog", "OK")
             font: page.controlFont
-            originRoot: page; rootOrigin: page.rootOrigin
-            underlyingColor: Theme.surfaceWindow
             Layout.alignment: Qt.AlignRight
             onClicked: page.dialog.accept()
         }

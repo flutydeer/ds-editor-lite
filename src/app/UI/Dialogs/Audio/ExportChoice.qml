@@ -12,13 +12,11 @@ ThemedChoice {
     property var inputValidator: null
     property alias editor: edit
     signal textCommitted(string value, bool finished)
-    originRoot: form
-    rootOrigin: form.rootOrigin
     font: form.controlFont
     implicitWidth: form.editor.choiceWidth(model, acceptsText, font)
     popupType: Basic.Popup.Window
     maximumPopupHeight: Math.max(120, Screen.height - 80)
-    displayText: acceptsText ? (edit.activeFocus || editContext.visible ? "" : inputText) : currentText
+    displayText: acceptsText ? "" : currentText
     Basic.TextField {
         id: edit
         visible: choice.acceptsText
@@ -31,13 +29,12 @@ ThemedChoice {
         topPadding: 0
         bottomPadding: 0
         font: choice.font
-        color: activeFocus || editContext.visible ? Theme.controlForegroundDefault : "transparent"
+        color: choice.foreground
         selectionColor: Theme.selectionTextFill
         selectedTextColor: Theme.selectionText
         text: choice.inputText
         validator: choice.inputValidator
         selectByMouse: true
-        renderType: Text.NativeRendering
         background: null
         onTextEdited: choice.textCommitted(text, false)
         onEditingFinished: if (!editContext.ownsFocus()) choice.textCommitted(text, true)

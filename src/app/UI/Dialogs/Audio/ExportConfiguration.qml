@@ -4,13 +4,12 @@ import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import DsEditor.Controls
 import ".."
-import "qrc:/ui/ScreenGeometry.js" as Geometry
+import "qrc:/ui/Viewport.js" as Viewport
 
 ExportForm {
     id: page
     objectName: "audioExportCards"
     required property QtObject editor
-    readonly property point screenOrigin: rootOrigin
     readonly property int sectionGap: 12
     implicitWidth: Math.max(minimumContentWidth, editor.advanced ? 1000 : 512)
     implicitHeight: outer.implicitHeight
@@ -21,13 +20,13 @@ ExportForm {
                         italic: controlFont.italic})
     }
     function reveal(control) {
-        Geometry.revealControl(scroller, control, 6, 0)
+        Viewport.revealControl(scroller, control, 6, 0)
     }
     component Card: ExportCard { form: page }
     component Entry: ExportRow { form: page }
     component Choice: ExportChoice { form: page }
     component ActionButton: ThemedTextButton {
-        originRoot: page; rootOrigin: page.rootOrigin; font: page.controlFont
+        font: page.controlFont
         onActiveFocusChanged: if (activeFocus) page.reveal(this)
     }
     component PresetCard: Card {
@@ -72,7 +71,6 @@ ExportForm {
             control: ThemedSwitch {
                 id: muteSolo
                 objectName: "audioExportMuteSolo"
-                form: page
                 animationScale: page.dialog.motionScale
                 checked: page.editor.mix.muteSolo
                 Accessible.name: qsTranslate("Audio::Internal::AudioExportDialog", "Enable m&ute/solo").replace("&", "")
@@ -112,12 +110,10 @@ ExportForm {
                 horizontalPadding: 0
                 implicitHeight: Math.max(26, linkText.implicitHeight)
                 background: null
-                contentItem: ScreenLabel {
+                contentItem: ThemedLabel {
                     id: linkText
                     text: advancedLink.text; font: advancedLink.font
                     color: advancedLink.hovered ? Theme.accentHover : Theme.textAccent
-                    originRoot: page; rootOrigin: page.rootOrigin
-                    backgroundColor: Theme.surfaceWindow
                 }
                 HoverHandler { cursorShape: Qt.PointingHandCursor }
                 onActiveFocusChanged: if (activeFocus) page.reveal(this)
@@ -170,8 +166,6 @@ ExportForm {
             }
             ViewportOverlayBar {
                 viewport: scroller
-                originRoot: page
-                rootOrigin: page.rootOrigin
             }
         }
         DialogCheckBox {
@@ -181,8 +175,6 @@ ExportForm {
             visible: page.editor.advanced
             mnemonicText: qsTranslate("Audio::Internal::AudioExportDialog", "&Keep this dialog open after successful export")
             font: page.controlFont
-            originRoot: page; rootOrigin: page.rootOrigin
-            underlyingColor: Theme.surfaceWindow
             checked: page.editor.keepOpen
             onClicked: page.editor.keepOpen = checked
             Shortcut {
@@ -198,28 +190,24 @@ ExportForm {
             width: Math.max(0, parent.width - 2 * page.sectionGap)
             height: Math.max(16, warningText.implicitHeight) + 20
             visible: page.editor.warnings.length > 0
-            ScreenControlShape {
+            ControlSurface {
                 anchors.fill: parent
                 radius: 8
                 fill: Theme.statusWarningSurface
                 stroke: Theme.statusWarningBorder
-                originRoot: page; rootOrigin: page.rootOrigin
             }
-            ScreenPixmapIcon {
+            EditorIcon {
                 x: 12; y: 10; width: 16; height: 16
-                originRoot: page; rootOrigin: page.rootOrigin
-                glyph: "warning_16_filled"; tint: Theme.statusWarning; nativeSvg: true
+                glyph: "warning_16_filled"; tint: Theme.statusWarning
             }
-            ScreenLabel {
+            ThemedLabel {
                 id: warningText
                 objectName: "audioExportWarningText"
                 x: 36; y: 10; width: Math.max(0, parent.width - x - 12)
                 height: implicitHeight
                 text: page.editor.warnings; font: page.controlFont
-                wrap: true; elide: Qt.ElideNone
+                wrapMode: Text.WordWrap; elide: Qt.ElideNone
                 color: Theme.statusWarningText
-                backgroundColor: Qt.tint(Theme.surfaceWindow, Theme.statusWarningSurface)
-                originRoot: page; rootOrigin: page.rootOrigin
             }
         }
     }

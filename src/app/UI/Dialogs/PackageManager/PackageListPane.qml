@@ -8,7 +8,6 @@ FocusScope {
     id: pane
     required property QtObject controller
     required property font controlFont
-    property point rootOrigin
     readonly property color surface: Theme.surfaceWindow
     // Keep the row layout in whole-pixel font metrics.
     readonly property int rowHeight: 16
@@ -39,25 +38,17 @@ FocusScope {
             id: install
             objectName: "packageInstall"
             font: pane.controlFont
-            originRoot: pane
-            rootOrigin: pane.rootOrigin
-            underlyingColor: pane.surface
-            underlay: fill
-            implicitWidth: contentItem.implicitWidth + 24
             outlined: false
             text: qsTranslate("PackageManagerDialog", "&Install...")
             enabled: pane.controller.installAvailable
         }
-        Ui.ScreenLabel {
+        Ui.ThemedLabel {
             objectName: "packageCount"
             anchors.right: parent.right
             width: implicitWidth
             height: parent.height
-            originRoot: pane
-            rootOrigin: pane.rootOrigin
             font: pane.controlFont
             color: Theme.controlForegroundDisabled
-            backgroundColor: pane.surface
             text: pane.controller.packageCountText
         }
     }
@@ -70,9 +61,6 @@ FocusScope {
         anchors.left: actions.left
         anchors.right: actions.right
         font: pane.controlFont
-        originRoot: pane
-        rootOrigin: pane.rootOrigin
-        underlyingColor: pane.surface
         rightPadding: clearButton.visible ? clearButton.width + 4 : 9
         placeholderText: qsTranslate("PackageManagerDialog", "Search...")
         Accessible.name: placeholderText
@@ -89,15 +77,10 @@ FocusScope {
             visible: search.text.length > 0
             focusPolicy: Qt.NoFocus
             outlined: false
-            originRoot: pane
-            rootOrigin: pane.rootOrigin
-            underlyingColor: search.surface
             Accessible.name: qsTranslate("QLineEdit", "Clear")
-            contentItem: Ui.ScreenPixmapIcon {
+            contentItem: Ui.EditorIcon {
                 glyph: "dismiss_16_regular"
                 tint: Theme.textSecondary
-                originRoot: pane
-                rootOrigin: pane.rootOrigin
             }
             onClicked: {
                 search.clear()
@@ -141,7 +124,6 @@ FocusScope {
             required property string packageVersion
             readonly property bool selected: pane.controller.currentPackageRow === index
             readonly property color fill: selected ? Theme.selectionFill : Theme.accentSubtle
-            readonly property color backdrop: selected || hover.hovered ? Qt.tint(pane.surface, fill) : pane.surface
             width: list.width
             height: pane.rowHeight
             Accessible.role: Accessible.ListItem
@@ -155,18 +137,16 @@ FocusScope {
                 pane.controller.selectPackage(index)
             }
 
-            Ui.ScreenControlShape {
+            Ui.ControlSurface {
                 anchors.fill: parent
                 anchors.topMargin: 2
                 anchors.bottomMargin: 2
                 visible: row.selected || hover.hovered
                 radius: 4
                 fill: row.fill
-                originRoot: pane
-                rootOrigin: pane.rootOrigin
             }
 
-            Ui.ScreenLabel {
+            Ui.ThemedLabel {
                 x: 8; y: 6
                 width: Math.max(0, row.width - 16)
                 height: titleMetrics.height
@@ -174,12 +154,9 @@ FocusScope {
                 font: titleMetrics.font
                 elide: Qt.ElideRight
                 color: row.selected ? Theme.accentDefault : Theme.textPrimary
-                backgroundColor: row.backdrop
-                originRoot: pane
-                rootOrigin: pane.rootOrigin
             }
 
-            Ui.ScreenLabel {
+            Ui.ThemedLabel {
                 x: 8
                 y: pane.detailTop
                 width: Math.max(0, version.x - x - 4)
@@ -188,12 +165,9 @@ FocusScope {
                 font: detailMetrics.font
                 elide: Qt.ElideRight
                 color: version.color
-                backgroundColor: row.backdrop
-                originRoot: pane
-                rootOrigin: pane.rootOrigin
             }
 
-            Ui.ScreenLabel {
+            Ui.ThemedLabel {
                 id: version
                 x: parent.width - 8 - Math.round(detailMetrics.advanceWidth(text))
                 y: pane.detailTop
@@ -202,9 +176,6 @@ FocusScope {
                 text: row.packageVersion
                 font: detailMetrics.font
                 color: row.selected ? Theme.accentDefault : Theme.textSecondary
-                backgroundColor: row.backdrop
-                originRoot: pane
-                rootOrigin: pane.rootOrigin
             }
 
             HoverHandler { id: hover }
@@ -215,7 +186,5 @@ FocusScope {
     Ui.ViewportOverlayBar {
         viewport: list
         geometryHost: pane
-        originRoot: pane
-        rootOrigin: pane.rootOrigin
     }
 }

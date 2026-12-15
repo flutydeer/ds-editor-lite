@@ -29,8 +29,6 @@ Controls.ChoiceControl {
     implicitWidth: setting.width || Math.max(
         form.controller.choiceWidth(setting.key, entries, font),
         displayLabel.implicitWidth + leftPadding + rightPadding)
-    originRoot: form
-    rootOrigin: form.screenOrigin
     rightPadding: 29
     font: form.panel.controlFont
     readonly property real minimumWidth: setting.width || leftPadding + rightPadding
@@ -45,16 +43,13 @@ Controls.ChoiceControl {
     }
     onActiveFocusChanged: if (activeFocus) form.revealControl(choice)
     contentItem: Item {
-        Controls.ScreenLabel {
+        Controls.ThemedLabel {
             id: displayLabel
             anchors.fill: parent
             visible: !choice.setting.editable
             text: choice.displayText
             font: choice.font
             color: choice.foreground
-            backgroundColor: Qt.tint(choice.underlyingColor, choice.fill)
-            originRoot: choice.form
-            rootOrigin: choice.form.screenOrigin
         }
         Basic.TextField {
             id: input
@@ -63,7 +58,6 @@ Controls.ChoiceControl {
             visible: !!choice.setting.editable
             padding: 0
             selectByMouse: true
-            renderType: Text.NativeRendering
             font: choice.font
             color: choice.foreground
             selectionColor: Theme.selectionTextFill
@@ -100,7 +94,7 @@ Controls.ChoiceControl {
         anchors.verticalCenter: parent.verticalCenter
         width: 16
         height: 16
-        source: Icons.svg("chevron_down_16_regular",
+        source: Icons.source("chevron_down_16_regular",
                 choice.enabled ? Theme.textSecondary : choice.foreground,
                 Screen.devicePixelRatio)
     }
@@ -112,14 +106,11 @@ Controls.ChoiceControl {
         topPadding: 0
         bottomPadding: 0
         Accessible.name: text
-        contentItem: Controls.ScreenLabel {
+        contentItem: Controls.ThemedLabel {
             id: rowLabel
             text: entry.text
             font: choice.font
             color: entry.foreground
-            backgroundColor: Qt.tint(Theme.surfacePopup, entry.fill)
-            originRoot: entry.Window.contentItem || entry
-            rootOrigin: Qt.point(0,0)
         }
     }
     popup: Basic.Popup {
@@ -139,10 +130,10 @@ Controls.ChoiceControl {
                 choice.form.activeChoice = null
         }
         contentItem: Controls.ChoiceList { id: items; selector: choice; highlightMoveDuration: 0 }
-        background: Rectangle {
+        background: Controls.ControlSurface {
             radius: 6
-            color: Theme.surfacePopup
-            border.color: Theme.controlBorderDefault
+            fill: Theme.surfacePopup
+            stroke: Theme.controlBorderDefault
         }
     }
 }

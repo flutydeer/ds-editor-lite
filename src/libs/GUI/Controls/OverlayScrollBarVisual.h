@@ -1,11 +1,11 @@
 #pragma once
 
 #include <lite/GUI/Animation/IAnimatable.h>
+#include <QColor>
+#include <QRectF>
 #include <QTimer>
 #include <QVariantAnimation>
 #include <functional>
-
-class QPainter;
 
 class OverlayScrollBarVisual : public IAnimatable {
 public:
@@ -14,8 +14,8 @@ public:
     static constexpr int margin = 4;
     static QRectF handleRect(Qt::Orientation axis, const QSize &size, int minimum, int maximum,
                              int page, int value, qreal expansion);
-    void paintHandle(QPainter &painter, Qt::Orientation axis, const QSize &size, int minimum,
-                     int maximum, int page, int value) const;
+    [[nodiscard]] qreal handleExpansion() const { return m_expansion; }
+    [[nodiscard]] QColor visibleHandleColor() const;
     void setHovered(bool hovered);
     void setHandlePressed(bool pressed);
     void showActivity();

@@ -8,7 +8,7 @@ ParameterValueAxis {
     id: axis
     panelColor: Theme.surfacePanel
     textColor: Theme.controlForegroundDisabled
-    labelFont: ScreenControlStyle.controlFont
+    labelFont: ControlStyle.controlFont
 
     component ValueLabel: Item {
         x: 4

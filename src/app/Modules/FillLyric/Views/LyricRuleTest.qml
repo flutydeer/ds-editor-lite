@@ -9,20 +9,15 @@ FocusScope {
     objectName: "RuleTestTab"
     required property QtObject editor
     required property font controlFont
-    property point rootOrigin: Qt.point(0, 0)
     Rectangle { anchors.fill: parent; color: Theme.surfaceWindow }
     component Section: Ui.RuleSection {
-        originRoot: page; rootOrigin: page.rootOrigin
         controlFont: page.controlFont
         Layout.fillWidth: true
     }
     component Action: Ui.ThemedTextButton {
         font: page.controlFont
-        originRoot: page; rootOrigin: page.rootOrigin
-        underlyingColor: Theme.surfaceWindow
     }
     component Area: Ui.RuleTextArea {
-        originRoot: page; rootOrigin: page.rootOrigin
         controlFont: page.controlFont
     }
     component Outputs: Section {
@@ -35,12 +30,11 @@ FocusScope {
         required property string outputName
         signal editRules()
         Layout.minimumHeight: 95
-        Ui.ScreenLabel {
+        Ui.ThemedLabel {
             anchors.left: parent.left; anchors.right: go.left; anchors.rightMargin: 6
             height: go.height
             font.family: page.controlFont.family; font.pointSize: 9
-            text: result.description; color: Theme.statusInfo; wrap: true
-            originRoot: page; rootOrigin: page.rootOrigin; backgroundColor: Theme.surfaceWindow
+            text: result.description; color: Theme.statusInfo; wrapMode: Text.WordWrap
         }
         Action {
             id: go

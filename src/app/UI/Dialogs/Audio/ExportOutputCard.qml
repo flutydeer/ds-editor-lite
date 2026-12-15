@@ -9,7 +9,7 @@ ExportCard {
     id: card
     readonly property Item page: card.form
     component Field: ThemedTextField {
-        originRoot: card.page; rootOrigin: card.page.rootOrigin; font: card.page.controlFont
+        font: card.page.controlFont
         onActiveFocusChanged: if (activeFocus) card.page.reveal(this)
     }
     component Tool: Basic.ToolButton {
@@ -19,12 +19,11 @@ ExportCard {
         implicitWidth: 24; implicitHeight: 24
         padding: 4
         Accessible.name: hint
-        contentItem: ScreenPixmapIcon {
-            glyph: tool.glyph; originRoot: card.page; rootOrigin: card.page.rootOrigin
-            tint: Theme.iconPrimary; nativeSvg: true
+        contentItem: EditorIcon {
+            glyph: tool.glyph
+            tint: Theme.iconPrimary
         }
-        background: ScreenControlShape {
-            originRoot: card.page; rootOrigin: card.page.rootOrigin
+        background: ControlSurface {
             fill: tool.down ? Theme.controlFillPressed
                   : tool.hovered ? Theme.controlFillHover : "transparent"
         }
@@ -54,14 +53,12 @@ ExportCard {
                     card.page.editor.setFileName(original)
                     if (text !== original) cursorPosition = Math.max(0, position - original.length + text.length)
                 }
-                ScreenLabel {
+                ThemedLabel {
                     id: suffix; objectName: "audioExportFileNameSuffix"
                     anchors.right: parent.right; anchors.rightMargin: 8
                     width: implicitWidth; height: parent.height
                     text: card.page.editor.encoding.suffix; font: card.page.labelFont(13)
                     color: Theme.textSecondary
-                    backgroundColor: Qt.tint(Theme.surfacePanel, name.surface)
-                    originRoot: card.page; rootOrigin: card.page.rootOrigin
                 }
             }
             Row {
@@ -113,7 +110,7 @@ ExportCard {
                 onTextEdited: card.page.editor.setDirectory(text)
             }
             ThemedTextButton {
-                originRoot: card.page; rootOrigin: card.page.rootOrigin; font: card.page.controlFont
+                font: card.page.controlFont
                 onActiveFocusChanged: if (activeFocus) card.page.reveal(this)
                 id: browse; objectName: "audioExportBrowse"; anchors.right: parent.right
                 text: qsTranslate("Audio::Internal::AudioExportDialog", "&Browse..."); onClicked: card.page.editor.browseFile()
@@ -132,16 +129,8 @@ ExportCard {
         control: Item {
             id: preview; objectName: "audioExportFileNamePreview"
             readonly property string text: card.page.editor.preview
-            implicitWidth: 0; implicitHeight: previewLabel.implicitHeight
+            implicitWidth: 0; implicitHeight: selection.implicitHeight
             clip: true
-            ScreenLabel {
-                id: previewLabel; anchors.fill: parent; visible: !selection.activeFocus && !selectionMenu.visible
-                text: preview.text; font: card.page.labelFont(12)
-                horizontalAlignment: implicitWidth > width ? Qt.AlignLeft : Qt.AlignRight
-                elide: Qt.ElideNone; clipGlyphs: true
-                color: Theme.textSecondary; backgroundColor: Theme.surfacePanel
-                originRoot: card.page; rootOrigin: card.page.rootOrigin
-            }
             TextInput {
                 id: selection
                 objectName: "audioExportFileNamePreviewSelection"
@@ -150,11 +139,11 @@ ExportCard {
                 onActiveFocusChanged: if (activeFocus) card.page.reveal(this)
                 text: preview.text; font: card.page.labelFont(12)
                 horizontalAlignment: contentWidth > width ? TextInput.AlignLeft : TextInput.AlignRight
-                verticalAlignment: TextInput.AlignVCenter; renderType: Text.NativeRendering
-                color: activeFocus || selectionMenu.visible ? Theme.textSecondary : "transparent"
+                verticalAlignment: TextInput.AlignVCenter
+                color: Theme.textSecondary
                 selectionColor: Theme.selectionTextFill
                 selectedTextColor: Theme.selectionText
-                TextEditContext { id: selectionMenu; editor: selection }
+                TextEditContext { editor: selection }
             }
             ScreenToolTip {
                 parent: preview; pointerPosition: previewHover.point.position

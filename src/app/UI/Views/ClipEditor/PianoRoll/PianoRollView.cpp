@@ -9,7 +9,6 @@
 #include "Controller/EditorViewController.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "Model/AppStatus/AppStatus.h"
-#include "UI/Quick/ScreenControlRaster.h"
 #include "UI/Quick/PixelAlignment.h"
 #include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Views/Common/EditorCanvasDiagnostics.h"
@@ -37,7 +36,6 @@ namespace {
 struct PianoRollView::QuickPresentation {
     PixelAlignedRect *content = new PixelAlignedRect;
     PixelAlignedRect *divider = new PixelAlignedRect(content, Qt::BottomEdge);
-    ScreenLabelRaster *hint = new ScreenLabelRaster(content);
     QPointer<QQuickItem> slot;
     QMetaObject::Connection slotWidth, slotHeight, slotDestroyed, windowVisibility;
     bool attached = false;
@@ -225,8 +223,6 @@ void PianoRollView::layoutQuickPresentation() const {
     setGeometry(m_keyboardView, 0, top, keyboardWidth, canvasHeight);
     setGeometry(m_canvas, keyboardWidth, top, canvasWidth, canvasHeight);
     setGeometry(m_phonemeView, keyboardWidth, top + canvasHeight, canvasWidth, phonemeLaneHeight);
-    const auto hintHeight = quick.hint->implicitHeight();
-    setGeometry(quick.hint, 0, (height - hintHeight) / 2, width, hintHeight);
 }
 
 void PianoRollView::refreshQuickAppearance() const {
@@ -236,9 +232,6 @@ void PianoRollView::refreshQuickAppearance() const {
                                                    : QGuiApplication::palette().window().color());
     m_quick->divider->setColor(theme->semanticColor(ThemeToken::BorderSubtle));
     const auto font = QGuiApplication::font();
-    m_quick->hint->setLabel(tr("Select a singing clip to edit"), font,
-                            theme->semanticColor(ThemeToken::ControlForegroundDisabled),
-                            Qt::AlignHCenter);
     m_phonemeView->setLaneFont(font);
     for (auto *lane : {m_timeLane, m_tempoLane, m_timeSignatureLane, m_timeLaneHeader,
                        m_tempoLaneHeader, m_timeSignatureLaneHeader})
@@ -297,7 +290,6 @@ void PianoRollView::updatePresentationVisibility() const {
     m_canvas->setVisible(hasClip);
     m_phonemeView->setVisible(hasClip);
     m_keyboardView->setVisible(hasClip);
-    m_quick->hint->setVisible(!hasClip);
     updateInfoLanesVisibility();
 }
 

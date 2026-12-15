@@ -6,6 +6,20 @@
 #include <rhi/qrhi.h>
 
 namespace {
+    QPointF roundedPixelPosition(const QPointF &position) {
+        // Match scene graph precision before rounding. Mapping a snapped parent
+        // back to pixels can put one of two half-pixel edges just below the tie.
+        return QPointF(qRound(float(position.x())), qRound(float(position.y())));
+    }
+
+    QPointF alignedOriginOffset(const QQuickItem &item) {
+        if (!item.window())
+            return {};
+        const auto dpr = qreal(float(item.window()->effectiveDevicePixelRatio()));
+        const auto origin = item.mapToScene({}) * dpr;
+        return (roundedPixelPosition(origin) - origin) / dpr;
+    }
+
     // Snap adjacent surfaces and their clips to the same boundary. At half a
     // pixel, rounding a projected scissor can otherwise depend on window size.
     QRectF alignedRect(const QQuickItem &item, const QRectF &rect, Qt::Edge edge = {}) {
@@ -13,8 +27,8 @@ namespace {
             return rect;
         const auto dpr = qreal(float(item.window()->effectiveDevicePixelRatio()));
         const auto origin = item.mapToScene({}) * dpr;
-        QPointF start = (origin + rect.topLeft() * dpr).toPoint();
-        QPointF end = (origin + rect.bottomRight() * dpr).toPoint();
+        QPointF start = roundedPixelPosition(origin + rect.topLeft() * dpr);
+        QPointF end = roundedPixelPosition(origin + rect.bottomRight() * dpr);
         // For a divider, keep its thickness independent of its position.
         if (edge == Qt::TopEdge)
             end.setY(start.y() + qRound(rect.height() * dpr));
@@ -71,6 +85,19 @@ QRectF PixelAlignedItem::clipRect() const {
     return alignedRect(*this, boundingRect());
 }
 
+void PixelAlignedFrame::geometryChange(const QRectF &geometry, const QRectF &previous) {
+    PixelAlignedItem::geometryChange(geometry, previous);
+    if (geometry.size() != previous.size())
+        emit pixelBoundsChanged();
+}
+
+void PixelAlignedFrame::itemChange(ItemChange change, const ItemChangeData &data) {
+    PixelAlignedItem::itemChange(change, data);
+    if (change == ItemTransformHasChanged || change == ItemDevicePixelRatioHasChanged ||
+        change == ItemSceneChange)
+        emit pixelBoundsChanged();
+}
+
 PixelAlignedRect::PixelAlignedRect(QQuickItem *parent, Qt::Edge edge)
     : PixelAlignedItem(parent), m_edge(edge) {
     setFlag(ItemHasContents);
@@ -108,11 +135,7 @@ QRectF PixelAlignedPaintedItem::clipRect() const {
 }
 
 QPointF PixelAlignedPaintedItem::textureOffset() const {
-    if (!window())
-        return {};
-    const auto dpr = qreal(float(window()->effectiveDevicePixelRatio()));
-    const auto origin = mapToScene({}) * dpr;
-    return (QPointF(origin.toPoint()) - origin) / dpr;
+    return alignedOriginOffset(*this);
 }
 
 void PixelAlignedPaintedItem::itemChange(ItemChange change, const ItemChangeData &data) {

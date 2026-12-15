@@ -8,6 +8,7 @@ class QVariantAnimation;
 
 class LevelMeterViewModel : public QObject {
     Q_OBJECT
+    Q_PROPERTY(double peakValue READ peakValue NOTIFY peakValueChanged)
     Q_PROPERTY(double levelL READ levelL NOTIFY levelChanged)
     Q_PROPERTY(double levelR READ levelR NOTIFY levelChanged)
     Q_PROPERTY(double displayedPeakL READ displayedPeakL NOTIFY peakChanged)

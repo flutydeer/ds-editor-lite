@@ -146,7 +146,7 @@ QSize EditorWorkspaceHost::combinedHint(bool minimum) const {
     const auto top = paneHint(m_tracks, minimum);
     const auto bottom = paneHint(m_editor, minimum);
     const int inset = panelInset();
-    const int gap = hasTracks() && hasEditor() ? dividerHeight() : 0;
+    const int gap = m_tracks && m_editor ? dividerHeight() : 0;
     return {qMax(title.width(), qMax(top.width(), bottom.width()) + 2 * inset),
             title.height() + top.height() + bottom.height() + gap + inset};
 }

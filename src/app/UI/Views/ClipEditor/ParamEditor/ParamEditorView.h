@@ -2,7 +2,6 @@
 #define PARAMEDITORVIEW_H
 
 #include <lite/ProjectModel/AppModel/ParamProperties.h>
-#include <QColor>
 #include <lite/ProjectModel/AppModel/Params.h>
 #include <lite/ProjectModel/AppModel/SpeakerMixData.h>
 #include "Interface/EditorInteraction.h"
@@ -24,7 +23,6 @@ class MessageDialog;
 
 class ParamEditorView final : public QObject {
     Q_OBJECT
-    Q_PROPERTY(QColor speakerFill MEMBER m_speakerFill NOTIFY noticeChanged)
     Q_PROPERTY(QString noticeTitle MEMBER m_noticeTitle NOTIFY noticeChanged)
     Q_PROPERTY(QString noticeMessage MEMBER m_noticeMessage NOTIFY noticeChanged)
     Q_PROPERTY(QString noticeAction MEMBER m_noticeAction NOTIFY noticeChanged)
@@ -94,7 +92,6 @@ private:
     ParamEditorCanvas *m_canvas;
     ParamEditorInfoArea *m_infoArea;
     ParamEditorToolBarView *m_toolBar;
-    QColor m_speakerFill = Qt::transparent;
     QString m_noticeTitle;
     QString m_noticeMessage;
     QString m_noticeAction;

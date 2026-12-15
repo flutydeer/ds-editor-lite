@@ -1,6 +1,7 @@
 #include "EditorCanvasItem.h"
 #include "EditorScrollBars.h"
 #include "EditorGeometry.h"
+#include "EditorSceneNodes.h"
 #include "EditorCanvasRaster.h"
 
 #include <QPainter>
@@ -379,32 +380,10 @@ namespace {
             }
         }
 
-        void setPlayhead(QQuickWindow *window, const QVector<EditorOverlayRect> &rects) {
-            auto *next = playhead->firstChild();
-            for (const auto &overlay : rects) {
-                auto *node = static_cast<QSGRectangleNode *>(next);
-                if (node) {
-                    next = node->nextSibling();
-                } else {
-                    node = window->createRectangleNode();
-                    playhead->appendChildNode(node);
-                }
-                node->setRect(overlay.physicalViewportRect);
-                auto color = overlay.color;
-                color.setAlphaF(std::clamp(color.alphaF() * overlay.coverage, 0.0f, 1.0f));
-                node->setColor(color);
-            }
-            while (next) {
-                auto *unused = next;
-                next = next->nextSibling();
-                delete unused;
-            }
-        }
-
         QSGRectangleNode *background;
         QSGTransformNode *physicalLayer = new QSGTransformNode;
         QSGTransformNode *content = new QSGTransformNode;
-        QSGNode *playhead = new QSGNode;
+        EditorPlayheadNode *playhead = new EditorPlayheadNode;
         BatchNode *overlay = nullptr;
         QSGImageNode *rasterNode = nullptr;
         const bool software;
@@ -704,7 +683,7 @@ QSGNode *EditorCanvasItem::updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData
             node->overlay->setVertices(vertices.constData(), int(vertices.size()));
     }
     node->overlayRevision = m_overlayRevision;
-    node->setPlayhead(window(), m_playhead);
+    node->playhead->setColumns(*window(), m_playhead);
     return node;
 }
 

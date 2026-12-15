@@ -19,23 +19,22 @@ Basic.MenuItem {
     bottomPadding: 5
     Accessible.name: text
     readonly property color ink: enabled ? Theme.textPrimary : Theme.controlForegroundDisabled
-    arrow: PixelAlignedImage {
+    arrow: Image {
         x: choice.mirrored ? 7 : choice.width - width - 7
         y: Math.floor((choice.height - height) / 2)
         width: 14
         height: 14
         visible: choice.subMenu !== null
         mirror: choice.mirrored
-        source: visible ? Icons.svg("chevron_right_16_regular", choice.ink, Screen.devicePixelRatio, 14) : ""
+        source: visible ? Icons.source("chevron_right_16_regular", choice.ink, Screen.devicePixelRatio, 14) : ""
     }
     contentItem: Text {
         text: choice.text
         font: choice.font
         color: choice.ink
         verticalAlignment: Text.AlignVCenter
-        renderType: Text.NativeRendering
     }
-    indicator: PixelAlignedImage {
+    indicator: Image {
         x: 6
         anchors.verticalCenter: parent.verticalCenter
         width: 16

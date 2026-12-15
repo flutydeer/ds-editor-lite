@@ -12,18 +12,15 @@ Basic.AbstractButton {
         : closeControl ? "\ue8bb" : !checkable ? "\ue921" : checked ? "\ue923" : "\ue922"
     readonly property string iconName: closeControl ? "close"
         : !checkable ? "minimize" : checked ? "restore" : "maximize"
-    font: ScreenControlStyle.windowSymbolFont
+    font: ControlStyle.windowSymbolFont
     property bool closeControl: false
-    property point windowOrigin: Qt.point(0, 0)
     readonly property color ink: Theme.controlForegroundDefault
     readonly property color hoverFill: closeControl ? Theme.windowCloseButtonHover : Theme.controlFillHover
     readonly property color pressedFill: closeControl ? Theme.windowCloseButtonPressed : Theme.controlFillPressed
-    property color glyphSurface: "transparent"
     property real motionScale: 1
     readonly property bool engaged: hovered || down
     property real fillOpacity: engaged ? 1 : 0
     readonly property color fill: down ? pressedFill : hoverFill
-    readonly property color visibleFill: Qt.rgba(fill.r, fill.g, fill.b, fill.a * fillOpacity)
     Accessible.name: label
     hoverEnabled: true
     focusPolicy: Qt.StrongFocus
@@ -33,7 +30,7 @@ Basic.AbstractButton {
     }
     background: Rectangle { color: button.fill; opacity: button.fillOpacity }
     contentItem: Item {
-        ScreenLabel {
+        ThemedLabel {
             anchors.fill: parent
             visible: button.symbol.length > 0
             text: button.symbol
@@ -42,18 +39,13 @@ Basic.AbstractButton {
                    : button.closeControl && button.engaged ? Theme.windowCloseButtonForeground
                    : button.down ? Theme.controlForegroundPressed : button.ink
             horizontalAlignment: Qt.AlignHCenter
-            originRoot: button
-            rootOrigin: button.windowOrigin
-            layeredBackground: button.glyphSurface.a > 0
-            backgroundColor: button.glyphSurface.a > 0
-                             ? Qt.tint(button.glyphSurface, button.visibleFill) : button.visibleFill
         }
-        PixelAlignedImage {
+        Image {
             visible: !button.symbol.length
             anchors.centerIn: parent
             width: 14
             height: 14
-            source: visible ? ScreenControlStyle.windowIcon(button.iconName,
+            source: visible ? ControlStyle.windowIcon(button.iconName,
                 button.enabled ? Theme.iconPrimary : Theme.iconDisabled, Screen.devicePixelRatio) : ""
         }
     }

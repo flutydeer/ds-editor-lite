@@ -6,6 +6,7 @@ import "qrc:/ui" as Controls
 Controls.ThemedSwitch {
     id: button
     DialogFocus.tabStop: true
+    required property Item form
     required property var setting
     required property bool saved
     signal changeRequested(bool value)

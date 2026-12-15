@@ -22,25 +22,20 @@ Item {
     implicitHeight: line + 6 + contentHeight
     FormDivider {
         id: separator
-        form: row.form
         visible: row.divider
     }
-    ScreenLabel {
+    MnemonicLabel {
         id: title
         x: 0
         y: row.line + 3
         width: help.visible ? slot.x - row.gap - 6 : Math.max(0, slot.x - 6)
         height: help.visible ? implicitHeight : row.contentHeight
-        text: row.label
-        mnemonicFlags: platformMnemonicFlags
+        sourceText: row.label
         elide: Qt.ElideNone
         font: row.form.labelFont(13)
         color: Theme.textPrimary
-        backgroundColor: Theme.surfacePanel
-        originRoot: row.form
-        rootOrigin: row.form.rootOrigin
     }
-    ScreenLabel {
+    ThemedLabel {
         id: help
         x: 0
         y: title.y + title.height + 2
@@ -50,10 +45,7 @@ Item {
         text: row.description
         font: row.form.labelFont(12)
         color: Theme.textSecondary
-        backgroundColor: Theme.surfacePanel
-        originRoot: row.form
-        rootOrigin: row.form.rootOrigin
-        wrap: true
+        wrapMode: Text.WordWrap
     }
     Item {
         id: slot

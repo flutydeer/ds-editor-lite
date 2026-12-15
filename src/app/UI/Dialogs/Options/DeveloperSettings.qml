@@ -44,11 +44,10 @@ OptionsForm {
     ]
     Component {
         id: engineState
-        Rectangle {
+        Ui.ControlSurface {
             id: treeFrame
-            color: Theme.surfaceInput
-            border.color: Theme.controlBorderDefault
-            radius: 4
+            fill: Theme.surfaceInput
+            stroke: Theme.controlBorderDefault
             implicitHeight: 456
             Basic.HorizontalHeaderView {
                 id: header
@@ -74,7 +73,6 @@ OptionsForm {
                         text: cell.display || ""
                         color: Theme.textPrimary
                         font: form.panel.controlFont
-                        renderType: Text.NativeRendering
                     }
                 }
             }
@@ -111,7 +109,6 @@ OptionsForm {
                         text: entry.text
                         font: entry.font
                         color: entry.selected ? Theme.textAccent : Theme.textPrimary
-                        renderType: Text.NativeRendering
                         verticalAlignment: Text.AlignVCenter
                         elide: Text.ElideRight
                     }

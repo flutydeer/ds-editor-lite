@@ -499,9 +499,6 @@ void ParamEditorView::setEmptyState(const EmptyStateKind kind, const QString &ti
     m_emptyStateAction = actionText ? action : EmptyStateAction::None;
     m_emptyStateParameter = parameter;
     if (m_emptyState) {
-        const auto &speakers = m_canvas->speakerMixView()->speakers();
-        m_speakerFill = kind == EmptyStateKind::SpeakerMix && !speakers.isEmpty()
-                            ? speakers.first().fillColor : QColor(Qt::transparent);
         m_noticeTitle = title;
         m_noticeMessage = message;
         m_noticeAction = actionText.value_or(QString{});

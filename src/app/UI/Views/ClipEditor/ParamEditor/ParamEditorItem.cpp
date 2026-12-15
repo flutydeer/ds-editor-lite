@@ -1,5 +1,6 @@
 #include "ParamEditorItem.h"
 #include "UI/Views/Common/EditorContextMenuPresenter.h"
+#include "UI/Views/Common/EditorSceneNodes.h"
 
 #include "SpeakerMixEditorView.h"
 #include "UI/Views/ClipEditor/ClipEditorGlobal.h"
@@ -64,7 +65,7 @@ void ParamCurveModel::notifyEdit(EditNotification stage) {
 
 ParamEditorItem::ParamEditorItem(const ParamProperties &foreground,
                                  const ParamProperties &background, QQuickItem *parent)
-    : PixelAlignedPaintedItem(parent),
+    : PixelAlignedItem(parent),
       AnchorOverlayPainter([this](double value) { return m_foreground->sceneYForValue(value); },
                            [this](double y) { return m_foreground->valueAtSceneY(y); }),
       m_context(SingletonRegistry::current()),
@@ -73,10 +74,10 @@ ParamEditorItem::ParamEditorItem(const ParamProperties &foreground,
     ObjectContext::bind(this);
     setFlag(ItemIsFocusScope);
     m_speakerMixView = new SpeakerMixEditorView(this);
-    m_playbackLine = new ParamPlaybackLine(Qt::SolidLine, this);
-    m_lastPlaybackLine = new ParamPlaybackLine(Qt::DashLine, this);
+    m_playbackLine = new EditorPlayheadItem(this);
+    m_lastPlaybackLine = new PreviousPlaybackLine(this);
     setClip(true);
-    setAntialiasing(true);
+    setFlag(ItemHasContents);
     setAcceptHoverEvents(true);
     setAcceptedMouseButtons(Qt::LeftButton | Qt::RightButton);
     setFocus(true);
@@ -182,24 +183,32 @@ void ParamEditorItem::updatePolish() {
     // Only time shares a coordinate system with the piano roll. Keep values
     // fixed relative to the panel when its vertical position changes.
     const auto dpr = ParamEditorRaster::scale(window());
-    const QPointF phase(-textureOffset().x() * dpr, 0);
-    if (m_pixelPhase != phase) {
+    const auto target = clipRect();
+    const QPointF phase(-target.x() * dpr, 0);
+    // Moving between screens can change the playhead width without shifting the origin.
+    if (m_pixelPhase != phase || m_raster.image().devicePixelRatio() != dpr) {
         m_pixelPhase = phase;
         m_speakerMixView->setPixelPhase(phase);
         updatePlayheads();
         m_drawingDirty = true;
     }
+    if (m_target != target) {
+        if (m_target.size() != target.size())
+            m_drawingDirty = true;
+        m_target = target;
+        update();
+    }
     if (!m_drawingDirty)
         return;
     const SingletonRegistry::Scope scope(m_context);
     m_drawingDirty = false;
-    m_raster.render(boundingRect(), dpr, m_pixelPhase, m_canvasColor,
+    m_raster.render((target.size() * dpr).toSize(), dpr, m_pixelPhase, m_canvasColor,
                     m_font, m_backgroundParam == ParamInfo::Unknown ? nullptr : m_background,
                     m_speakerMixMode ? nullptr : m_foreground, *this);
 }
 
-void ParamEditorItem::paint(QPainter *painter) {
-    m_raster.paint(painter);
+QSGNode *ParamEditorItem::updatePaintNode(QSGNode *old, UpdatePaintNodeData *) {
+    return EditorImageNode::sync(old, *window(), m_raster.image(), m_target);
 }
 
 double ParamEditorItem::pixelsPerTick() const {
@@ -271,20 +280,22 @@ void ParamEditorItem::setLastPlaybackPosition(double tick) {
 }
 
 void ParamEditorItem::updatePlayheads() {
-    m_playbackLine->setLine(tickToSceneX(m_playbackTick - m_offset) - m_scroll, height(),
-                            m_playheadColor, m_pixelPhase);
+    const auto dpr = ParamEditorRaster::scale(window());
+    const auto x = tickToSceneX(m_playbackTick - m_offset) - m_scroll;
+    m_playbackLine->setX(-m_pixelPhase.x() / dpr);
+    m_playbackLine->place(x * dpr + m_pixelPhase.x(), size(), dpr, m_playheadColor);
     m_lastPlaybackLine->setLine(tickToSceneX(m_lastPlaybackTick - m_offset) - m_scroll, height(),
                                 m_lastPlayheadColor, m_pixelPhase);
 }
 
 void ParamEditorItem::geometryChange(const QRectF &current, const QRectF &previous) {
-    PixelAlignedPaintedItem::geometryChange(current, previous);
+    PixelAlignedItem::geometryChange(current, previous);
     if (current.size() != previous.size())
         updateViewport();
 }
 
 void ParamEditorItem::itemChange(ItemChange change, const ItemChangeData &data) {
-    PixelAlignedPaintedItem::itemChange(change, data);
+    PixelAlignedItem::itemChange(change, data);
     if (change == ItemTransformHasChanged)
         polish();
     if (change == ItemDevicePixelRatioHasChanged || change == ItemSceneChange)
@@ -454,7 +465,7 @@ bool ParamEditorItem::event(QEvent *event) {
         event->accept();
         return true;
     }
-    return PixelAlignedPaintedItem::event(event);
+    return PixelAlignedItem::event(event);
 }
 
 void ParamEditorItem::setDataContext(SingingClip *clip) {

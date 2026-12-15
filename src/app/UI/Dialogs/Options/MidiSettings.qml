@@ -11,15 +11,15 @@ import "qrc:/ui" as Controls
 OptionsForm {
     id: midiForm
     readonly property int valueWidth: 92
-    readonly property int parameterSpacing: 14
-    readonly property int parameterLabelSpacing: 6
     function parameterColumnWidth(parameter) {
-        return valueWidth + 2 * parameterLabelSpacing
+        return valueWidth + 2 * labelSpacing
             + Math.ceil(parameterMetrics.advanceWidth(parameter.label))
             + Math.ceil(unitMetrics.advanceWidth(parameter.unit))
     }
-    minimumPageWidth: horizontalInsets + (parameters.length - 1) * parameterSpacing
-        + parameters.reduce((width, parameter) => width + parameterColumnWidth(parameter), 0)
+    readonly property int parameterWidths: parameters.reduce(
+        (width, parameter) => width + parameterColumnWidth(parameter), 0)
+    readonly property int columnGaps: parameters.length - 1
+    minimumPageWidth: horizontalInsets + parameterWidths + columnGaps * labelSpacing
     sections: [
         {title: qsTranslate("MidiPage", "MIDI Input"), rows: [
             {name: "midiDevice", key: Setting.Device, kind: OptionsForm.Choice, label: qsTranslate("MidiPage", "&Device").replace("&", "")}
@@ -43,15 +43,12 @@ OptionsForm {
         id: synthHeader
         Row {
             spacing: 6
-            Controls.ScreenLabel {
+            Controls.ThemedLabel {
                 height: parent.height
                 width: implicitWidth
                 text: qsTranslate("MidiPage", "Amplitude")
                 font: midiForm.labelFont(12)
                 color: Theme.textSecondary
-                backgroundColor: Theme.surfaceWindow
-                originRoot: midiForm
-                rootOrigin: midiForm.screenOrigin
             }
             SettingsRange {
                 form: midiForm
@@ -59,15 +56,12 @@ OptionsForm {
                            min: -96, max: 0, step: 1, decimals: 1, defaultValue: -9, activeStart: -96,
                            special: "-INF", decibels: true, live: true, sliderWidth: 150, spinWidth: midiForm.valueWidth})
             }
-            Controls.ScreenLabel {
+            Controls.ThemedLabel {
                 height: parent.height
                 width: implicitWidth
                 text: "dB"
                 font: unitMetrics.font
                 color: Theme.textSecondary
-                backgroundColor: Theme.surfaceWindow
-                originRoot: midiForm
-                rootOrigin: midiForm.screenOrigin
             }
             SettingsIconButton {
                 form: midiForm
@@ -117,10 +111,9 @@ OptionsForm {
                         hoverEnabled: true
                         padding: 0
                         readonly property color fill: checked ? Theme.accentSubtle : pressed ? Theme.controlFillPressed : hovered ? Theme.controlFillHover : Theme.surfaceRaised
-                        background: Controls.ScreenControlShape {
+                        background: Controls.ControlSurface {
                             radius: 6; fill: wave.fill
                             stroke: wave.visualFocus ? Theme.controlBorderFocus : wave.checked ? Theme.accentDefault : wave.pressed ? Theme.controlBorderPressed : wave.hovered ? Theme.controlBorderHover : Theme.controlBorderDefault
-                            originRoot: midiForm; rootOrigin: midiForm.screenOrigin
                         }
                         contentItem: Column {
                             spacing: 4
@@ -128,19 +121,16 @@ OptionsForm {
                             Image {
                                 anchors.horizontalCenter: parent.horizontalCenter
                                 width: 46; height: 22
-                                source: Icons.svg(wave.modelData.icon,
+                                source: Icons.source(wave.modelData.icon,
                                         wave.checked ? Theme.accentDefault : Theme.iconSecondary,
                                         Screen.devicePixelRatio, "46x22")
                             }
-                            Controls.ScreenLabel {
+                            Controls.ThemedLabel {
                                 id: waveLabel
                                 width: parent.width; height: implicitHeight
                                 text: wave.text; font: midiForm.labelFont(12)
                                 horizontalAlignment: Qt.AlignHCenter
                                 color: Theme.textSecondary
-                                backgroundColor: Qt.tint(Theme.surfacePanel, wave.fill)
-                                layeredBackground: wave.fill.a < 1
-                                originRoot: midiForm; rootOrigin: midiForm.screenOrigin
                             }
                         }
                     }
@@ -169,7 +159,9 @@ OptionsForm {
             RowLayout {
                 id: values
                 width: parent.width
-                spacing: midiForm.parameterSpacing
+                // Give up extra column spacing before scrolling the entire page.
+                spacing: Math.max(midiForm.labelSpacing, Math.min(14,
+                    Math.floor((width - midiForm.parameterWidths) / midiForm.columnGaps)))
                 Repeater {
                     model: midiForm.parameters
                     delegate: Item {
@@ -184,26 +176,24 @@ OptionsForm {
                             id: field
                             width: parent.width
                             form: midiForm
-                            spinEndMargin: unit.implicitWidth + midiForm.parameterLabelSpacing
+                            spinEndMargin: unit.implicitWidth + midiForm.labelSpacing
                             setting: Object.assign({}, column.modelData, {
                                 stacked: true, spinWidth: midiForm.valueWidth, live: true
                             })
                         }
-                        Controls.ScreenLabel {
+                        Controls.ThemedLabel {
                             width: Math.max(0, parent.width - field.spinEndMargin - midiForm.valueWidth
-                                            - midiForm.parameterLabelSpacing)
+                                            - midiForm.labelSpacing)
                             height: 28
                             text: column.modelData.label; font: midiForm.labelFont(12)
-                            color: Theme.textSecondary; backgroundColor: Theme.surfacePanel
-                            originRoot: midiForm; rootOrigin: midiForm.screenOrigin
+                            color: Theme.textSecondary
                         }
-                        Controls.ScreenLabel {
+                        Controls.ThemedLabel {
                             id: unit
                             anchors.right: parent.right
                             width: implicitWidth; height: 28
                             text: column.modelData.unit; font: unitMetrics.font
-                            color: Theme.textSecondary; backgroundColor: Theme.surfacePanel
-                            originRoot: midiForm; rootOrigin: midiForm.screenOrigin
+                            color: Theme.textSecondary
                         }
                     }
                 }

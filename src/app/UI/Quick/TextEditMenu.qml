@@ -44,7 +44,6 @@ ThemedMenu {
                 text: entry.text
                 font: entry.font
                 color: entry.ink
-                renderType: Text.NativeRendering
             }
             Text {
                 id: shortcut
@@ -54,7 +53,6 @@ ThemedMenu {
                 text: entry.shortcutText
                 font: entry.font
                 color: entry.enabled ? Theme.textSecondary : Theme.controlForegroundDisabled
-                renderType: Text.NativeRendering
             }
         }
         Connections {

@@ -1,7 +1,6 @@
 #include "ClipTitleInlineEdit.h"
 #include "QuickInlineTextEdit.h"
 
-#include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/Support/ObjectContext.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/Clip.h>
@@ -45,15 +44,8 @@ void ClipTitleInlineEdit::begin(const int clipId, const QRectF &titleRect, const
     m_clipId = clipId;
     m_font = font;
     m_anchorBand = titleRect.toAlignedRect();
-    const auto *theme = ThemeManager::instance();
-    const auto fill = theme->colorType() == ThemeManager::ThemeColorType::Light
-                          ? ThemeToken::SurfaceSunken : ThemeToken::SurfaceInput;
-    QuickInlineTextEdit::Style style{
-        theme->semanticColor(ThemeToken::ControlForegroundDefault),
-        theme->semanticColor(fill),
-        theme->semanticColor(ThemeToken::BorderFocus),
-        theme->semanticColor(ThemeToken::SelectionTextFill),
-        theme->semanticColor(ThemeToken::SelectionText)};
+    QuickInlineTextEdit::Style style;
+    style.sunken = true;
     style.accessibleName = tr("Clip name");
     if (!m_editor->showAt(editorRectFor(name), name, font, style))
         endSession();

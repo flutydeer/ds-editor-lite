@@ -2,7 +2,7 @@
 #include "UI/Quick/DialogFocus.h"
 
 #include "Model/AppOptions/AppOptions.h"
-#include "UI/Quick/ScreenControlRaster.h"
+#include "UI/Quick/ControlStyle.h"
 #include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickIconProvider.h"
 #include <lite/GUI/Theme/ThemeManager.h>

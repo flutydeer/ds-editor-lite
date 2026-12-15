@@ -1,6 +1,5 @@
 #pragma once
 
-#include <QColor>
 #include <QDeadlineTimer>
 #include <QEvent>
 #include <QFont>
@@ -11,26 +10,26 @@
 
 class QQuickItem;
 class QTouchEvent;
-class QuickInlineTextVisual;
 
 struct InlineTextStyle {
     Q_GADGET
     Q_PROPERTY(QString accessibleName MEMBER accessibleName)
     Q_PROPERTY(qreal fieldPadding READ fieldPadding)
     Q_PROPERTY(bool fullBorder MEMBER fullBorder)
+    Q_PROPERTY(bool sunken MEMBER sunken)
+    Q_PROPERTY(qreal radius MEMBER radius)
+    Q_PROPERTY(qreal rightRadius MEMBER rightRadius)
     Q_PROPERTY(int alignment READ alignment)
 
 public:
     qreal fieldPadding() const { return horizontalPadding + 2 + int(fullBorder); }
     int alignment() const { return int(horizontalAlignment); }
 
-    QColor foreground, background, underline;
-    QColor selection, selectedText;
     qreal horizontalPadding = 4;
     qreal radius = 2;
     bool fullBorder = false;
+    bool sunken = false;
     QString accessibleName;
-    QColor outline;
     Qt::Alignment horizontalAlignment; // Empty follows the text direction.
     qreal rightRadius = -1;            // The trailing corners otherwise use radius.
 };
@@ -62,7 +61,7 @@ public slots:
     void cancel();
     void navigate(bool backwards);
     void menuVisibilityChanged(bool visible);
-    void updateInput(const QString &text, const QString &preedit, int cursor, int start, int end);
+    void updateInput(const QString &text);
 
 signals:
     void editingStarted(const QString &value, const QFont &font, const InlineTextStyle &style,
@@ -84,7 +83,7 @@ private:
                         Qt::MouseButtons buttons);
     QQuickItem *const m_host;
     QPointer<QQuickItem> m_field;
-    QuickInlineTextVisual *m_visual = nullptr;
+    QString m_text;
     bool m_menuVisible = false;
     quint64 m_session = 0;
     bool m_editing = false;

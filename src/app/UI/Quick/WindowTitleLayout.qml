@@ -2,7 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import DsEditor.Theme
 import QtQuick.Layouts
-import "ScreenGeometry.js" as Geometry
+import "Viewport.js" as Viewport
 
 Item {
     id: bar
@@ -19,7 +19,6 @@ Item {
     property bool reserveTrafficLights: false
     property int iconInset: 0
     property bool mirrored: Qt.application.layoutDirection === Qt.RightToLeft
-    readonly property point sceneOrigin: Geometry.screenOrigin(bar, null, Qt.point(0, 0))
     readonly property color dividerColor: Theme.borderSubtle
     property real lineWidth: 1
     property real lineMargin: 12
@@ -34,8 +33,6 @@ Item {
         + beforeSelector.width + beforeCaption.width + beforeActions.width
     readonly property real flexibleWidth: width - fixedWidth
     readonly property real trailingStart: width - trailingWidth
-    readonly property real trailingPixelOffset: !mirrored && trailingStart >= actions.leading + actions.width
-        ? Geometry.anchoredExtent(sceneOrigin.x, width, Screen.devicePixelRatio) - width : 0
     readonly property real minimumWidth: fixedWidth + menu.minimum + selector.minimum + caption.minimum
     readonly property real preferredForWidth: fixedWidth + menu.preferred + selector.width + caption.minimum
     implicitWidth: fixedWidth + menu.preferred + selector.preferred + caption.minimum
@@ -78,7 +75,6 @@ Item {
         WindowCaption {
             Layout.minimumWidth: 88
             Layout.fillHeight: true
-            documentCaption: true
             leadingInset: bar.captionInset
             title: bar.controller.title
             titleFont: bar.controller.captionFont
@@ -112,24 +108,21 @@ Item {
     component Slot: Item {
         required property real leading
         property bool available: true
-        property bool trailingControl: false
         property Item control
         onControlChanged: {
             if (!control) return
             control.parent = this
             control.anchors.fill = this
-            control.windowOrigin = Qt.binding(() => Geometry.screenOrigin(control, bar, bar.sceneOrigin))
         }
         readonly property bool present: available && control !== null
         readonly property real minimum: present ? Math.max(0, control.Layout.minimumWidth) : 0
         readonly property real preferred: present ? control.implicitWidth : 0
         visible: present
         width: preferred
-        x: bar.mirrored ? bar.width - leading - width
-                        : leading + (trailingControl ? bar.trailingPixelOffset : 0)
+        x: bar.mirrored ? bar.width - leading - width : leading
         height: Math.min(bar.height, control && !control.Layout.fillHeight
                          && control.implicitHeight > 0 ? control.implicitHeight : bar.height)
-        y: Math.floor((bar.height - height) / 2)
+        y: Viewport.aligned((bar.height - height) / 2, Screen.devicePixelRatio)
     }
     component Divider: Item {
         required property bool needed
@@ -138,14 +131,12 @@ Item {
         visible: needed
         width: needed ? bar.dividerWidth : 0
         height: bar.height
-        ScreenControlShape {
+        ControlSurface {
             x: (parent.width - width) / 2
             y: bar.lineMargin - bar.lineWidth / 2
             width: bar.lineWidth
             height: Math.max(0, parent.height - 2 * bar.lineMargin + bar.lineWidth)
             radius: bar.lineWidth / 2
-            originRoot: bar
-            rootOrigin: bar.sceneOrigin
             fill: bar.dividerColor
         }
     }
@@ -191,9 +182,8 @@ Item {
         id: playback
         control: bar.playbackItem
         leading: Math.max(actions.leading + actions.width, bar.trailingStart)
-        trailingControl: true
     }
-    Slot { id: minimize; leading: playback.leading + playback.width + bar.trailingGap; trailingControl: true }
-    Slot { id: maximize; leading: minimize.leading + minimize.width; trailingControl: true }
-    Slot { id: close; leading: maximize.leading + maximize.width; trailingControl: true }
+    Slot { id: minimize; leading: playback.leading + playback.width + bar.trailingGap }
+    Slot { id: maximize; leading: minimize.leading + minimize.width }
+    Slot { id: close; leading: maximize.leading + maximize.width }
 }

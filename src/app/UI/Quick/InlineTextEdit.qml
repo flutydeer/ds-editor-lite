@@ -1,11 +1,11 @@
 import QtQuick
-import QtQuick.Controls.Basic
+import DsEditor.Theme
 
-TextField {
+ThemedTextField {
     id: field
     required property QtObject controller
     property bool navigationEnabled: false
-    readonly property bool menuVisible: visible && context.visible
+    readonly property bool menuVisible: visible && editContext.visible
     onMenuVisibleChanged: controller.menuVisibilityChanged(menuVisible)
 
     Connections {
@@ -16,38 +16,34 @@ TextField {
             field.Accessible.name = style.accessibleName
             field.leftPadding = field.rightPadding = style.fieldPadding
             field.topPadding = style.fullBorder ? 1 : 0
+            frame.radius = style.radius
+            frame.rightRadius = style.rightRadius < 0 ? style.radius : style.rightRadius
+            frame.outlined = style.fullBorder
+            frame.sunken = style.sunken
             field.navigationEnabled = navigate
             field.text = value
             field.visible = true
             field.forceActiveFocus(Qt.OtherFocusReason)
             field.selectAll()
         }
-        function onContextMenuRequested(position) { context.popupAt(position) }
+        function onContextMenuRequested(position) { field.editContext.popupAt(position) }
     }
-
-    TextEditContext { id: context; editor: field }
 
     objectName: "inlineEditTextField"
     visible: false
     z: 1
     padding: 0
     bottomPadding: 1
-    color: "transparent"
-    selectionColor: "transparent"
-    selectedTextColor: "transparent"
-    background: null
-    cursorDelegate: Item {}
     verticalAlignment: TextInput.AlignVCenter
-    renderType: Text.NativeRendering
-    selectByMouse: true
-    function syncInput() {
-        controller.updateInput(text, preeditText, cursorPosition, selectionStart, selectionEnd)
+    background: FieldBackground {
+        id: frame
+        property bool outlined: false
+        property bool sunken: false
+        fill: sunken && Theme.light ? Theme.surfaceSunken : Theme.surfaceInput
+        editing: true
+        stroke: outlined ? Theme.controlBorderDefault : "transparent"
     }
-    onTextChanged: syncInput()
-    onPreeditTextChanged: syncInput()
-    onCursorPositionChanged: syncInput()
-    onSelectionStartChanged: syncInput()
-    onSelectionEndChanged: syncInput()
+    onTextChanged: controller.updateInput(text)
     onAccepted: controller.submit()
     Keys.onShortcutOverride: function(event) {
         if (!inputMethodComposing && (event.key === Qt.Key_Escape ||

@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import DsEditor.Theme
-import QtQuick.Controls.Basic as Basic
 
 Item {
     id: form
@@ -34,16 +33,13 @@ Item {
         border.color: Theme.controlBorderDefault
     }
 
-    component Caption: ScreenLabel {
+    component Caption: ThemedLabel {
         x: form.edge
         width: form.innerWidth
         height: implicitHeight
         color: Theme.textSecondary
         font: Qt.font({family: form.controller.controlFont.family, pixelSize: 12})
-        backgroundColor: form.surface
-        clipGlyphs: true
-        originRoot: form
-        rootOrigin: Qt.point(0, 0)
+        clip: true
     }
 
     Caption {
@@ -60,29 +56,11 @@ Item {
         y: heading.y + heading.height + 8
         implicitWidth: Math.ceil(metrics.advanceWidth(formatted)) + leftPadding + rightPadding + 1
         height: 28
-        underlyingColor: form.surface
-        originRoot: form
-        rootOrigin: Qt.point(0, 0)
         font: form.musicFont
         leftPadding: 9
         rightPadding: 11
         horizontalAlignment: TextInput.AlignHCenter
-        color: readout.visible ? "transparent" : Theme.controlForegroundDefault
         FontMetrics { id: metrics; font: entry.font }
-        ScreenLabel {
-            id: readout
-            x: Math.max(entry.leftPadding, Math.floor((entry.width - Math.round(metrics.advanceWidth(text)) - 1) / 2))
-            y: entry.baselineOffset - metrics.ascent
-            width: Math.min(implicitWidth, Math.max(0, entry.width - entry.leftPadding - entry.rightPadding))
-            height: Math.max(Math.round(metrics.height), Math.ceil(metrics.boundingRect(text).height))
-            visible: !entry.editingFocus && !entry.dirty
-            text: entry.displayText
-            font: entry.font
-            color: Theme.controlForegroundDefault
-            backgroundColor: Qt.tint(form.surface, entry.surface)
-            originRoot: form
-            rootOrigin: Qt.point(0, 0)
-        }
         Accessible.name: elapsedTime ? qsTranslate("TimecodePopup", "Minutes Seconds Milliseconds")
                                      : qsTranslate("TimecodePopup", "Bar Beat Tick")
         Binding on text {
@@ -113,7 +91,7 @@ Item {
         KeyNavigation.tab: elapsed
     }
 
-    ScreenPixmapIcon {
+    EditorIcon {
         id: linked
         x: musical.x + musical.width + 6
         y: musical.y + (musical.height - height) / 2
@@ -121,8 +99,6 @@ Item {
         height: 16
         glyph: "link_16_filled"
         tint: Theme.textSecondary
-        originRoot: form
-        rootOrigin: Qt.point(0, 0)
     }
 
     PositionEntry {
@@ -151,8 +127,6 @@ Item {
         balanceWidths: true
         tabs: form.formats
         controlFont: form.controller.controlFont
-        underlyingColor: form.surface
-        windowOrigin: Qt.point(x, y)
         Binding on currentIndex {
             value: form.controller.formatIndex
             restoreMode: Binding.RestoreNone

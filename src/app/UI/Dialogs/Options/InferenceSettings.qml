@@ -53,7 +53,6 @@ OptionsForm {
                 Controls.TextEditContext { editor: cacheStats }
                 color: Theme.textPrimary
                 font: inferenceForm.panel.controlFont
-                renderType: Text.NativeRendering
                 Accessible.role: Accessible.StaticText
             }
             SettingsButton {

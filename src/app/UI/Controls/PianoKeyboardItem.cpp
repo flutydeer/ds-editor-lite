@@ -124,7 +124,6 @@ void PianoKeyboardItem::paint(QPainter *painter) {
             !qFuzzyCompare(float(dpr), float(transform.m22())))
             painter->scale(dpr / transform.m11(), dpr / transform.m22());
     }
-    painter->translate(-textureOffset());
     painter->setFont(m_keyboardFont);
     painter->setRenderHint(QPainter::Antialiasing);
     paintKeyboard(*painter);

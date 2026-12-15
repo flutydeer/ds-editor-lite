@@ -5,7 +5,7 @@ import "qrc:/ui/EditorIcons.js" as Icons
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import "qrc:/ui" as Controls
-import "qrc:/ui/ScreenGeometry.js" as Geometry
+import "qrc:/ui/Viewport.js" as Viewport
 
 Rectangle {
     id: root
@@ -16,7 +16,6 @@ Rectangle {
                                  "code_20_regular"]
     color: Theme.surfaceWindow
     property bool searching: false
-    readonly property point windowOrigin: Geometry.screenOrigin(root, null, Qt.point(0, 0))
 
     Connections {
         target: root.panel
@@ -62,7 +61,6 @@ Rectangle {
             required property int index
             objectName: "optionsContent" + index
             readonly property QtObject presenter: root.panel.nativePages[index] || null
-            readonly property point screenOrigin: Qt.point(root.windowOrigin.x + x, root.windowOrigin.y)
             x: root.sidebarWidth
             width: root.width - x
             height: root.height
@@ -71,31 +69,31 @@ Rectangle {
             sourceComponent: index === 0 ? general : index === 1 ? audio : index === 2 ? midi : index === 4 ? inference : index === 5 ? automation : index === 6 ? developer : appearance
             Component {
                 id: automation
-                AutomationSettings { panel: root.panel; controller: nativePage.presenter; screenOrigin: nativePage.screenOrigin }
+                AutomationSettings { panel: root.panel; controller: nativePage.presenter }
             }
             Component {
                 id: midi
-                MidiSettings { panel: root.panel; controller: nativePage.presenter; screenOrigin: nativePage.screenOrigin }
+                MidiSettings { panel: root.panel; controller: nativePage.presenter }
             }
             Component {
                 id: audio
-                AudioSettings { panel: root.panel; controller: nativePage.presenter; screenOrigin: nativePage.screenOrigin }
+                AudioSettings { panel: root.panel; controller: nativePage.presenter }
             }
             Component {
                 id: inference
-                InferenceSettings { panel: root.panel; controller: nativePage.presenter; screenOrigin: nativePage.screenOrigin }
+                InferenceSettings { panel: root.panel; controller: nativePage.presenter }
             }
             Component {
                 id: developer
-                DeveloperSettings { panel: root.panel; controller: nativePage.presenter; screenOrigin: nativePage.screenOrigin }
+                DeveloperSettings { panel: root.panel; controller: nativePage.presenter }
             }
             Component {
                 id: general
-                GeneralSettings { panel: root.panel; controller: nativePage.presenter; screenOrigin: nativePage.screenOrigin }
+                GeneralSettings { panel: root.panel; controller: nativePage.presenter }
             }
             Component {
                 id: appearance
-                AppearanceSettings { panel: root.panel; controller: nativePage.presenter; screenOrigin: nativePage.screenOrigin }
+                AppearanceSettings { panel: root.panel; controller: nativePage.presenter }
             }
         }
     }
@@ -128,10 +126,9 @@ Rectangle {
                 selectByMouse: true
                 leftPadding: 8
                 Controls.TextEditContext { editor: search }
-                background: Rectangle {
-                    color: Theme.surfaceInput
-                    border.color: Theme.accentDefault
-                    radius: 4
+                background: Controls.ControlSurface {
+                    fill: Theme.surfaceInput
+                    stroke: Theme.accentDefault
                 }
                 Keys.onEscapePressed: root.closeSearch()
                 Keys.onDownPressed: root.navigate(1, root.panel.currentPage + 1)
@@ -180,7 +177,7 @@ Rectangle {
                     function revealCurrent() {
                         const tab = categories.itemAt(root.panel.currentPage)
                         if (!tab || !tab.visible) return
-                        Geometry.revealControl(contentItem, tab)
+                        Viewport.revealControl(contentItem, tab)
                     }
                     onHeightChanged: Qt.callLater(revealCurrent)
                     Connections {
@@ -221,18 +218,16 @@ Rectangle {
                                     navigation.forceActiveFocus(Qt.MouseFocusReason)
                                 }
                                 background: Item {
-                                    Controls.ScreenControlShape {
+                                    Controls.ControlSurface {
                                         anchors.fill: parent
                                         anchors.topMargin: tab.outerMargin
                                         anchors.bottomMargin: tab.outerMargin
                                         fill: tab.surface
                                         radius: 6
-                                        originRoot: root
-                                        rootOrigin: root.windowOrigin
                                     }
                                 }
                                 contentItem: Item {
-                                    Controls.PixelAlignedImage {
+                                    Image {
                                         x: tab.contentPadding + 3
                                         anchors.verticalCenter: parent.verticalCenter
                                         width: tab.iconSize
@@ -241,7 +236,7 @@ Rectangle {
                                                 tab.ink,
                                                 Screen.devicePixelRatio, tab.iconSize)
                                     }
-                                    Controls.ScreenLabel {
+                                    Controls.ThemedLabel {
                                         x: 33
                                         // Item-view text centers integer row and font heights separately.
                                         y: Math.floor(parent.height / 2) - Math.floor(height / 2)
@@ -251,9 +246,6 @@ Rectangle {
                                         text: tab.text
                                         font: root.panel.controlFont
                                         color: tab.ink
-                                        backgroundColor: Qt.tint(Theme.surfaceSidebar, tab.surface)
-                                        originRoot: root
-                                        rootOrigin: root.windowOrigin
                                     }
                                 }
                             }

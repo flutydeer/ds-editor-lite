@@ -1,53 +1,47 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import DsEditor.Theme
+import DsEditor.Controls
 import QtQuick.Controls.Basic as Basic
 
 Basic.Button {
     id: button
-    required property Item originRoot
-    property point rootOrigin: Qt.point(0, 0)
-    property color underlyingColor: Theme.surfacePanel
-    property color underlay: "transparent"
     property int minimumLabelWidth: 0
     property bool outlined: true
     property bool clipLabel: false
     property bool accented: highlighted
-    readonly property string displayLabel: text.replace(/&&|&/g, mark => mark === "&&" ? "&" : "")
-    Accessible.name: displayLabel
-    readonly property color fill: accented
-        ? (!enabled ? Theme.controlFillCheckedDisabled : down ? Theme.accentPressed
-                 : hovered ? Theme.accentHover : Theme.accentDefault)
-        : (!enabled ? Theme.controlFillDisabled : down ? Theme.controlFillPressed
-                 : hovered ? Theme.controlFillHover : Theme.controlFillDefault)
+    Accessible.name: ControlStyle.mnemonicText(text, false)
+    readonly property color fill: {
+        if (flat && (!enabled || (!down && !hovered)))
+            return "transparent"
+        if (accented)
+            return !enabled ? Theme.controlFillCheckedDisabled : down ? Theme.accentPressed
+                : hovered ? Theme.accentHover : Theme.accentDefault
+        return !enabled ? Theme.controlFillDisabled : down ? Theme.controlFillPressed
+            : hovered ? (flat ? Theme.accentSubtle : Theme.controlFillHover) : Theme.controlFillDefault
+    }
     implicitHeight: 28
-    implicitWidth: Math.max(minimumLabelWidth, label.implicitWidth + 26)
+    implicitWidth: Math.max(minimumLabelWidth, Math.ceil(implicitContentWidth) + (outlined ? 26 : 24))
     hoverEnabled: true
     padding: 0
-    contentItem: ScreenLabel {
-        id: label
-        text: button.text
-        mnemonicFlags: platformMnemonicFlags
+    contentItem: MnemonicLabel {
+        sourceText: button.text
         font: button.font
-        originRoot: button.originRoot
-        rootOrigin: button.rootOrigin
         horizontalAlignment: Qt.AlignHCenter
-        clipGlyphs: button.clipLabel
+        clip: button.clipLabel
         elide: button.clipLabel ? Qt.ElideNone : Qt.ElideRight
-        backgroundColor: Qt.tint(Qt.tint(button.underlyingColor, button.underlay), button.fill)
         color: button.accented
             ? (!button.enabled ? Theme.controlForegroundCheckedDisabled
                             : button.down ? Theme.controlForegroundCheckedPressed : Theme.textOnAccent)
             : (!button.enabled ? Theme.controlForegroundDisabled
                             : button.down ? Theme.controlForegroundPressed : Theme.controlForegroundDefault)
     }
-    background: ScreenControlShape {
+    background: ControlSurface {
         radius: 4
         fill: button.fill
-        underlay: button.underlay
+        // A filled action uses the same tint for its base and its state layer.
+        underlay: button.outlined || button.flat ? "transparent" : button.fill
         stroke: button.visualFocus ? Theme.accentDefault
-                : button.outlined ? Theme.controlBorderDefault : "transparent"
-        originRoot: button.originRoot
-        rootOrigin: button.rootOrigin
+                : button.outlined && !button.flat ? Theme.controlBorderDefault : "transparent"
     }
 }

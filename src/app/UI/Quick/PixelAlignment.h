@@ -20,6 +20,22 @@ public:
     QRectF clipRect() const override;
 };
 
+// Align the outer edges of a decoration without rounding its stroke width.
+class PixelAlignedFrame : public PixelAlignedItem {
+    Q_OBJECT
+    Q_PROPERTY(QRectF pixelBounds READ clipRect NOTIFY pixelBoundsChanged)
+
+public:
+    using PixelAlignedItem::PixelAlignedItem;
+
+signals:
+    void pixelBoundsChanged();
+
+protected:
+    void geometryChange(const QRectF &geometry, const QRectF &previous) override;
+    void itemChange(ItemChange change, const ItemChangeData &data) override;
+};
+
 class PixelAlignedRect : public PixelAlignedItem {
     Q_OBJECT
     Q_PROPERTY(QColor color MEMBER m_color WRITE setColor NOTIFY colorChanged)

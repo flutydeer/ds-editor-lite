@@ -40,9 +40,6 @@ ColumnLayout {
     component ToolButton: Ui.ThemedTextButton {
         id: tool
         required property string hint
-        originRoot: panel.form
-        rootOrigin: panel.form.rootOrigin
-        underlyingColor: Theme.surfaceWindow
         Layout.preferredWidth: 28
         Layout.preferredHeight: 28
         font.family: panel.form.controlFont.family
@@ -70,12 +67,10 @@ ColumnLayout {
         Item { Layout.fillWidth: true }
     }
 
-    Ui.ScreenControlShape {
+    Ui.ControlSurface {
         Layout.fillWidth: true
         Layout.fillHeight: true
         radius: 4
-        originRoot: panel.form
-        rootOrigin: panel.form.rootOrigin
         fill: Theme.surfaceSunken
         stroke: list.activeFocus ? Theme.controlBorderFocus : Theme.borderDefault
 
@@ -166,14 +161,16 @@ ColumnLayout {
                 Accessible.selected: selected
                 Accessible.onPressAction: panel.select(index)
 
-                Ui.ScreenControlShape {
+                Ui.ControlSurface {
                     anchors.fill: parent
-                    originRoot: panel.form
-                    rootOrigin: panel.form.rootOrigin
                     radius: 4
                     fill: row.surface
-                    stroke: Theme.borderSubtle
-                    strokeEdges: Qt.BottomEdge
+                    Rectangle {
+                        anchors.bottom: parent.bottom
+                        width: parent.width
+                        height: 1
+                        color: Theme.borderSubtle
+                    }
                 }
                 HoverHandler { id: rowHover }
                 TapHandler {
@@ -188,15 +185,13 @@ ColumnLayout {
                     x: 5
                     width: 18
                     height: parent.height
-                    Ui.ScreenPixmapIcon {
+                    Ui.EditorIcon {
                         anchors.centerIn: parent
                         anchors.verticalCenterOffset: -1
                         width: 16
                         height: 16
                         glyph: "re_order_dots_vertical_16_regular"
                         tint: Theme.iconPrimary
-                        originRoot: panel.form
-                        rootOrigin: panel.form.rootOrigin
                     }
                     HoverHandler { cursorShape: drag.active ? Qt.ClosedHandCursor : Qt.OpenHandCursor }
                     DragHandler {
@@ -234,28 +229,23 @@ ColumnLayout {
                     height: 16
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.verticalCenterOffset: -1
-                    originRoot: panel.form
-                    rootOrigin: panel.form.rootOrigin
                     checked: row.enabledRule
                     Accessible.name: row.ruleName
                     onToggled: panel.editor.setRuleEnabled(row.index, checked)
                 }
-                Ui.ScreenLabel {
+                Ui.ThemedLabel {
                     anchors.left: enabledBox.right
                     anchors.leftMargin: 10
                     anchors.right: lockIcon.visible ? lockIcon.left : parent.right
                     anchors.rightMargin: 4
                     y: -1 / Math.fround(Screen.devicePixelRatio)
                     height: parent.height
-                    originRoot: panel.form
-                    rootOrigin: panel.form.rootOrigin
-                    backgroundColor: row.surface
                     font: panel.form.controlFont
                     color: Theme.textPrimary
                     elide: Qt.ElideRight
                     text: row.ruleName
                 }
-                Ui.ScreenPixmapIcon {
+                Ui.EditorIcon {
                     id: lockIcon
                     anchors.right: parent.right
                     anchors.rightMargin: 7
@@ -266,8 +256,6 @@ ColumnLayout {
                     visible: row.builtinRule
                     glyph: "lock_closed_16_regular"
                     tint: Theme.iconPrimary
-                    originRoot: panel.form
-                    rootOrigin: panel.form.rootOrigin
                     Ui.HoverToolTip {
                         text: qsTranslate("FillLyric::RuleListPanel", "Built-in rule (read-only)")
                     }

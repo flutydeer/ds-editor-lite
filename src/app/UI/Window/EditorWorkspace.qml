@@ -1,5 +1,9 @@
+pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Shapes
+import DsEditor.Theme
 import DsEditor.Controls
+import "qrc:/ui/Viewport.js" as Viewport
 
 ScreenRoot {
     id: workspace
@@ -7,25 +11,34 @@ ScreenRoot {
     required property QtObject host
     readonly property alias divider: divider
     readonly property int titleHeight: host.titleHeight
-    readonly property int inset: host.panelInset
-    readonly property int dividerHeight: host.dividerHeight
+    readonly property real viewportWidth: edge(width)
+    readonly property real inset: edge(host.panelInset)
+    readonly property real dividerHeight: edge(host.dividerHeight)
     Component.onCompleted: host.attachPanes(titlePane, trackPane, editorPane)
 
-    property int trackHeightAfterDrag: -1
+    // Place the entire bar or panel on the same pixel boundaries as its outline.
+    // Its controls can then keep their relative positions as the window resizes.
+    function edge(value: real): real {
+        return Viewport.aligned(value, Screen.devicePixelRatio)
+    }
+
+    property real trackHeightAfterDrag: -1
     property bool tracksShown: true
     property bool editorShown: true
 
-    readonly property bool split: workspace.host.hasTracks && workspace.host.hasEditor
-    readonly property int available: Math.max(0, height - titlePane.height - inset
-                                                 - (split ? dividerHeight : 0))
-    readonly property int minimumTop: Math.min(workspace.host.minimumTrackHeight,
-                                               Math.max(0, available - workspace.host.minimumEditorHeight))
-    readonly property int maximumTop: Math.max(minimumTop, available - workspace.host.minimumEditorHeight)
-    readonly property int topExtent: !workspace.host.hasTracks || !tracksShown ? 0
-        : !workspace.host.hasEditor || !editorShown ? available
+    readonly property bool hasTracks: !!host.tracks
+    readonly property bool hasEditor: !!host.editor
+    readonly property bool split: workspace.hasTracks && workspace.hasEditor
+    readonly property real available: Math.max(0, edge(height) - titlePane.height - inset
+                                               - (split ? dividerHeight : 0))
+    readonly property real minimumTop: Math.min(edge(host.minimumTrackHeight),
+                                               Math.max(0, available - edge(host.minimumEditorHeight)))
+    readonly property real maximumTop: Math.max(minimumTop, available - edge(host.minimumEditorHeight))
+    readonly property real topExtent: !workspace.hasTracks || !tracksShown ? 0
+        : !workspace.hasEditor || !editorShown ? available
         : Math.min(maximumTop, Math.max(minimumTop,
-                   trackHeightAfterDrag < 0 ? workspace.host.preferredTrackHeight : trackHeightAfterDrag))
-    readonly property int bottomExtent: workspace.host.hasEditor && editorShown ? available - topExtent : 0
+                   edge(trackHeightAfterDrag < 0 ? host.preferredTrackHeight : trackHeightAfterDrag)))
+    readonly property real bottomExtent: workspace.hasEditor && editorShown ? available - topExtent : 0
 
     Connections {
         target: workspace.host
@@ -45,7 +58,7 @@ ScreenRoot {
     function moveDivider(position: real) {
         if (!split)
             return
-        const y = Math.round(position)
+        const y = edge(position)
         const lowerDistance = minimumTop - y
         const upperDistance = y - maximumTop
         const upperRoom = available - maximumTop
@@ -66,26 +79,65 @@ ScreenRoot {
 
     Item {
         id: titlePane
-        width: workspace.width
+        width: workspace.viewportWidth
         height: Math.min(workspace.height, workspace.titleHeight)
     }
-    Item {
-        id: trackPane
+    component Panel: Rectangle {
+        id: pane
+        required property QtObject controller
         x: workspace.inset
-        y: titlePane.height
-        width: Math.max(0, workspace.width - 2 * x)
-        height: workspace.topExtent
-        visible: workspace.host.hasTracks && workspace.tracksShown
-        clip: true
+        width: Math.max(0, workspace.viewportWidth - 2 * x)
+        color: Theme.surfacePanel
+
+        // Keep the outline above the clipped contents so a child cannot cover it.
+        Shape {
+            id: outline
+            z: 1
+            anchors.fill: parent
+            preferredRendererType: Shape.CurveRenderer
+            readonly property real radius: 6
+
+            // Mask only the corners, keeping the editor canvases in the scene graph.
+            ShapePath {
+                strokeWidth: -1
+                fillColor: Theme.surfaceWindow
+                PathRectangle { width: outline.width; height: outline.height }
+                PathRectangle {
+                    width: outline.width
+                    height: outline.height
+                    radius: outline.radius
+                }
+            }
+            ShapePath {
+                id: border
+                fillColor: "transparent"
+                // Translucent theme borders always blend with the panel surface,
+                // even when the last column of a child reaches the outline.
+                strokeColor: Qt.tint(Theme.surfacePanel, pane.controller?.active
+                                    ? Theme.borderStrong : Theme.borderSubtle)
+                strokeWidth: workspace.edge(1)
+                PathRectangle {
+                    width: outline.width
+                    height: outline.height
+                    radius: outline.radius
+                    strokeAdjustment: border.strokeWidth
+                }
+            }
+        }
     }
-    Item {
+    Panel {
+        id: trackPane
+        controller: workspace.host.tracks
+        y: titlePane.height
+        height: workspace.topExtent
+        visible: workspace.hasTracks && workspace.tracksShown
+    }
+    Panel {
         id: editorPane
-        x: workspace.inset
+        controller: workspace.host.editor
         y: trackPane.y + trackPane.height + (workspace.split ? workspace.dividerHeight : 0)
-        width: trackPane.width
         height: workspace.bottomExtent
-        visible: workspace.host.hasEditor && workspace.editorShown
-        clip: true
+        visible: workspace.hasEditor && workspace.editorShown
     }
     MouseArea {
         id: divider

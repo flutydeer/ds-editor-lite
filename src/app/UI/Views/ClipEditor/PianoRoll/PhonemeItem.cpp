@@ -8,7 +8,7 @@
 #include "Modules/Inference/EditSessionManager.h"
 #include "Modules/Inference/Utils/InferenceApplyGate.h"
 #include "UI/Utils/AppColorPalette.h"
-#include "UI/Views/Common/EditorGeometry.h"
+#include "UI/Views/Common/EditorSceneNodes.h"
 #include "UI/Views/TrackEditor/AudioWaveformSampler.h"
 
 #include <lite/GUI/Controls/ToolTip.h>
@@ -28,7 +28,6 @@
 #include <QPainter>
 #include <QPalette>
 #include <QQuickWindow>
-#include <QSGRectangleNode>
 #include <QThreadPool>
 
 #include <algorithm>
@@ -74,66 +73,9 @@ namespace {
     }
 }
 
-class PhonemeItem::Playhead final : public QQuickItem {
-public:
-    explicit Playhead(QQuickItem *parent) : QQuickItem(parent) {
-        setFlag(ItemHasContents);
-    }
-
-    void place(qreal center, const QSizeF &viewport, qreal dpr, const QColor &color) {
-        if (m_center == center && m_dpr == dpr && size() == viewport && m_color == color)
-            return;
-        m_center = center;
-        m_dpr = dpr;
-        m_color = color;
-        setSize(viewport);
-        update();
-    }
-
-protected:
-    QSGNode *updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *) override {
-        if (size().isEmpty()) {
-            delete oldNode;
-            return nullptr;
-        }
-        auto *root = oldNode ? oldNode : new QSGNode;
-        const qreal toLocalX = 1 / m_dpr;
-        QVector<EditorOverlayRect> columns;
-        if (m_center >= -m_dpr && m_center <= width() * m_dpr + m_dpr)
-            EditorGeometry::appendAntialiasedVerticalOverlay(columns, m_center, 0, height(), m_dpr,
-                                                             m_color);
-        auto *next = root->firstChild();
-        for (const auto &column : columns) {
-            auto *node = static_cast<QSGRectangleNode *>(next);
-            if (node) {
-                next = node->nextSibling();
-            } else {
-                node = window()->createRectangleNode();
-                root->appendChildNode(node);
-            }
-            auto color = column.color;
-            color.setAlphaF(color.alphaF() * column.coverage);
-            const auto rect = column.physicalViewportRect;
-            node->setRect({rect.x() * toLocalX, 0, rect.width() * toLocalX, height()});
-            node->setColor(color);
-        }
-        while (next) {
-            auto *stale = next;
-            next = next->nextSibling();
-            delete stale;
-        }
-        return root;
-    }
-
-private:
-    QColor m_color;
-    qreal m_center = 0;
-    qreal m_dpr = 1;
-};
-
 PhonemeItem::PhonemeItem(QQuickItem *parent)
     : PixelAlignedPaintedItem(parent), m_document(SingletonRegistry::current()),
-      m_font(QGuiApplication::font()), m_playhead(new Playhead(this)) {
+      m_font(QGuiApplication::font()), m_playhead(new EditorPlayheadItem(this)) {
     ObjectContext::bind(this);
     setAcceptedMouseButtons(Qt::LeftButton);
     setAcceptHoverEvents(true);

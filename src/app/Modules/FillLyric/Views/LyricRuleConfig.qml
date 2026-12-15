@@ -10,7 +10,6 @@ FocusScope {
     id: config
     required property QtObject editor
     required property font controlFont
-    property point rootOrigin
     required property string description
     required property string applyText
     required property string testText
@@ -18,20 +17,14 @@ FocusScope {
     required property Component details
     property int minimumDetailsWidth: 270
 
-    component Info: Ui.ScreenLabel {
-        originRoot: config
-        rootOrigin: config.rootOrigin
-        backgroundColor: Theme.surfaceWindow
+    component Info: Ui.ThemedLabel {
         font.family: config.controlFont.family
         font.pointSize: 9
         color: Theme.statusInfo
-        wrap: true
+        wrapMode: Text.WordWrap
     }
     component Action: Ui.ThemedTextButton {
-        originRoot: config
-        rootOrigin: config.rootOrigin
         font: config.controlFont
-        underlyingColor: Theme.surfaceWindow
     }
 
     Rectangle { anchors.fill: parent; color: Theme.surfaceWindow }

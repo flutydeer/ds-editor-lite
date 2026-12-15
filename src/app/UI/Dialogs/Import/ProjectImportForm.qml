@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import DsEditor.Controls
-import "qrc:/ui/ScreenGeometry.js" as Geometry
 import DsEditor.Theme
 import QtQuick.Layouts
 import QtQuick.Controls.Basic as Basic
@@ -15,11 +14,9 @@ FocusScope {
     Component.onCompleted: dialog.setContentMinimum(minimumWidth, minimumHeight)
     required property bool midi
     required property bool batch
-    readonly property font controlFont: ScreenControlStyle.controlFont
-    readonly property point rootOrigin: Geometry.sceneOrigin(form)
+    readonly property font controlFont: ControlStyle.controlFont
     readonly property int controlSpacing: 6
     readonly property int sectionInset: 9
-    readonly property color surface: Theme.surfaceWindow
     readonly property bool showPreview: midi && !batch
     readonly property int inset: batch ? 0 : sectionInset
     readonly property string encodingText: batch ? qsTranslate("MidiBatchImportDialog", "Encoding:")
@@ -64,8 +61,6 @@ FocusScope {
     component Check: DialogCheckBox {
         height: implicitHeight
         font: form.controlFont
-        originRoot: form
-        rootOrigin: form.rootOrigin
     }
 
     component Section: Item {
@@ -73,7 +68,7 @@ FocusScope {
         property string title
         readonly property int inset: title.length ? form.sectionInset : 0
         default property alias contents: body.data
-        ScreenLabel {
+        ThemedLabel {
             id: heading
             x: 2
             width: Math.min(implicitWidth, Math.max(0, section.width - x))
@@ -82,9 +77,6 @@ FocusScope {
             text: section.title
             font: form.controlFont
             color: Theme.textPrimary
-            backgroundColor: form.surface
-            originRoot: form
-            rootOrigin: form.rootOrigin
         }
         PixelAlignedRect {
             edge: Qt.TopEdge
@@ -112,23 +104,17 @@ FocusScope {
         active: form.midi
         sourceComponent: RowLayout {
             spacing: form.controlSpacing
-            ScreenLabel {
+            ThemedLabel {
                 id: encodingLabel
                 text: form.encodingText
                 font: form.controlFont
                 color: Theme.textPrimary
-                backgroundColor: form.surface
-                originRoot: form
-                rootOrigin: form.rootOrigin
             }
             ThemedChoice {
                 objectName: "projectImportEncoding"
                 Layout.fillWidth: true
                 implicitWidth: form.codecWidth
                 font: form.controlFont
-                originRoot: form
-                rootOrigin: form.rootOrigin
-                underlyingColor: form.surface
                 model: form.controller.codecOptions
                 currentIndex: form.controller.selectedCodecIndex
                 onActivated: index => form.controller.selectCodec(index)
@@ -199,10 +185,8 @@ FocusScope {
             Math.max(preferredTextHeight, Math.round(availableSectionsHeight / 3) - form.sectionPadding)))
         sourceComponent: Section {
             title: qsTranslate("MidiConfigPage", "Lyrics Preview")
-            ScreenControlShape {
+            ControlSurface {
                 anchors.fill: parent
-                originRoot: form
-                rootOrigin: form.rootOrigin
                 fill: Theme.surfaceInput
                 stroke: Theme.controlBorderDefault
                 radius: 4
@@ -220,7 +204,6 @@ FocusScope {
                         TextEditContext { editor: lyrics }
                         wrapMode: TextEdit.Wrap
                         textFormat: TextEdit.PlainText
-                        renderType: Text.NativeRendering
                         text: form.controller.lyricsPreview
                         placeholderText: form.controller.currentTrack < 0
                             ? qsTranslate("MidiConfigPage", "Select a track to preview its lyrics")

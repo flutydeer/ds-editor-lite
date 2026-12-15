@@ -9,7 +9,7 @@
 #include "UI/Views/ClipEditor/ClipEditorGlobal.h"
 #include "UI/Views/Common/EditorCanvasDiagnostics.h"
 #include "UI/Views/Common/TimelineItem.h"
-#include "UI/Quick/ScreenControlRaster.h"
+#include "UI/Quick/ControlStyle.h"
 #include "UI/Utils/EditorQmlEngine.h"
 
 #include <lite/ProjectModel/AppModel/AppModel.h>

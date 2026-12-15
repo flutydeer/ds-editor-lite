@@ -1,6 +1,5 @@
 import QtQuick
 import DsEditor.Theme
-import "ScreenGeometry.js" as Geometry
 
 Item {
     id: caption
@@ -10,25 +9,18 @@ Item {
     property int elide: Qt.ElideRight
     property font titleFont
     property color ink: Theme.textPrimary
-    property color surface
-    property bool documentCaption: false
-    property point windowOrigin: Qt.point(0, 0)
     Accessible.role: Accessible.StaticText
     Accessible.name: title
-    ScreenLabel {
+    ThemedLabel {
         anchors.fill: parent
-        anchors.leftMargin: caption.leadingInset
+        // Shrink the leading margin before eliding a narrow window title.
+        anchors.leftMargin: Math.min(caption.leadingInset,
+            Math.max(4, Math.floor(caption.width - implicitWidth - caption.trailingInset)))
         anchors.rightMargin: caption.trailingInset
         text: caption.title
         font: caption.titleFont
         color: caption.ink
-        backgroundColor: caption.documentCaption ? "transparent" : caption.surface
-        layeredBackground: !caption.documentCaption
-        alignToScenePixelCenters: caption.documentCaption
-        originRoot: caption.documentCaption ? (caption.Window.contentItem || caption) : caption
-        rootOrigin: caption.documentCaption ? Geometry.originOffset(caption, caption.windowOrigin)
-                                            : caption.windowOrigin
         elide: caption.elide
-        clipGlyphs: caption.elide === Qt.ElideNone
+        clip: caption.elide === Qt.ElideNone
     }
 }

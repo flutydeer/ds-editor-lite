@@ -3,7 +3,6 @@ import QtQuick
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import "MenuContents.js" as MenuContents
-import "ScreenGeometry.js" as Geometry
 
 ThemedMenu {
     id: menu
@@ -15,7 +14,6 @@ ThemedMenu {
     property bool prepared: false
     property bool keyboardNavigation: false
     property var spec: ({})
-    readonly property point contentOrigin: Qt.point(leftPadding, topPadding)
     cascade: true
     modal: false
     dim: false
@@ -102,18 +100,9 @@ ThemedMenu {
             rightPadding: 0
             topPadding: 2
             bottomPadding: 2
-            contentItem: Item {
-                id: line
+            contentItem: Rectangle {
                 implicitHeight: 1
-                readonly property point origin: Geometry.screenOrigin(line, menu.contentItem, menu.contentOrigin)
-                Rectangle {
-                    readonly property real dpr: Screen.devicePixelRatio
-                    y: Math.round(line.origin.y * dpr) / dpr - line.origin.y
-                    width: line.width
-                    height: (Math.round((line.origin.y + line.height) * dpr)
-                             - Math.round(line.origin.y * dpr)) / dpr
-                    color: Theme.controlFillDisabled
-                }
+                color: Theme.controlFillDisabled
             }
             background: null
         }

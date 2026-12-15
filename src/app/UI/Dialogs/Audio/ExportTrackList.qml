@@ -64,33 +64,26 @@ ListView {
         Accessible.name: modelData
         Accessible.checked: selected
         Accessible.onPressAction: list.selectRow(index, Qt.NoModifier, true)
-        ScreenControlShape {
+        ControlSurface {
             anchors.fill: parent
             fill: row.selected ? Theme.selectionInactiveFill
                   : hover.hovered ? Theme.controlFillDefault : "transparent"
             radius: 6
-            originRoot: list.form
-            rootOrigin: list.form.rootOrigin
         }
-        PixelAlignedImage {
+        Image {
             id: check
             readonly property rect bounds: list.appearance.check
-            originRoot: list.form
-            rootOrigin: list.form.rootOrigin
             x: bounds.x
             y: bounds.y
             width: bounds.width
             height: bounds.height
             source: list.appearance.icon(list.enabled, row.selected)
         }
-        ScreenLabel {
+        ThemedLabel {
             id: label
             x: list.appearance.textLeft; height: row.height; width: Math.max(0, row.width - x - 8)
             text: row.modelData; font: list.form.controlFont
             color: Theme.textPrimary
-            backgroundColor: Qt.tint(Theme.surfacePanel,
-                                     row.selected ? Theme.selectionInactiveFill : "transparent")
-            originRoot: list.form; rootOrigin: list.form.rootOrigin
         }
         HoverHandler { id: hover; enabled: list.enabled }
         MouseArea {
@@ -103,7 +96,5 @@ ListView {
     }
     ViewportOverlayBar {
         viewport: list
-        originRoot: list.form
-        rootOrigin: list.form.rootOrigin
     }
 }

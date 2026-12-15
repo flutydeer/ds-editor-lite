@@ -1,5 +1,4 @@
 #include "QuickInlineTextEdit.h"
-#include "QuickInlineTextVisual.h"
 #include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickIconProvider.h"
 #include <lite/GUI/Utils/QuickItemCoordinates.h>
@@ -13,7 +12,6 @@
 #include <QQuickItem>
 #include <QWindow>
 #include <QStyleHints>
-#include <QPalette>
 #include <QTimer>
 #include <QTouchEvent>
 
@@ -24,7 +22,6 @@ QuickInlineTextEdit::~QuickInlineTextEdit() {
     m_editing = false;
     m_touching = false;
     delete m_field.data();
-    delete m_visual;
 }
 
 bool QuickInlineTextEdit::ensureField() {
@@ -50,8 +47,6 @@ bool QuickInlineTextEdit::ensureField() {
     // Keep touch text selection inside the field even when its host is a pannable canvas.
     m_field->setAcceptTouchEvents(true);
     m_field->setKeepTouchGrab(true);
-    m_visual = new QuickInlineTextVisual(m_host, m_field);
-    m_visual->setParent(this);
     m_field->installEventFilter(this);
     return true;
 }
@@ -62,15 +57,7 @@ bool QuickInlineTextEdit::showAt(const QRectF &rect, const QString &text, const 
         return false;
     ++m_session;
     setGeometry(rect);
-    const auto palette = QGuiApplication::palette();
-    auto colors = style;
-    if (!colors.selection.isValid())
-        colors.selection = palette.highlight().color();
-    if (!colors.selectedText.isValid())
-        colors.selectedText = palette.highlightedText().color();
-    m_visual->configure(font, colors);
     m_editing = true;
-    m_visual->setVisible(true);
     emit editingStarted(text, font, style, navigationEnabled);
     return true;
 }
@@ -79,8 +66,6 @@ void QuickInlineTextEdit::setGeometry(const QRectF &rect) {
     if (m_field) {
         m_field->setPosition(rect.topLeft());
         m_field->setSize(rect.size());
-        m_visual->setPosition(rect.topLeft());
-        m_visual->setSize(rect.size());
     }
 }
 
@@ -98,13 +83,12 @@ bool QuickInlineTextEdit::finish(bool commitInputMethod) {
         m_host->forceActiveFocus(Qt::OtherFocusReason);
     }
     m_field->setVisible(false);
-    m_visual->setVisible(false);
     return true;
 }
 
 void QuickInlineTextEdit::submit() {
     if (finish(true))
-        emit textSubmitted(m_visual->text());
+        emit textSubmitted(m_text);
 }
 
 void QuickInlineTextEdit::cancel() {
@@ -114,17 +98,14 @@ void QuickInlineTextEdit::cancel() {
 
 void QuickInlineTextEdit::navigate(bool backwards) {
     if (finish(true))
-        emit navigationRequested(m_visual->text(), backwards);
+        emit navigationRequested(m_text, backwards);
 }
 
-void QuickInlineTextEdit::updateInput(const QString &text, const QString &preedit, int cursor,
-                                      int start, int end) {
-    if (!m_visual)
+void QuickInlineTextEdit::updateInput(const QString &text) {
+    if (m_text == text)
         return;
-    const bool changed = text != m_visual->text();
-    m_visual->setInput(text, preedit, cursor, start, end);
-    if (changed)
-        emit textChanged(text);
+    m_text = text;
+    emit textChanged(text);
 }
 
 void QuickInlineTextEdit::menuVisibilityChanged(bool visible) {
@@ -243,9 +224,6 @@ bool QuickInlineTextEdit::eventFilter(QObject *watched, QEvent *event) {
             case QEvent::TouchEnd:
             case QEvent::TouchCancel:
                 return handleFieldTouch(static_cast<QTouchEvent *>(event));
-            case QEvent::InputMethod:
-                m_visual->setComposition(*static_cast<QInputMethodEvent *>(event));
-                break;
             case QEvent::FocusOut: {
                 const auto reason = static_cast<QFocusEvent *>(event)->reason();
                 if (reason != Qt::ActiveWindowFocusReason && reason != Qt::PopupFocusReason) {

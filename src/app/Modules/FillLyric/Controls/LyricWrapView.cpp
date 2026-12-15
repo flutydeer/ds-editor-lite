@@ -1,6 +1,7 @@
 #include "LyricWrapView.h"
 #include "Modules/FillLyric/Utils/QssParser.h"
 #include "UI/Utils/EditorQmlEngine.h"
+#include "UI/Quick/PixelAlignment.h"
 #include "UI/Utils/QuickIconProvider.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <QAction>
@@ -8,16 +9,15 @@
 #include <QGuiApplication>
 #include <QRegularExpression>
 #include <QQmlEngine>
-#include <QQuickPaintedItem>
 #include <QPainter>
 #include <QWheelEvent>
 
 namespace FillLyric {
     namespace {
-        class LyricCanvas final : public QQuickPaintedItem {
+        class LyricCanvas final : public PixelAlignedPaintedItem {
         public:
             LyricCanvas(LyricWrapView &view, QQuickItem *parent)
-                : QQuickPaintedItem(parent), m_view(view) {
+                : PixelAlignedPaintedItem(parent), m_view(view) {
                 setAcceptedMouseButtons(Qt::NoButton);
                 setZ(1);
             }
@@ -57,17 +57,13 @@ namespace FillLyric {
             qFatal("The lyric preview has no grid");
     }
 
-    void LyricWrapView::attachGrid(QQuickItem *viewport, QQuickItem *pixels, qreal rowWidth,
-                                   QPointF offset) {
+    void LyricWrapView::attachGrid(QQuickItem *viewport, qreal rowWidth) {
         m_viewport = viewport;
         m_rowWidth = rowWidth;
-        m_canvas = new LyricCanvas(*this, pixels);
-        m_canvas->setSmooth(false);
-        m_rasterOffset = offset;
-        // The raster can move between device pixels without changing the cell layout.
-        const auto resizeCanvas = [this, pixels] { m_canvas->setSize(pixels->size()); };
-        connect(pixels, &QQuickItem::widthChanged, this, resizeCanvas);
-        connect(pixels, &QQuickItem::heightChanged, this, resizeCanvas);
+        m_canvas = new LyricCanvas(*this, viewport);
+        const auto resizeCanvas = [this] { m_canvas->setSize(m_viewport->size()); };
+        connect(viewport, &QQuickItem::widthChanged, this, resizeCanvas);
+        connect(viewport, &QQuickItem::heightChanged, this, resizeCanvas);
         connect(m_viewport, &QQuickItem::heightChanged, this, &LyricWrapView::layoutRows);
         resizeCanvas();
         layoutRows();
@@ -229,19 +225,11 @@ namespace FillLyric {
         emit countTextChanged();
     }
 
-    void LyricWrapView::setRasterOffset(QPointF offset) {
-        if (m_rasterOffset == offset)
-            return;
-        m_rasterOffset = offset;
-        if (m_canvas)
-            m_canvas->update();
-    }
-
     void LyricWrapView::paintViewport(QPainter &painter) const {
         if (!m_canvas)
             return;
         painter.setRenderHint(QPainter::Antialiasing);
-        painter.translate(m_rasterOffset - QPointF(0, m_scrollOffset));
+        painter.translate(0, -m_scrollOffset);
         const QRectF visible = m_viewport->boundingRect().translated(0, m_scrollOffset);
         const auto syllables = syllableFont();
         const auto first = std::lower_bound(

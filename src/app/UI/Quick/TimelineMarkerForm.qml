@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import "qrc:/ui/ScreenGeometry.js" as Geometry
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import DsEditor.Controls
@@ -10,7 +9,6 @@ Item {
     required property QtObject editor
     required property bool popup
     property bool nativeBorder: false
-    readonly property point rootOrigin: Geometry.sceneOrigin(form)
     readonly property color surface: popup ? Theme.surfacePopup : Theme.surfaceWindow
     readonly property int margin: popup ? (nativeBorder ? 12 : 13) : 0
     readonly property int editorHeight: editor.isTempo ? 82 : 64
@@ -52,16 +50,15 @@ Item {
         border.width: form.popup && !form.nativeBorder ? 1 : 0
         border.color: Theme.controlBorderDefault
     }
-    ScreenLabel {
+    ThemedLabel {
         id: heading
         x: form.margin; y: form.margin
         width: form.width - 2 * form.margin; height: implicitHeight
         visible: form.popup
-        clipGlyphs: true
+        clip: true
         text: form.editor.isTempo ? qsTranslate("TempoPopup", "Tempo") : qsTranslate("TimeSignaturePopup", "Time Signature")
         font: Qt.font({family: form.editor.controlFont.family, pixelSize: 12})
-        color: Theme.textSecondary; backgroundColor: form.surface
-        originRoot: form; rootOrigin: form.rootOrigin
+        color: Theme.textSecondary
     }
     Item {
         id: body
@@ -74,26 +71,22 @@ Item {
             width: form.editor.isTempo ? body.width : Math.max(0, Math.round((body.width - form.meterSeparatorWidth) / 2))
             height: 28
             font: form.editor.controlFont
-            originRoot: form; rootOrigin: form.rootOrigin
             formattedValue: form.editor.numberText
-            underlyingColor: form.surface
-            popup: form.popup
             stepModifier: form.editor.stepModifier
             commitValue: text => form.editor.submitNumber(text)
             nextFocusItem: form.editor.isTempo ? tap : denominator
             onStepped: steps => form.editor.stepNumber(steps)
             onConfirmed: if (form.dialog) form.dialog.confirmInput()
         }
-        ScreenLabel {
+        ThemedLabel {
             id: slash
             visible: !form.editor.isTempo
             x: number.width + form.fieldSpacing
             width: implicitWidth; height: 28
             text: "/"; horizontalAlignment: Qt.AlignHCenter
-            clipGlyphs: true
+            clip: true
             font: form.popup ? Qt.font({family: form.editor.controlFont.family, pixelSize: 14, bold: true}) : form.editor.controlFont
-            color: form.popup ? Theme.textEmphasis : Theme.textPrimary; backgroundColor: form.surface
-            originRoot: form; rootOrigin: form.rootOrigin
+            color: form.popup ? Theme.textEmphasis : Theme.textPrimary
         }
         ThemedChoice {
             id: denominator
@@ -104,7 +97,6 @@ Item {
             model: form.editor.denominators
             currentIndex: form.editor.denominatorIndex
             onActivated: index => form.editor.selectDenominator(index)
-            originRoot: form; rootOrigin: form.rootOrigin; underlyingColor: form.surface
             popup: null
             function showOptions() {
                 if (denominatorMenu.visible) denominatorMenu.close()
@@ -178,16 +170,10 @@ Item {
             objectName: "btnTapTempo"
             visible: form.editor.isTempo
             y: 34; width: body.width; height: 48
-            originRoot: form; rootOrigin: form.rootOrigin; underlyingColor: form.surface
             text: form.editor.tapText
             font: form.popup && form.editor.stable ? Qt.font({family: form.editor.controlFont.family, bold: true, pixelSize: 18}) : form.editor.controlFont
             Accessible.name: text
             onPressed: form.editor.recordTap()
-            readonly property color baseFill: form.popup ? Theme.controlFillDefault : fill
-            // The background keeps its hover color while the button face is pressed.
-            underlay: !form.popup && enabled && down
-                ? (hovered ? Theme.controlFillHover : Theme.controlFillDefault) : baseFill
-            readonly property color surfaceFill: Qt.tint(Qt.tint(form.surface, underlay), baseFill)
             property real progress: 0
             readonly property real requestedProgress: form.editor.tapProgress
             readonly property real animationScale: form.editor.animationScale
@@ -217,30 +203,24 @@ Item {
                     tap.progress = 0
                 }
             }
-            background: Item {
-                component TapFill: ScreenControlShape {
-                    anchors.fill: parent
-                    fill: tap.baseFill
-                    radius: 4; originRoot: form; rootOrigin: form.rootOrigin
-                }
-                TapFill { fill: tap.underlay }
-                TapFill { stroke: tap.visualFocus ? Theme.accentDefault : "transparent" }
+            background: ControlSurface {
+                fill: form.popup ? Theme.controlFillDefault : tap.fill
+                underlay: !form.popup && tap.enabled && tap.down
+                    ? (tap.hovered ? Theme.controlFillHover : Theme.controlFillDefault) : fill
+                stroke: tap.visualFocus ? Theme.accentDefault : "transparent"
                 Item {
                     width: tap.progress * parent.width; height: parent.height
                     clip: true
-                    ScreenControlShape {
+                    ControlSurface {
                         width: tap.width; height: tap.height
-                        fill: form.popup ? Theme.selectionFill : Qt.rgba(155/255,186/255,1,80/255)
-                        radius: 4; originRoot: form; rootOrigin: form.rootOrigin
+                        fill: Theme.selectionFill
+                        radius: 4
                     }
                 }
             }
-            contentItem: ScreenLabel {
+            contentItem: ThemedLabel {
                 text: tap.text; font: tap.font; horizontalAlignment: Qt.AlignHCenter
                 color: form.popup && tap.stable ? Theme.textAccent : Theme.controlForegroundDefault
-                backgroundColor: tap.surfaceFill
-                layeredBackground: tap.progress > 0
-                originRoot: form; rootOrigin: form.rootOrigin
             }
         }
         Row {
@@ -256,7 +236,6 @@ Item {
                 readonly property real cellWidth: (presets.width - 3 * presets.spacing) / 4
                 width: Math.round((cell + 1) * cellWidth) - Math.round(cell * cellWidth); height: 28
                 font: form.editor.controlFont
-                originRoot: form; rootOrigin: form.rootOrigin; underlyingColor: form.surface
                 onClicked: form.editor.selectPreset(beats, unit)
             }
             Preset { id: preset0; cell: 0; beats: 4; unit: 4 }

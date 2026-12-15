@@ -3,16 +3,13 @@ import QtQuick
 import DsEditor.Controls
 import DsEditor.Theme
 import DsEditor.Mixer
-import "ScreenGeometry.js" as Geometry
 
 Item {
     id: root
     anchors.fill: parent
-    anchors.margins: contentInset
+    anchors.topMargin: 1
     required property MixConsoleModel channels
-    readonly property font controlFont: ScreenControlStyle.controlFont
-    property int contentInset: 1
-    readonly property point windowOrigin: Geometry.screenOrigin(root, null, Qt.point(0, 0))
+    readonly property font controlFont: ControlStyle.controlFont
     readonly property int channelWidth: 97
     implicitWidth: 388
     implicitHeight: 318
@@ -73,9 +70,6 @@ Item {
         x: 0; y: strips.height
         width: strips.width; height: 16
         enabled: maximumValue > 0
-        readonly property point origin: Geometry.screenOrigin(scrollbar, root, root.windowOrigin)
-        readonly property point snap: Geometry.snapOffset(origin, root.windowOrigin, Screen.devicePixelRatio)
-        pixelOffset: Geometry.paintOffset(root.windowOrigin, snap, Screen.devicePixelRatio)
         onInteractionStarted: root.stopScrolling()
         onValueChanged: { if (Math.abs(strips.contentX - value) > 0.5) strips.contentX = value }
     }

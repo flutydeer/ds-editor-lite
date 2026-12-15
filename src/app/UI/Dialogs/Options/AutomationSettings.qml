@@ -2,14 +2,12 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import DsEditor.Options
 import DsEditor.Theme
-import QtQuick.Controls.Basic as Basic
 import "qrc:/ui" as Controls
 
 FocusScope {
     id: automation
     required property QtObject panel
     required property QtObject controller
-    property point screenOrigin
     property bool namedTools: false
     property bool visited: false
     property real slide: namedTools ? 1 : 0
@@ -45,7 +43,6 @@ FocusScope {
         enabled: !automation.namedTools && automation.slide === 0
         panel: automation.panel
         controller: automation.controller
-        screenOrigin: Qt.point(automation.screenOrigin.x + x, automation.screenOrigin.y)
         sections: [
             {title: qsTranslate("AutomationPage", "Local Server"), rows: [
                 {name: "automationMcpEnabled", key: Setting.Mcp, kind: OptionsForm.Toggle, label: qsTranslate("AutomationPage", "Enable MCP Server"),
@@ -93,7 +90,6 @@ FocusScope {
         sourceComponent: AutomationToolset {
             panel: automation.panel
             controller: automation.controller
-            screenOrigin: Qt.point(automation.screenOrigin.x + tools.x, automation.screenOrigin.y)
             onBackRequested: automation.back()
         }
     }
@@ -110,7 +106,6 @@ FocusScope {
         Controls.TextEditContext { editor: value }
         color: Theme.textSecondary
         font: access.labelFont(12)
-        renderType: Text.NativeRendering
         verticalAlignment: Text.AlignVCenter
         horizontalAlignment: Text.AlignRight
         height: 28

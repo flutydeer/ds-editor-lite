@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import DsEditor.Controls
-import "qrc:/ui/ScreenGeometry.js" as Geometry
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import "qrc:/ui" as Ui
@@ -12,8 +11,7 @@ FocusScope {
     focus: true
     required property QtObject editor
     required property var sources
-    readonly property font controlFont: ScreenControlStyle.controlFont
-    readonly property point rootOrigin: Geometry.sceneOrigin(form)
+    readonly property font controlFont: ControlStyle.controlFont
     required property Item mixBar
     Component.onCompleted: {
         mixBar.parent = barSlot
@@ -32,16 +30,8 @@ FocusScope {
     }
 
     component Button: Ui.ThemedTextButton {
-        id: action
-        implicitWidth: contentItem.implicitWidth + 24
-        originRoot: form
-        rootOrigin: form.rootOrigin
-        underlyingColor: Qt.tint(form.surface, fill)
+        outlined: false
         font: form.controlFont
-        background: Ui.ScreenControlShape {
-            originRoot: form; rootOrigin: form.rootOrigin
-            fill: action.fill; underlay: action.fill
-        }
     }
 
     Rectangle { anchors.fill: parent; color: form.surface }
@@ -58,9 +48,6 @@ FocusScope {
             id: presets
             objectName: "mixPresets"
             width: Math.max(0, toolbar.width - save.width - more.width - 12)
-            originRoot: form
-            rootOrigin: form.rootOrigin
-            underlyingColor: form.surface
             font: form.controlFont
             model: form.editor.presetNames
             currentIndex: form.editor.presetIndex
@@ -141,26 +128,23 @@ FocusScope {
                     font: form.controlFont
                     padding: 0
                     implicitHeight: 30
-                    implicitWidth: tagLabel.implicitWidth + 26
+                    implicitWidth: Math.ceil(tagLabel.implicitWidth) + 26
                     readonly property color fill: hovered ?
                         (selected ? Theme.accentSubtle : Theme.controlFillHover) : "transparent"
-                    contentItem: Ui.ScreenLabel {
+                    contentItem: Ui.ThemedLabel {
                         id: tagLabel
                         text: tag.text
                         font: tag.font
                         horizontalAlignment: Qt.AlignHCenter
-                        originRoot: form; rootOrigin: form.rootOrigin
                         color: tag.selected ? (tag.hovered ? Theme.accentHover : Theme.accentDefault)
                                                        : Theme.controlForegroundDefault
-                        backgroundColor: Qt.tint(Qt.tint(form.surface, tag.hovered ? Theme.controlFillHover : "transparent"), tag.fill)
                     }
                     background: Item {
                         Repeater {
                             model: 2
-                            Ui.ScreenControlShape {
+                            Ui.ControlSurface {
                                 required property int index
                                 anchors.fill: parent
-                                originRoot: form; rootOrigin: form.rootOrigin
                                 fill: index === 0 ? (tag.hovered ? Theme.controlFillHover : "transparent") : tag.fill
                                 stroke: index === 1 && tag.selected ? (tag.hovered ? Theme.accentHover : Theme.controlBorderChecked)
                                                                : Theme.controlBorderDefault

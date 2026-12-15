@@ -3,44 +3,37 @@ import QtQuick
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import DsEditor.Controls
-import "ScreenGeometry.js" as Geometry
 
 ChoiceControl {
     id: choice
     property bool showIndicator: true
     property alias popupType: choicePopup.popupType
     readonly property var optionMetrics: PopupWindowStyle.choiceMetrics(font, displayText)
-    property real maximumPopupHeight: Math.max(32, (originRoot?.height ?? 0) - height - 24)
+    property real maximumPopupHeight: Math.max(32, (choice.Window.contentItem?.height ?? 0) - height - 24)
     readonly property real spaceForPopup: {
         const content = choice.Window.contentItem
         if (!content)
             return 0
-        const y = Geometry.screenOrigin(choice, content, Qt.point(0, 0)).y
+        const y = choice.mapToItem(content, 0, 0).y
         return Math.max(0, y - choicePopup.topMargin,
                         content.height - y - choice.height - choicePopup.bottomMargin)
     }
     implicitWidth: Math.ceil(implicitContentWidth) + 46
     implicitContentWidthPolicy: Basic.ComboBox.WidestTextWhenCompleted
-    contentItem: ScreenLabel {
+    contentItem: ThemedLabel {
         text: choice.displayText
         font: choice.font
         color: choice.foreground
-        originRoot: choice.originRoot
-        rootOrigin: choice.rootOrigin
-        clipGlyphs: true
-        backgroundColor: Qt.tint(choice.underlyingColor, choice.fill)
+        clip: true
     }
-    indicator: ScreenPixmapIcon {
+    indicator: EditorIcon {
         visible: choice.showIndicator
         x: choice.width - width - 7
         y: Math.round((choice.height - height) / 2)
         width: 16
         height: 16
-        originRoot: choice.originRoot
-        rootOrigin: choice.rootOrigin
         glyph: "chevron_down_16_regular"
         tint: Theme.controlForegroundDefault
-        nativeSvg: true
     }
     delegate: ChoiceOption {
         id: option
@@ -52,7 +45,6 @@ ChoiceControl {
             font: option.font
             color: option.foreground
             verticalAlignment: Text.AlignVCenter
-            renderType: Text.NativeRendering
         }
     }
     popup: Basic.Popup {

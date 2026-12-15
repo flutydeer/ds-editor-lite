@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import DsEditor.Controls
 import DsEditor.Theme
-import "ScreenGeometry.js" as Geometry
 
 FocusScope {
     id: notice
@@ -11,17 +10,13 @@ FocusScope {
     visible: false
     z: 100
     clip: true
-    readonly property font controlFont: ScreenControlStyle.controlFont
-    readonly property point windowOrigin: Geometry.screenOrigin(notice, null, Qt.point(0, 0))
+    readonly property font controlFont: ControlStyle.controlFont
     required property QtObject controller
     readonly property string title: controller.noticeTitle
     readonly property string message: controller.noticeMessage
     readonly property string actionLabel: controller.noticeAction
     readonly property bool compact: height < 180
     readonly property bool minimal: height < 120
-    readonly property color speakerFill: controller.speakerFill
-    readonly property color textSurface: Qt.tint(Qt.tint(Theme.editorCanvas, speakerFill),
-                                                 Theme.speakerMixEmptyStateFill)
     readonly property real contentWidth: Math.max(1, Math.min(840, width - 2 * (minimal ? 12 : compact ? 24 : 48)))
     Accessible.role: Accessible.Pane
     Accessible.name: title || message
@@ -47,30 +42,22 @@ FocusScope {
         width: notice.contentWidth
         spacing: notice.minimal ? 4 : notice.compact ? 6 : 8
 
-        ScreenLabel {
+        ThemedLabel {
             width: parent.width
             visible: text.length > 0
             text: notice.title
             font: notice.controlFont
             horizontalAlignment: Qt.AlignHCenter
-            layeredBackground: true
-            backgroundColor: notice.textSurface
-            originRoot: notice
-            rootOrigin: notice.windowOrigin
             color: Theme.speakerMixEmptyStateText
             Accessible.role: Accessible.StaticText
             Accessible.name: text
         }
-        ScreenLabel {
+        ThemedLabel {
             width: parent.width
             text: notice.message
             font: notice.controlFont
             horizontalAlignment: Qt.AlignHCenter
-            wrap: !notice.compact
-            layeredBackground: true
-            backgroundColor: notice.textSurface
-            originRoot: notice
-            rootOrigin: notice.windowOrigin
+            wrapMode: !notice.compact ? Text.WordWrap : Text.NoWrap
             color: Theme.speakerMixEmptyStateText
             Accessible.role: Accessible.StaticText
             Accessible.name: text
@@ -81,9 +68,6 @@ FocusScope {
             visible: text.length > 0
             focus: visible
             text: notice.actionLabel
-            originRoot: notice
-            rootOrigin: notice.windowOrigin
-            underlyingColor: notice.textSurface
             font: notice.controlFont
             onClicked: notice.controller.onEmptyStateAction()
         }

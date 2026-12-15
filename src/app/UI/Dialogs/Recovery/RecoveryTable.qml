@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import DsEditor.Controls
-import "qrc:/ui/ScreenGeometry.js" as Geometry
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import QtQml.Models
@@ -10,8 +9,7 @@ FocusScope {
     id: form
     required property var dialog
     required property var projects
-    readonly property font controlFont: ScreenControlStyle.controlFont
-    readonly property point rootOrigin: Geometry.sceneOrigin(form)
+    readonly property font controlFont: ControlStyle.controlFont
     readonly property int rowHeight: Math.ceil(metrics.height) + 8
     readonly property int cellPadding: 7
     readonly property int checkSize: 13
@@ -34,10 +32,8 @@ FocusScope {
         return Math.ceil(Math.max(textWidths[column] + padding, headerWidth))
     }
 
-    component Label: ScreenLabel {
+    component Label: ThemedLabel {
         font: form.controlFont
-        originRoot: form
-        rootOrigin: form.rootOrigin
         elide: Qt.ElideRight
         color: Theme.textPrimary
     }
@@ -63,7 +59,6 @@ FocusScope {
                 anchors.leftMargin: form.headerPadding
                 anchors.rightMargin: form.headerPadding + 1
                 text: heading.display
-                backgroundColor: heading.color
             }
             PixelAlignedRect {
                 edge: Qt.RightEdge
@@ -112,7 +107,6 @@ FocusScope {
                 anchors.leftMargin: cell.column === 0 ? form.projectInset : form.cellPadding
                 anchors.rightMargin: form.cellPadding
                 text: cell.model.display
-                backgroundColor: cell.color
             }
             Loader {
                 active: cell.column === 0
@@ -122,8 +116,6 @@ FocusScope {
                     width: form.checkSize
                     height: form.checkSize
                     indicator.width: form.checkSize
-                    originRoot: form
-                    rootOrigin: form.rootOrigin
                     focusPolicy: Qt.NoFocus
                     checked: cell.model.checked === Qt.Checked
                     Accessible.name: cell.model.display

@@ -4,15 +4,13 @@ import DsEditor.Controls
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import DsEditor.ClipTools
-import "ScreenGeometry.js" as Geometry
 
 Item {
     id: strip
     anchors.fill: parent
     required property var commands
     readonly property color toolbarFill: Theme.light ? Theme.surfaceSunken : Theme.surfaceRaised
-    readonly property font controlFont: ScreenControlStyle.controlFont
-    readonly property point windowOrigin: Geometry.screenOrigin(strip, null, Qt.point(0, 0))
+    readonly property font controlFont: ControlStyle.controlFont
     readonly property bool mirrored: Qt.application.layoutDirection === Qt.RightToLeft
     readonly property var geometry: commands.layout
     readonly property var specs: commands.controls
@@ -53,45 +51,37 @@ Item {
         }
     }
 
-    component Shape: Item {
-        id: shape
-        required property Item surface
+    component ButtonSurface: Item {
+        id: surface
         required property bool roundLeft
         required property bool roundRight
-        required property color fill
-        property color underlay: "transparent"
-        property color stroke: "transparent"
-        readonly property real dpr: Math.fround(Screen.devicePixelRatio)
-        readonly property real sceneX: Geometry.screenOrigin(shape, null, Qt.point(0, 0)).x
-        readonly property real leftPaintEdge: roundLeft ? 0 : gapEdge(sceneX, true)
-        readonly property real rightPaintEdge: roundRight ? width : gapEdge(sceneX + width, false)
+        property alias fill: face.fill
+        property alias underlay: face.underlay
+        property alias stroke: face.stroke
 
-        function gapEdge(edge: real, afterGap: bool): real {
-            const spacing = strip.geometry.itemSpacing
-            const deviceWidth = Math.round(spacing * dpr)
-            const center = (edge + (afterGap ? -spacing / 2 : spacing / 2)) * dpr
-            // Snap a single center and width for both controls bordering the gap.
-            return (Math.round(center - deviceWidth / 2) + (afterGap ? deviceWidth : 0)) / dpr - sceneX
+        // One button owns the gap so both edges use the same rounded thickness.
+        ControlSurface {
+            id: face
+            width: surface.width + divider.width
+            height: surface.height
+            topLeftRadius: surface.roundLeft ? 4 : 0
+            bottomLeftRadius: topLeftRadius
+            topRightRadius: surface.roundRight ? 4 : 0
+            bottomRightRadius: topRightRadius
         }
-
-        ScreenControlShape {
-            x: shape.leftPaintEdge
-            width: Math.max(0, shape.rightPaintEdge - x)
-            height: shape.height
-            originRoot: shape.surface.Window.window && shape.surface.Window.window !== strip.Window.window
-                        ? shape.surface.Window.window.contentItem : strip
-            rootOrigin: originRoot === strip ? strip.windowOrigin : Qt.point(0, 0)
-            fill: shape.fill
-            underlay: shape.underlay
-            stroke: shape.stroke
-            radius: 4
-            squareEdges: (shape.roundLeft ? 0 : Qt.LeftEdge) | (shape.roundRight ? 0 : Qt.RightEdge)
+        PixelAlignedRect {
+            id: divider
+            visible: !surface.roundRight
+            x: surface.width
+            edge: Qt.RightEdge
+            width: surface.roundRight ? 0 : strip.geometry.itemSpacing
+            height: surface.height
+            color: Theme.surfacePanel
         }
     }
 
     component ButtonFace: Basic.Button {
         id: button
-        required property Item surface
         required property bool roundLeft
         required property bool roundRight
         required property string glyph
@@ -116,8 +106,6 @@ Item {
             return strip.toolbarFill;
         }
         readonly property color ink: !enabled ? Theme.iconDisabled : marked ? Theme.accentDefault : Theme.iconPrimary
-        readonly property Item rasterRoot: surface.Window.window && surface.Window.window !== strip.Window.window ? surface.Window.window.contentItem : strip
-        readonly property point origin: rasterRoot === strip ? strip.windowOrigin : Qt.point(0, 0)
         padding: 0
         horizontalPadding: 0
         focusPolicy: Qt.StrongFocus
@@ -130,8 +118,7 @@ Item {
         onHoveredChanged: strip.commands.showHint(button, hovered ? title : "",
                                                    hovered ? detail : "", hovered ? shortcut : "")
         onPressed: strip.commands.cancelHint(button)
-        background: Shape {
-            surface: button.surface
+        background: ButtonSurface {
             roundLeft: button.roundLeft
             roundRight: button.roundRight
             underlay: button.backgroundInk.a < 1 ? strip.toolbarFill : "transparent"
@@ -139,7 +126,7 @@ Item {
             stroke: button.visualFocus && Qt.styleHints.accessibility.contrastPreference === Qt.HighContrast ? Theme.accentDefault : "transparent"
         }
         contentItem: Item {
-            ScreenLabel {
+            ThemedLabel {
                 anchors.fill: parent
                 anchors.leftMargin: 8
                 anchors.rightMargin: button.dropdown ? 28 : 8
@@ -147,23 +134,15 @@ Item {
                 text: button.caption
                 font: button.font
                 color: button.enabled ? Theme.textPrimary : Theme.controlForegroundDisabled
-                originRoot: Window.window ? Window.window.contentItem : null
-                rootOrigin: Geometry.originOffset(button.rasterRoot, button.origin)
-                alignToScenePixelCenters: true
-                backgroundColor: button.backgroundInk
                 elide: Qt.ElideRight
             }
-            ScreenPixmapIcon {
-                anchors.verticalCenter: parent.verticalCenter
-                x: button.dropdown ? parent.width - 22 : (parent.width - width) / 2
+            EditorIcon {
+                anchors.right: parent.right
                 visible: !!glyph
-                width: 16
-                height: 16
+                width: button.dropdown ? 28 : parent.width
+                height: parent.height
                 glyph: button.glyph
-                nativeIcon: !button.dropdown
                 tint: button.dropdown ? (button.enabled ? Theme.textPrimary : Theme.controlForegroundDisabled) : button.ink
-                originRoot: button.rasterRoot
-                rootOrigin: button.origin
             }
         }
     }
@@ -184,7 +163,6 @@ Item {
         ButtonFace {
             id: more
             anchors.fill: parent
-            surface: anchor
             roundLeft: strip.mirrored || !anchor.plan.hasInline
             roundRight: !strip.mirrored || !anchor.plan.hasInline
             glyph: "more_horizontal_24_regular"
@@ -269,8 +247,6 @@ Item {
             readonly property bool isPage: spec.kind === ClipTools.PageTurn
             readonly property bool checked: singingTool ? strip.commands.mode === spec.mode : isPage && strip.commands.pageTurning
             readonly property string text: isName ? strip.commands.clipName : isSinger ? strip.commands.singerLabel : isQuantize && quantLoader.item ? quantLoader.item.displayText : ""
-            readonly property Item rasterRoot: Window.window && Window.window !== strip.Window.window ? Window.window.contentItem : strip
-            readonly property point origin: rasterRoot === strip ? strip.windowOrigin : Qt.point(0, 0)
             objectName: spec.name
             parent: overflow && group ? group.popupContent : strip
             visible: placement.applicable && (!overflow || (group && group.popup.visible))
@@ -304,7 +280,6 @@ Item {
                 active: !cell.isQuantize
                 sourceComponent: ButtonFace {
                     id: face
-                    surface: cell
                     title: cell.isSinger ? cell.text : cell.spec.title
                     shortcut: cell.spec.key
                     detail: cell.spec.description
@@ -366,8 +341,6 @@ Item {
                     id: quant
                     model: strip.commands.quantizes
                     currentIndex: strip.commands.quantizeIndex
-                    originRoot: cell.rasterRoot
-                    rootOrigin: cell.origin
                     font: strip.controlFont
                     popupType: Basic.Popup.Window
                     maximumPopupHeight: Screen.desktopAvailableHeight - 16
@@ -378,30 +351,22 @@ Item {
                     onActivated: index => strip.commands.chooseQuantize(index)
                     onHoveredChanged: if (cell.isQuantize)
                         strip.commands.showHint(quant, hovered ? cell.spec.title : "", "", "")
-                    background: Shape {
-                        surface: cell
+                    background: ButtonSurface {
                         roundLeft: cell.placement.roundLeft
                         roundRight: cell.placement.roundRight
                         fill: strip.toolbarFill
                     }
-                    contentItem: ScreenLabel {
+                    contentItem: ThemedLabel {
                         text: quant.displayText
                         font: strip.controlFont
                         color: Theme.textPrimary
-                        backgroundColor: strip.toolbarFill
-                        originRoot: Window.window ? Window.window.contentItem : null
-                        rootOrigin: Geometry.originOffset(cell.rasterRoot, cell.origin)
-                        alignToScenePixelCenters: true
                     }
-                    indicator: ScreenPixmapIcon {
+                    indicator: EditorIcon {
                         x: quant.width - 22
                         y: (quant.height - 16) / 2
                         width: 16
                         height: 16
-                        originRoot: cell.rasterRoot
-                        rootOrigin: cell.origin
                         glyph: "chevron_down_16_regular"
-                        nativeSvg: true
                         tint: Theme.textPrimary
                     }
                 }

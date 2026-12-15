@@ -1,13 +1,11 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import "qrc:/ui/ScreenGeometry.js" as Geometry
 import DsEditor.Controls
 
 Item {
     id: form
     required property QtObject controller
-    readonly property font controlFont: ScreenControlStyle.controlFont
-    readonly property point rootOrigin: Geometry.sceneOrigin(form)
+    readonly property font controlFont: ControlStyle.controlFont
     readonly property int minimumListWidth: 280
     readonly property int maximumListWidth: Math.max(minimumListWidth, width - details.minimumWidth)
     property int requestedListWidth: minimumListWidth
@@ -21,7 +19,6 @@ Item {
         width: form.listWidth
         controller: form.controller
         controlFont: form.controlFont
-        rootOrigin: form.rootOrigin
     }
     PackageDetailsPane {
         id: details
@@ -30,8 +27,6 @@ Item {
         height: parent.height
         controller: form.controller
         controlFont: form.controlFont
-        originRoot: form
-        rootOrigin: form.rootOrigin
     }
 
     Item {

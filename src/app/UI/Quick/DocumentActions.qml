@@ -12,7 +12,6 @@ Item {
     Layout.fillHeight: true
 
     required property QtObject controller
-    property point windowOrigin
 
     component ActionButton: Basic.Button {
         id: button
@@ -22,11 +21,9 @@ Item {
         padding: 0
         hoverEnabled: true
         contentItem: Item {
-            PixelAlignedImage {
+            Image {
                 width: 16
                 height: 16
-                originRoot: strip
-                rootOrigin: strip.windowOrigin
                 x: (parent.width - width) / 2
                 y: (parent.height - height) / 2
                 source: Icons.source(button.glyph,

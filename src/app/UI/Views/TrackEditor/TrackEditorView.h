@@ -74,7 +74,6 @@ private:
         bool visible;
     };
 
-    void afterSetActive() override;
     void retranslateHeaders();
     void layoutQuickPresentation();
     [[nodiscard]] std::array<HeaderRow, 4> headerRows() const;

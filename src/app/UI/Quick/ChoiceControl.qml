@@ -5,9 +5,6 @@ import DsEditor.Theme
 
 Basic.ComboBox {
     id: choice
-    required property Item originRoot
-    property point rootOrigin: Qt.point(0, 0)
-    property color underlyingColor: Theme.surfacePanel
     property int excludedIndex: -1
     property string enabledRole
     readonly property int displayedIndex: navigation.displayedIndex
@@ -29,11 +26,9 @@ Basic.ComboBox {
         currentIndex: choice.currentIndex
         highlightedIndex: choice.highlightedIndex
     }
-    background: ScreenControlShape {
+    background: ControlSurface {
         radius: 4
         fill: choice.fill
         stroke: choice.visualFocus ? Theme.accentDefault : Theme.controlBorderDefault
-        originRoot: choice.originRoot
-        rootOrigin: choice.rootOrigin
     }
 }

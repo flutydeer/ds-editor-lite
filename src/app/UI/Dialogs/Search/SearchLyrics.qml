@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import DsEditor.Controls
-import "qrc:/ui/ScreenGeometry.js" as Geometry
 import DsEditor.Theme
 import QtQuick.Layouts
 import QtQuick.Controls.Basic as Basic
@@ -10,7 +9,7 @@ FocusScope {
     id: root
     focus: true
     required property var controller
-    readonly property font controlFont: ScreenControlStyle.controlFont
+    readonly property font controlFont: ControlStyle.controlFont
     required property int rowSpacing
     required property int radioSize
     required property int radioSpacing
@@ -20,7 +19,6 @@ FocusScope {
     property bool ready: false
     readonly property color ink: Theme.controlForegroundDefault
     FontMetrics { id: resultMetrics; font: root.controlFont }
-    readonly property point rootOrigin: Geometry.sceneOrigin(root)
     function refresh() {
         if (ready)
             controller.search(query.text, exact.checked ? "exact" : part.checked ? "contains" : "starts_with",
@@ -28,13 +26,10 @@ FocusScope {
     }
     Component.onCompleted: ready = true
 
-    component Caption: ScreenLabel {
+    component Caption: ThemedLabel {
         font: root.controlFont
         color: root.ink
         elide: Qt.ElideNone
-        backgroundColor: Theme.surfaceWindow
-        originRoot: root
-        rootOrigin: root.rootOrigin
     }
     component Choice: Basic.RadioButton {
         id: choice
@@ -42,19 +37,17 @@ FocusScope {
         hoverEnabled: true
         spacing: root.radioSpacing - 1
         padding: 0
-        implicitWidth: root.radioTextMargin + contentItem.implicitWidth
+        implicitWidth: root.radioTextMargin + Math.ceil(implicitContentWidth)
         implicitHeight: root.radioHeight
         Layout.fillWidth: true
         Layout.preferredWidth: 1
         Layout.maximumWidth: implicitWidth
         HoverToolTip { text: choice.hint; pressed: choice.down }
         Accessible.description: hint
-        indicator: PixelAlignedImage {
+        indicator: Image {
             width: root.radioSize
             height: width
             y: Math.floor((choice.height - height) / 2)
-            originRoot: root
-            rootOrigin: root.rootOrigin
             source: "image://lyric-search-radio/" + width + "/" + Screen.devicePixelRatio + "/"
                     + choice.checked + "/" + choice.hovered + "/" + choice.down + "/"
                     + root.ink.toString().slice(1)
@@ -62,7 +55,7 @@ FocusScope {
         contentItem: Item {
             implicitWidth: label.implicitWidth
             implicitHeight: label.implicitHeight
-            Caption { id: label; anchors.fill: parent; text: choice.text; clipGlyphs: true }
+            Caption { id: label; anchors.fill: parent; text: choice.text; clip: true }
         }
         leftPadding: root.radioSize + spacing
         onToggled: if (checked) root.refresh()
@@ -70,8 +63,6 @@ FocusScope {
     component Flag: DialogCheckBox {
         id: flag
         required property string hint
-        originRoot: root
-        rootOrigin: root.rootOrigin
         font: root.controlFont
         HoverToolTip { text: flag.hint; pressed: flag.down }
         Accessible.name: hint
@@ -80,7 +71,7 @@ FocusScope {
     component StepButton: Basic.Button {
         id: stepper
         implicitHeight: 28
-        implicitWidth: contentItem.implicitWidth + 26
+        implicitWidth: Math.ceil(implicitContentWidth) + 26
         padding: 0
         hoverEnabled: true
         enabled: root.controller.currentRow >= 0
@@ -90,12 +81,11 @@ FocusScope {
             text: stepper.text
             horizontalAlignment: Qt.AlignHCenter
             color: stepper.enabled ? Theme.controlForegroundDefault : Theme.controlForegroundDisabled
-            backgroundColor: Qt.tint(Theme.surfaceWindow, stepper.background.color)
         }
-        background: Rectangle {
-            radius: 4
-            color: stepper.down ? Theme.controlFillPressed : stepper.hovered ? Theme.controlFillHover : Theme.controlFillDefault
-            border.color: Theme.controlBorderDefault
+        background: ControlSurface {
+            fill: stepper.down ? Theme.controlFillPressed
+                : stepper.hovered ? Theme.controlFillHover : Theme.controlFillDefault
+            stroke: Theme.controlBorderDefault
         }
     }
 
@@ -108,9 +98,6 @@ FocusScope {
             ThemedTextField {
                 id: query
                 objectName: "searchQuery"
-                originRoot: root
-                rootOrigin: root.rootOrigin
-                underlyingColor: Theme.surfaceWindow
                 Layout.fillWidth: true
                 Layout.preferredHeight: 28
                 font: root.controlFont
@@ -190,7 +177,6 @@ FocusScope {
                     contentItem: Caption {
                         text: result.modelData
                         elide: Qt.ElideRight
-                        backgroundColor: Qt.tint(Theme.surfaceWindow, result.background.color)
                     }
                     background: Rectangle {
                         radius: 6

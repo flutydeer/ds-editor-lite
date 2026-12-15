@@ -3,20 +3,16 @@ import QtQuick
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import DsEditor.Controls
-import "ScreenGeometry.js" as Geometry
 
 Basic.ProgressBar {
     id: bar
     required property int motionDuration
     property bool presented: true
-    property Item originRoot: bar
     property point range: Qt.point(0, 100)
     property real progressValue: 0
-    property int taskStatus: ScreenProgressRaster.Normal
-    readonly property color statusColor: taskStatus === ScreenProgressRaster.Error ? Theme.statusError
-                                                 : taskStatus === ScreenProgressRaster.Warning ? Theme.statusWarning
-                                                                    : Theme.accentDefault
-    property point rootOrigin: Qt.point(0, 0)
+    property int taskStatus: ControlStyle.Normal
+    readonly property color statusColor: taskStatus === ControlStyle.Error ? Theme.statusError
+        : taskStatus === ControlStyle.Warning ? Theme.statusWarning : Theme.accentDefault
     property real paintedPosition: 0
     property real busyTime: 0
     property bool motionReady: false
@@ -26,8 +22,6 @@ Basic.ProgressBar {
     value: progressValue
     implicitHeight: 4
     padding: 0
-    contentItem: null
-    background: null
     Accessible.role: Accessible.ProgressBar
 
     function updatePaintedPosition() {
@@ -64,21 +58,26 @@ Basic.ProgressBar {
         loops: Animation.Infinite
     }
 
-    ScreenProgressRaster {
-        readonly property point offset: Geometry.screenOrigin(bar, bar.originRoot, bar.rootOrigin)
-        readonly property point snap: Geometry.snapOffset(
-                                          Qt.point(offset.x - 1, offset.y - 1),
-                                          bar.rootOrigin, Screen.devicePixelRatio)
-        x: -1 + snap.x
-        y: -1 + snap.y
-        width: bar.width + 2
-        height: bar.height + 2
-        pixelOffset: Geometry.paintOffset(bar.rootOrigin, snap, Screen.devicePixelRatio)
-        progress: bar.paintedPosition
-        indeterminateTime: bar.indeterminate ? bar.busyTime : -1
-        track: Theme.controlForegroundDisabled
-        total: bar.statusColor
-        secondary: bar.taskStatus === ScreenProgressRaster.Normal ? Theme.accentHover : bar.statusColor
-        currentTask: bar.taskStatus === ScreenProgressRaster.Normal ? Theme.statusInfo : bar.statusColor
+    background: Rectangle {
+        radius: height / 2
+        color: Theme.controlForegroundDisabled
+    }
+    contentItem: Item {
+        id: track
+        readonly property real length: Math.max(0, width - height)
+        readonly property real head: bar.indeterminate ? (bar.busyTime * 0.75) % 1 : bar.paintedPosition
+        readonly property real tail: bar.indeterminate
+            ? head - (2 + Math.sin(bar.busyTime * 0.4 * Math.PI)) / 12 : 0
+        component Segment: Rectangle {
+            required property real start
+            required property real end
+            x: start * track.length
+            width: (end - start) * track.length + height
+            height: track.height
+            radius: height / 2
+            color: bar.statusColor
+        }
+        Segment { visible: end > start; start: Math.max(0, track.tail); end: track.head }
+        Segment { visible: track.tail < 0; start: 1 + track.tail; end: 1 }
     }
 }

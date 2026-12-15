@@ -5,40 +5,32 @@ import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import "qrc:/ui" as Ui
-import "qrc:/ui/ScreenGeometry.js" as Geometry
 
 FocusScope {
     id: form
     required property QtObject editor
-    readonly property font controlFont: ScreenControlStyle.controlFont
+    readonly property font controlFont: ControlStyle.controlFont
     required property color optionIconColor
-    readonly property point rootOrigin: Geometry.screenOrigin(form, form.Window.contentItem, Qt.point(0, 0))
     readonly property color surface: Theme.surfaceWindow
     implicitWidth: actions.implicitWidth
     implicitHeight: 350
     component FormButton: Ui.ThemedTextButton {
         font: form.controlFont
-        originRoot: form; rootOrigin: form.rootOrigin
-        underlyingColor: form.surface
     }
     component ActionButton: FormButton {
         Layout.fillWidth: true
         Layout.minimumWidth: contentItem.implicitWidth + leftPadding + rightPadding
         Layout.maximumWidth: implicitWidth
     }
-    component Label: Ui.ScreenLabel {
+    component Label: Ui.ThemedLabel {
         font: form.controlFont
         color: Theme.textPrimary
-        backgroundColor: form.surface
-        originRoot: form; rootOrigin: form.rootOrigin
         height: implicitHeight; width: implicitWidth
     }
     FontMetrics { id: metrics; font: form.controlFont }
     component Choice: Ui.ThemedChoice {
         implicitWidth: Math.round(Math.max(...model.map(label => metrics.boundingRect(label).width))) + 48
         font: form.controlFont
-        originRoot: form; rootOrigin: form.rootOrigin
-        underlyingColor: form.surface
     }
     Rectangle { anchors.fill: parent; color: form.surface }
     RowLayout {
@@ -65,12 +57,11 @@ FocusScope {
             onClicked: form.editor.lyricPrevRequested()
         }
     }
-    Ui.ScreenControlShape {
+    Ui.ControlSurface {
         id: textFrame
         anchors.top: actions.bottom; anchors.topMargin: 6
         anchors.bottom: countRow.top; anchors.bottomMargin: 6
         width: parent.width
-        originRoot: form; rootOrigin: form.rootOrigin
         fill: Theme.surfaceInput; stroke: Theme.controlBorderDefault
         Ui.FormScrollView {
             id: scroll
@@ -91,7 +82,6 @@ FocusScope {
                 leftPadding: padding
                 wrapMode: TextEdit.Wrap
                 textFormat: TextEdit.PlainText
-                renderType: Text.NativeRendering
                 selectByMouse: true
                 Ui.TextEditContext { editor: input }
                 text: form.editor.lyricText
@@ -134,10 +124,8 @@ FocusScope {
             anchors.right: parent.right
             width: 20; height: 20
             Accessible.name: qsTranslate("LyricInputItem", "Fill-in Options:")
-            contentItem: Ui.ScreenPixmapIcon {
+            contentItem: Ui.EditorIcon {
                 glyph: "chevron_down_16_regular"
-                nativeSvg: true
-                originRoot: form; rootOrigin: form.rootOrigin
                 tint: form.optionIconColor
             }
             onClicked: optionsPanel.visible = !optionsPanel.visible
@@ -172,7 +160,6 @@ FocusScope {
                     width: Math.max(26, Math.min(85, options.width - x))
                     visible: mode.currentIndex === 2
                     font: form.controlFont
-                    originRoot: form; rootOrigin: form.rootOrigin
                     text: form.editor.splitters
                     onTextEdited: form.editor.splitters = text
                 }
@@ -199,7 +186,6 @@ FocusScope {
                 objectName: "lyricSkipSlur"
                 text: qsTranslate("LyricInputItem", "Skip Slur Note")
                 font: form.controlFont
-                originRoot: form; rootOrigin: form.rootOrigin
                 checked: form.editor.skipSlur
                 onClicked: form.editor.skipSlur = checked
             }

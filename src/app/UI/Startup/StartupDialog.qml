@@ -58,7 +58,6 @@ FocusScope {
             text: form.message
             textFormat: Text.PlainText
             wrapMode: Text.Wrap
-            renderType: Text.NativeRendering
             color: systemColors.windowText
         }
 
@@ -97,7 +96,6 @@ FocusScope {
                     activeFocusOnTab: false
                     textFormat: TextEdit.PlainText
                     wrapMode: TextEdit.Wrap
-                    renderType: TextEdit.NativeRendering
                     text: form.handoff ? form.details : form.message
                     color: systemColors.windowText
                     background: null

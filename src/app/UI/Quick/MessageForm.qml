@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
-import "ScreenGeometry.js" as Geometry
 
 Item {
     id: form
@@ -14,7 +13,6 @@ Item {
                                                 ? dialog.messageBottomMargin : 0
     readonly property real detailControlsHeight: dialog.detailedText.length > 0
         ? 12 + detailsToggle.height + (dialog.detailsExpanded ? 12 + report.height : 0) : 0
-    readonly property point origin: Geometry.screenOrigin(form, form.Window.contentItem, Qt.point(0, 0))
 
     Connections {
         target: form.dialog
@@ -43,7 +41,7 @@ Item {
         contentHeight: summaryAndChoiceHeight + form.detailControlsHeight
         interactive: contentHeight > height
         boundsBehavior: Flickable.StopAtBounds
-        PixelAlignedImage {
+        Image {
             id: statusIcon
             objectName: "messageStatusIcon"
             x: 12
@@ -52,8 +50,6 @@ Item {
             height: width
             visible: width > 0
             source: form.dialog.statusIconSource
-            originRoot: form
-            rootOrigin: form.origin
         }
         DialogHeader {
             id: header
@@ -61,7 +57,6 @@ Item {
             width: details.width - x
             height: implicitHeight
             summary: form.dialog.summary
-            windowOrigin: Geometry.screenOrigin(header, form, form.origin)
         }
         DialogCheckBox {
             id: choice
@@ -73,8 +68,6 @@ Item {
             text: form.dialog.checkBoxText
             onCheckedChanged: form.dialog.choiceChecked = checked
             font: form.controlFont
-            originRoot: form
-            rootOrigin: form.origin
         }
         ThemedTextButton {
             id: detailsToggle
@@ -85,9 +78,6 @@ Item {
             text: form.dialog.detailsExpanded ? qsTranslate("MessageDialog", "Hide Details...")
                                        : qsTranslate("MessageDialog", "Show Details...")
             font: form.controlFont
-            originRoot: form
-            rootOrigin: form.origin
-            underlyingColor: Theme.surfaceWindow
             focusPolicy: Qt.StrongFocus
             Keys.onReturnPressed: click()
             Keys.onEnterPressed: click()
@@ -101,10 +91,9 @@ Item {
             height: 100
             active: form.dialog.detailedText.length > 0 && form.dialog.detailsExpanded
             sourceComponent: FormScrollView {
-                background: Rectangle {
-                    radius: 4
-                    color: Theme.surfaceInput
-                    border.color: Theme.controlBorderDefault
+                background: ControlSurface {
+                    fill: Theme.surfaceInput
+                    stroke: Theme.controlBorderDefault
                 }
                 Basic.TextArea {
                     id: textArea
@@ -112,7 +101,6 @@ Item {
                     font: form.controlFont
                     text: form.dialog.detailedText
                     textFormat: TextEdit.PlainText
-                    renderType: TextEdit.NativeRendering
                     color: Theme.controlForegroundDefault
                     selectionColor: Theme.selectionTextFill
                     selectedTextColor: Theme.selectionText
@@ -133,8 +121,6 @@ Item {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         controlFont: form.controlFont
-        originRoot: form
-        rootOrigin: form.origin
         onChosen: commandId => form.dialog.choose(commandId)
     }
 }

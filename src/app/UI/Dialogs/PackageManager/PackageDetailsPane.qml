@@ -8,8 +8,6 @@ Item {
     id: pane
     required property QtObject controller
     required property font controlFont
-    required property Item originRoot
-    required property point rootOrigin
     readonly property color surface: Theme.surfaceWindow
     readonly property var selectedPackage: controller.packageDetails
     readonly property bool hasPackage: controller.currentPackageRow >= 0
@@ -21,7 +19,7 @@ Item {
 
     Rectangle { anchors.fill: parent; color: pane.surface }
 
-    Ui.ScreenLabel {
+    Ui.ThemedLabel {
         objectName: "packageDetailsPlaceholder"
         x: 12
         width: parent.width - 24
@@ -31,9 +29,6 @@ Item {
         font: pane.controlFont
         horizontalAlignment: Qt.AlignHCenter
         color: Theme.controlForegroundDisabled
-        backgroundColor: pane.surface
-        originRoot: pane.originRoot
-        rootOrigin: pane.rootOrigin
         Accessible.role: Accessible.StaticText
         Accessible.name: text
     }
@@ -56,17 +51,14 @@ Item {
                 anchors.verticalCenter: parent.verticalCenter
                 spacing: 8
 
-                Ui.ScreenLabel {
+                Ui.ThemedLabel {
                     objectName: "packageId"
                     width: parent.width
                     height: implicitHeight
                     text: pane.selectedPackage.id
                     font: pane.labelFont(24)
                     color: Theme.textEmphasis
-                    backgroundColor: pane.surface
                     elide: Qt.ElideRight
-                    originRoot: pane.originRoot
-                    rootOrigin: pane.rootOrigin
                     Accessible.role: Accessible.Heading
                     Accessible.name: text
                 }
@@ -156,30 +148,20 @@ Item {
 
         Ui.ViewportOverlayBar {
             viewport: scroll
-            originRoot: pane.originRoot
-            rootOrigin: pane.rootOrigin
         }
     }
 
-    component DescriptionLabel: Ui.ScreenLabel {
+    component DescriptionLabel: Ui.ThemedLabel {
         height: implicitHeight
         font: pane.labelFont(13)
         color: Theme.controlForegroundDisabled
-        backgroundColor: pane.surface
         elide: Qt.ElideRight
-        originRoot: pane.originRoot
-        rootOrigin: pane.rootOrigin
         Accessible.role: Accessible.StaticText
         Accessible.name: text
     }
 
     component ActionButton: Ui.ThemedTextButton {
         font: pane.controlFont
-        originRoot: pane.originRoot
-        rootOrigin: pane.rootOrigin
-        underlyingColor: pane.surface
-        underlay: fill
-        implicitWidth: contentItem.implicitWidth + 24
         outlined: false
     }
 
@@ -188,13 +170,9 @@ Item {
         required property string title
         required property string text
         required property bool rich
-        readonly property color fill: Theme.surfacePanel
-        // Keep the native-font raster for small labels. Tall text and backgrounds
-        // use scene-graph primitives so a long document needs no oversized texture.
-        readonly property bool useQuickText: rich || plain.implicitHeight > 512
         height: panel.y + panel.height
 
-        Ui.ScreenLabel {
+        Ui.ThemedLabel {
             id: heading
             x: 10
             width: parent.width - 20
@@ -202,58 +180,24 @@ Item {
             text: card.title
             font: pane.labelFont(15)
             color: Theme.textSecondary
-            backgroundColor: pane.surface
-            originRoot: pane.originRoot
-            rootOrigin: pane.rootOrigin
             Accessible.role: Accessible.Heading
             Accessible.name: text
         }
-        Item {
+        Rectangle {
             id: panel
             y: heading.height + 6
             width: parent.width
-            height: 32 + (card.useQuickText ? quickText.implicitHeight : plain.implicitHeight)
-            Ui.ScreenControlShape {
-                anchors.fill: parent
-                visible: panel.height <= 1024
-                fill: card.fill
-                radius: 8
-                originRoot: pane.originRoot
-                rootOrigin: pane.rootOrigin
-            }
-            Rectangle {
-                anchors.fill: parent
-                visible: panel.height > 1024
-                color: card.fill
-                radius: 8
-                antialiasing: true
-            }
-            Ui.ScreenLabel {
-                id: plain
+            height: 32 + description.implicitHeight
+            color: Theme.surfacePanel
+            radius: 8
+            Ui.ThemedLabel {
+                id: description
                 x: 16
                 y: 16
                 width: parent.width - 32
-                height: card.useQuickText ? 0 : implicitHeight
-                visible: !card.useQuickText
-                text: card.rich ? "" : card.text
-                wrap: true
-                font: pane.controlFont
-                color: Theme.textPrimary
-                backgroundColor: card.fill
-                originRoot: pane.originRoot
-                rootOrigin: pane.rootOrigin
-                Accessible.role: Accessible.StaticText
-                Accessible.name: text
-            }
-            Text {
-                id: quickText
-                x: 16
-                y: 16
-                width: parent.width - 32
-                visible: card.useQuickText
-                text: card.useQuickText ? card.text : ""
+                text: card.text
                 textFormat: card.rich ? Text.RichText : Text.PlainText
-                renderType: Text.NativeRendering
+                elide: Text.ElideNone
                 wrapMode: Text.WordWrap
                 font: pane.controlFont
                 color: Theme.textPrimary

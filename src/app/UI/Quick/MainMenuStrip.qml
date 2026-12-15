@@ -5,7 +5,6 @@ import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import DsEditor.Controls
-import "ScreenGeometry.js" as Geometry
 
 Item {
     id: strip
@@ -14,7 +13,6 @@ Item {
     readonly property int minimumWidth: controller?.minimumWidth ?? 0
     readonly property font menuFont: controller?.menuFont ?? Qt.application.font
     Layout.minimumWidth: minimumWidth
-    property point windowOrigin: Qt.point(0, 0)
     readonly property QtObject presenter: controller?.presenter ?? null
     readonly property bool windowBlocked: controller?.windowBlocked ?? false
     property var liveMenu: null
@@ -104,27 +102,21 @@ Item {
             Accessible.name: modelData.accessibleText
             Accessible.onPressAction: strip.presenter.request(index, false)
             onPressed: strip.presenter.request(index, false)
-            background: ScreenControlShape {
-                originRoot: strip
-                rootOrigin: strip.windowOrigin
+            background: ControlSurface {
                 fill: entry.highlighted ? Theme.controlFillDefault : "transparent"
                 radius: 6
             }
             contentItem: Item {
-                ScreenLabel {
+                MnemonicLabel {
                     visible: !entry.modelData.overflow
                     anchors.fill: parent
-                    text: entry.text
-                    mnemonicFlags: Qt.TextShowMnemonic | (strip.controller?.showMnemonics ? 0 : Qt.TextHideMnemonic)
+                    sourceText: entry.text
+                    underline: !!strip.controller?.showMnemonics
                     font: strip.menuFont
                     color: entry.enabled ? Theme.textPrimary : Theme.controlForegroundDisabled
                     horizontalAlignment: Qt.AlignHCenter
-                    originRoot: strip.Window.contentItem || strip
-                    rootOrigin: Geometry.originOffset(strip, strip.windowOrigin)
-                    backgroundColor: "transparent"
-                    alignToScenePixelCenters: true
                 }
-                PixelAlignedImage {
+                Image {
                     visible: entry.modelData.overflow
                     width: 16
                     height: 16

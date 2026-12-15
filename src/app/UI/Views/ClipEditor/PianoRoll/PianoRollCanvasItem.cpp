@@ -1113,18 +1113,10 @@ public:
     }
 
     QuickInlineTextEdit::Style inlineStyle(const QString &label) const {
-        const auto *theme = ThemeManager::instance();
         QuickInlineTextEdit::Style style;
-        style.foreground = theme->semanticColor(ThemeToken::ControlForegroundDefault);
-        const auto fill = theme->colorType() == ThemeManager::ThemeColorType::Light
-                              ? ThemeToken::SurfaceSunken
-                              : ThemeToken::SurfaceInput;
-        style.background = theme->semanticColor(fill);
-        style.underline = theme->semanticColor(ThemeToken::BorderFocus);
-        style.selection = theme->semanticColor(ThemeToken::SelectionTextFill);
-        style.selectedText = theme->semanticColor(ThemeToken::SelectionText);
         style.horizontalPadding = 2;
         style.fullBorder = true;
+        style.sunken = true;
         style.accessibleName = label;
         return style;
     }

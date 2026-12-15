@@ -2,7 +2,6 @@
 #include "AppContext.h"
 #include "UI/Controls/LevelMeterManager.h"
 #include "UI/Views/Common/QuickInlineTextEdit.h"
-#include <lite/GUI/Theme/ThemeManager.h>
 #include <QGuiApplication>
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/Track.h>
@@ -122,12 +121,7 @@ void MixConsoleModel::editValue(ChannelView *channel, bool pan, QQuickItem *root
         });
         connect(m_editor, &QuickInlineTextEdit::editCancelled, this, [this] { m_edited.clear(); });
     }
-    const auto *theme = ThemeManager::instance();
-    QuickInlineTextEdit::Style style{theme->semanticColor(ThemeToken::TextPrimary),
-                                     theme->semanticColor(ThemeToken::SurfaceInput),
-                                     theme->semanticColor(ThemeToken::BorderFocus),
-                                     theme->semanticColor(ThemeToken::SelectionTextFill),
-                                     theme->semanticColor(ThemeToken::SelectionText)};
+    QuickInlineTextEdit::Style style;
     style.fullBorder = true;
     style.horizontalPadding = 0;
     style.horizontalAlignment = Qt::AlignHCenter;

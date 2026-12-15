@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import DsEditor.Controls
-import "qrc:/ui/ScreenGeometry.js" as Geometry
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 
@@ -17,8 +16,7 @@ FocusScope {
         target: form.controller
         function onRejected() { sources.currentIndex = -1 }
     }
-    readonly property font controlFont: ScreenControlStyle.controlFont
-    readonly property point rootOrigin: Geometry.sceneOrigin(form)
+    readonly property font controlFont: ControlStyle.controlFont
     property alias currentIndex: sources.currentIndex
     readonly property int rowHeight: Math.ceil(metrics.height) + 8
     readonly property int longest: Math.ceil(labels.reduce(
@@ -83,7 +81,7 @@ FocusScope {
             Accessible.selected: selected
             Accessible.onPressAction: sources.select(index)
             Rectangle { anchors.fill: parent; radius: 6; color: row.backgroundColor }
-            ScreenLabel {
+            ThemedLabel {
                 x: 11
                 y: 1 / Screen.devicePixelRatio
                 width: parent.width - 22
@@ -92,9 +90,6 @@ FocusScope {
                 elide: Qt.ElideNone
                 font: form.controlFont
                 color: Theme.textPrimary
-                backgroundColor: Qt.tint(Theme.surfaceWindow, row.backgroundColor)
-                originRoot: form
-                rootOrigin: form.rootOrigin
             }
             HoverHandler { id: hover }
             TapHandler { onTapped: sources.select(row.index) }

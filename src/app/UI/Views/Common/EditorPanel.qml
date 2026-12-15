@@ -1,28 +1,21 @@
 import QtQuick
 import DsEditor.Controls
 import DsEditor.Theme
+import "qrc:/ui/Viewport.js" as Viewport
 
-Rectangle {
+Item {
     id: panel
     anchors.fill: parent
     clip: true
-    radius: 6
     required property QtObject controller
-    color: Theme.surfacePanel
+    readonly property real frameWidth: Viewport.aligned(1, Screen.devicePixelRatio)
     Component.onCompleted: controller.attachPanes(header, page)
 
-    Rectangle {
-        anchors.fill: parent
-        radius: panel.radius
-        color: "transparent"
-        border.color: panel.controller.active ? Theme.borderStrong : Theme.borderSubtle
-        border.width: 1
-    }
     Item {
         id: header
-        x: 1
-        width: Math.max(0, panel.width - 2)
-        height: Math.min(panel.height, panel.controller.headerHeight)
+        x: panel.frameWidth
+        width: Math.max(0, panel.width - 2 * x)
+        height: Math.min(panel.height, Viewport.aligned(panel.controller.headerHeight, Screen.devicePixelRatio))
     }
     PixelAlignedRect {
         edge: Qt.BottomEdge
@@ -32,7 +25,13 @@ Rectangle {
     }
     Item {
         id: page
-        anchors { top: header.bottom; left: parent.left; right: parent.right; bottom: parent.bottom }
+        // Keep the time axis independent of the stroke width. Round the total
+        // vertical inset once so both toolbars land on physical pixels.
+        x: 1
+        y: header.height
+        width: Math.max(0, panel.width - 2 * x)
+        height: Math.max(0, panel.height - Viewport.aligned(panel.controller.headerHeight + 1,
+                                                          Screen.devicePixelRatio))
         clip: true
     }
 }

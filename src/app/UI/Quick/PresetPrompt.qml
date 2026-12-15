@@ -2,14 +2,13 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import DsEditor.Controls
 import DsEditor.Theme
-import QtQuick.Controls.Basic as Basic
 import "qrc:/ui" as Ui
 
 Window {
     id: prompt
     property string controlPrefix: "dialog"
     objectName: controlPrefix + "Prompt"
-    readonly property font controlFont: ScreenControlStyle.controlFont
+    readonly property font controlFont: ControlStyle.controlFont
     required property bool naming
     required property string message
     required property var metrics
@@ -17,7 +16,6 @@ Window {
     required property QtObject session
     property bool initialFocusPending: false
     readonly property bool macQuestion: !naming && Qt.platform.os === "osx"
-    readonly property real dpr: Math.fround(Screen.devicePixelRatio)
     readonly property int margin: macQuestion ? 24 : metrics.margin
     readonly property int topMargin: macQuestion ? 15 : metrics.margin
     readonly property int bottomMargin: macQuestion ? 20 : metrics.margin
@@ -76,30 +74,27 @@ Window {
         close()
     }
     Item {
-        id: contents
         width: prompt.width
         height: prompt.height
         focus: true
         Keys.onEscapePressed: event => { prompt.close(); event.accepted = true }
-        PixelAlignedImage {
+        Image {
             visible: !prompt.naming
-            x: Math.round(prompt.margin * prompt.dpr) / prompt.dpr
-            y: Math.round(prompt.topMargin * prompt.dpr) / prompt.dpr
+            x: prompt.margin
+            y: prompt.topMargin
             width: prompt.metrics.iconSide; height: width
             source: prompt.naming ? "" : "image://preset-prompt/question/" + Screen.devicePixelRatio
             Accessible.ignored: true
         }
-        Ui.ScreenLabel {
+        Ui.ThemedLabel {
             id: messageLines
             x: prompt.labelLeft; y: prompt.topMargin
             width: parent.width - x - prompt.margin
             height: Math.round(fm.height) * prompt.message.split("\n").length
             text: prompt.message
-            wrap: true
+            wrapMode: Text.WordWrap
             font: prompt.controlFont
             color: Theme.textPrimary
-            backgroundColor: prompt.color
-            originRoot: contents; rootOrigin: Qt.point(0,0)
         }
         Ui.ThemedTextField {
             id: input
@@ -108,30 +103,8 @@ Window {
             width: parent.width - 2 * x
             visible: prompt.naming
             focus: prompt.naming
-            originRoot: contents; rootOrigin: Qt.point(0,0)
-            underlyingColor: prompt.color
             font: prompt.controlFont
             Accessible.name: prompt.message
-            cursorDelegate: Item {
-                id: caret
-                property bool lit: true
-                Connections {
-                    target: input
-                    function onCursorPositionChanged() { caret.lit = true; blink.restart() }
-                }
-                Timer {
-                    id: blink
-                    interval: Math.max(1, Qt.styleHints.cursorFlashTime / 2)
-                    running: input.activeFocus && Qt.styleHints.cursorFlashTime > 0
-                    repeat: true
-                    onTriggered: caret.lit = !caret.lit
-                }
-                Rectangle {
-                    y: 1 / prompt.dpr; width: Math.max(1, Math.round(prompt.dpr)) / prompt.dpr; height: parent.height
-                    visible: input.cursorVisible && input.selectionStart === input.selectionEnd && caret.lit
-                    color: Qt.rgba(1-input.surface.r, 1-input.surface.g, 1-input.surface.b, 1)
-                }
-            }
             onAccepted: prompt.confirm()
             Keys.onEscapePressed: event => { prompt.close(); event.accepted = true }
         }
@@ -143,8 +116,6 @@ Window {
             spacing: prompt.spacing
             layoutDirection: prompt.metrics.reverseButtons ? Qt.RightToLeft : Qt.LeftToRight
             component Action: Ui.ThemedTextButton {
-                originRoot: contents; rootOrigin: Qt.point(0,0)
-                underlyingColor: prompt.color
                 font: prompt.controlFont
             }
             Action {

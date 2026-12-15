@@ -12,27 +12,20 @@ Item {
 
     Item {
         id: editor
-        anchors {
-            fill: parent
-            leftMargin: 1
-            rightMargin: 1
-            bottomMargin: 1
-        }
+        anchors.fill: parent
     }
-    ScreenLabel {
+    ThemedLabel {
         objectName: "clipEditorPlaceholder"
         anchors.fill: editor
         visible: !pane.hasClip
         text: qsTranslate("ClipEditorView", "Please select a clip to edit")
         font: {
-            const font = ScreenControlStyle.controlFont
+            const font = ControlStyle.controlFont
             font.pixelSize = 14
             return font
         }
         color: Theme.controlForegroundDisabled
         horizontalAlignment: Qt.AlignHCenter
-        originRoot: pane.Window.window ? pane.Window.window.contentItem : pane
-        rootOrigin: Qt.point(0, 0)
         Accessible.role: Accessible.StaticText
         Accessible.name: text
     }

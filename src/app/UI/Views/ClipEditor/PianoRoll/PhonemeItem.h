@@ -19,6 +19,7 @@
 #include <memory>
 
 class AudioWaveformSampler;
+class EditorPlayheadItem;
 class DecodeAudioTask;
 class InferPiece;
 class ToolTip;
@@ -110,7 +111,6 @@ private:
         QPointF labelPosition;
         QImage label;
     };
-    class Playhead;
 
     void refreshContents();
     void refreshTheme();
@@ -162,7 +162,7 @@ private:
     QColor m_lastPositionLineColor{160, 160, 160};
     QColor m_noteBoundaryColor{49, 53, 63};
     QColor m_waveformColor{49, 53, 63};
-    Playhead *m_playhead;
+    EditorPlayheadItem *m_playhead;
     ToolTip *m_tooltip = nullptr;
     QMetaObject::Connection m_windowVisibility;
 

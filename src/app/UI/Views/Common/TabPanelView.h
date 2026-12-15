@@ -10,7 +10,6 @@ Q_MOC_INCLUDE(<QQuickItem>)
 
 class TabPanelView : public PanelView {
     Q_OBJECT
-    Q_PROPERTY(bool active READ panelActive NOTIFY activeChanged)
     Q_PROPERTY(int headerHeight READ headerHeight NOTIFY layoutHintsChanged)
 
 public:
@@ -36,12 +35,8 @@ public:
     QSize minimumSizeHint() const override;
 
 signals:
-    void activeChanged();
     void detachRequested();
     void currentPageChanged(const QString &pageId, AppGlobal::PanelType panelType);
-
-protected:
-    void afterSetActive() override;
 
 private:
     void retranslateUi();

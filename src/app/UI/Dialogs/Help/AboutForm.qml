@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
-import "ScreenGeometry.js" as Geometry
 
 FocusScope {
     id: form
@@ -15,7 +14,6 @@ FocusScope {
     required property int naturalHeight
     required property font controlFont
     required property string okText
-    readonly property point origin: Geometry.screenOrigin(form, form.Window.contentItem, Qt.point(0, 0))
     implicitWidth: naturalWidth + 24
     implicitHeight: scroll.y + Math.max(naturalHeight, Math.ceil(description.contentHeight))
                     + 12 + commands.height
@@ -29,7 +27,7 @@ FocusScope {
         }
     }
 
-    PixelAlignedImage {
+    Image {
         id: icon
         visible: form.iconSize.width > 0
         anchors.top: parent.top
@@ -38,8 +36,6 @@ FocusScope {
         width: form.iconSize.width
         height: visible ? form.iconSize.height : 0
         source: form.iconSource
-        originRoot: form
-        rootOrigin: form.origin
     }
 
     Basic.ScrollView {
@@ -69,7 +65,6 @@ FocusScope {
             color: Theme.textPrimary
             selectionColor: Theme.selectionTextFill
             selectedTextColor: Theme.selectionText
-            renderType: Text.NativeRendering
             textFormat: TextEdit.RichText
             wrapMode: TextEdit.WordWrap
             readOnly: true
@@ -130,8 +125,6 @@ FocusScope {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         controlFont: form.controlFont
-        originRoot: form
-        rootOrigin: form.origin
         definitions: [{ id: 0, text: form.okText, role: Basic.DialogButtonBox.AcceptRole }]
         onChosen: form.Window.window.close()
     }

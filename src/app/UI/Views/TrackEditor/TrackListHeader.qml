@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import "ScreenGeometry.js" as Geometry
 import "qrc:/ui/EditorIcons.js" as Icons
 import DsEditor.Controls
 import DsEditor.Theme
@@ -8,13 +7,12 @@ import QtQuick.Controls.Basic as Basic
 
 Item {
     id: root
-    readonly property font controlFont: ScreenControlStyle.controlFont
+    readonly property font controlFont: ControlStyle.controlFont
     required property var newTrack
     required property var options
     required property var timeLane
     required property var tempoLane
     required property var signatureLane
-    readonly property point windowOrigin: Geometry.sceneOrigin(root)
 
     Rectangle {
         anchors.fill: parent
@@ -38,9 +36,7 @@ Item {
             text: button.text
             visible: root.visible && button.hovered && !button.down && !laneMenu.visible
         }
-        background: ScreenControlShape {
-            originRoot: root
-            rootOrigin: root.windowOrigin
+        background: ControlSurface {
             radius: 6
             fill: button.down ? Theme.accentMuted
                   : button.hovered ? Theme.accentSubtle : "transparent"
@@ -48,10 +44,8 @@ Item {
                         ? button.palette.highlight : "transparent"
         }
         contentItem: Item {
-            PixelAlignedImage {
+            Image {
                 readonly property real dpr: Screen.devicePixelRatio
-                originRoot: root
-                rootOrigin: root.windowOrigin
                 width: 16
                 height: 16
                 x: (parent.width - width) / 2

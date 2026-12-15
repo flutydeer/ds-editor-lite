@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import DsEditor.Controls
-import "qrc:/ui/ScreenGeometry.js" as Geometry
 import DsEditor.Theme
 import QtQuick.Layouts
 import QtQuick.Controls.Basic as Basic
@@ -11,10 +10,9 @@ FocusScope {
     objectName: "phonemeForm"
     focus: true
     required property var controller
-    readonly property font controlFont: ScreenControlStyle.controlFont
+    readonly property font controlFont: ControlStyle.controlFont
     required property string noteLanguage
     required property var languageCodes
-    readonly property point rootOrigin: Geometry.sceneOrigin(form)
     readonly property int formSpacing: 6
     readonly property int preferredRowButtonWidth: 60
     readonly property int rowButtonInset: 1
@@ -37,10 +35,6 @@ FocusScope {
     }
 
     component FormButton: ThemedTextButton {
-        originRoot: form
-        rootOrigin: form.rootOrigin
-        underlyingColor: Theme.surfaceWindow
-        underlay: outlined ? "transparent" : fill
         font: form.controlFont
         outlined: false
     }
@@ -101,9 +95,6 @@ FocusScope {
                             objectName: "phoneLanguage"
                             width: fields.inputWidth - nameField.width
                             height: 24
-                            originRoot: form
-                            rootOrigin: form.rootOrigin
-                            underlyingColor: Theme.surfaceWindow
                             font: form.controlFont
                             model: form.controller.languageLabels
                             currentIndex: form.languageCodes.indexOf(phone.model.language)
@@ -120,9 +111,6 @@ FocusScope {
                                                                       - language.leftPadding - language.rightPadding
                             width: Math.min(fields.inputWidth, Math.max(48, Math.min(80, spaceAfterLanguage)))
                             height: 24
-                            originRoot: form
-                            rootOrigin: form.rootOrigin
-                            underlyingColor: Theme.surfaceWindow
                             font: form.controlFont
                             text: phone.model.phoneName
                             onTextEdited: phone.model.phoneName = text
@@ -136,8 +124,6 @@ FocusScope {
                                 objectName: "phoneOnset"
                                 y: Math.floor((parent.height - height) / 2)
                                 text: qsTranslate("PhonemeNameItemView", "Onset")
-                                originRoot: form
-                                rootOrigin: form.rootOrigin
                                 font: form.controlFont
                                 checked: phone.model.isOnset
                                 onToggled: phone.model.isOnset = checked
