@@ -2,6 +2,7 @@
 #include "../TestSupport/GuiAppFixture.h"
 #include "../TestSupport/LyricRuleItems.h"
 #include "../TestSupport/ProjectSnapshot.h"
+#include "../TestSupport/QuickItems.h"
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
@@ -492,14 +493,17 @@ void EditorInteractionTests::trackListDragReordersOrCancels() {
     auto gesture = QTest::touchEvent(&editor, touchDevice, false);
     const auto *root = list->rootObject();
     const auto start = root->mapToScene({120, root->height() - 55}).toPoint();
+    const auto finish = start - QPoint(0, 120);
     const auto touchId = nextTouchId++;
-    gesture.press(touchId, start).commit();
-    gesture.move(touchId, start - QPoint(0, 32)).commit();
-    gesture.move(touchId, start - QPoint(0, 120)).commit();
-    gesture.release(touchId, start - QPoint(0, 120)).commit();
+    {
+        gesture.press(touchId, start).commit();
+        const auto release = qScopeGuard([&] { gesture.release(touchId, finish).commit(); });
+        QVERIFY(TestSupport::moveTouchAcrossFrames(editor, gesture, touchId, start, finish));
+        // Measure the drag itself, before release adds velocity-dependent travel.
+        QVERIFY(list->scrollOffset() > 30);
+    }
     const auto *canvas = editor.editor().canvas();
-    QTRY_VERIFY(list->scrollOffset() > 30 &&
-                qRound(list->scrollOffset()) == qRound(canvas->scrollOffset().y()));
+    QCOMPARE(qRound(list->scrollOffset()), qRound(canvas->scrollOffset().y()));
     QCOMPARE(runtime.documentVersion(), version);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), contents);
 }
