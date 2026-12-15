@@ -31,13 +31,12 @@ FocusScope {
         id: choice
         required property string hint
         hoverEnabled: true
-        spacing: 6
+        spacing: modes.compact ? root.rowSpacing / 2 : root.rowSpacing
         padding: 0
-        implicitWidth: leftPadding + Math.ceil(implicitContentWidth)
+        readonly property int contentSpan: indicator.width + Math.ceil(implicitContentWidth)
+        leftPadding: indicator.width + spacing
+        implicitWidth: contentSpan + spacing
         implicitHeight: Math.max(indicator.height, Math.ceil(implicitContentHeight)) + 4
-        Layout.fillWidth: true
-        Layout.preferredWidth: 1
-        Layout.maximumWidth: implicitWidth
         HoverToolTip { text: choice.hint; pressed: choice.down }
         Accessible.description: hint
         indicator: CheckIndicator {
@@ -47,12 +46,7 @@ FocusScope {
             down: choice.down
             anchors.verticalCenter: parent.verticalCenter
         }
-        contentItem: Item {
-            implicitWidth: label.implicitWidth
-            implicitHeight: label.implicitHeight
-            Caption { id: label; anchors.fill: parent; text: choice.text; clip: true }
-        }
-        leftPadding: indicator.width + spacing
+        contentItem: Caption { text: choice.text }
         onToggled: if (checked) root.refresh()
     }
     component Flag: DialogCheckBox {
@@ -103,10 +97,15 @@ FocusScope {
             Flag { id: matchCase; objectName: "caseSensitive"; text: "Cc"; hint: qsTranslate("SearchDialog", "Case sensitive") }
             Flag { id: regex; objectName: "regex"; text: ".*"; hint: qsTranslate("SearchDialog", "Regular expression") }
         }
-        RowLayout {
+        Flow {
+            id: modes
             Layout.fillWidth: true
             spacing: root.rowSpacing
+            // Tighten the label gaps first, then wrap whole options.
+            readonly property bool compact: width < start.contentSpan + exact.contentSpan + part.contentSpan
+                                                     + 2 * spacing + 3 * root.rowSpacing
             Choice {
+                id: start
                 checked: true
                 text: qsTranslate("SearchDialog", "Starts With")
                 hint: qsTranslate("SearchDialog", "Search from the beginning of the input text")
@@ -127,7 +126,11 @@ FocusScope {
         RowLayout {
             Layout.fillWidth: true
             spacing: root.rowSpacing
-            Caption { Layout.fillWidth: true; text: root.controller.resultCountText }
+            Caption {
+                Layout.fillWidth: true
+                text: root.controller.resultCountText
+                wrapMode: Text.WordWrap
+            }
             StepButton { objectName: "previous"; text: qsTranslate("SearchDialog", "Previous"); onClicked: root.controller.step(-1) }
             StepButton { objectName: "next"; text: qsTranslate("SearchDialog", "Next"); onClicked: root.controller.step(1) }
         }
