@@ -165,6 +165,7 @@ ColumnLayout {
                 Ui.ControlSurface {
                     anchors.fill: parent
                     radius: 4
+                    alignFill: true
                     fill: row.surface
                     PixelAlignedRect {
                         edge: Qt.BottomEdge
