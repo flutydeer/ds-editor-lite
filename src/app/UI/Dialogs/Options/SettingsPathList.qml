@@ -225,12 +225,10 @@ Item {
                     color: row.selected ? Theme.textAccent : Theme.textPrimary
                     font: control.form.panel.controlFont
                 }
-                Rectangle {
+                Ui.RowDropIndicator {
                     objectName: control.setting.name + "DropIndicator" + row.index
                     visible: control.dragRow >= 0 && control.dropRow === row.index
-                    width: parent.width
-                    height: 2
-                    y: control.dragRow < row.index ? parent.height - 2 : 0
+                    boundaryY: control.dragRow < row.index ? row.height : 0
                     color: Theme.accentDefault
                 }
                 TapHandler {

@@ -14,11 +14,9 @@ FocusScope {
     readonly property font controlFont: ControlStyle.controlFont
     readonly property int spacing: 6
     readonly property color surface: Theme.surfaceWindow
-    readonly property int headerPadding: 4
-    readonly property int headerDividerWidth: 1
     readonly property int cellPadding: 7
     readonly property var initialWidths: controller.columnWidths(
-        controlFont, 2 * headerPadding + headerDividerWidth, 2 * cellPadding)
+        controlFont, ControlStyle.tableHeaderTextInsets(), 2 * cellPadding)
     readonly property int rowHeight: Math.ceil(metrics.height) + 10
     // The table's preferred size includes its header and scroll bars.
     implicitWidth: Math.max(256, buttons.implicitWidth)
@@ -41,36 +39,15 @@ FocusScope {
         objectName: "audioResourceHeader"
         anchors.top: parent.top
         width: table.width
-        height: 32
+        height: ControlStyle.tableHeaderHeight()
         clip: true
         focusPolicy: Qt.NoFocus
         syncView: table
         movableColumns: true
-        delegate: Rectangle {
-            id: heading
+        delegate: Ui.TableHeaderCell {
             required property int column
-            required property string display
-            implicitHeight: 32
             topLeftRadius: column === 0 ? 4 : 0
             topRightRadius: column === table.columns - 1 ? 4 : 0
-            color: hover.hovered ? Qt.tint(Theme.surfaceRaised, Theme.controlFillHover)
-                                 : Theme.surfaceRaised
-            Accessible.role: Accessible.ColumnHeader
-            Accessible.name: display
-            HoverHandler { id: hover }
-            Label {
-                anchors.fill: parent
-                anchors.leftMargin: form.headerPadding
-                anchors.rightMargin: form.headerPadding + form.headerDividerWidth
-                text: heading.display
-                color: Theme.textPrimary
-            }
-            Rectangle {
-                anchors.right: parent.right
-                width: form.headerDividerWidth
-                height: parent.height
-                color: Theme.borderSubtle
-            }
         }
     }
 

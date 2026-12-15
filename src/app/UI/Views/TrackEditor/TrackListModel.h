@@ -19,7 +19,7 @@ class TrackListModel final : public QAbstractListModel {
     Q_PROPERTY(qreal rowHeight READ rowHeight WRITE setRowHeight NOTIFY rowHeightChanged)
     Q_PROPERTY(
         qreal scrollOffset READ scrollOffset WRITE setScrollOffset NOTIFY scrollOffsetChanged)
-    Q_PROPERTY(qreal dropIndicatorY READ dropIndicatorY NOTIFY dragChanged)
+    Q_PROPERTY(qreal dropBoundaryY READ dropBoundaryY NOTIFY dragChanged)
     Q_PROPERTY(int dragRow READ dragRow NOTIFY dragChanged)
 public:
     explicit TrackListModel(QObject *parent = nullptr);
@@ -45,7 +45,7 @@ public:
     Q_INVOKABLE QRectF rowRect(int index) const;
     Q_INVOKABLE int rowAt(QPointF position) const;
     int dragRow() const;
-    qreal dropIndicatorY() const;
+    qreal dropBoundaryY() const;
     Q_INVOKABLE void editName(int index, QQuickItem *viewport, QQuickItem *label);
     Q_INVOKABLE void finishEditing();
     Q_INVOKABLE void cancelEditing();

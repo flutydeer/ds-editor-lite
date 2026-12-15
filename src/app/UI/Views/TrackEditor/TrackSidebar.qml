@@ -276,12 +276,10 @@ PixelAlignedRect {
         tracks: sidebar.tracks
         rows: sidebar.keyboardFocusArea
     }
-    Rectangle {
+    RowDropIndicator {
         objectName: "trackDropIndicator"
-        visible: sidebar.tracks.dropIndicatorY >= 0
-        y: sidebar.tracks.dropIndicatorY
-        width: parent.width
-        height: 2
+        visible: boundaryY >= 0
+        boundaryY: sidebar.tracks.dropBoundaryY
         color: Theme.editorDropIndicator
     }
 

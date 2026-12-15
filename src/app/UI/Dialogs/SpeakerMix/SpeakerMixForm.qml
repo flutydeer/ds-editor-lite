@@ -270,13 +270,11 @@ FocusScope {
                 Accessible.ignored: true
             }
         }
-        Rectangle {
+        Ui.RowDropIndicator {
             objectName: "mixDropIndicator"
             parent: rows
             visible: rows.insertion >= 0
-            width: rows.width
-            height: 2
-            y: Math.max(0, Math.min(rows.height - height, rows.insertion * rows.rowHeight + rows.originY - rows.contentY - 1))
+            boundaryY: rows.insertion * rows.rowHeight + rows.originY - rows.contentY
             color: Theme.speakerMixDividerDragging
             z: 3
         }

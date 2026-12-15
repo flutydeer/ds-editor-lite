@@ -6,6 +6,7 @@
         <file alias="ui/ViewportOverlayBar.qml">../UI/Quick/ViewportOverlayBar.qml</file>
         <file alias="ui/ScrollableViewport.qml">../UI/Quick/ScrollableViewport.qml</file>
         <file alias="ui/FormDivider.qml">../UI/Quick/FormDivider.qml</file>
+        <file alias="ui/TableHeaderCell.qml">../UI/Quick/TableHeaderCell.qml</file>
         <file alias="ui/ThemedSwitch.qml">../UI/Quick/ThemedSwitch.qml</file>
         <file alias="ui/TransportBar.qml">../UI/Quick/TransportBar.qml</file>
         <file alias="ui/TransportReadout.qml">../UI/Quick/TransportReadout.qml</file>
@@ -134,6 +135,7 @@
         <file alias="ui/ChoiceList.qml">../UI/Quick/ChoiceList.qml</file>
         <file alias="ui/ChoiceOption.qml">../UI/Quick/ChoiceOption.qml</file>
         <file alias="ui/RowNavigation.qml">../UI/Quick/RowNavigation.qml</file>
+        <file alias="ui/RowDropIndicator.qml">../UI/Quick/RowDropIndicator.qml</file>
         <file alias="ui/RowSearch.qml">../UI/Quick/RowSearch.qml</file>
         <file alias="ui/ParameterTextButton.qml">../UI/Views/ClipEditor/ParamEditor/ParameterTextButton.qml</file>
         <file alias="ui/ParameterEmptyState.qml">../UI/Views/ClipEditor/ParamEditor/ParameterEmptyState.qml</file>

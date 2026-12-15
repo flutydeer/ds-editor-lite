@@ -19,6 +19,19 @@ public:
     Q_INVOKABLE static constexpr int menuSeparatorHeight() {
         return 5;
     }
+    Q_INVOKABLE static constexpr int tableHeaderHeight() {
+        return 32;
+    }
+    Q_INVOKABLE static constexpr int tableHeaderPadding() {
+        return 4;
+    }
+    Q_INVOKABLE static constexpr int tableHeaderDividerWidth() {
+        return 1;
+    }
+    Q_INVOKABLE static constexpr int tableHeaderTextInsets() {
+        return 2 * tableHeaderPadding() + tableHeaderDividerWidth();
+    }
+
     static bool showMnemonics();
     Q_INVOKABLE static QString mnemonicText(const QString &text, bool underline = false);
 

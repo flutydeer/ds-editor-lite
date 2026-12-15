@@ -14,8 +14,6 @@ FocusScope {
     readonly property int cellPadding: 7
     readonly property int checkSize: 13
     readonly property int projectInset: checkSize + 2 * cellPadding
-    readonly property int headerPadding: 4
-    readonly property int headerHeight: 32
     readonly property int minimumColumnWidth: 24
     readonly property var textWidths: dialog.columnTextWidths(controlFont)
     readonly property int projectWidth: columnWidth(0, projectInset + cellPadding + 1)
@@ -28,7 +26,7 @@ FocusScope {
 
     function columnWidth(column: int, padding: real): int {
         const title = projects.headerData(column, Qt.Horizontal, Qt.DisplayRole)
-        const headerWidth = metrics.advanceWidth(title) + 2 * headerPadding + 1
+        const headerWidth = metrics.advanceWidth(title) + ControlStyle.tableHeaderTextInsets()
         return Math.ceil(Math.max(textWidths[column] + padding, headerWidth))
     }
 
@@ -41,32 +39,15 @@ FocusScope {
     Basic.HorizontalHeaderView {
         id: header
         width: table.width
-        height: form.headerHeight
+        height: ControlStyle.tableHeaderHeight()
         syncView: table
         clip: true
         focusPolicy: Qt.NoFocus
-        delegate: Rectangle {
-            id: heading
+        delegate: TableHeaderCell {
             required property int column
-            required property string display
-            implicitHeight: form.headerHeight
             topLeftRadius: column === 0 ? 4 : 0
             topRightRadius: column === table.columns - 1 ? 4 : 0
-            color: hover.hovered ? Theme.controlFillHover : Theme.surfaceRaised
-            HoverHandler { id: hover }
-            Label {
-                anchors.fill: parent
-                anchors.leftMargin: form.headerPadding
-                anchors.rightMargin: form.headerPadding + 1
-                text: heading.display
-            }
-            PixelAlignedRect {
-                edge: Qt.RightEdge
-                anchors.right: parent.right
-                width: 1
-                height: parent.height
-                color: Theme.borderSubtle
-            }
+            hoverFill: Theme.controlFillHover
         }
     }
 

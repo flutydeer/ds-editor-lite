@@ -183,10 +183,8 @@ int TrackListModel::dragRow() const {
     return m_dragTarget ? indexOf(m_dragTarget) : -1;
 }
 
-qreal TrackListModel::dropIndicatorY() const {
-    return m_dropIndex < 0 ? -1
-                           : std::clamp(rowRect(m_dropIndex).top() - 1., 0.,
-                                        std::max(0., m_viewport.height() - 2.));
+qreal TrackListModel::dropBoundaryY() const {
+    return m_dropIndex < 0 ? -1 : std::max(0., rowRect(m_dropIndex).top());
 }
 
 void TrackListModel::editName(int index, QQuickItem *viewport, QQuickItem *label) {

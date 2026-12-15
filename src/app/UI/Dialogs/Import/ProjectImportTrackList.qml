@@ -7,7 +7,7 @@ import QtQuick.Controls.Basic as Basic
 Item {
     id: table
     required property var importForm
-    readonly property int headerHeight: 32
+    readonly property int headerHeight: ControlStyle.tableHeaderHeight()
     readonly property int rowHeight: Math.ceil(metrics.height) + 8
     readonly property int minimumHeight: headerHeight + rowHeight
     readonly property int preferredMinimumHeight: headerHeight + Math.max(rowHeight, importForm.choiceHeight)
@@ -42,40 +42,17 @@ Item {
         elide: Qt.ElideRight
     }
 
-    component Heading: Rectangle {
-        id: column
-        required property string text
-        property bool divider: true
-        height: table.headerHeight
-        color: hover.hovered ? Qt.tint(Theme.surfaceRaised,
-                                      Theme.controlFillHover)
-                             : Theme.surfaceRaised
-        Accessible.role: Accessible.ColumnHeader
-        Accessible.name: text
-        HoverHandler { id: hover }
-        TrackLabel {
-            anchors.fill: parent
-            anchors.leftMargin: 4
-            anchors.rightMargin: 5
-            text: column.text
-            color: Theme.textPrimary
-        }
-        PixelAlignedRect {
-            edge: Qt.RightEdge
-            anchors.right: parent.right
-            width: 1
-            height: parent.height
-            visible: column.divider
-            color: Theme.borderSubtle
-        }
-    }
-
     Row {
         id: headings
         height: table.headerHeight
-        Heading { width: table.nameWidth; text: table.nameHeading; topLeftRadius: 4 }
-        Heading { width: table.detailWidth; text: table.detailHeading }
-        Heading { width: table.countWidth; text: table.countHeading; divider: false; topRightRadius: 4 }
+        TableHeaderCell { width: table.nameWidth; display: table.nameHeading; topLeftRadius: 4 }
+        TableHeaderCell { width: table.detailWidth; display: table.detailHeading }
+        TableHeaderCell {
+            width: table.countWidth
+            display: table.countHeading
+            divider: false
+            topRightRadius: 4
+        }
     }
 
     ListView {

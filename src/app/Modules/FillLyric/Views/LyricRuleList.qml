@@ -263,13 +263,11 @@ ColumnLayout {
                         text: qsTranslate("FillLyric::RuleListPanel", "Built-in rule (read-only)")
                     }
                 }
-                Rectangle {
+                Ui.RowDropIndicator {
                     objectName: "lyricRuleDropIndicator"
                     visible: panel.dragRow >= 0 && panel.dropRow === row.index
                              && panel.dragRow !== row.index
-                    y: panel.dragRow < row.index ? parent.height - height : 0
-                    width: parent.width
-                    height: 2
+                    boundaryY: panel.dragRow < row.index ? row.height : 0
                     color: Theme.accentDefault
                 }
             }
