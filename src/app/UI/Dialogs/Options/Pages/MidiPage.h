@@ -12,7 +12,7 @@ public:
     explicit MidiPage(AppOptionsDialog *host);
     ~MidiPage() override;
     OptionValues values() const override;
-    OptionValues choices() const override;
+    OptionChoices choices() const override;
     bool commit(Setting::Key key, const QVariant &value) override;
     bool finish() override;
     Q_INVOKABLE void preview(Setting::Key key, double value);

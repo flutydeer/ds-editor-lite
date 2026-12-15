@@ -12,7 +12,7 @@ FocusScope {
     required property QtObject controller
     readonly property font controlFont: controller.controlFont
     readonly property real recentRowHeight: 46
-    readonly property int frameInset: controller.nativePopupFrame ? 0 : 1
+    readonly property int frameInset: surface.nativeFrame ? 0 : 1
     readonly property int actionMargin: 12
     readonly property int listMargin: 6
     // A painted frame moves the content origin without changing the preferred window size.
@@ -84,8 +84,8 @@ FocusScope {
     FontMetrics { id: metrics; font: popup.controlFont }
 
     PopupSurface {
+        id: surface
         anchors.fill: parent
-        nativeFrame: controller.nativePopupFrame
     }
 
     Row {
@@ -309,11 +309,7 @@ FocusScope {
             glyph: "folder_open_16_regular"
             onTriggered: popup.controller.revealRecentProject(moreMenu.targetPath)
         }
-        Basic.MenuSeparator {
-            topPadding: 3
-            bottomPadding: 3
-            contentItem: Rectangle { implicitHeight: 1; color: Theme.borderSubtle }
-        }
+        MenuDivider { verticalPadding: 3 }
         QuickMenuChoice {
             id: remove
             objectName: "removeRecentProject"

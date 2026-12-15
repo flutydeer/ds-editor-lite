@@ -1,6 +1,8 @@
 #include "OptionPageModel.h"
 
 #include "AppOptionsDialog.h"
+#include "AppContext.h"
+#include "Automation/CoreRuntime.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "Utils/Decibellinearizer.h"
 #include "UI/Utils/NumericExpression.h"
@@ -29,23 +31,15 @@ OptionPageModel::OptionPageModel(AppOptionsDialog *host, AppOptionsGlobal::Optio
             });
 }
 
-QVariantMap OptionPageModel::choice(const QString &text, const QVariant &value) {
-    return {
-        {"text",  text },
-        {"value", value}
-    };
-}
-
-int OptionPageModel::choiceWidth(Setting::Key key, const QVariantList &entries,
+int OptionPageModel::choiceWidth(Setting::Key key, const OptionChoiceList &entries,
                                  const QFont &font) const {
     constexpr int emptyChoiceCharacters = 7;
     const QFontMetrics metrics(font);
     const bool language = key == Key::SingingLanguage;
     int widest = 0;
     for (const auto &entry : entries) {
-        const auto text = entry.toMap().value(QStringLiteral("text")).toString();
-        const int width = language ? metrics.horizontalAdvance(text)
-                                   : metrics.boundingRect(text).width();
+        const int width = language ? metrics.horizontalAdvance(entry.text)
+                                   : metrics.boundingRect(entry.text).width();
         widest = std::max(widest, width);
     }
     if (entries.isEmpty() && !language)
@@ -86,8 +80,28 @@ QStringList OptionPageModel::droppedPaths(Setting::Key, const QList<QUrl> &urls)
     return entries;
 }
 
-bool OptionPageModel::fail(const QString &message) {
+Automation::SettingsAutomationFacade *OptionPageModel::settingsFacade() {
+    if (auto *runtime = AppContext::instance<Automation::CoreRuntime>())
+        return &runtime->settings();
+    fail(AppOptionsDialog::tr("Settings are unavailable."));
+    return nullptr;
+}
+
+std::optional<OptionPageModel::SettingsEdit> OptionPageModel::readSettings() {
+    auto *facade = settingsFacade();
+    if (!facade)
+        return std::nullopt;
+    auto snapshot = facade->getSettings();
+    if (!snapshot) {
+        fail(snapshot.getError().message);
+        return std::nullopt;
+    }
+    return SettingsEdit{*facade, std::move(snapshot.get())};
+}
+
+bool OptionPageModel::fail(const QString &message, const QString &modalTitle) {
     emit valuesChanged();
-    emit writeFailed(QCoreApplication::translate("AppOptionsDialog", "Options"), message, false);
+    const auto title = modalTitle.isEmpty() ? AppOptionsDialog::tr("Options") : modalTitle;
+    emit writeFailed(title, message, !modalTitle.isEmpty());
     return false;
 }

@@ -45,6 +45,6 @@ void OKCancelDialog::fitToForm() {
 }
 
 void OKCancelDialog::refreshCommands() {
-    setCommands({{Accepted, tr("&OK"), QPlatformDialogHelper::AcceptRole, true, m_okEnabled},
-                 {Rejected, tr("&Cancel"), QPlatformDialogHelper::RejectRole, false, m_cancelEnabled}});
+    setCommands({{Accepted, tr("&OK"), DialogCommand::AcceptRole, true, m_okEnabled},
+                 {Rejected, tr("&Cancel"), DialogCommand::RejectRole, false, m_cancelEnabled}});
 }

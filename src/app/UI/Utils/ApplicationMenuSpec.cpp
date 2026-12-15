@@ -2,10 +2,10 @@
 #include "QuickIconSource.h"
 #include "QuickMenu.h"
 
-#include <lite/Support/SystemUtils.h>
+#include <lite/GUI/Theme/ThemeManager.h>
 #include <QAction>
 #include "UI/Quick/ControlStyle.h"
-#include <QGuiApplication>
+#include "UI/Quick/PopupWindowStyle.h"
 #include <QFontMetrics>
 #include <utility>
 
@@ -66,7 +66,9 @@ ApplicationMenuSpec applicationMenuSpec(QuickMenu &menu, qreal dpr, const QFont 
         const int shortcutWidth = metrics.horizontalAdvance(shortcut);
         const int lineHeight = qMax(menuMetrics.height(), metrics.height());
         const int iconHeight = action->icon().isNull() ? 0 : iconExtent;
-        const int rowHeight = action->isSeparator() ? 5 : qMax(iconHeight, lineHeight) + 10;
+        const int rowHeight = action->isSeparator()
+                                  ? ControlStyle::menuSeparatorHeight()
+                                  : ControlStyle::menuRowHeight(lineHeight, iconHeight);
         measurements.append({action, children, shortcut, rowFont, labelWidth, shortcutWidth,
                              rowHeight});
         hasIcons = hasIcons || !action->icon().isNull();
@@ -93,12 +95,8 @@ ApplicationMenuSpec applicationMenuSpec(QuickMenu &menu, qreal dpr, const QFont 
                                      qMax(minimumContentWidth, indicator + row.labelWidth + gap));
     }
     rowWidth += shortcutColumn;
-    bool nativeFrame = false;
-#ifdef Q_OS_WIN
-    nativeFrame = SystemUtils::isWindows11() &&
-                  QGuiApplication::platformName() == QStringLiteral("windows");
-#endif
-    const int edge = nativeFrame ? 6 : 7;
+    const int edge = PopupWindowStyle::menuPadding(
+        ThemeManager::instance()->semanticColor(ThemeToken::SurfacePopup));
     ApplicationMenuSpec spec{
         .width = rowWidth + 2 * edge,
         .height = height + 2 * edge,

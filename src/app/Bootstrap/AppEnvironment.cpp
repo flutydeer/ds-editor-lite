@@ -1,4 +1,5 @@
 #include "AppEnvironment.h"
+#include "StartupArguments.h"
 
 #include "Model/AppOptions/Options/GraphicsBackend.h"
 #include "Utils/ApplicationLocale.h"
@@ -43,26 +44,32 @@ namespace AppEnvironment {
         return GraphicsBackend::Automatic;
     }
 
-    static QString sceneGraphOverride() {
-        const auto device = qEnvironmentVariable("QMLSCENE_DEVICE");
-        return device.isEmpty() ? qEnvironmentVariable("QT_QUICK_BACKEND") : device;
+    GraphicsBackendOverrides
+        GraphicsBackendOverrides::fromEnvironment(std::optional<GraphicsBackend> commandLine,
+                                                  const QProcessEnvironment &environment) {
+        auto sceneGraph = environment.value(QStringLiteral("QMLSCENE_DEVICE"));
+        if (sceneGraph.isEmpty())
+            sceneGraph = environment.value(QStringLiteral("QT_QUICK_BACKEND"));
+        return {commandLine, sceneGraph,
+                !environment.value(QStringLiteral("QSG_RHI_BACKEND")).isEmpty()};
     }
 
-    bool hasGraphicsBackendEnvironment() {
-        return !sceneGraphOverride().isEmpty() || !qEnvironmentVariableIsEmpty("QSG_RHI_BACKEND");
+    GraphicsBackendOverrides GraphicsBackendOverrides::current() {
+        const auto arguments = StartupArguments::parseApplicationArguments();
+        return fromEnvironment(arguments.isValid() ? arguments.graphicsBackend : std::nullopt);
     }
 
     void configureGraphicsBackend(GraphicsBackend preference,
                                   std::optional<GraphicsBackend> commandLine) {
-        auto backend = commandLine.value_or(
-            hasGraphicsBackendEnvironment() ? GraphicsBackend::Automatic : preference);
+        const auto overrides = GraphicsBackendOverrides::fromEnvironment(commandLine);
+        auto backend = overrides.effective(preference, GraphicsBackend::Automatic);
         if (backend != GraphicsBackend::Automatic) {
             if (backend != GraphicsBackend::Software) {
                 // Forcing the default adaptation bypasses Qt's platform capability check.
                 if (!QGuiApplicationPrivate::platformIntegration()->hasCapability(
                         QPlatformIntegration::RhiBasedRendering))
                     backend = GraphicsBackend::Software;
-                else if (!sceneGraphOverride().isEmpty())
+                else if (!overrides.sceneGraph.isEmpty())
                     QQuickWindow::setSceneGraphBackend(QStringLiteral("rhi"));
             }
             QQuickWindow::setGraphicsApi(graphicsApi(backend));
@@ -72,7 +79,7 @@ namespace AppEnvironment {
         // consume a full frame when Windows coarsens the process timer resolution.
         if (!qEnvironmentVariableIsSet("QT_QPA_UPDATE_IDLE_TIME") &&
             (backend == GraphicsBackend::Software ||
-             (backend == GraphicsBackend::Automatic && sceneGraphOverride() == "software")))
+             (backend == GraphicsBackend::Automatic && overrides.sceneGraph == "software")))
             qputenv("QT_QPA_UPDATE_IDLE_TIME", "0");
 #endif
     }

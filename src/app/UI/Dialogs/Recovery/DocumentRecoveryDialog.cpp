@@ -153,8 +153,8 @@ void DocumentRecoveryDialog::onDeleteClicked() {
 }
 
 void DocumentRecoveryDialog::updateCommands() {
-    setCommands({{Recover, tr("Recover"), QPlatformDialogHelper::AcceptRole, true,
+    setCommands({{Recover, tr("Recover"), DialogCommand::AcceptRole, true,
                   m_selectedCount > 0},
-                 {Later, tr("Remind Me Later"), QPlatformDialogHelper::RejectRole},
-                 {DeleteBackups, tr("Ignore and Delete"), QPlatformDialogHelper::DestructiveRole}});
+                 {Later, tr("Remind Me Later"), DialogCommand::RejectRole},
+                 {DeleteBackups, tr("Ignore and Delete"), DialogCommand::DestructiveRole}});
 }

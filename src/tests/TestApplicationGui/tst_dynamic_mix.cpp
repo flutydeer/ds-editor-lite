@@ -391,7 +391,7 @@ void ApplicationGuiTests::dynamicSpeakerMixBypassAndStopFollowToolbarInputs() {
         if (accept)
             QVERIFY(runtime.timeline().setTempo(commandContext(), 0, changedTempo));
         const auto text =
-            accept ? ParamEditorView::tr("停止使用动态混合") : ParamEditorView::tr("取消");
+            accept ? ParamEditorView::tr("Stop Using Dynamic Mix") : ParamEditorView::tr("Cancel");
         QVERIFY(TestSupport::clickDialogButton(*dialog, text));
         QTRY_VERIFY(!dialog || !dialog->isVisible());
         if (!accept) {

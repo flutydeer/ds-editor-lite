@@ -1,7 +1,5 @@
 #include "InferencePage.h"
 
-#include "AppContext.h"
-#include "Automation/CoreRuntime.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "Modules/Inference/ExecutionProvider.h"
 #include "Modules/Inference/Utils/DmlGpuUtils.h"
@@ -10,7 +8,6 @@
 #include "UI/Dialogs/Base/RestartDialog.h"
 #include "UI/Dialogs/Options/AppOptionsDialog.h"
 #include <lite/GUI/Controls/Toast.h>
-#include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QLocale>
@@ -76,8 +73,8 @@ OptionValues InferencePage::values() const {
     };
 }
 
-OptionValues InferencePage::choices() const {
-    QVariantList providers;
+OptionChoices InferencePage::choices() const {
+    OptionChoiceList providers;
     for (const auto provider :
          {ExecutionProvider::Cpu, ExecutionProvider::DirectML, ExecutionProvider::Cuda}) {
         if (ExecutionProviderUtils::availableInBuild(provider)) {
@@ -85,7 +82,7 @@ OptionValues InferencePage::choices() const {
             providers.append(choice(name, name));
         }
     }
-    QVariantList devices;
+    OptionChoiceList devices;
     if (m_detecting || m_devices.isEmpty()) {
         devices.append(
             choice(m_detecting ? tr("Detecting...") : tr("No available GPU found"), QString()));
@@ -99,16 +96,16 @@ OptionValues InferencePage::choices() const {
             devices.append(choice(label, device.deviceId));
         }
     }
-    QVariantList sampling;
+    OptionChoiceList sampling;
     for (const int value : {1, 5, 10, 20, 50, 100})
         sampling.append(choice(QLocale().toString(value), value));
-    QVariantList capacities;
+    OptionChoiceList capacities;
     for (int value = InferenceOption::kSingerSessionCacheCapacityMin;
          value <= InferenceOption::kSingerSessionCacheCapacityMax; ++value)
         capacities.append(choice(QLocale().toString(value), value));
     capacities.append(
         choice(tr("Unlimited"), InferenceOption::kSingerSessionCacheCapacityUnlimited));
-    QVariantList timeouts;
+    OptionChoiceList timeouts;
     for (int value = InferenceOption::kSingerSessionIdleTimeoutMinSeconds;
          value <= InferenceOption::kSingerSessionIdleTimeoutMaxSeconds;
          value += InferenceOption::kSingerSessionIdleTimeoutStepSeconds)
@@ -158,13 +155,10 @@ bool InferencePage::commit(Setting::Key key, const QVariant &value) {
 }
 
 bool InferencePage::save(Setting::Key key, const QVariant &value, bool prompt) {
-    auto *runtime = AppContext::instance<Automation::CoreRuntime>();
-    if (!runtime)
-        return fail(QCoreApplication::translate("AppOptionsDialog", "Settings are unavailable."));
-    const auto snapshot = runtime->settings().getSettings();
-    if (!snapshot)
-        return fail(snapshot.getError().message);
-    auto settings = snapshot.get().inference;
+    const auto edit = readSettings();
+    if (!edit)
+        return false;
+    auto settings = edit->original.inference;
     if (key == Key::Provider)
         settings.executionProvider = value.toString();
     else if (key == Key::Gpu) {
@@ -198,12 +192,12 @@ bool InferencePage::save(Setting::Key key, const QVariant &value, bool prompt) {
         settings.singerSessionIdleTimeoutSeconds = value.toInt();
     else
         return false;
-    const auto result = runtime->settings().updateInference({}, settings);
+    const auto result = edit->facade.updateInference({}, settings);
     if (!result)
         return fail(result.getError().message);
     emit valuesChanged();
-    if (prompt && (settings.executionProvider != snapshot.get().inference.executionProvider ||
-                   settings.runVocoderOnCpu != snapshot.get().inference.runVocoderOnCpu)) {
+    if (prompt && (settings.executionProvider != edit->original.inference.executionProvider ||
+                   settings.runVocoderOnCpu != edit->original.inference.runVocoderOnCpu)) {
         RestartDialog::showPrompt(tr("The settings will take effect after restarting the "
                                      "app. Do you want to restart now?"), m_host);
     }
@@ -253,8 +247,8 @@ void InferencePage::confirmCleanCache() {
                             "used by undo history and current playback will be kept.")
                              .arg(unused),
                          m_host);
-    dialog.addButton(tr("Cancel"), 0, QPlatformDialogHelper::RejectRole);
-    dialog.addAccentButton(tr("Clean Up"), 1, QPlatformDialogHelper::AcceptRole);
+    dialog.addButton(tr("Cancel"), 0, DialogCommand::RejectRole);
+    dialog.addAccentButton(tr("Clean Up"), 1, DialogCommand::AcceptRole);
     if (dialog.exec() != 1)
         return;
     m_scanState = ScanState::Cleaning;

@@ -12,7 +12,7 @@ Basic.AbstractButton {
         : closeControl ? "\ue8bb" : !checkable ? "\ue921" : checked ? "\ue923" : "\ue922"
     readonly property string iconName: closeControl ? "close"
         : !checkable ? "minimize" : checked ? "restore" : "maximize"
-    font: ControlStyle.windowSymbolFont
+    font: QuickIcons.windowSymbolFont
     property bool closeControl: false
     readonly property color ink: Theme.controlForegroundDefault
     readonly property color hoverFill: closeControl ? Theme.windowCloseButtonHover : Theme.controlFillHover
@@ -45,7 +45,7 @@ Basic.AbstractButton {
             anchors.centerIn: parent
             width: 14
             height: 14
-            source: visible ? ControlStyle.windowIcon(button.iconName,
+            source: visible ? QuickIcons.windowIcon(button.iconName,
                 button.enabled ? Theme.iconPrimary : Theme.iconDisabled, Screen.devicePixelRatio) : ""
         }
     }

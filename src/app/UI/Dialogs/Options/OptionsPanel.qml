@@ -7,14 +7,10 @@ import QtQuick.Controls.Basic as Basic
 import "qrc:/ui" as Controls
 import "qrc:/ui/Viewport.js" as Viewport
 
-Rectangle {
+Item {
     id: root
     required property QtObject panel
     required property int sidebarWidth
-    readonly property var icons: ["settings_20_regular", "speaker_2_20_regular", "midi_20_regular",
-                                 "color_20_regular", "sparkle_20_regular", "flow_20_regular",
-                                 "code_20_regular"]
-    color: Theme.surfaceWindow
     property bool searching: false
 
     Connections {
@@ -55,45 +51,18 @@ Rectangle {
 
     Repeater {
         id: pages
-        model: root.icons.length
+        model: root.panel.pageNames.length
         delegate: Loader {
-            id: nativePage
             required property int index
             objectName: "optionsContent" + index
             readonly property QtObject presenter: root.panel.nativePages[index] || null
             x: root.sidebarWidth
             width: root.width - x
             height: root.height
-            active: presenter !== null
             visible: root.panel.currentPage === index
-            sourceComponent: index === 0 ? general : index === 1 ? audio : index === 2 ? midi : index === 4 ? inference : index === 5 ? automation : index === 6 ? developer : appearance
-            Component {
-                id: automation
-                AutomationSettings { panel: root.panel; controller: nativePage.presenter }
-            }
-            Component {
-                id: midi
-                MidiSettings { panel: root.panel; controller: nativePage.presenter }
-            }
-            Component {
-                id: audio
-                AudioSettings { panel: root.panel; controller: nativePage.presenter }
-            }
-            Component {
-                id: inference
-                InferenceSettings { panel: root.panel; controller: nativePage.presenter }
-            }
-            Component {
-                id: developer
-                DeveloperSettings { panel: root.panel; controller: nativePage.presenter }
-            }
-            Component {
-                id: general
-                GeneralSettings { panel: root.panel; controller: nativePage.presenter }
-            }
-            Component {
-                id: appearance
-                AppearanceSettings { panel: root.panel; controller: nativePage.presenter }
+            onPresenterChanged: {
+                if (presenter)
+                    setSource(root.panel.pageSource(index), {panel: root.panel, controller: presenter})
             }
         }
     }
@@ -189,7 +158,7 @@ Rectangle {
                         width: navigationScroll.availableWidth
                         Repeater {
                             id: categories
-                            model: root.icons.length
+                            model: root.panel.pageNames.length
                             delegate: Basic.ItemDelegate {
                                 id: tab
                                 required property int index
@@ -199,7 +168,7 @@ Rectangle {
                                 readonly property int iconSize: 20
                                 readonly property int outerMargin: 2
                                 readonly property int contentPadding: 4
-                                height: visible ? 2 * (outerMargin + contentPadding)
+                                height: visible ? 2 * outerMargin
                                     + ControlStyle.listItemHeight(root.panel.controlFont, iconSize) : 0
                                 focusPolicy: Qt.NoFocus
                                 hoverEnabled: true
@@ -231,7 +200,7 @@ Rectangle {
                                         anchors.verticalCenter: parent.verticalCenter
                                         width: tab.iconSize
                                         height: tab.iconSize
-                                        source: Icons.source(root.icons[tab.index],
+                                        source: Icons.source(root.panel.pageIcon(tab.index),
                                                 tab.ink,
                                                 Screen.devicePixelRatio, tab.iconSize)
                                     }

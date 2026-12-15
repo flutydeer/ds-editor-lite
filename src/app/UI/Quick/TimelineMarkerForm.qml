@@ -8,9 +8,7 @@ Item {
     id: form
     required property QtObject editor
     required property bool popup
-    property bool nativeBorder: false
-    readonly property color surface: popup ? Theme.surfacePopup : Theme.surfaceWindow
-    readonly property int margin: popup ? (nativeBorder ? 12 : 13) : 0
+    readonly property int margin: popup ? (frame.nativeFrame ? 12 : 13) : 0
     readonly property int editorHeight: editor.isTempo ? 82 : 64
     readonly property int fieldSpacing: 6
     readonly property real meterSeparatorWidth: slash.implicitWidth + 2 * fieldSpacing
@@ -45,9 +43,9 @@ Item {
     }
 
     PopupSurface {
+        id: frame
         anchors.fill: parent
-        fill: form.surface
-        nativeFrame: !form.popup || form.nativeBorder
+        visible: form.popup
     }
     ThemedLabel {
         id: heading

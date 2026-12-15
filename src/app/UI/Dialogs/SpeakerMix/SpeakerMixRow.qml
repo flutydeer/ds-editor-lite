@@ -40,7 +40,7 @@ Item {
             width: 28; height: 28
             activeFocusOnTab: true
             Accessible.role: Accessible.Button
-            Accessible.name: qsTranslate("SpeakerMixList", "Reorder") + " " + choice.displayText
+            Accessible.name: qsTranslate("SpeakerMixList", "Reorder %1").arg(choice.displayText)
             Keys.onUpPressed: row.editorForm.sources.moveSource(row.index, row.index - 1)
             Keys.onDownPressed: row.editorForm.sources.moveSource(row.index, row.index + 2)
             Ui.EditorIcon {

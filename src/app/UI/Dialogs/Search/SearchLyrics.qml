@@ -11,7 +11,7 @@ FocusScope {
     required property var controller
     readonly property font controlFont: ControlStyle.controlFont
     readonly property int rowSpacing: 6
-    readonly property int resultHeight: ControlStyle.listItemHeight(controlFont, 0) + 8
+    readonly property int resultHeight: ControlStyle.listItemHeight(controlFont, 0)
     property bool ready: false
     readonly property color ink: Theme.controlForegroundDefault
     FontMetrics { id: resultMetrics; font: root.controlFont }

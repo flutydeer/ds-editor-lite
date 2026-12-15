@@ -30,9 +30,9 @@ ProgressDialog::ProgressDialog(const bool cancellable, const bool canHide, Windo
 void ProgressDialog::updateCommands() {
     QList<Command> commands;
     if (m_canHide)
-        commands.append({Hide, tr("Hide"), QPlatformDialogHelper::AcceptRole});
+        commands.append({Hide, tr("Hide"), DialogCommand::AcceptRole});
     if (m_hasCancel)
-        commands.append({Cancel, tr("Cancel"), QPlatformDialogHelper::RejectRole, false, m_cancellable});
+        commands.append({Cancel, tr("Cancel"), DialogCommand::RejectRole, false, m_cancellable});
     setCommands(commands);
 }
 

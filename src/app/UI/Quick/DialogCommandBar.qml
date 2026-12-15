@@ -42,10 +42,10 @@ Basic.DialogButtonBox {
     padding: 12
     alignment: (macLeadingCount > 0 && macLeadingCount === count ? Qt.AlignLeft : Qt.AlignRight)
                | Qt.AlignVCenter
-    // Keep the GNOME button order across Linux desktop environments.
-    buttonLayout: Qt.platform.os === "osx" ? Basic.DialogButtonBox.MacLayout
-                : Qt.platform.os === "linux" ? Basic.DialogButtonBox.GnomeLayout
-                                           : Basic.DialogButtonBox.WinLayout
+    property int layoutPolicy: DialogCommand.NativeLayout
+    buttonLayout: layoutPolicy === DialogCommand.MacLayout ? Basic.DialogButtonBox.MacLayout
+                : layoutPolicy === DialogCommand.GnomeLayout ? Basic.DialogButtonBox.GnomeLayout
+                                                             : Basic.DialogButtonBox.WinLayout
     background: Rectangle { color: Theme.overlayScrim }
     contentWidth: buttons.implicitWidth
     contentHeight: buttons.implicitHeight
@@ -99,12 +99,9 @@ Basic.DialogButtonBox {
             required property int commandRole
             property string hint
             readonly property int position: ObjectModel.index
-            readonly property bool leadingMacRole: commandRole === Basic.DialogButtonBox.HelpRole
-                || commandRole === Basic.DialogButtonBox.ResetRole
-                || commandRole === Basic.DialogButtonBox.ApplyRole
-                || commandRole === Basic.DialogButtonBox.ActionRole
+            readonly property bool leadingMacRole: commandRole === DialogCommand.ActionRole
             readonly property bool separateDestructive: bar.buttonLayout === Basic.DialogButtonBox.MacLayout
-                && commandRole === Basic.DialogButtonBox.DestructiveRole
+                && commandRole === DialogCommand.DestructiveRole
             readonly property real beforeMargin: separateDestructive && position > 0
                 && bar.itemAt(position - 1)?.commandRole !== commandRole ? 28 : 0
             readonly property real afterMargin: separateDestructive && (position + 1 >= bar.count
@@ -113,7 +110,17 @@ Basic.DialogButtonBox {
             Layout.leftMargin: beforeMargin + (bar.macLeadingCount > 0 && position === bar.macLeadingCount
                 ? Math.max(0, bar.availableWidth - bar.naturalContentWidth) : 0)
             Layout.rightMargin: afterMargin
-            Basic.DialogButtonBox.buttonRole: commandRole
+            Basic.DialogButtonBox.buttonRole: {
+                switch (commandRole) {
+                case DialogCommand.AcceptRole: return Basic.DialogButtonBox.AcceptRole
+                case DialogCommand.RejectRole: return Basic.DialogButtonBox.RejectRole
+                case DialogCommand.DestructiveRole: return Basic.DialogButtonBox.DestructiveRole
+                case DialogCommand.ActionRole: return Basic.DialogButtonBox.ActionRole
+                case DialogCommand.YesRole: return Basic.DialogButtonBox.YesRole
+                case DialogCommand.NoRole: return Basic.DialogButtonBox.NoRole
+                default: return Basic.DialogButtonBox.InvalidRole
+                }
+            }
             outlined: false
             font: bar.controlFont
             HoverHandler { id: hintPointer; enabled: commandButton.hint.length > 0 }

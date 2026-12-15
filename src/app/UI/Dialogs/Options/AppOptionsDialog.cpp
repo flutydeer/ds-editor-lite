@@ -8,6 +8,8 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QShortcut>
+#include <iterator>
+#include <utility>
 #include "Model/AppOptions/AppOptions.h"
 
 #include <lite/GUI/Theme/ThemeManager.h>
@@ -23,17 +25,42 @@
 
 namespace {
     constexpr int sidebarWidth = 176;
+
+    struct PageDescriptor {
+        AppOptionsGlobal::Option option;
+        const char *title;
+        const char *icon;
+        const char *source;
+    };
+
+    constexpr PageDescriptor pages[] = {
+        {AppOptionsGlobal::General, QT_TRANSLATE_NOOP("AppOptionsDialog", "General"),
+         "settings_20_regular", "GeneralSettings.qml"},
+        {AppOptionsGlobal::Audio, QT_TRANSLATE_NOOP("AppOptionsDialog", "Audio"),
+         "speaker_2_20_regular", "AudioSettings.qml"},
+        {AppOptionsGlobal::Midi, QT_TRANSLATE_NOOP("AppOptionsDialog", "MIDI"),
+         "midi_20_regular", "MidiSettings.qml"},
+        {AppOptionsGlobal::Appearance, QT_TRANSLATE_NOOP("AppOptionsDialog", "Appearance"),
+         "color_20_regular", "AppearanceSettings.qml"},
+        {AppOptionsGlobal::Inference, QT_TRANSLATE_NOOP("AppOptionsDialog", "Inference"),
+         "sparkle_20_regular", "InferenceSettings.qml"},
+        {AppOptionsGlobal::Automation, QT_TRANSLATE_NOOP("AppOptionsDialog", "Automation"),
+         "flow_20_regular", "AutomationSettings.qml"},
+        {AppOptionsGlobal::DeveloperOptions,
+         QT_TRANSLATE_NOOP("AppOptionsDialog", "Developer Options"),
+         "code_20_regular", "DeveloperSettings.qml"},
+    };
 }
 
-AppOptionsDialog::AppOptionsDialog(WindowDialogs::Owner owner, InferencePage::GpuDetector gpuDetector)
-    : QuickDialogWindow(owner), m_gpuDetector(std::move(gpuDetector)) {
+AppOptionsDialog::AppOptionsDialog(WindowDialogs::Owner owner, OptionPageInputs inputs)
+    : QuickDialogWindow(owner), m_inputs(std::move(inputs)) {
     for (const auto &contract : AutomationWire::publicToolContracts()) {
         if (contract.minimumControlLevel != AutomationWire::ControlLevel::L0)
             m_automationCustomPermissionOperationIds.append(contract.operationId);
     }
     setObjectName(QStringLiteral("AppOptionsDialog"));
     setMinimumWidth(sidebarWidth + 600);
-    m_pages.resize(pageNames().size());
+    m_pages.resize(std::size(pages));
     connect(appOptions, &AppOptions::optionsChanged, this, [this](AppOptionsGlobal::Option option) {
         if (option == AppOptionsGlobal::All || option == AppOptionsGlobal::Appearance)
             emit animationScaleChanged();
@@ -58,9 +85,33 @@ QList<QObject *> AppOptionsDialog::nativePages() const {
 }
 
 QStringList AppOptionsDialog::pageNames() const {
-    return {tr("General"),          tr("Audio"),     tr("MIDI"),
-            tr("Appearance"),       tr("Inference"), tr("Automation"),
-            tr("Developer Options")};
+    QStringList names;
+    for (const auto &page : pages)
+        names.append(tr(page.title));
+    return names;
+}
+
+QString AppOptionsDialog::pageIcon(int index) const {
+    return index >= 0 && index < m_pages.size() ? QString::fromLatin1(pages[index].icon)
+                                                : QString();
+}
+
+QUrl AppOptionsDialog::pageSource(int index) const {
+    if (index < 0 || index >= m_pages.size())
+        return {};
+    return QUrl(QStringLiteral("qrc:/ui/options/") + QLatin1StringView(pages[index].source));
+}
+
+int AppOptionsDialog::pageIndex(AppOptionsGlobal::Option option) {
+    for (int i = 0; i < std::ssize(pages); ++i) {
+        if (pages[i].option == option)
+            return i;
+    }
+    return -1;
+}
+
+AppOptionsGlobal::Option AppOptionsDialog::currentOption() const {
+    return m_currentPage < 0 ? AppOptionsGlobal::All : pages[m_currentPage].option;
 }
 
 qreal AppOptionsDialog::animationScale() const {
@@ -84,9 +135,8 @@ void AppOptionsDialog::showStandaloneDialog(const AppOptionsGlobal::Option optio
 }
 
 void AppOptionsDialog::setCurrentPage(int index) {
-    if (index < 0 || index >= m_pages.size() || m_currentPage == index)
+    if (m_currentPage == index || !ensurePage(index))
         return;
-    ensurePage(index);
     m_currentPage = index;
     emit currentPageChanged();
 }
@@ -98,12 +148,12 @@ OptionPageModel *AppOptionsDialog::ensurePage(const int index) {
         return m_pages.at(index);
 
     OptionPageModel *page = nullptr;
-    switch (static_cast<AppOptionsGlobal::Option>(index + 1)) {
+    switch (pages[index].option) {
         case AppOptionsGlobal::General:
             page = new GeneralPage(this);
             break;
         case AppOptionsGlobal::Appearance:
-            page = new AppearancePage(this);
+            page = new AppearancePage(this, m_inputs.graphics);
             break;
         case AppOptionsGlobal::Audio:
             page = new AudioPage(this);
@@ -112,7 +162,7 @@ OptionPageModel *AppOptionsDialog::ensurePage(const int index) {
             page = new MidiPage(this);
             break;
         case AppOptionsGlobal::Inference:
-            page = new InferencePage(this, std::move(m_gpuDetector));
+            page = new InferencePage(this, std::move(m_inputs.gpuDetector));
             break;
         case AppOptionsGlobal::Automation: {
             auto *automationPage = new AutomationPage(this);
@@ -125,6 +175,7 @@ OptionPageModel *AppOptionsDialog::ensurePage(const int index) {
             page = new DeveloperPage(this);
             break;
         default:
+            qWarning() << "Missing settings page controller for" << pages[index].option;
             return nullptr;
     }
 
@@ -133,15 +184,19 @@ OptionPageModel *AppOptionsDialog::ensurePage(const int index) {
 }
 
 void AppOptionsDialog::selectOption(const AppOptionsGlobal::Option option) {
-    setCurrentPage(option >= 1 ? option - 1 : 0);
+    const int index =
+        pageIndex(option == AppOptionsGlobal::All ? AppOptionsGlobal::General : option);
+    if (index < 0) {
+        qWarning() << "Unknown settings page" << option;
+        return;
+    }
+    setCurrentPage(index);
 }
 
 void AppOptionsDialog::setAutomationCustomPermissionOperationIds(QStringList operationIds) {
     m_automationCustomPermissionOperationIds = std::move(operationIds);
-    const auto pageIndex = static_cast<int>(AppOptionsGlobal::Automation) - 1;
-    if (pageIndex < 0 || pageIndex >= m_pages.size())
-        return;
-    if (auto *page = qobject_cast<AutomationPage *>(m_pages.at(pageIndex)))
+    const auto index = pageIndex(AppOptionsGlobal::Automation);
+    if (auto *page = qobject_cast<AutomationPage *>(m_pages.value(index)))
         page->setCustomPermissionOperationIds(m_automationCustomPermissionOperationIds);
 }
 
@@ -224,6 +279,6 @@ void AppOptionsDialog::closeEvent(QCloseEvent *event) {
 
 void AppOptionsDialog::showEvent(QShowEvent *event) {
     if (m_currentPage < 0)
-        setCurrentPage(0);
+        selectOption(AppOptionsGlobal::General);
     QuickDialogWindow::showEvent(event);
 }

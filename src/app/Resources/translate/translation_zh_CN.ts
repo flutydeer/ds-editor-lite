@@ -843,6 +843,24 @@
     </message>
 </context>
 <context>
+    <name>AudioFilePicker</name>
+    <message>
+        <location filename="../../UI/Utils/AudioFilePicker.cpp" line="95"/>
+        <source>All Supported Files (%1)</source>
+        <translation>所有支持的文件 (%1)</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Utils/AudioFilePicker.cpp" line="97"/>
+        <source>As Raw Data (*)</source>
+        <translation>作为原始数据打开 (*)</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Utils/AudioFilePicker.cpp" line="98"/>
+        <source>All Files (*)</source>
+        <translation>所有文件 (*)</translation>
+    </message>
+</context>
+<context>
     <name>AudioPage</name>
     <message>
         <location filename="../../UI/Dialogs/Options/Pages/AudioPage.cpp" line="75"/>
@@ -2195,7 +2213,7 @@ Right drag: Erase</source>
     <message>
         <location filename="../../UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp" line="130"/>
         <source>Delete</source>
-        <translation type="unfinished">删除</translation>
+        <translation>删除</translation>
     </message>
 </context>
 <context>
@@ -4597,16 +4615,6 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
         <source>Import time signature</source>
         <translation>导入拍号</translation>
     </message>
-    <message>
-        <location filename="../../Modules/ProjectFormats/ProjectImportConfigDialog.cpp" line="34"/>
-        <source>OK</source>
-        <translation>确定</translation>
-    </message>
-    <message>
-        <location filename="../../Modules/ProjectFormats/ProjectImportConfigDialog.cpp" line="36"/>
-        <source>Cancel</source>
-        <translation>取消</translation>
-    </message>
 </context>
 <context>
     <name>MidiConfigPage</name>
@@ -5143,6 +5151,14 @@ type: %L1</source>
     </message>
 </context>
 <context>
+    <name>EditorWorkspace</name>
+    <message>
+        <location filename="../../UI/Window/EditorWorkspace.qml" line="156"/>
+        <source>Resize editor panels</source>
+        <translation>调整编辑面板大小</translation>
+    </message>
+</context>
+<context>
     <name>EditorScrollBar</name>
     <message>
         <location filename="../../UI/Quick/EditorScrollBar.qml" line="12"/>
@@ -5279,6 +5295,11 @@ type: %L1</source>
 </context>
 <context>
     <name>PackageManagerDialog</name>
+    <message>
+        <location filename="../../UI/Dialogs/PackageManager/PackageListPane.qml" line="80"/>
+        <source>Clear</source>
+        <translation>清空</translation>
+    </message>
     <message>
         <location filename="../../UI/Dialogs/PackageManager/PackageManagerDialog.cpp" line="60"/>
         <location filename="../../UI/Dialogs/PackageManager/PackageManagerDialog.cpp" line="217"/>
@@ -5461,12 +5482,12 @@ type: %L1</source>
     </message>
     <message>
         <location filename="../../UI/Views/ClipEditor/ParamEditor/ParamEditorView.cpp" line="377"/>
-        <source>停止使用动态混合</source>
+        <source>Stop Using Dynamic Mix</source>
         <translation>停止使用动态混合</translation>
     </message>
     <message>
         <location filename="../../UI/Views/ClipEditor/ParamEditor/ParamEditorView.cpp" line="379"/>
-        <source>取消</source>
+        <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
@@ -6015,12 +6036,12 @@ type: %L1</source>
 <context>
     <name>ProjectImportConfigDialog</name>
     <message>
-        <location filename="../../Modules/ProjectFormats/ProjectImportConfigDialog.cpp" line="35"/>
+        <location filename="../../Modules/ProjectFormats/ProjectImportConfigDialog.cpp" line="22"/>
         <source>OK</source>
         <translation>确定</translation>
     </message>
     <message>
-        <location filename="../../Modules/ProjectFormats/ProjectImportConfigDialog.cpp" line="37"/>
+        <location filename="../../Modules/ProjectFormats/ProjectImportConfigDialog.cpp" line="23"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
@@ -6566,6 +6587,17 @@ Only continue if you have confirmed that no work needs to be saved.</source>
 <context>
     <name>SpeakerMixDialog</name>
     <message>
+        <location filename="../../UI/Dialogs/SpeakerMix/SpeakerMixDialog.cpp" line="18"/>
+        <location filename="../../UI/Dialogs/SpeakerMix/SpeakerMixDialog.cpp" line="19"/>
+        <source>Speaker Mix</source>
+        <translation>声线混合</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/SpeakerMix/SpeakerMixForm.qml" line="54"/>
+        <source>Preset</source>
+        <translation>预设</translation>
+    </message>
+    <message>
         <location filename="../../UI/Dialogs/SpeakerMix/SpeakerMixDialog.cpp" line="52"/>
         <source>All</source>
         <translation>全部</translation>
@@ -6643,6 +6675,11 @@ All current mix settings will be lost.</source>
 </context>
 <context>
     <name>SpeakerMixList</name>
+    <message>
+        <location filename="../../UI/Dialogs/SpeakerMix/SpeakerMixRow.qml" line="43"/>
+        <source>Reorder %1</source>
+        <translation>重新排列 %1</translation>
+    </message>
     <message>
         <location filename="../../UI/Dialogs/SpeakerMix/SpeakerMixList.cpp" line="230"/>
         <source>Speaker: </source>
@@ -7025,6 +7062,22 @@ All current mix settings will be lost.</source>
         <location filename="../../UI/Views/TrackEditor/TrackListHeaderView.cpp" line="104"/>
         <source>Time Signature Track</source>
         <translation>拍号轨</translation>
+    </message>
+</context>
+<context>
+    <name>TrackListModel</name>
+    <message>
+        <location filename="../../UI/Views/TrackEditor/TrackListModel.cpp" line="207"/>
+        <source>Track name</source>
+        <translation>轨道名称</translation>
+    </message>
+</context>
+<context>
+    <name>TrackSidebar</name>
+    <message>
+        <location filename="../../UI/Views/TrackEditor/TrackSidebarMenus.qml" line="127"/>
+        <source>Track color %1</source>
+        <translation>轨道颜色 %1</translation>
     </message>
 </context>
 <context>

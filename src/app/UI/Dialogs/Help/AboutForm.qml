@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 
@@ -125,7 +126,7 @@ FocusScope {
         anchors.right: parent.right
         anchors.bottom: parent.bottom
         controlFont: form.controlFont
-        definitions: [{ id: 0, text: form.okText, role: Basic.DialogButtonBox.AcceptRole }]
+        definitions: [{ id: 0, text: form.okText, role: DialogCommand.AcceptRole }]
         onChosen: form.Window.window.close()
     }
 }

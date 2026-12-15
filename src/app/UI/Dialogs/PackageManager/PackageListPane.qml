@@ -77,7 +77,7 @@ FocusScope {
             visible: search.text.length > 0
             focusPolicy: Qt.NoFocus
             outlined: false
-            Accessible.name: qsTranslate("QLineEdit", "Clear")
+            Accessible.name: qsTranslate("PackageManagerDialog", "Clear")
             contentItem: Ui.EditorIcon {
                 glyph: "dismiss_16_regular"
                 tint: Theme.textSecondary

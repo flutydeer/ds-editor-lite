@@ -26,7 +26,6 @@ class ProjectPopupWindow final : public EditorPopupWindow {
     Q_PROPERTY(QList<RecentProject> recentProjects MEMBER m_recentProjects NOTIFY recentProjectsChanged)
     Q_PROPERTY(QFont controlFont READ controlFont NOTIFY appearanceChanged)
     Q_PROPERTY(QFont currentProjectFont READ currentProjectFont NOTIFY appearanceChanged)
-    Q_PROPERTY(bool nativePopupFrame READ nativePopupFrame NOTIFY appearanceChanged)
 
 public:
     explicit ProjectPopupWindow(TitleBarComboBox &selector);
@@ -57,7 +56,6 @@ protected:
 private:
     QFont controlFont() const;
     QFont currentProjectFont() const;
-    bool nativePopupFrame() const;
     bool isCurrentPath(const QString &path) const;
     void refreshRecentProjects();
     void syncGeometry();

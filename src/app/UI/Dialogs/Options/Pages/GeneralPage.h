@@ -8,7 +8,7 @@ class GeneralPage final : public OptionPageModel {
 public:
     explicit GeneralPage(AppOptionsDialog *host);
     OptionValues values() const override;
-    OptionValues choices() const override;
+    OptionChoices choices() const override;
     bool commit(Setting::Key key, const QVariant &value) override;
     void browse(Setting::Key key) override;
     QStringList droppedPaths(Setting::Key key, const QList<QUrl> &urls) const override;

@@ -15,7 +15,7 @@ Controls.ChoiceControl {
     objectName: setting.name
     textRole: "text"
     valueRole: "value"
-    readonly property var entries: form.settingChoices.get(setting.key) || []
+    readonly property var entries: form.settingChoices.get(setting.key)
     readonly property var selectedValue: settingValueAt(currentIndex)
     function settingValueAt(index: int): var {
         return index >= 0 && index < entries.length ? entries[index].value : null

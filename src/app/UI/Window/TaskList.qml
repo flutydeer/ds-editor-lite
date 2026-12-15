@@ -4,7 +4,7 @@ import DsEditor.Controls
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 
-Item {
+ScreenRoot {
     id: surface
     required property QtObject appearance
     required property QtObject taskModel

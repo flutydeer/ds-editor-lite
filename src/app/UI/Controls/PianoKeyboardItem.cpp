@@ -4,7 +4,6 @@
 #include <QHoverEvent>
 #include <QMouseEvent>
 #include <QPainter>
-#include <QQuickWindow>
 #include <QTouchEvent>
 #include <QWheelEvent>
 
@@ -115,15 +114,7 @@ QColor PianoKeyboardItem::overlayColor(int alpha) const {
 }
 
 void PianoKeyboardItem::paint(QPainter *painter) {
-    // The texture dimensions round to whole pixels independently on each axis.
-    // Keep key edges and font hinting at the screen's uniform device scale.
-    if (window() && textureSize().isEmpty()) {
-        const auto dpr = window()->effectiveDevicePixelRatio();
-        const auto transform = painter->deviceTransform();
-        if (!qFuzzyCompare(float(dpr), float(transform.m11())) ||
-            !qFuzzyCompare(float(dpr), float(transform.m22())))
-            painter->scale(dpr / transform.m11(), dpr / transform.m22());
-    }
+    useScreenScale(*painter);
     painter->setFont(m_keyboardFont);
     painter->setRenderHint(QPainter::Antialiasing);
     paintKeyboard(*painter);

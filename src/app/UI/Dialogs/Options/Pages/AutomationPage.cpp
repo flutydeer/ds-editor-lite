@@ -3,6 +3,7 @@
 #include "Automation/Mcp/McpClientConfiguration.h"
 #include "Automation/EditorAutomationRuntimeStatus.h"
 #include "Model/AppOptions/AppOptions.h"
+#include "UI/Dialogs/Options/AppOptionsDialog.h"
 #include <lite/AutomationWire/PublicToolContract.h>
 #include <lite/AutomationWire/OpenRpc.h>
 #include <lite/ProductMetadata.h>
@@ -237,13 +238,13 @@ OptionValues AutomationPage::values() const {
     return result;
 }
 
-OptionValues AutomationPage::choices() const {
+OptionChoices AutomationPage::choices() const {
     using Level = AutomationOption::ControlLevel;
     return {
-        {Key::Level, QVariantList{choice(tr("L1 - Basic Editing"), int(Level::L1)),
-                               choice(tr("L2 - Complete Creation"), int(Level::L2)),
-                               choice(tr("L3 - Advanced Control"), int(Level::L3)),
-                               choice(tr("Custom"), int(Level::Custom))}}
+        {Key::Level, OptionChoiceList{choice(tr("L1 - Basic Editing"), int(Level::L1)),
+                                      choice(tr("L2 - Complete Creation"), int(Level::L2)),
+                                      choice(tr("L3 - Advanced Control"), int(Level::L3)),
+                                      choice(tr("Custom"), int(Level::Custom))}}
     };
 }
 
@@ -268,7 +269,7 @@ bool AutomationPage::persist(const AutomationOption &next) {
         return true;
     }
     *stored = previous;
-    return fail(QCoreApplication::translate("AppOptionsDialog", "Could not save settings."));
+    return fail(AppOptionsDialog::tr("Could not save settings."));
 }
 
 bool AutomationPage::commit(Setting::Key key, const QVariant &value) {

@@ -3,6 +3,14 @@
 
 #include <QEvent>
 #include <QGuiApplication>
+#include <lite/Tasking/TaskGlobal.h>
+#include <qqml.h>
+
+static void registerTaskStatus() {
+    qmlRegisterUncreatableMetaObject(TaskGlobal::staticMetaObject, "DsEditor.Controls", 1, 0,
+                                     "TaskStatus", "Task status values");
+}
+Q_COREAPP_STARTUP_FUNCTION(registerTaskStatus)
 
 TaskAppearance::TaskAppearance(QObject &surface) : QObject(&surface) {
     registerScreenControls();

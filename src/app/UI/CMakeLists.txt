@@ -9,8 +9,10 @@ add_library(EditorGuiCore STATIC
     Quick/FocusTapObserver.cpp
     Quick/PixelAlignment.cpp
     Quick/ControlStyle.cpp
+    Quick/PopupWindowStyle.cpp
     Quick/TextContextTarget.cpp
     Utils/EditorQmlEngine.cpp
+    Utils/QuickIconSource.cpp
     Utils/QuickMenu.cpp
     Utils/WaveformMesh.cpp
     Utils/WaveformRenderUtils.cpp
@@ -72,8 +74,10 @@ qt6_wrap_cpp(EditorGuiCore
     Quick/FocusTapObserver.h
     Quick/PixelAlignment.h
     Quick/ControlStyle.h
+    Quick/PopupWindowStyle.h
     Quick/TextContextTarget.h
     Utils/EditorQmlEngine.h
+    Utils/QuickIconSource.h
     Utils/QuickMenu.h
     Views/Common/EdgeAutoScroller.h
     Views/Common/EditorScrollBars.h

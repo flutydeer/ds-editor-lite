@@ -1,6 +1,7 @@
 #pragma once
 
 #include "ParamEditorEditMode.h"
+#include "Model/Utils/ParamUtils.h"
 #include "UI/Quick/PopupWindowStyle.h"
 
 #include <QFont>
@@ -27,15 +28,16 @@ public:
 class ParamEditorToolBarView final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QFont controlFont MEMBER m_font NOTIFY metricsChanged)
-    Q_PROPERTY(QStringList foregroundNames MEMBER m_foregroundNames NOTIFY metricsChanged)
-    Q_PROPERTY(QStringList backgroundNames MEMBER m_backgroundNames NOTIFY metricsChanged)
+    Q_PROPERTY(
+        QList<ParameterLabel> foregroundChoices MEMBER m_foregroundChoices NOTIFY metricsChanged)
+    Q_PROPERTY(
+        QList<ParameterLabel> backgroundChoices MEMBER m_backgroundChoices NOTIFY metricsChanged)
     Q_PROPERTY(int foregroundWidth MEMBER m_foregroundWidth NOTIFY metricsChanged)
     Q_PROPERTY(int backgroundWidth MEMBER m_backgroundWidth NOTIFY metricsChanged)
     Q_PROPERTY(ChoiceMetrics choiceMetrics MEMBER m_choiceMetrics NOTIFY metricsChanged)
     Q_PROPERTY(int optionTextTop MEMBER m_optionTextTop NOTIFY metricsChanged)
-    Q_PROPERTY(bool systemPopupBorder READ systemPopupBorder CONSTANT)
-    Q_PROPERTY(int foregroundIndex READ foregroundIndex NOTIFY selectionChanged)
-    Q_PROPERTY(int backgroundIndex READ backgroundIndex NOTIFY selectionChanged)
+    Q_PROPERTY(int foreground READ foreground NOTIFY selectionChanged)
+    Q_PROPERTY(int background READ background NOTIFY selectionChanged)
     Q_PROPERTY(int currentMode READ currentMode NOTIFY selectionChanged)
     Q_PROPERTY(QList<int> availableModes READ availableModes NOTIFY selectionChanged)
     Q_PROPERTY(bool mixMode READ mixMode NOTIFY selectionChanged)
@@ -71,15 +73,20 @@ public:
 
 public slots:
     bool swapParameters();
-    void chooseForeground(int index);
-    void chooseBackground(int index);
+
+    void chooseForeground(const ParameterLabel &entry) {
+        setForeground(entry.name);
+    }
+
+    void chooseBackground(const ParameterLabel &entry) {
+        setBackground(entry.name);
+    }
     void chooseEditMode(int mode);
     void bindPopupWindow(QQuickItem *content);
     void openSelectorPopup(QQuickItem *selector);
     void showHint(const QString &text, QQuickItem *source);
 
 signals:
-    void popupStyleChanged();
     void metricsChanged();
     void selectionChanged();
     void speakersChanged();
@@ -99,9 +106,6 @@ private slots:
 private:
     bool eventFilter(QObject *watched, QEvent *event) override;
     [[nodiscard]] QWindow *popupOwner() const;
-    bool systemPopupBorder() const;
-    int foregroundIndex() const { return int(m_foreground) - int(ParamInfo::Expressiveness); }
-    int backgroundIndex() const { return m_background == ParamInfo::Unknown ? 0 : int(m_background); }
     int currentMode() const { return int(m_mode); }
     bool mixMode() const { return m_foreground == ParamInfo::SpeakerMix; }
     bool hasDynamic() const;
@@ -109,11 +113,10 @@ private:
     QList<int> availableModes() const;
     void refreshSelection();
     void updateMetrics();
-    void updateTheme();
 
     QFont m_font;
-    QStringList m_foregroundNames;
-    QStringList m_backgroundNames;
+    QList<ParameterLabel> m_foregroundChoices;
+    QList<ParameterLabel> m_backgroundChoices;
     int m_foregroundWidth = 0;
     int m_backgroundWidth = 0;
     ChoiceMetrics m_choiceMetrics;

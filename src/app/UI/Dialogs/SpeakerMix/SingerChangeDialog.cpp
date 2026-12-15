@@ -23,11 +23,11 @@ SingerChangeDialog::SingerChangeDialog(const LanguageCompatibility::RepairImpact
     }
 
     setProjectModal();
-    addButton(tr("Cancel"), Cancel, QPlatformDialogHelper::RejectRole);
+    addButton(tr("Cancel"), Cancel, DialogCommand::RejectRole);
     if (clip)
-        addButton(tr("Keep Languages"), Keep, QPlatformDialogHelper::AcceptRole);
+        addButton(tr("Keep Languages"), Keep, DialogCommand::AcceptRole);
     else
-        addAccentButton(tr("Continue"), Keep, QPlatformDialogHelper::AcceptRole);
+        addAccentButton(tr("Continue"), Keep, DialogCommand::AcceptRole);
     const auto fallback = clip ? LanguageCompatibility::fallbackLanguage(singer) : QString{};
     if (!fallback.isEmpty()) {
         const auto language = LanguageDisplayUtils::displayName(fallback);
@@ -37,7 +37,7 @@ SingerChangeDialog::SingerChangeDialog(const LanguageCompatibility::RepairImpact
         }
         lines.append(tr("Repairing redeclares the affected notes as %1 so they can be sung again.")
                          .arg(language));
-        addAccentButton(tr("Repair to %1").arg(language), Repair, QPlatformDialogHelper::AcceptRole);
+        addAccentButton(tr("Repair to %1").arg(language), Repair, DialogCommand::AcceptRole);
     }
     setMessage(lines.join(u'\n'));
     connect(this, &QuickDialogWindow::closed, this, &QObject::deleteLater);

@@ -2,10 +2,10 @@
 
 #include <lite/GUI/Theme/ThemeManager.h>
 
+#include <QCursor>
 #include <QFontMetricsF>
 #include <QGuiApplication>
 #include <QHoverEvent>
-#include <QQuickWindow>
 #include <qqml.h>
 #include <QLinearGradient>
 #include <QMouseEvent>
@@ -374,11 +374,7 @@ QPolygonF EnvelopeCurveView::curvePoints() const {
 
 void EnvelopeCurveView::paint(QPainter *target) {
     QPainter &painter = *target;
-    if (window()) {
-        const auto dpr = qreal(float(window()->effectiveDevicePixelRatio()));
-        const auto transform = painter.deviceTransform();
-        painter.scale(dpr / transform.m11(), dpr / transform.m22());
-    }
+    useScreenScale(painter);
     painter.setFont(QGuiApplication::font());
     painter.setRenderHint(QPainter::Antialiasing);
 

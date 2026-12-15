@@ -26,7 +26,7 @@ public:
     void setDescription(const QString &description);
     QString description() const { return m_summary.description; }
     void setFormMargins(const QMargins &margins);
-    Q_INVOKABLE void attachForm(QQuickItem *pane, int buttonLayout);
+    Q_INVOKABLE void attachForm(QQuickItem *pane);
     Q_INVOKABLE void updateChrome(int footerHeight);
     Q_INVOKABLE void setContentMinimum(qreal width, qreal height);
     QSize contentMinimum() const { return m_contentMinimum; }
@@ -56,7 +56,6 @@ signals:
 
 protected:
     void resizeToFormHint();
-    int commandLayout() const { return m_commandLayout; }
     void showEvent(QShowEvent *event) override;
     void closeEvent(QCloseEvent *event) override;
     bool event(QEvent *event) override;
@@ -70,7 +69,6 @@ private:
     void finish(int result);
 
     QQuickItem *m_formPane = nullptr;
-    int m_commandLayout = 0;
     int m_footerHeight = 0;
     QSize m_contentMinimum{0, 0};
     QQuickItem *m_form = nullptr;

@@ -10,7 +10,7 @@ class DeveloperPage final : public OptionPageModel {
 public:
     explicit DeveloperPage(AppOptionsDialog *host);
     OptionValues values() const override;
-    OptionValues choices() const override;
+    OptionChoices choices() const override;
     bool commit(Setting::Key key, const QVariant &value) override;
     Q_INVOKABLE void trigger(Setting::Key key);
 

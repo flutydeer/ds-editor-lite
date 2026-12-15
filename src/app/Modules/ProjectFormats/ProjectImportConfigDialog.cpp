@@ -2,7 +2,6 @@
 
 #include "Modules/ProjectConverters/MidiConfigPage.h"
 
-#include <QCoreApplication>
 #include <QQuickItem>
 #include <QtMath>
 
@@ -20,14 +19,8 @@ ProjectImportConfigDialog::ProjectImportConfigDialog(Variant variant, WindowDial
     setFormMargins(formMargins);
     setMinimumWidth(320);
 
-    const auto ok = variant == Variant::BatchMidi
-                        ? QCoreApplication::translate("MidiBatchImportDialog", "OK")
-                        : tr("OK");
-    const auto cancel = variant == Variant::BatchMidi
-                            ? QCoreApplication::translate("MidiBatchImportDialog", "Cancel")
-                            : tr("Cancel");
-    setCommands({{Accepted, ok, QPlatformDialogHelper::AcceptRole, true},
-                 {Rejected, cancel, QPlatformDialogHelper::RejectRole}});
+    setCommands({{Accepted, tr("OK"), DialogCommand::AcceptRole, true},
+                 {Rejected, tr("Cancel"), DialogCommand::RejectRole}});
     connect(this, &QuickFormDialog::commandTriggered, this, [this](int command) {
         if (command == Accepted)
             accept();
@@ -53,9 +46,10 @@ void ProjectImportConfigDialog::setPage(ProjectImportConfigPage *page, const QSi
         return;
     page->setParent(this);
     setFormSource(QUrl(QStringLiteral("qrc:/ui/ProjectImportForm.qml")),
-                               {{"dialog", QVariant::fromValue(this)}, {"controller", QVariant::fromValue(page)},
-                                {"midi", qobject_cast<MidiConfigPage *>(page) != nullptr},
-                                {"batch", m_variant == Variant::BatchMidi}});
+                  {{"dialog", QVariant::fromValue(this)},
+                   {"controller", QVariant::fromValue(page)},
+                   {"midi", qobject_cast<MidiConfigPage *>(page) != nullptr},
+                   {"batch", m_variant == Variant::BatchMidi}});
     const auto [formWidth, formHeight] = contentMinimum();
     const int sideMargins = formMargins.left() + formMargins.right();
     const int chrome = chromeHeight();

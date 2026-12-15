@@ -4,10 +4,8 @@
 #include "Controller/DocumentWorkflow/DocumentWorkflowController.h"
 #include "Controller/DocumentWorkflow/DocumentWorkflowPathUtils.h"
 #include <lite/GUI/Theme/ThemeManager.h>
-#include <lite/GUI/Utils/WindowFrameUtils.h>
 #include <lite/GUI/Utils/WindowDialogs.h>
 #include <lite/Support/ObjectContext.h>
-#include <lite/Support/SystemUtils.h>
 
 #include <QMCore/qmsystem.h>
 #include <QFileInfo>
@@ -19,19 +17,6 @@
 #include <algorithm>
 
 namespace {
-    QColor popupColor() {
-        return ThemeManager::instance()->semanticColor(ThemeToken::SurfacePopup);
-    }
-
-    void makeOpaque(QQuickWindow &window) {
-        window.setColor(popupColor());
-        if (window.handle())
-            return;
-        auto format = window.format();
-        format.setAlphaBufferSize(0);
-        window.setFormat(format);
-    }
-
     bool belongsTo(const QWindow *window, const QWindow *owner) {
         for (; window; window = window->transientParent()) {
             if (window == owner)
@@ -53,14 +38,8 @@ ProjectPopupWindow::ProjectPopupWindow(TitleBarComboBox &selector)
         connect(m_workflow, &DocumentWorkflowController::documentIdentityChanged,
                 this, &ProjectPopupWindow::refreshRecentProjects);
     }
-    if (nativePopupFrame())
-        makeOpaque(*this);
-    else
-        setColor(popupColor());
-    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] {
-        setColor(popupColor());
-        emit appearanceChanged();
-    });
+    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
+            &ProjectPopupWindow::appearanceChanged);
     connect(&selector, &TitleBarComboBox::fontChanged, this, &ProjectPopupWindow::appearanceChanged);
     setInitialProperties({{"controller", QVariant::fromValue(static_cast<QObject *>(this))}});
     setSource(QUrl(QStringLiteral("qrc:/ui/ProjectPopup.qml")));
@@ -80,15 +59,6 @@ QFont ProjectPopupWindow::currentProjectFont() const {
     auto font = controlFont();
     font.setBold(true);
     return font;
-}
-
-bool ProjectPopupWindow::nativePopupFrame() const {
-#ifdef Q_OS_WIN
-    return QGuiApplication::platformName() == QStringLiteral("windows") &&
-           SystemUtils::isWindows11() && popupColor().alpha() == 255;
-#else
-    return false;
-#endif
 }
 
 bool ProjectPopupWindow::isCurrentPath(const QString &path) const {
@@ -124,8 +94,6 @@ void ProjectPopupWindow::showAt(QQuickItem &anchor, bool keyboard) {
     syncGeometry();
     show();
     raise();
-    if (nativePopupFrame())
-        WindowFrameUtils::applyPopupEffects(*this);
     emit focusRequested(keyboard);
 }
 

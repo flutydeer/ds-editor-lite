@@ -18,7 +18,7 @@ ListView {
     activeFocusOnTab: enabled
     boundsBehavior: Flickable.StopAtBounds
     property int selectionAnchor: -1
-    readonly property int rowHeight: ControlStyle.listItemHeight(form.controlFont, 0) + 8
+    readonly property int rowHeight: ControlStyle.listItemHeight(form.controlFont, 0)
     function selectRow(row, modifiers, checkbox) {
         if (!enabled || row < 0 || row >= count) return
         const selected = form.editor.mix.selectedTracks

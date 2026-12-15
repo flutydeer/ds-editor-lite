@@ -58,7 +58,9 @@ namespace ParameterInputs {
     template <class Panel>
     inline void choose(Panel &panel, QQuickItem &combo, const QString &name,
                        ChoiceInput input = ChoiceInput::Keyboard) {
-        const int index = combo.property("model").toStringList().indexOf(name);
+        int index = -1;
+        QVERIFY(QMetaObject::invokeMethod(&combo, "find", Q_RETURN_ARG(int, index),
+                                          Q_ARG(QString, name)));
         QVERIFY(index >= 0);
         auto *popup = combo.property("popup").value<QObject *>();
         QVERIFY(popup);

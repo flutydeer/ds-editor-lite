@@ -31,7 +31,7 @@ ThemedMenu {
         property bool offered: true
         visible: offered
         height: offered ? implicitHeight : 0
-        text: label.replace(/&([^&])/g, "$1")
+        text: ControlStyle.mnemonicText(label)
         menuFont: menu.font
         implicitWidth: offered ? Math.max(114, actionLabel.implicitWidth + 44
                                           + (shortcutText ? shortcut.implicitWidth + 24 : 0)) : 0
@@ -42,6 +42,7 @@ ThemedMenu {
                 anchors.left: parent.left
                 anchors.verticalCenter: parent.verticalCenter
                 text: entry.text
+                textFormat: Text.PlainText
                 font: entry.font
                 color: entry.ink
             }
@@ -60,15 +61,12 @@ ThemedMenu {
             function onTriggered() { menu.commandSelected = true }
         }
     }
-    component Divider: Basic.MenuSeparator {
+    component Divider: MenuDivider {
         property bool offered: true
         visible: offered
         height: offered ? implicitHeight : 0
-        topPadding: 3
-        bottomPadding: 3
-        leftPadding: 6
-        rightPadding: 6
-        contentItem: Rectangle { implicitHeight: 1; color: Theme.borderSubtle }
+        verticalPadding: 3
+        horizontalPadding: 6
     }
     Entry {
         label: qsTranslate("QLineEdit", "&Undo")

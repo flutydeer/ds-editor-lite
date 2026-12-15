@@ -3,6 +3,7 @@ import QtQuick
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import DsEditor.Canvas
+import DsEditor.Controls
 
 EditorScrollBarItem {
     id: bar
@@ -18,13 +19,6 @@ EditorScrollBarItem {
         radius: bar.handleRadius
         color: bar.handleTint
     }
-    Connections {
-        target: Theme
-        function onChanged() {
-            if (bar.activeMenu?.opened)
-                bar.styleMenuWindow(bar.activeMenu.contentItem)
-        }
-    }
     onMenuRequested: (position) => {
         if (activeMenu && activeMenu.visible)
             return
@@ -37,7 +31,7 @@ EditorScrollBarItem {
     component Entry: Basic.MenuItem {
         id: entry
         implicitWidth: Math.max(96, contentItem.implicitWidth) + leftPadding + rightPadding
-        implicitHeight: bar.menuTextHeight(font) + 10
+        implicitHeight: ControlStyle.menuRowHeight(font, 0)
         topPadding: 0
         bottomPadding: 0
         leftPadding: 12
@@ -52,21 +46,12 @@ EditorScrollBarItem {
             fill: entry.highlighted ? Theme.controlFillHover : "transparent"
         }
     }
-    component Divider: Basic.MenuSeparator {
-        leftPadding: 34
-        rightPadding: 0
-        topPadding: 2
-        bottomPadding: 2
-        contentItem: Rectangle {
-            implicitHeight: 1
-            color: Theme.controlFillDisabled
-        }
-    }
     Component {
         id: menuComponent
         Basic.Menu {
+            id: menu
             focus: true
-            padding: bar.nativeMenuFrame ? 6 : 7
+            padding: PopupWindowStyle.menuPadding(Theme.surfacePopup)
             spacing: 0
             popupType: Basic.Popup.Window
             implicitWidth: {
@@ -78,13 +63,16 @@ EditorScrollBarItem {
                 }
                 return widest + leftPadding + rightPadding
             }
-            onOpened: bar.styleMenuWindow(contentItem)
-            background: PopupSurface { nativeFrame: bar.nativeMenuFrame }
+            background: PopupSurface {
+                popup: menu
+                profile: PopupWindowStyle.ScrollMenu
+                fallbackRadius: 0
+            }
             Entry {
                 text: qsTranslate("OverlayScrollBar", "Scroll here")
                 onTriggered: bar.scrollToPointer()
             }
-            Divider {}
+            MenuDivider { indented: true }
             Entry {
                 text: bar.horizontal ? qsTranslate("OverlayScrollBar", "Left edge")
                                      : qsTranslate("OverlayScrollBar", "Top")
@@ -95,7 +83,7 @@ EditorScrollBarItem {
                                      : qsTranslate("OverlayScrollBar", "Bottom")
                 onTriggered: bar.value = bar.maximumValue
             }
-            Divider {}
+            MenuDivider { indented: true }
             Entry {
                 text: bar.horizontal ? qsTranslate("OverlayScrollBar", "Page left")
                                      : qsTranslate("OverlayScrollBar", "Page up")
@@ -106,7 +94,7 @@ EditorScrollBarItem {
                                      : qsTranslate("OverlayScrollBar", "Page down")
                 onTriggered: bar.moveByPage(1)
             }
-            Divider {}
+            MenuDivider { indented: true }
             Entry {
                 text: bar.horizontal ? qsTranslate("OverlayScrollBar", "Scroll left")
                                      : qsTranslate("OverlayScrollBar", "Scroll up")

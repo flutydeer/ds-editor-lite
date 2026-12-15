@@ -36,19 +36,7 @@
 #include <utility>
 
 namespace {
-    qreal screenScale(const QQuickWindow *window) {
-        const qreal dpr = window ? window->effectiveDevicePixelRatio() : 1;
-        const int integral = qRound(dpr);
-        // A scale override can leave rounding noise at a whole-number DPR. Qt's
-        // rasterizer selects different dash and glyph coverage for a scaled pen.
-        return qFuzzyCompare(float(dpr), float(integral)) ? integral : dpr;
-    }
-
-    void useScreenScale(QPainter &painter, qreal dpr) {
-        const auto transform = painter.deviceTransform();
-        if (!qFuzzyCompare(float(transform.m11()), float(dpr)) ||
-            !qFuzzyCompare(float(transform.m22()), float(dpr)))
-            painter.scale(dpr / transform.m11(), dpr / transform.m22());
+    void configureLayer(QPainter &painter) {
         painter.setRenderHint(QPainter::Antialiasing);
         painter.setRenderHint(QPainter::SmoothPixmapTransform, false);
     }
@@ -152,7 +140,7 @@ void PhonemeItem::refreshContents() {
 }
 
 void PhonemeItem::updatePlayhead() {
-    const qreal dpr = screenScale(window());
+    const qreal dpr = screenScale();
     m_playhead->setVisible(canEdit());
     m_playhead->place(tickToX(m_position) * dpr, size(), dpr, m_positionLineColor);
 }
@@ -241,7 +229,7 @@ void PhonemeItem::onTimelineChanged() {
 void PhonemeItem::updatePolish() {
     PixelAlignedPaintedItem::updatePolish();
     const SingletonRegistry::Scope scope(m_document);
-    m_dpr = screenScale(window());
+    m_dpr = screenScale();
     m_noteBoundaries.clear();
     m_phonemeBoundaries.clear();
     m_waveforms.clear();
@@ -300,7 +288,8 @@ void PhonemeItem::paintNoteLayer(QPainter *painter) const {
 }
 
 void PhonemeItem::paint(QPainter *painter) {
-    useScreenScale(*painter, m_dpr);
+    useScreenScale(*painter);
+    configureLayer(*painter);
     if (!m_hint.isEmpty()) {
         painter->setFont(m_font);
         painter->setPen(m_hintTextColor);
@@ -322,7 +311,7 @@ void PhonemeItem::paint(QPainter *painter) {
         layer.setDevicePixelRatio(m_dpr);
         layer.fill(fillColor());
         QPainter raster(&layer);
-        useScreenScale(raster, m_dpr);
+        configureLayer(raster);
         paintNoteLayer(&raster);
         raster.end();
         painter->setCompositionMode(QPainter::CompositionMode_Source);

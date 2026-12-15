@@ -131,7 +131,7 @@ void PackageManagerDialog::verifyPackage() {
     const auto validation = runtime->packages().validatePackage(path);
     auto *dialog = new MessageDialog(tr("Verify Package"), {}, this);
     dialog->setProjectModal();
-    dialog->addButton(tr("OK"), QPlatformDialogHelper::Ok, QPlatformDialogHelper::AcceptRole);
+    dialog->addButton(tr("OK"), DialogCommand::Ok, DialogCommand::AcceptRole);
     if (!validation) {
         dialog->setStatusIcon(MessageDialog::StatusIcon::Critical);
         dialog->setMessage(validation.getError().message);

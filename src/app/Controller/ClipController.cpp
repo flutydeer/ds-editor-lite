@@ -432,8 +432,8 @@ void ClipController::onResetPhonemeOffsets(WindowDialogs::Owner parent) const {
                                  .arg(QString::number(spilloverCount), spilloverNames.join('\n')),
                              parent);
         dialog.setProjectModal();
-        dialog.addAccentButton(tr("Reset"), resetButtonId, QPlatformDialogHelper::AcceptRole);
-        dialog.addButton(tr("Cancel"), cancelButtonId, QPlatformDialogHelper::RejectRole);
+        dialog.addAccentButton(tr("Reset"), resetButtonId, DialogCommand::AcceptRole);
+        dialog.addButton(tr("Cancel"), cancelButtonId, DialogCommand::RejectRole);
         if (dialog.exec() != resetButtonId)
             return;
     }

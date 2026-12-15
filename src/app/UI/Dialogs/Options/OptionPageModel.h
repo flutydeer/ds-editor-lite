@@ -1,12 +1,16 @@
 #pragma once
 
+#include "Automation/SettingsAutomationFacade.h"
 #include "Global/AppOptionsGlobal.h"
 #include "Global/SettingKey.h"
 #include <QFont>
 #include <QHash>
 #include <QObject>
-#include <QVariantMap>
+#include <QVariant>
 #include <QUrl>
+#include <initializer_list>
+#include <optional>
+#include <utility>
 
 class AppOptionsDialog;
 
@@ -25,10 +29,38 @@ private:
     QHash<Setting::Key, QVariant> m_values;
 };
 
+struct OptionChoice {
+    Q_GADGET
+    Q_PROPERTY(QString text MEMBER text CONSTANT)
+    Q_PROPERTY(QVariant value MEMBER value CONSTANT)
+public:
+    QString text;
+    QVariant value;
+};
+
+using OptionChoiceList = QList<OptionChoice>;
+
+class OptionChoices {
+    Q_GADGET
+public:
+    OptionChoices() = default;
+
+    OptionChoices(std::initializer_list<std::pair<Setting::Key, OptionChoiceList>> entries)
+        : m_entries(entries) {
+    }
+
+    Q_INVOKABLE QList<OptionChoice> get(Setting::Key key) const {
+        return m_entries.value(key);
+    }
+
+private:
+    QHash<Setting::Key, OptionChoiceList> m_entries;
+};
+
 class OptionPageModel : public QObject {
     Q_OBJECT
     Q_PROPERTY(OptionValues values READ values NOTIFY valuesChanged)
-    Q_PROPERTY(OptionValues choices READ choices NOTIFY labelsChanged)
+    Q_PROPERTY(OptionChoices choices READ choices NOTIFY labelsChanged)
 public:
     using Key = Setting::Key;
     OptionPageModel(AppOptionsDialog *host, AppOptionsGlobal::Option option);
@@ -38,11 +70,11 @@ public:
         return true;
     }
 
-    virtual OptionValues choices() const {
+    virtual OptionChoices choices() const {
         return {};
     }
 
-    Q_INVOKABLE int choiceWidth(Setting::Key key, const QVariantList &entries,
+    Q_INVOKABLE int choiceWidth(Setting::Key key, const QList<OptionChoice> &entries,
                                 const QFont &font) const;
     Q_INVOKABLE double decibelsToSlider(double value) const;
     Q_INVOKABLE double sliderToDecibels(double value) const;
@@ -57,7 +89,17 @@ signals:
     void writeFailed(const QString &title, const QString &message, bool modal);
 
 protected:
-    static QVariantMap choice(const QString &text, const QVariant &value);
-    bool fail(const QString &message);
+    struct SettingsEdit {
+        Automation::SettingsAutomationFacade &facade;
+        Automation::SettingsSnapshotDto original;
+    };
+
+    static OptionChoice choice(const QString &text, const QVariant &value) {
+        return {text, value};
+    }
+
+    Automation::SettingsAutomationFacade *settingsFacade();
+    std::optional<SettingsEdit> readSettings();
+    bool fail(const QString &message, const QString &modalTitle = {});
     AppOptionsDialog *const m_host;
 };

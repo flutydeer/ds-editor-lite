@@ -10,6 +10,9 @@ LevelMeterItem {
     readonly property real spacing: 1
     readonly property real barTop: padding + clipIndicatorLength + spacing
     readonly property real barHeight: Math.max(0, height - barTop - padding)
+    // Gradient stops run from the top. Peak markers use linear gain from the bottom.
+    readonly property real warningStop: 0.501187 // -6 dB gain used as a gradient offset
+    readonly property real minimumPeakGain: 0.01 // -40 dBFS
 
     component Channel: Item {
         id: channel
@@ -44,13 +47,13 @@ LevelMeterItem {
                     height: scale.height
                     gradient: Gradient {
                         GradientStop { position: 0; color: Theme.meterCritical }
-                        GradientStop { position: 0.501187; color: Theme.meterWarning }
+                        GradientStop { position: meter.warningStop; color: Theme.meterWarning }
                         GradientStop { position: 1; color: Theme.meterSafe }
                     }
                 }
             }
             PixelAlignedRect {
-                visible: channel.peak >= 0.01
+                visible: channel.peak >= meter.minimumPeakGain
                 y: (1 - Math.min(1, channel.peak)) * scale.height
                 width: scale.width
                 height: 1

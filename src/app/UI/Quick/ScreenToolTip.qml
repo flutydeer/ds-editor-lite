@@ -10,11 +10,14 @@ Basic.ToolTip {
     font: ControlStyle.controlFont
     popupType: Basic.Popup.Window
     width: Math.min(implicitWidth, Screen.width)
-    delay: ScreenToolTipMetrics.wakeDelay()
-    timeout: 10000 + Math.max(0, text.length - 100) * 40
-    leftPadding: Qt.platform.os === "windows" ? 11 : 12
-    rightPadding: 12
-    verticalPadding: Qt.platform.os === "windows" ? 5 : 9
+    readonly property bool windowsInsets: Qt.platform.os === "windows"
+    readonly property int baseTimeoutMs: 10000
+    readonly property int extraMsPerCharacter: 40
+    delay: ScreenToolTipMetrics.wakeDelayMs()
+    timeout: baseTimeoutMs + Math.max(0, text.length - 100) * extraMsPerCharacter
+    horizontalPadding: 12
+    leftPadding: windowsInsets ? 11 : horizontalPadding
+    verticalPadding: windowsInsets ? 5 : 9
 
     onAboutToShow: {
         const pos = ScreenToolTipMetrics.position(parent, pointerPosition, implicitHeight)

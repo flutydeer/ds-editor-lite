@@ -1,7 +1,5 @@
 #include "MidiPage.h"
 
-#include "AppContext.h"
-#include "Automation/CoreRuntime.h"
 #include "Modules/Audio/AudioSettings.h"
 #include "Modules/Audio/AudioSystem.h"
 #include "Modules/Audio/subsystem/MidiSystem.h"
@@ -13,7 +11,6 @@
 #include "UI/Dialogs/Options/AppOptionsDialog.h"
 #include "UI/Utils/AppColorPalette.h"
 #include <lite/GUI/Theme/ThemeManager.h>
-#include <QCoreApplication>
 #include <QQuickItem>
 
 MidiPage::MidiPage(AppOptionsDialog *host)
@@ -73,12 +70,12 @@ OptionValues MidiPage::values() const {
     };
 }
 
-OptionValues MidiPage::choices() const {
+OptionChoices MidiPage::choices() const {
     const auto *midi = AudioSystem::midiSystem();
     const auto names = midi->ports().names();
     const auto ids = midi->ports().ids();
     QHash<QString, int> occurrences;
-    QVariantList devices;
+    OptionChoiceList devices;
     for (qsizetype i = 0; i < names.size(); ++i) {
         const auto &name = names.at(i);
         const int occurrence = ++occurrences[name];
@@ -103,10 +100,8 @@ bool MidiPage::commit(Setting::Key key, const QVariant &value) {
             return false;
         if (!AudioSystem::midiSystem()->setDeviceId(id)) {
             emit labelsChanged();
-            emit valuesChanged();
-            emit writeFailed(QCoreApplication::translate("AppOptionsDialog", "MIDI"),
-                             tr("Cannot open MIDI device %1").arg(MidiPortList::nameOf(id)), true);
-            return false;
+            return fail(tr("Cannot open MIDI device %1").arg(MidiPortList::nameOf(id)),
+                        AppOptionsDialog::tr("MIDI"));
         }
     } else {
         preview(key, value.toDouble());
@@ -149,20 +144,17 @@ void MidiPage::resetSynthesizer() {
 bool MidiPage::finish() {
     if (!m_dirty)
         return true;
-    auto *runtime = AppContext::instance<Automation::CoreRuntime>();
-    if (!runtime)
-        return fail(QCoreApplication::translate("AppOptionsDialog", "Settings are unavailable."));
-    const auto snapshot = runtime->settings().getSettings();
-    if (!snapshot)
-        return fail(snapshot.getError().message);
-    auto audio = snapshot.get().audio;
+    const auto edit = readSettings();
+    if (!edit)
+        return false;
+    auto audio = edit->original.audio;
     audio.midiSynthesizerGenerator = m_preview->m_cachedGenerator;
     audio.midiSynthesizerAmplitude = m_preview->m_cachedAmplitude;
     audio.midiSynthesizerAttackMilliseconds = m_preview->m_cachedAttackMsec;
     audio.midiSynthesizerDecayMilliseconds = m_preview->m_cachedDecayMsec;
     audio.midiSynthesizerDecayRatio = m_preview->m_cachedDecayRatio;
     audio.midiSynthesizerReleaseMilliseconds = m_preview->m_cachedReleaseMsec;
-    const auto result = runtime->settings().updateAudio({}, audio);
+    const auto result = edit->facade.updateAudio({}, audio);
     if (!result)
         return fail(result.getError().message);
     m_dirty = false;

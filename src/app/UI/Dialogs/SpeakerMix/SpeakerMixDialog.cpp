@@ -29,8 +29,11 @@ SpeakerMixDialog::SpeakerMixDialog(const SingerInfo &singerInfo, const SpeakerMi
     reloadPresets(mixData.sourcePresetId);
 
     setFormSource(QUrl(QStringLiteral("qrc:/ui/SpeakerMixForm.qml")),
-                               {{"editor", QVariant::fromValue(this)},
-                                {"sources", QVariant::fromValue(m_mixList)}, {"mixBar", QVariant::fromValue(bar)}});
+                  {
+                      {"editor",  QVariant::fromValue(this)     },
+                      {"sources", QVariant::fromValue(m_mixList)},
+                      {"mixBar",  QVariant::fromValue(bar)      }
+    });
     fitToForm();
 }
 
@@ -81,12 +84,11 @@ void SpeakerMixDialog::applySpeakerMixDataToUi(const SpeakerMixData &mix) {
         m_mixList->setSpeakers(m_speakerIds);
         return;
     }
-    m_mixList->setSpeakers(selected);
     auto weights = mix.fixedWeights;
     if (weights.size() != mix.sources.size() - 1 && !mix.dynamicKeyframes.isEmpty())
         weights = mix.dynamicKeyframes.first().weights;
     if (weights.size() != mix.sources.size() - 1) {
-        m_mixList->setDoubleValues(QVector<double>(selected.size(), 100.0 / selected.size()));
+        m_mixList->setSpeakers(selected, QVector<double>(selected.size(), 100.0 / selected.size()));
         return;
     }
     const auto full = fullWeightsFromExplicitWeights(weights);
@@ -97,7 +99,7 @@ void SpeakerMixDialog::applySpeakerMixDataToUi(const SpeakerMixData &mix) {
     auto percentages = normalizeSpeakerMixFullWeights(available, available.size());
     for (auto &weight : percentages)
         weight *= 100.0;
-    m_mixList->setDoubleValues(percentages);
+    m_mixList->setSpeakers(selected, std::move(percentages));
 }
 
 void SpeakerMixDialog::reloadPresets(const QString &selectedId) {

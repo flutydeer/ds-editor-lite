@@ -53,9 +53,8 @@ void QuickFormDialog::setDescription(const QString &description) {
     emit formMetricsChanged();
 }
 
-void QuickFormDialog::attachForm(QQuickItem *pane, int buttonLayout) {
+void QuickFormDialog::attachForm(QQuickItem *pane) {
     m_formPane = pane;
-    m_commandLayout = buttonLayout;
 }
 
 void QuickFormDialog::updateChrome(int footerHeight) {

@@ -13,7 +13,6 @@ Rectangle {
     readonly property var settingValues: controller.values
     property string errorText: ""
     signal backRequested()
-    color: Theme.surfaceWindow
     function scrollToTop() {
         scrollBars.stop()
         toolList.contentY = 0

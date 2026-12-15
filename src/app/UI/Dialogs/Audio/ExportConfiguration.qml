@@ -66,6 +66,7 @@ ExportForm {
             control: ExportMixingChoice { form: page }
         }
         Entry {
+            id: muteSoloRow
             label: qsTranslate("Audio::Internal::AudioExportDialog", "Enable m&ute/solo")
             onMnemonicActivated: muteSolo.click()
             control: ThemedSwitch {
@@ -73,7 +74,7 @@ ExportForm {
                 objectName: "audioExportMuteSolo"
                 animationScale: page.dialog.motionScale
                 checked: page.editor.mix.muteSolo
-                Accessible.name: qsTranslate("Audio::Internal::AudioExportDialog", "Enable m&ute/solo").replace("&", "")
+                Accessible.name: ControlStyle.mnemonicText(muteSoloRow.label)
                 onClicked: page.editor.setMuteSolo(checked)
                 onActiveFocusChanged: if (activeFocus) page.reveal(this)
             }

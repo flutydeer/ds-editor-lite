@@ -12,6 +12,9 @@ protected:
     void geometryChange(const QRectF &geometry, const QRectF &previous) override;
     void itemChange(ItemChange change, const ItemChangeData &data) override;
     QSGNode *updatePaintNode(QSGNode *, UpdatePaintNodeData *data) override;
+
+private:
+    QMetaObject::Connection m_backgroundChanged;
 };
 
 class PixelAlignedItem : public QQuickItem {
@@ -66,6 +69,8 @@ public:
     QRectF clipRect() const override;
 
 protected:
+    [[nodiscard]] qreal screenScale() const;
+    void useScreenScale(QPainter &painter) const;
     QPointF textureOffset() const;
     void itemChange(ItemChange change, const ItemChangeData &data) override;
     QSGNode *updatePaintNode(QSGNode *oldNode, UpdatePaintNodeData *data) final;

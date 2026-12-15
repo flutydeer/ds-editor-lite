@@ -37,7 +37,7 @@ public:
     explicit AutomationPage(AppOptionsDialog *host);
     void setCustomPermissionOperationIds(QStringList ids);
     OptionValues values() const override;
-    OptionValues choices() const override;
+    OptionChoices choices() const override;
     QList<ToolPermissionGroup> groups() const;
     bool commit(Setting::Key key, const QVariant &value) override;
     Q_INVOKABLE bool setToolEnabled(const QString &id, bool enabled);

@@ -11,7 +11,7 @@ Window {
     readonly property font controlFont: ControlStyle.controlFont
     required property bool naming
     required property string message
-    readonly property int iconSide: ControlStyle.dialogIconSize
+    readonly property int iconSide: QuickIcons.dialogIconSize
     property string initialText
     required property QtObject session
     property bool initialFocusPending: false
@@ -39,6 +39,7 @@ Window {
     width: naturalWidth
     height: minimumHeight
 
+    ScreenRoot { anchors.fill: parent }
     Connections {
         target: prompt.session
         function onOpenRequested() { prompt.openForOwner() }
@@ -83,7 +84,7 @@ Window {
             x: prompt.margin
             y: prompt.topMargin
             width: prompt.iconSide; height: width
-            source: prompt.naming ? "" : ControlStyle.questionIcon(Screen.devicePixelRatio)
+            source: prompt.naming ? "" : QuickIcons.questionIcon(Screen.devicePixelRatio)
             Accessible.ignored: true
         }
         Ui.ThemedLabel {
@@ -114,8 +115,8 @@ Window {
             y: prompt.naming ? input.y + input.height + prompt.spacing :
                 prompt.topMargin + Math.max(prompt.iconSide, messageLines.height) + (prompt.macQuestion ? 14 : 3 * prompt.spacing + 3)
             spacing: prompt.spacing
-            layoutDirection: Qt.platform.os === "osx" || Qt.platform.os === "linux"
-                             ? Qt.RightToLeft : Qt.LeftToRight
+            layoutDirection: DialogCommand.NativeLayout === DialogCommand.WinLayout
+                             ? Qt.LeftToRight : Qt.RightToLeft
             component Action: Ui.ThemedTextButton {
                 font: prompt.controlFont
             }

@@ -1,7 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import DsEditor.Theme
-import QtQuick.Controls.Basic as Basic
 import "MenuContents.js" as MenuContents
 
 ThemedMenu {
@@ -92,19 +90,11 @@ ThemedMenu {
     Component { id: rowComponent; ApplicationMenuRow { menuOwner: menu } }
     Component {
         id: separatorComponent
-        Basic.MenuSeparator {
+        MenuDivider {
             required property real rowHeight
             width: menu.availableWidth
             height: rowHeight
-            leftPadding: 34
-            rightPadding: 0
-            topPadding: 2
-            bottomPadding: 2
-            contentItem: Rectangle {
-                implicitHeight: 1
-                color: Theme.controlFillDisabled
-            }
-            background: null
+            indented: true
         }
     }
     contentItem: ListView {

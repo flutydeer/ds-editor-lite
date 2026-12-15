@@ -1,4 +1,5 @@
 #include "QuickDialogWindow.h"
+#include "DialogCommand.h"
 #include "UI/Quick/DialogFocus.h"
 
 #include "Model/AppOptions/AppOptions.h"
@@ -15,6 +16,13 @@
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QWKQuick/quickwindowagent.h>
+#include <qqml.h>
+
+static void registerDialogCommands() {
+    qmlRegisterUncreatableMetaObject(DialogCommand::staticMetaObject, "DsEditor.Controls", 1, 0,
+                                     "DialogCommand", "Dialog commands are provided by the form");
+}
+Q_COREAPP_STARTUP_FUNCTION(registerDialogCommands)
 
 QuickDialogWindow::QuickDialogWindow(WindowDialogs::Owner owner) {
     initialize(owner, Frame::Application);

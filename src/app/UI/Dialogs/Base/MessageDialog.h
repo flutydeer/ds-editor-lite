@@ -37,9 +37,11 @@ public:
     void setDetailedText(const QString &text);
     QString heading() const { return m_summary.heading; }
     QString message() const { return m_summary.description; }
-    const QList<DialogCommand> &commands() const { return m_commands; }
-    void addButton(const QString &text, int buttonId, QPlatformDialogHelper::ButtonRole role);
-    void addAccentButton(const QString &text, int buttonId, QPlatformDialogHelper::ButtonRole role);
+    const QList<DialogCommand> &commands() const { return m_commands;
+    }
+
+    void addButton(const QString &text, int buttonId, DialogCommand::ButtonRole role);
+    void addAccentButton(const QString &text, int buttonId, DialogCommand::ButtonRole role);
     void addCheckBox(const QString &text);
     bool isCheckBoxChecked() const { return m_checked; }
     int exec();
@@ -67,7 +69,7 @@ protected:
     bool event(QEvent *event) override;
 
 private:
-    void appendButton(const QString &text, int buttonId, QPlatformDialogHelper::ButtonRole role,
+    void appendButton(const QString &text, int buttonId, DialogCommand::ButtonRole role,
                       bool accent);
     void refreshText();
     void refreshStatusIcon();

@@ -106,6 +106,7 @@ private:
     void applyTheme();
     void onPiecesChanged(const QList<InferPiece *> &pieces);
     void updatePulseTimer();
+    QColor runningColor(qint64 elapsedMs) const;
     void startTransition(InferPiece *piece, InferStatus oldStatus);
     void drawBar(QPainter *painter, int tick, int bar) override;
     void drawBeat(QPainter *painter, int tick, int bar, int beat) override;

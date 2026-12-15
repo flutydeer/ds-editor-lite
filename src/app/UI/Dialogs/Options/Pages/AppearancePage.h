@@ -1,18 +1,18 @@
 #pragma once
 
 #include "../OptionPageModel.h"
-#include <optional>
+#include "Bootstrap/AppEnvironment.h"
 
 class AppearancePage final : public OptionPageModel {
     Q_OBJECT
 public:
-    explicit AppearancePage(AppOptionsDialog *host);
+    AppearancePage(AppOptionsDialog *host,
+                   const AppEnvironment::GraphicsBackendOverrides &graphics);
     OptionValues values() const override;
-    OptionValues choices() const override;
+    OptionChoices choices() const override;
     bool commit(Setting::Key key, const QVariant &value) override;
 
 private:
-    bool graphicsBackendLocked() const;
     QStringList m_fontFamilies;
-    std::optional<AppOptionsGlobal::GraphicsBackend> m_commandLineBackend;
+    const AppEnvironment::GraphicsBackendOverrides m_graphics;
 };

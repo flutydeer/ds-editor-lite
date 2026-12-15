@@ -8,7 +8,7 @@ Item {
     readonly property real chromeHeight: header.height + dialog.topMargin + dialog.bottomMargin
                                          + commandAreaHeight
     onChromeHeightChanged: dialog.updateChrome(commandAreaHeight)
-    Component.onCompleted: dialog.attachForm(pane, footer.buttonLayout)
+    Component.onCompleted: dialog.attachForm(pane)
 
     DialogHeader {
         id: header

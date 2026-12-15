@@ -7,7 +7,7 @@ import QtQuick.Controls as Controls
 import QtQuick.Layouts
 import QtQml.Models
 
-Rectangle {
+ScreenRoot {
     id: viewer
     required property QtObject controller
     required property var messages
@@ -26,7 +26,6 @@ Rectangle {
     readonly property var tagNames: [qsTranslate("LogWindow", "All tags"),
                                      ...(messages?.sourceModel?.knownTags ?? [])]
     property string selectedTag
-    color: Theme.surfaceWindow
 
     FocusDismissal {}
     function updateScrollPosition() { Qt.callLater(table.updateScrollPosition) }

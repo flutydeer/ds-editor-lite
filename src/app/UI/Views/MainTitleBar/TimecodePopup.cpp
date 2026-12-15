@@ -3,7 +3,6 @@
 #include "UI/Utils/TimecodeFormatUtils.h"
 #include "Utils/FontManager.h"
 #include <lite/ProjectModel/AppModel/AppModel.h>
-#include <lite/Support/SystemUtils.h>
 
 using Format = AppearanceOption::TimecodeFormat;
 
@@ -65,9 +64,8 @@ void TimecodePopup::showAt(const QPoint &globalPos) {
     emit positionChanged();
     showFormAt(globalPos, QUrl(QStringLiteral("qrc:/ui/TransportTimecode.qml")),
                {
-                   {"controller",   QVariant::fromValue(this)              },
-                   {"formats",      QVariant::fromValue(&m_formats)        },
-                   {"musicFont",    FontManager::instance().musicUIFont(13)},
-                   {"nativeBorder", SystemUtils::isWindows11()             }
+                   {"controller", QVariant::fromValue(this)              },
+                   {"formats",    QVariant::fromValue(&m_formats)        },
+                   {"musicFont",  FontManager::instance().musicUIFont(13)}
     });
 }

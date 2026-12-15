@@ -1,7 +1,5 @@
 #include "DeveloperPage.h"
 
-#include "AppContext.h"
-#include "Automation/CoreRuntime.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "Modules/Inference/InferEngine.h"
 #include "UI/Dialogs/Options/AppOptionsDialog.h"
@@ -18,7 +16,6 @@
 #include <IcuWrapper/IcuWrapper.h>
 
 #include <QMCore/qmsystem.h>
-#include <QCoreApplication>
 #include <QFontMetrics>
 #include <QLocale>
 #include <QStandardItemModel>
@@ -63,12 +60,12 @@ OptionValues DeveloperPage::values() const {
     return result;
 }
 
-OptionValues DeveloperPage::choices() const {
+OptionChoices DeveloperPage::choices() const {
     QList<int> periods{7, AppOptionsGlobal::defaultRecoveryRetentionDays, 90};
     const int current = appOptions->developer()->autoRecoveryRetentionDays;
     if (current > 0 && !periods.contains(current))
         periods.append(current);
-    QVariantList entries;
+    OptionChoiceList entries;
     for (const int days : periods)
         entries.append(choice(days == 1 ? tr("1 day") : tr("%1 days").arg(days), days));
     entries.append(choice(tr("Keep until the size limit"), 0));
@@ -76,13 +73,10 @@ OptionValues DeveloperPage::choices() const {
 }
 
 bool DeveloperPage::commit(Setting::Key key, const QVariant &value) {
-    auto *runtime = AppContext::instance<Automation::CoreRuntime>();
-    if (!runtime)
-        return fail(QCoreApplication::translate("AppOptionsDialog", "Settings are unavailable."));
-    const auto snapshot = runtime->settings().getSettings();
-    if (!snapshot)
-        return fail(snapshot.getError().message);
-    auto settings = snapshot.get().developer;
+    const auto edit = readSettings();
+    if (!edit)
+        return false;
+    auto settings = edit->original.developer;
     if (key == Key::AutoRecoveryRetentionDays) {
         bool valid = false;
         const int days = value.toInt(&valid);
@@ -96,7 +90,7 @@ bool DeveloperPage::commit(Setting::Key key, const QVariant &value) {
             return false;
         settings.*(toggle->field) = value.toBool();
     }
-    const auto result = runtime->settings().updateDeveloper({}, settings);
+    const auto result = edit->facade.updateDeveloper({}, settings);
     return result || fail(result.getError().message);
 }
 

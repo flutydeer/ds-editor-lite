@@ -20,7 +20,6 @@ class EditorScrollBar : public QQuickItem, public OverlayScrollBarVisual {
     Q_PROPERTY(QRectF handleBounds READ handleBounds NOTIFY handleChanged)
     Q_PROPERTY(qreal handleRadius READ handleRadius NOTIFY handleChanged)
     Q_PROPERTY(QColor handleTint READ handleTint NOTIFY handleChanged)
-    Q_PROPERTY(bool nativeMenuFrame READ nativeMenuFrame CONSTANT)
 public:
     explicit EditorScrollBar(QQuickItem *parent = nullptr, Qt::Orientation orientation = Qt::Horizontal);
     ~EditorScrollBar() override;
@@ -75,9 +74,6 @@ public:
     Q_INVOKABLE void scrollToPointer();
     Q_INVOKABLE void moveByPage(int direction);
     Q_INVOKABLE void moveByStep(int direction);
-    bool nativeMenuFrame() const;
-    Q_INVOKABLE int menuTextHeight(const QFont &font) const;
-    Q_INVOKABLE void styleMenuWindow(QQuickItem *content) const;
 
 signals:
     void valueChanged();

@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import DsEditor.Options
+import DsEditor.Controls
 
 OptionsForm {
     id: audioForm
@@ -10,7 +11,7 @@ OptionsForm {
         + (playheadChoices.length
            ? controller.choiceWidth(Setting.Playhead, playheadChoices, panel.controlFont) : 0)
     FontMetrics { id: labelMetrics; font: audioForm.labelFont(13) }
-    function audioLabel(text) { return text.replace(/&([^&])/g, "$1") }
+    function audioLabel(text) { return ControlStyle.mnemonicText(text) }
     sections: [
         {title: qsTranslate("AudioPage", "Audio Driver and Device"), rows: [
             {name: "audioDriver", key: Setting.Driver, kind: OptionsForm.Choice, label: audioLabel(qsTranslate("AudioPage", "Audio d&river"))},

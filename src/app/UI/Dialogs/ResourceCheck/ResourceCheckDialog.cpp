@@ -17,7 +17,7 @@ ResourceCheckDialog::ResourceCheckDialog(const QList<int> &missingClipIds,
     setMinimumSize(QSize(720, 400));
     setModality(Qt::WindowModal);
     setFormMargins(QMargins(12, 12, 12, 0));
-    setCommands({{Accepted, tr("Close"), QPlatformDialogHelper::RejectRole, true}});
+    setCommands({{Accepted, tr("Close"), DialogCommand::RejectRole, true}});
     connect(this, &QuickFormDialog::commandTriggered, this, &QuickFormDialog::accept);
 
     auto *page = new AudioResourcePage(missingClipIds, unconfirmedClipIds, this);

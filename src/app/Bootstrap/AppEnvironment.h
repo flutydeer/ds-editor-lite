@@ -4,6 +4,7 @@
 #include "AppHostMode.h"
 #include "Global/AppOptionsGlobal.h"
 
+#include <QProcessEnvironment>
 #include <optional>
 
 class QQuickWindow;
@@ -18,10 +19,30 @@ namespace AppEnvironment {
     // Configure native windows before constructing a GUI application.
     void configureGuiPlatform();
 
+    struct GraphicsBackendOverrides {
+        std::optional<AppOptionsGlobal::GraphicsBackend> commandLine;
+        QString sceneGraph;
+        bool rhi = false;
+
+        bool locked() const {
+            return commandLine || !sceneGraph.isEmpty() || rhi;
+        }
+
+        AppOptionsGlobal::GraphicsBackend
+            effective(AppOptionsGlobal::GraphicsBackend preference,
+                      AppOptionsGlobal::GraphicsBackend platformBackend) const {
+            return locked() ? commandLine.value_or(platformBackend) : preference;
+        }
+
+        static GraphicsBackendOverrides fromEnvironment(
+            std::optional<AppOptionsGlobal::GraphicsBackend> commandLine,
+            const QProcessEnvironment &environment = QProcessEnvironment::systemEnvironment());
+        static GraphicsBackendOverrides current();
+    };
+
     // Qt Quick selects one API for the process when the first Quick window is constructed.
     void configureGraphicsBackend(AppOptionsGlobal::GraphicsBackend preference,
                                   std::optional<AppOptionsGlobal::GraphicsBackend> commandLine);
-    bool hasGraphicsBackendEnvironment();
     AppOptionsGlobal::GraphicsBackend graphicsBackend(const QQuickWindow &window);
 
 #ifdef Q_OS_WIN

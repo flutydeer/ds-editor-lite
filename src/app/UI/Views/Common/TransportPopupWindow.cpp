@@ -2,7 +2,6 @@
 
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Utils/QuickItemCoordinates.h>
-#include <lite/GUI/Utils/WindowFrameUtils.h>
 #include <lite/Support/ObjectContext.h>
 #include <QGuiApplication>
 #include <QKeyEvent>
@@ -21,10 +20,7 @@ TransportPopupWindow::TransportPopupWindow(QObject *owner)
         owner->installEventFilter(this);
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             &TransportPopupWindow::appearanceChanged);
-    connect(this, &TransportPopupWindow::appearanceChanged, this,
-            [this] { setColor(ThemeManager::instance()->semanticColor(ThemeToken::SurfacePopup)); });
     connect(this, &TransportPopupWindow::languageChanged, engine(), &QQmlEngine::retranslate);
-    setColor(ThemeManager::instance()->semanticColor(ThemeToken::SurfacePopup));
 }
 
 QFont TransportPopupWindow::controlFont() const {
@@ -87,7 +83,6 @@ void TransportPopupWindow::showFormAt(const QPoint &globalPos, const QUrl &sourc
     fitFormAtAnchor();
     show();
     raise();
-    WindowFrameUtils::applyPopupEffects(*this);
 }
 
 void TransportPopupWindow::fitFormAtAnchor(const QSize &minimum) {

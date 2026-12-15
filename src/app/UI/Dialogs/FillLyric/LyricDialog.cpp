@@ -126,8 +126,10 @@ QObject *LyricDialog::testPage() const { return m_ruleTestTab; }
 void LyricDialog::updateTranslations() {
     setTitle(tr("Fill Lyric"));
     m_tabTitles.setStringList({tr("Lyric"), tr("Splitter"), tr("Tagger"), tr("Test"), tr("Help")});
-    setCommands({{Accepted, tr("&Import"), QPlatformDialogHelper::AcceptRole, true},
-                 {Rejected, tr("&Cancel"), QPlatformDialogHelper::RejectRole}});
+    setCommands({
+        {Accepted, tr("&Import"), DialogCommand::AcceptRole, true},
+        {Rejected, tr("&Cancel"), DialogCommand::RejectRole}
+    });
 }
 
 void LyricDialog::ensureTabInitialized(const int index) {

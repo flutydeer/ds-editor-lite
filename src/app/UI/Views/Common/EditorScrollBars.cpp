@@ -1,12 +1,9 @@
 #include "EditorScrollBars.h"
 #include "UI/Utils/EditorQmlEngine.h"
 #include "EditorScrollUtils.h"
-#include <lite/GUI/Utils/WindowFrameUtils.h>
-#include <lite/Support/SystemUtils.h>
 
 #include <QGuiApplication>
 #include <QContextMenuEvent>
-#include <QFontMetrics>
 #include <QHoverEvent>
 #include <QKeyEvent>
 #include <QQmlComponent>
@@ -151,10 +148,10 @@ qreal EditorScrollBar::axisPosition(QPointF point) const {
 QRectF EditorScrollBar::thumb() const {
     if (m_persistent) {
         const int length = qRound(m_orientation == Qt::Horizontal ? width() : height());
-        constexpr int minHandle = 18;
+        constexpr int minimumPersistentHandleLength = 18;
         const auto total = std::max<qint64>(1, qint64(m_maximum) + m_page);
-        const int handle =
-            qBound(std::min(length, minHandle), int(qint64(length) * m_page / total), length);
+        const int handle = qBound(std::min(length, minimumPersistentHandleLength),
+                                  int(qint64(length) * m_page / total), length);
         const int start = mapScrollRange(m_value, m_maximum, length - handle);
         return m_orientation == Qt::Horizontal ? QRectF(start, 0, handle, height())
                                                : QRectF(0, start, width(), handle);
@@ -181,6 +178,7 @@ void EditorScrollBar::beginAt(QPointF point, Qt::MouseButton button) {
     const auto start = axisPosition(handle.topLeft());
     const auto end = axisPosition(handle.bottomRight());
     const bool hit = m_pointer >= start && m_pointer <= end;
+    // Middle-clicking the track centers the handle at the pointer and starts a drag.
     const bool jump = button == Qt::MiddleButton;
     if (button != Qt::LeftButton && !jump)
         return;
@@ -376,29 +374,6 @@ bool EditorScrollBar::openMenu(QContextMenuEvent *event) {
     emit menuRequested(point);
     event->accept();
     return true;
-}
-
-bool EditorScrollBar::nativeMenuFrame() const {
-#ifdef Q_OS_WIN
-    return SystemUtils::isWindows11();
-#else
-    return false;
-#endif
-}
-
-int EditorScrollBar::menuTextHeight(const QFont &font) const {
-    return QFontMetrics(font).height();
-}
-
-void EditorScrollBar::styleMenuWindow(QQuickItem *content) const {
-    auto *popup = content ? content->window() : nullptr;
-    if (popup && popup != window() && nativeMenuFrame() &&
-        QGuiApplication::platformName() == QStringLiteral("windows")) {
-        const auto surface =
-            ThemeManager::instance()->semanticColor(ThemeToken::SurfacePopup);
-        popup->setColor(surface.alpha() == 255 ? surface : QColor(Qt::transparent));
-        WindowFrameUtils::applyPopupEffects(*popup, WindowFrameUtils::CornerPreference::RoundSmall);
-    }
 }
 
 EditorScrollBars::EditorScrollBars(QQuickItem &viewport)

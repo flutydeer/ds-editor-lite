@@ -90,6 +90,7 @@ FocusScope {
         sourceComponent: AutomationToolset {
             panel: automation.panel
             controller: automation.controller
+            color: access.visible ? Theme.surfaceWindow : "transparent"
             onBackRequested: automation.back()
         }
     }

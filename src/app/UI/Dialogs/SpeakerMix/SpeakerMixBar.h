@@ -24,25 +24,26 @@ public:
 class SpeakerMixBar : public QQuickItem {
     Q_OBJECT
     Q_PROPERTY(QList<SpeakerMixSegment> segments READ segments NOTIFY segmentsChanged)
+    Q_PROPERTY(int trackInset READ trackInset CONSTANT)
 
 public:
+    struct Source {
+        QString name;
+        QColor color;
+    };
+
     explicit SpeakerMixBar(QQuickItem *parent = nullptr);
-    void setValues(const QVector<int> &values);
+    void setSources(QList<Source> sources, const QVector<double> &values);
     void setDoubleValues(const QVector<double> &values);
-    void setLabels(const QVector<QString> &labels);
     QVector<int> getValues() const;
     QVector<double> getDoubleValues() const;
-    void setReadOnly(bool readOnly);
-    bool isReadOnly() const;
 
-    static int getTotal() {
-        return 100;
+    double segmentStartPercent(int index) const {
+        return m_dividers.value(index);
     }
 
-    void setSegmentColors(const QVector<QColor> &colors);
-
-    QVector<QColor> getSegmentColors() const {
-        return m_segmentColors;
+    static constexpr int trackInset() {
+        return 1;
     }
 
 signals:
@@ -58,8 +59,8 @@ protected:
 
 private:
     void updateDividers();
-    void setInternalValues(const QVector<double> &values);
-    QVector<int> roundedValues() const;
+    int trackWidth() const;
+    int trackHeight() const;
     QRect getHandleRect(int dividerIndex) const;
     int findHandleAtPosition(const QPoint &position) const;
     int valueToPixel(double value) const;
@@ -67,20 +68,15 @@ private:
     QList<SpeakerMixSegment> segments() const;
 
     QVector<double> m_values;
-    QVector<QString> m_labels;
+    QList<Source> m_sources;
     QVector<double> m_dividers;
     QVector<double> m_dragStartValues;
-    QVector<QColor> m_segmentColors;
-    int m_draggingIndex;
-    int m_dragOffset;
-    bool m_isDragging;
-    bool m_dragSplitResolved;
-    bool m_readOnly;
+    int m_draggingIndex = -1;
+    int m_dragOffset = 0;
+    bool m_dragSplitResolved = false;
 
-    const int m_trackHeight = 40;
-    const int m_handleWidth = 6;
-    const int m_margin = 1;
-    const int m_handleTouchMargin = 3;
+    static constexpr int handleWidth = 6;
+    static constexpr int handleTouchMargin = 3;
 };
 
 #endif

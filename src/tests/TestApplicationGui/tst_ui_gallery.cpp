@@ -1397,7 +1397,7 @@ void ApplicationGuiTests::captureUiGallery() try {
         for (int page = 0; page < panel->pageNames().size(); ++page) {
             panel->setCurrentPage(page);
             gallery.take(*panel, Module::Settings, panel->pageNames().at(page));
-            if (page == AppOptionsGlobal::Midi - 1) {
+            if (panel->currentOption() == AppOptionsGlobal::Midi) {
                 auto *keyboard = TestSupport::settingsItem(panel->bodyItem(),
                                                            QStringLiteral("midiPreviewKeyboard"));
                 QVERIFY(keyboard);
@@ -1620,8 +1620,8 @@ void ApplicationGuiTests::captureUiGallery() try {
                                          "project. Files used by undo history and current playback "
                                          "will be kept."),
                           controls);
-    cleanup.addButton(QStringLiteral("Cancel"), 0, QPlatformDialogHelper::RejectRole);
-    cleanup.addAccentButton(QStringLiteral("Clean Up"), 1, QPlatformDialogHelper::AcceptRole);
+    cleanup.addButton(QStringLiteral("Cancel"), 0, DialogCommand::RejectRole);
+    cleanup.addAccentButton(QStringLiteral("Clean Up"), 1, DialogCommand::AcceptRole);
     gallery.show(cleanup, Module::Settings, QStringLiteral("Clean up cache confirmation"));
     TaskDialog task(nullptr, true, true, controls);
     task.setHeading(QStringLiteral("Processing project"));

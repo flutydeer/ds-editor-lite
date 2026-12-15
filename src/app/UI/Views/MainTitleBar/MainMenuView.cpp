@@ -406,10 +406,10 @@ void MainMenuView::updateQuickStrip() {
                                  : x,
                              0, width, height);
         const bool overflow = action == overflowAction();
-        auto label = action->text();
-        label.remove(u'&');
-        entries.append(MenuBarEntry{position, action->text(), action->isEnabled(), overflow,
-                                    overflow ? action->toolTip() : label});
+        const auto label =
+            overflow ? action->toolTip() : ControlStyle::mnemonicText(action->text());
+        entries.append(
+            MenuBarEntry{position, action->text(), action->isEnabled(), overflow, label});
         m_quickActions.append(action);
         m_actionRects.insert(action, position);
         x += width;

@@ -60,12 +60,12 @@ namespace Audio::Internal {
         connect(form, &QQuickItem::implicitHeightChanged, this,
                 &AudioExportDialog::updateMinimumFormHeight);
         QList<Command> commands{
-            {int(Action::Export), tr("Export"), QPlatformDialogHelper::AcceptRole, true},
-            {int(Action::Cancel), tr("Cancel"), QPlatformDialogHelper::RejectRole},
+            {int(Action::Export), tr("Export"), DialogCommand::AcceptRole, true},
+            {int(Action::Cancel), tr("Cancel"), DialogCommand::RejectRole},
         };
         if (advanced()) {
-            commands.append({int(Action::DryRun), tr("Dry &Run"), QPlatformDialogHelper::ActionRole,
-                             false, true,
+            commands.append({int(Action::DryRun), tr("Dry &Run"), DialogCommand::ActionRole, false,
+                             true,
                              tr("\"Dry Run\" shows the paths of files to export. No files will "
                                 "actually be exported.")});
         }

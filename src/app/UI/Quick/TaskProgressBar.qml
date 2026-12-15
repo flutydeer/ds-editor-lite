@@ -10,9 +10,9 @@ Basic.ProgressBar {
     property bool presented: true
     property point range: Qt.point(0, 100)
     property real progressValue: 0
-    property int taskStatus: ControlStyle.Normal
-    readonly property color statusColor: taskStatus === ControlStyle.Error ? Theme.statusError
-        : taskStatus === ControlStyle.Warning ? Theme.statusWarning : Theme.accentDefault
+    property int taskStatus: TaskStatus.Normal
+    readonly property color statusColor: taskStatus === TaskStatus.Error ? Theme.statusError
+        : taskStatus === TaskStatus.Warning ? Theme.statusWarning : Theme.accentDefault
     property real paintedPosition: 0
     property real busyTime: 0
     property bool motionReady: false

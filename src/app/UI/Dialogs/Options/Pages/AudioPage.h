@@ -9,7 +9,7 @@ public:
     explicit AudioPage(AppOptionsDialog *host);
     ~AudioPage() override;
     OptionValues values() const override;
-    OptionValues choices() const override;
+    OptionChoices choices() const override;
     bool commit(Setting::Key key, const QVariant &value) override;
     Q_INVOKABLE void preview(Setting::Key key, double value);
     Q_INVOKABLE void trigger(Setting::Key key);
@@ -17,7 +17,7 @@ public:
 private:
     void refreshDevices();
     QMetaObject::Connection m_deviceChanges;
-    QVariantList m_drivers;
+    OptionChoiceList m_drivers;
     QStringList m_devices;
     bool m_hasDefault = false;
     QList<qint64> m_buffers;

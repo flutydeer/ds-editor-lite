@@ -580,18 +580,10 @@ void TimelineItem::drawPiece(QPainter *painter, const InferPiece *piece) const {
     pen.setCapStyle(Qt::RoundCap);
     painter->setBrush(Qt::NoBrush);
 
-    // Compute target color based on status
-    QColor targetColor;
-    if (piece->acousticInferStatus == Running && m_pulseTimer.isActive()) {
-        constexpr double kPulsePeriod = 1.3;
-        constexpr double kPulseFrequency = 1.0 / kPulsePeriod;
-        const double elapsed = m_pulseElapsed.elapsed();
-        const double phase = elapsed / 1000.0 * kPulseFrequency * 2.0 * std::numbers::pi;
-        const double t = 0.5 + 0.5 * std::sin(phase);
-        targetColor = blendColor(m_piecesColors[1], m_runningColorHigh, t);
-    } else {
-        targetColor = m_piecesColors[piece->acousticInferStatus];
-    }
+    const InferStatus status = piece->acousticInferStatus;
+    auto targetColor = status == Running && m_pulseTimer.isActive()
+                           ? runningColor(m_pulseElapsed.elapsed())
+                           : m_piecesColors[status];
 
     // Apply active color transition
     auto it = m_transitions.find(piece->id());
@@ -946,19 +938,16 @@ void TimelineItem::updatePulseTimer() {
     }
 }
 
+QColor TimelineItem::runningColor(qint64 elapsedMs) const {
+    constexpr double pulsePeriodMs = 1300;
+    const double phase = elapsedMs / pulsePeriodMs * 2 * std::numbers::pi;
+    return blendColor(m_piecesColors[Running], m_runningColorHigh, 0.5 + 0.5 * std::sin(phase));
+}
+
 void TimelineItem::startTransition(InferPiece *piece, InferStatus oldStatus) {
-    QColor fromColor;
-    if (oldStatus == Running) {
-        constexpr double kPulsePeriod = 1.3;
-        constexpr double kPulseFrequency = 1.0 / kPulsePeriod;
-        const double elapsed = m_pulseElapsed.elapsed();
-        const double phase = elapsed / 1000.0 * kPulseFrequency * 2.0 * std::numbers::pi;
-        const double t = 0.5 + 0.5 * std::sin(phase);
-        fromColor = blendColor(m_piecesColors[1], m_runningColorHigh, t);
-    } else {
-        fromColor = m_piecesColors[oldStatus];
-    }
-    m_transitions[piece->id()] = {fromColor, m_pulseElapsed.elapsed()};
+    const auto now = m_pulseElapsed.elapsed();
+    const auto from = oldStatus == Running ? runningColor(now) : m_piecesColors[oldStatus];
+    m_transitions[piece->id()] = {from, now};
 }
 
 QColor TimelineItem::pieceRunningColorHigh() const {

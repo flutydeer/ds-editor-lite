@@ -2,13 +2,25 @@
 
 #include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickIconProvider.h"
+#include "UI/Quick/PopupWindowStyle.h"
+#include <lite/GUI/Theme/ThemeManager.h>
 #include <QGuiApplication>
 #include <QQuickItem>
+
+namespace {
+    void updateSurface(QQuickWindow &window) {
+        PopupWindowStyle::prepareSurface(
+            window, ThemeManager::instance()->semanticColor(ThemeToken::SurfacePopup));
+    }
+}
 
 EditorPopupWindow::EditorPopupWindow() : QQuickView(&sharedEditorQmlEngine(), nullptr) {
     setFlags(Qt::Popup | Qt::NoDropShadowWindowHint | Qt::WindowDoesNotAcceptFocus);
     setResizeMode(SizeRootObjectToView);
     installEditorQuickIcons(*engine());
+    updateSurface(*this);
+    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
+            [this] { updateSurface(*this); });
     connect(qGuiApp, &QGuiApplication::focusWindowChanged, this, [this](QWindow *focus) {
         if (!isVisible() || focus == transientParent())
             return;
@@ -22,6 +34,7 @@ EditorPopupWindow::EditorPopupWindow() : QQuickView(&sharedEditorQmlEngine(), nu
 
 void EditorPopupWindow::showEvent(QShowEvent *event) {
     QQuickView::showEvent(event);
+    updateSurface(*this);
     contentItem()->forceActiveFocus(Qt::PopupFocusReason);
     qGuiApp->installEventFilter(this);
 }

@@ -385,9 +385,9 @@ void ParamEditorView::onStopDynamicMix() {
     m_stopDynamicMixDialog = dialog;
     dialog->setHeading(tr("Stop using dynamic speaker mix?"));
     dialog->setProjectModal();
-    dialog->addAccentButton(tr("停止使用动态混合"), stopDynamicMixButtonId,
-                            QPlatformDialogHelper::AcceptRole);
-    dialog->addButton(tr("取消"), keepDynamicMixButtonId, QPlatformDialogHelper::RejectRole);
+    dialog->addAccentButton(tr("Stop Using Dynamic Mix"), stopDynamicMixButtonId,
+                            DialogCommand::AcceptRole);
+    dialog->addButton(tr("Cancel"), keepDynamicMixButtonId, DialogCommand::RejectRole);
     connect(this, &QObject::destroyed, dialog, &QObject::deleteLater);
     connect(m_clip, &QObject::destroyed, dialog, &MessageDialog::reject);
     connect(dialog, &QuickDialogWindow::closed, dialog, &QObject::deleteLater);

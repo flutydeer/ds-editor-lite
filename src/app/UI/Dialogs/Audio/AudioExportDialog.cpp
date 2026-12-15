@@ -116,8 +116,8 @@ namespace Audio::Internal {
             dialog->QObject::setParent(this);
             dialog->setModality(Qt::WindowModal);
             constexpr int proceed = 0;
-            dialog->addAccentButton(tr("Continue"), proceed, QPlatformDialogHelper::AcceptRole);
-            dialog->addButton(tr("Cancel"), 1, QPlatformDialogHelper::RejectRole);
+            dialog->addAccentButton(tr("Continue"), proceed, DialogCommand::AcceptRole);
+            dialog->addButton(tr("Cancel"), 1, DialogCommand::RejectRole);
             const bool canIgnore = flag == AudioExporter::W_LossyFormat ||
                                    flag == AudioExporter::W_UnrecognizedTemplate;
             if (canIgnore)

@@ -41,6 +41,8 @@ Item {
         leftPadding: 8
         font: strip.controller.controlFont
         wheelEnabled: true
+        textRole: "text"
+        valueRole: "value"
         Accessible.name: title
         background: Rectangle {
             color: "transparent"
@@ -85,7 +87,8 @@ Item {
             y: control.height - 1
             width: control.width
             implicitHeight: Math.min(contentItem.implicitHeight + 2 * padding, Screen.height - 16)
-            padding: strip.controller.systemPopupBorder ? 4 : 5
+            padding: PopupWindowStyle.usesNativeFrame(Theme.surfacePopup) ? 4 : 5
+            onPaddingChanged: if (visible) place()
             margins: 0
             popupType: Basic.Popup.Window
             id: choices
@@ -106,7 +109,6 @@ Item {
                 target: strip.controller
                 enabled: choices.visible
                 function onMetricsChanged() { choices.place() }
-                function onPopupStyleChanged() { choices.place() }
             }
             contentItem: ChoiceList {
                 id: options
@@ -115,10 +117,10 @@ Item {
                 highlightRangeMode: ListView.ApplyRange
                 boundsBehavior: Flickable.StopAtBounds
             }
-            background: ControlSurface {
-                radius: 6
-                fill: Theme.surfacePopup
-                stroke: strip.controller.systemPopupBorder ? "transparent" : Theme.controlBorderDefault
+            background: PopupSurface {
+                popup: choices
+                profile: PopupWindowStyle.ParameterSelector
+                initialPosition: control.mapToGlobal(choices.x, choices.y)
             }
         }
     }
@@ -180,9 +182,9 @@ Item {
             objectName: "cbForegroundParam"
             title: qsTranslate("ParamEditorToolBarView", "Foreground")
             width: strip.controller.foregroundWidth
-            model: strip.controller.foregroundNames
-            currentIndex: strip.controller.foregroundIndex
-            onActivated: index => strip.controller.chooseForeground(index)
+            model: strip.controller.foregroundChoices
+            currentValue: strip.controller.foreground
+            onActivated: index => strip.controller.chooseForeground(model[index])
         }
         IconButton {
             objectName: "btnSwap"
@@ -200,9 +202,9 @@ Item {
             objectName: "cbBackgroundParam"
             title: qsTranslate("ParamEditorToolBarView", "Background")
             width: strip.controller.backgroundWidth
-            model: strip.controller.backgroundNames
-            currentIndex: strip.controller.backgroundIndex
-            onActivated: index => strip.controller.chooseBackground(index)
+            model: strip.controller.backgroundChoices
+            currentValue: strip.controller.background
+            onActivated: index => strip.controller.chooseBackground(model[index])
         }
         Row {
             visible: !strip.controller.mixMode

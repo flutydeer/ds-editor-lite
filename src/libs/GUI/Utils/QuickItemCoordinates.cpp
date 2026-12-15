@@ -11,7 +11,3 @@ bool quickItemWindowVisible(const QQuickItem *item) {
     const auto *window = quickItemWindow(item);
     return window && window->isVisible() && item->isVisible();
 }
-
-QPointF quickItemWindowOrigin(const QQuickItem &item) {
-    return item.mapToScene(QPointF());
-}

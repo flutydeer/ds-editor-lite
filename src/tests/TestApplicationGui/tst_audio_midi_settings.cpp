@@ -111,7 +111,7 @@ namespace {
         QVERIFY(QMetaObject::invokeMethod(choice, "textAt", Q_RETURN_ARG(QString, name), Q_ARG(int, index)));
         QVERIFY(!name.isEmpty());
         TestSupport::chooseSetting(panel, choice, index);
-        auto *active = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("optionsContent1"));
+        auto *active = TestSupport::currentSettingsContent(panel);
         QVERIFY(active);
         auto *warning = active->findChild<QObject *>(QStringLiteral("settingsErrorDialog"));
         QVERIFY(warning);
@@ -777,7 +777,7 @@ void ApplicationGuiTests::midiPageSynthInputsPersistWithoutPlayback() {
         } else {
             QVERIFY(!panel.close());
         }
-        auto *midiContent = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("optionsContent2"));
+        auto *midiContent = TestSupport::currentSettingsContent(panel);
         auto *error = TestSupport::settingsItem(midiContent, QStringLiteral("settingsWriteError"));
         QTRY_VERIFY(error && error->isVisible() && !error->property("text").toString().isEmpty());
         QVERIFY(panel.isVisible());

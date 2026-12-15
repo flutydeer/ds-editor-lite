@@ -7,9 +7,7 @@ Item {
     required property QtObject controller
     required property var formats
     required property font musicFont
-    required property bool nativeBorder
-    readonly property color surface: Theme.surfacePopup
-    readonly property int edge: nativeBorder ? 12 : 13
+    readonly property int edge: frame.nativeFrame ? 12 : 13
     readonly property int innerWidth: width - 2 * edge
     readonly property int entrySpacing: 28
     implicitWidth: Math.max(320, 2 * (edge + Math.max(musical.implicitWidth, elapsed.implicitWidth)) + entrySpacing)
@@ -27,8 +25,8 @@ Item {
     }
 
     PopupSurface {
+        id: frame
         anchors.fill: parent
-        nativeFrame: form.nativeBorder
     }
 
     component Caption: ThemedLabel {

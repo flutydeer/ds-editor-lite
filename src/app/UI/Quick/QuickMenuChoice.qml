@@ -12,7 +12,7 @@ Basic.MenuItem {
     property string glyph
     font: menuFont
     implicitWidth: Math.max(114, contentItem.implicitWidth + (subMenu ? 58 : 44))
-    implicitHeight: PopupWindowStyle.menuRowHeight(menuFont)
+    implicitHeight: ControlStyle.menuRowHeight(menuFont)
     leftPadding: 32
     rightPadding: subMenu ? 24 : 6
     topPadding: 5

@@ -60,11 +60,7 @@ ThemedMenu {
     }
     Component {
         id: separatorComponent
-        Basic.MenuSeparator {
-            topPadding: 2
-            bottomPadding: 2
-            contentItem: Rectangle { implicitHeight: 1; color: Theme.borderSubtle }
-        }
+        MenuDivider {}
     }
     Component {
         id: choiceComponent

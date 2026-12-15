@@ -290,7 +290,7 @@ FocusScope {
         clip: true
         Ui.ControlSurface {
             anchors.fill: parent
-            anchors.margins: 1
+            anchors.margins: form.mixBar.trackInset
             alignFill: true
             fill: Theme.speakerMixTrack
         }
@@ -305,6 +305,8 @@ FocusScope {
                 y: segment?.bounds.y ?? 0
                 width: segment?.bounds.width ?? 0
                 height: segment?.bounds.height ?? 0
+                readonly property real lineHeight: height / 2
+                readonly property real labelInset: 4
                 Ui.ControlSurface {
                     anchors.fill: parent
                     anchors.leftMargin: part.index > 0 ? 1 : 0
@@ -315,20 +317,21 @@ FocusScope {
                     fill: part.segment?.color ?? "transparent"
                 }
                 Ui.ThemedLabel {
-                    visible: part.width > 40
+                    // Reserve names for segments wider than the track is tall.
+                    visible: part.width > part.height
                     width: part.width
-                    y: 4
-                    height: 16
+                    y: part.labelInset
+                    height: part.lineHeight - y
                     text: part.segment?.name ?? ""
                     font.pointSize: 9
                     horizontalAlignment: Text.AlignHCenter
                     color: Theme.speakerMixSegmentText
                 }
                 Ui.ThemedLabel {
-                    visible: part.width > 25
+                    visible: part.width >= Math.ceil(implicitWidth) + part.labelInset
                     width: part.width
-                    y: 20
-                    height: 20
+                    y: part.lineHeight
+                    height: part.lineHeight
                     text: (part.segment?.percentage ?? 0).toLocaleString(Qt.locale(), "f", 0) + "%"
                     font.pointSize: 8.5
                     horizontalAlignment: Text.AlignHCenter

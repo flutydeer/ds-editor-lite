@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Layouts
 import QtQuick.Controls.Basic as Basic
+import DsEditor.Controls
 import "qrc:/ui" as Ui
 
 FocusScope {
@@ -20,10 +21,9 @@ FocusScope {
 
     SystemPalette { id: systemColors }
     SystemPalette { id: disabledColors; colorGroup: SystemPalette.Disabled }
-    Rectangle {
-        anchors.fill: parent
-        color: form.handoff ? systemColors.window : systemColors.base
-    }
+    Component.onCompleted: controller.color = Qt.binding(
+        () => form.handoff ? systemColors.window : systemColors.base)
+    ScreenRoot { anchors.fill: parent }
 
     component ActionButton: Basic.Button {
         id: button
@@ -31,7 +31,7 @@ FocusScope {
         horizontalPadding: 4
         palette.buttonText: enabled ? systemColors.buttonText : disabledColors.buttonText
         palette.brightText: enabled ? systemColors.buttonText : disabledColors.buttonText
-        Accessible.name: text.replace(/&(.)/g, "$1")
+        Accessible.name: ControlStyle.mnemonicText(text)
         background: Rectangle {
             implicitWidth: 73
             implicitHeight: 23

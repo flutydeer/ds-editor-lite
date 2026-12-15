@@ -7,8 +7,8 @@ import DsEditor.Controls
 Basic.CheckBox {
     id: box
     property string mnemonicText: ""
-    text: mnemonicText.replace(/&&|&/g, mark => mark === "&&" ? mark : "")
-    Accessible.name: mnemonicText ? text.replace(/&&/g, "&") : text
+    text: ControlStyle.mnemonicText(mnemonicText)
+    Accessible.name: text
     focusPolicy: Qt.StrongFocus
     hoverEnabled: true
     spacing: 6
@@ -23,7 +23,8 @@ Basic.CheckBox {
         y: Math.floor((box.height - height) / 2)
     }
     contentItem: MnemonicLabel {
-        sourceText: box.mnemonicText || box.text.replace(/&/g, "&&")
+        sourceText: box.mnemonicText || box.text
+        plain: !box.mnemonicText
         font: box.font
         elide: Qt.ElideNone
         color: box.enabled ? Theme.controlForegroundDefault : Theme.controlForegroundDisabled

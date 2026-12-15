@@ -2,22 +2,65 @@
 #include "ControlStyle.h"
 
 #include <lite/GUI/Utils/WindowFrameUtils.h>
+#include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/Support/SystemUtils.h>
 #include <QGuiApplication>
-#include <QFontMetrics>
 #include <QPlatformSurfaceEvent>
 #include <QScreen>
-#include <qqml.h>
 #include <algorithm>
 
-static void registerPopupWindowStyle() {
-    qmlRegisterSingletonType<PopupWindowStyle>("DsEditor.Controls", 1, 0, "PopupWindowStyle",
-        [](QQmlEngine *, QJSEngine *) { return new PopupWindowStyle; });
+namespace {
+    using Corners = WindowFrameUtils::CornerPreference;
+
+    class PopupEffects final : public QObject {
+    public:
+        PopupEffects(Corners corners, QObject *parent) : QObject(parent), m_corners(corners) {
+        }
+
+        bool eventFilter(QObject *object, QEvent *event) override {
+            if (event->type() == QEvent::PlatformSurface &&
+                static_cast<QPlatformSurfaceEvent *>(event)->surfaceEventType() ==
+                    QPlatformSurfaceEvent::SurfaceCreated)
+                WindowFrameUtils::applyPopupEffects(*static_cast<QWindow *>(object), m_corners);
+            return false;
+        }
+
+    private:
+        const Corners m_corners;
+    };
 }
-Q_COREAPP_STARTUP_FUNCTION(registerPopupWindowStyle)
+
+PopupWindowStyle::PopupWindowStyle(QObject *parent)
+    : QObject(parent), m_standardCorners(new PopupEffects(Corners::Round, this)),
+      m_smallCorners(new PopupEffects(Corners::RoundSmall, this)) {
+}
+
+bool PopupWindowStyle::usesNativeFrame(const QColor &surface) {
+    return surface.alpha() == 255 && QGuiApplication::platformName() == QStringLiteral("windows") &&
+           SystemUtils::isWindows11();
+}
+
+void PopupWindowStyle::prepareSurface(QQuickWindow &window, const QColor &surface,
+                                      Profile profile) {
+    // Light parameter lists paint their rounded fill over a transparent window.
+    const bool transparent =
+        profile == ParameterSelector &&
+        ThemeManager::instance()->colorType() == ThemeManager::ThemeColorType::Light;
+    window.setColor(transparent ? QColor(Qt::transparent) : surface);
+    if (!usesNativeFrame(surface))
+        return;
+    if (window.handle()) {
+        WindowFrameUtils::applyPopupEffects(window, profile == ScrollMenu ? Corners::RoundSmall
+                                                                          : Corners::Round);
+    } else if (!transparent) {
+        auto format = window.format();
+        format.setAlphaBufferSize(0);
+        window.setFormat(format);
+    }
+}
 
 bool PopupWindowStyle::configureWindow(QQuickWindow *window, QQuickWindow *owner, QColor surface,
-                                       QVariant initialPosition) {
+                                       QVariant initialPosition, Profile profile) {
     if (!window || !owner || window == owner || window->type() != Qt::Popup)
         return false;
     // Quick shows a Popup.Window before its positioner runs. Give the first native frame its anchor.
@@ -26,28 +69,15 @@ bool PopupWindowStyle::configureWindow(QQuickWindow *window, QQuickWindow *owner
         const auto point = initialPosition.toPointF();
         window->setPosition(int(point.x()), int(point.y()));
     }
-    if (surface.alpha() != 255 || QGuiApplication::platformName() != QStringLiteral("windows") ||
-        !SystemUtils::isWindows11())
+    auto *effects = profile == ScrollMenu ? m_smallCorners : m_standardCorners;
+    if (!usesNativeFrame(surface)) {
+        window->removeEventFilter(effects);
+        window->setColor(Qt::transparent);
         return false;
-
-    window->setColor(surface);
-    if (!window->handle()) {
-        auto format = window->format();
-        format.setAlphaBufferSize(0);
-        window->setFormat(format);
-    } else {
-        WindowFrameUtils::applyPopupEffects(*window);
     }
-    window->installEventFilter(this);
+    prepareSurface(*window, surface, profile);
+    window->installEventFilter(effects);
     return true;
-}
-
-bool PopupWindowStyle::eventFilter(QObject *object, QEvent *event) {
-    if (event->type() == QEvent::PlatformSurface &&
-        static_cast<QPlatformSurfaceEvent *>(event)->surfaceEventType() ==
-            QPlatformSurfaceEvent::SurfaceCreated)
-        WindowFrameUtils::applyPopupEffects(*static_cast<QWindow *>(object));
-    return false;
 }
 
 QPointF PopupWindowStyle::below(QQuickItem *anchor, QSizeF size) const {
@@ -73,7 +103,7 @@ QPointF PopupWindowStyle::below(QQuickItem *anchor, QSizeF size) const {
 }
 
 ChoiceMetrics PopupWindowStyle::choiceMetrics(const QFont &font) {
-    return {ControlStyle::listItemHeight(font, 0) + 8, 7};
+    return {ControlStyle::listItemHeight(font, 0), 7};
 }
 
 QRectF PopupWindowStyle::placeChoice(QQuickItem *selector, int count,
@@ -109,6 +139,6 @@ QRectF PopupWindowStyle::placeChoice(QQuickItem *selector, int count,
     return QRectF(offset, QSizeF(width, height));
 }
 
-int PopupWindowStyle::menuRowHeight(const QFont &font) const {
-    return qMax(16, QFontMetrics(font).height()) + 10;
+int PopupWindowStyle::menuPadding(const QColor &surface) {
+    return usesNativeFrame(surface) ? 6 : 7;
 }

@@ -301,10 +301,10 @@ std::optional<AppOptionsGlobal::ProjectWindowMode>
     dialog.setProjectModal();
     dialog.addCheckBox(tr("Remember my choice"));
     dialog.addAccentButton(tr("New Window"), static_cast<int>(ProjectWindowMode::NewWindow),
-                           QPlatformDialogHelper::AcceptRole);
+                           DialogCommand::AcceptRole);
     dialog.addButton(tr("Current Window"), static_cast<int>(ProjectWindowMode::CurrentWindow),
-                     QPlatformDialogHelper::ActionRole);
-    dialog.addButton(tr("Cancel"), -1, QPlatformDialogHelper::RejectRole);
+                     DialogCommand::ActionRole);
+    dialog.addButton(tr("Cancel"), -1, DialogCommand::RejectRole);
 
     auto *workflow = documentWorkflowController;
     workflow->setDecisionPending(true);
@@ -389,9 +389,9 @@ SaveDecision MainWindow::askCloseDecision(const QString &progress, bool applicat
     dialog.setHeading(progress.isEmpty() ? title : QStringLiteral("(%1) %2").arg(progress, title));
     if (!applicationModal)
         dialog.setProjectModal();
-    dialog.addAccentButton(tr("Save"), int(SaveDecision::Save), QPlatformDialogHelper::AcceptRole);
-    dialog.addButton(tr("Don't save"), int(SaveDecision::Discard), QPlatformDialogHelper::DestructiveRole);
-    dialog.addButton(tr("Cancel"), int(SaveDecision::Cancel), QPlatformDialogHelper::RejectRole);
+    dialog.addAccentButton(tr("Save"), int(SaveDecision::Save), DialogCommand::AcceptRole);
+    dialog.addButton(tr("Don't save"), int(SaveDecision::Discard), DialogCommand::DestructiveRole);
+    dialog.addButton(tr("Cancel"), int(SaveDecision::Cancel), DialogCommand::RejectRole);
     const int result = dialog.exec();
     return result < 0 ? SaveDecision::Cancel : static_cast<SaveDecision>(result);
 }
@@ -410,8 +410,8 @@ bool MainWindow::confirmOpenWithoutPackageMetadata() {
                          documentWorkflowOwner());
     dialog.setProjectModal();
     dialog.setHeading(tr("Package scan failed"));
-    dialog.addAccentButton(tr("Open Anyway"), 1, QPlatformDialogHelper::AcceptRole);
-    dialog.addButton(tr("Cancel"), 0, QPlatformDialogHelper::RejectRole);
+    dialog.addAccentButton(tr("Open Anyway"), 1, DialogCommand::AcceptRole);
+    dialog.addButton(tr("Cancel"), 0, DialogCommand::RejectRole);
     return dialog.exec() == 1;
 }
 
@@ -421,7 +421,7 @@ void MainWindow::showDocumentWorkflowError(const ProjectOperationError &error) {
     dialog.setTitle(tr("Error"));
     dialog.setHeading(error.title);
     dialog.setMessage(error.message);
-    dialog.addAccentButton(tr("OK"), 1, QPlatformDialogHelper::AcceptRole);
+    dialog.addAccentButton(tr("OK"), 1, DialogCommand::AcceptRole);
     dialog.exec();
 }
 

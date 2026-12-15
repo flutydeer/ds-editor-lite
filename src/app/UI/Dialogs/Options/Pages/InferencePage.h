@@ -12,7 +12,7 @@ public:
     using GpuDetector = std::function<QList<GpuInfo>(const QString &)>;
     explicit InferencePage(AppOptionsDialog *host, GpuDetector detector = {});
     OptionValues values() const override;
-    OptionValues choices() const override;
+    OptionChoices choices() const override;
     bool commit(Setting::Key key, const QVariant &value) override;
     Q_INVOKABLE void trigger(Setting::Key key);
 

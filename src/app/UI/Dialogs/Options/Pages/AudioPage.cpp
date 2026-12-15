@@ -1,18 +1,16 @@
 #include "AudioPage.h"
 
-#include "AppContext.h"
-#include "Automation/CoreRuntime.h"
 #include "Modules/Audio/AudioSettings.h"
 #include "Modules/Audio/AudioSystem.h"
 #include "Modules/Audio/subsystem/OutputSystem.h"
 #include "Modules/Audio/utils/DeviceTester.h"
+#include "UI/Dialogs/Options/AppOptionsDialog.h"
 #include <lite/Support/SystemUtils.h>
 #include <TalcsCore/Decibels.h>
 #include <TalcsCore/MixerAudioSource.h>
 #include <TalcsDevice/AudioDevice.h>
 #include <TalcsDevice/AudioDriver.h>
 #include <TalcsDevice/AudioDriverManager.h>
-#include <QCoreApplication>
 #include <QDesktopServices>
 #include <QLocale>
 #include <QUrl>
@@ -84,12 +82,12 @@ OptionValues AudioPage::values() const {
     };
 }
 
-OptionValues AudioPage::choices() const {
+OptionChoices AudioPage::choices() const {
     const auto *context = AudioSystem::outputSystem()->outputContext();
-    QVariantList drivers = m_drivers;
+    OptionChoiceList drivers = m_drivers;
     if (!context->driver())
         drivers.append(choice(tr("(Not working)"), {}));
-    QVariantList devices;
+    OptionChoiceList devices;
     if (context->driver()) {
         if (m_hasDefault)
             devices.append(choice(tr("Default device"), QStringLiteral("")));
@@ -102,17 +100,17 @@ OptionValues AudioPage::choices() const {
                  !m_devices.contains(device->name()))
             devices.append(choice(device->name() + tr("(Not working)"), {}));
     }
-    QVariantList buffers;
+    OptionChoiceList buffers;
     for (const auto value : m_buffers)
         buffers.append(choice(QLocale().toString(value), value));
-    QVariantList rates;
+    OptionChoiceList rates;
     for (const auto value : m_rates)
         rates.append(choice(QLocale().toString(value), value));
-    const QVariantList hotPlug{
+    const OptionChoiceList hotPlug{
         choice(tr("Notify when any device added or removed"), int(talcs::OutputContext::Omni)),
         choice(tr("Notify when current device removed"), int(talcs::OutputContext::Current)),
         choice(tr("Do not notify"), int(talcs::OutputContext::None))};
-    const QVariantList playhead{
+    const OptionChoiceList playhead{
         choice(tr("Return to the start position after stopped"), 0),
         choice(
             tr("Keep at current position after stopped, and play from current position next time"),
@@ -144,24 +142,18 @@ void AudioPage::preview(Setting::Key key, double value) {
 }
 
 bool AudioPage::commit(Setting::Key key, const QVariant &value) {
-    auto *runtime = AppContext::instance<Automation::CoreRuntime>();
-    if (!runtime)
-        return fail(QCoreApplication::translate("AppOptionsDialog", "Settings are unavailable."));
-    auto *output = AudioSystem::outputSystem();
-    auto *context = output->outputContext();
-    if (key == Key::ReadAhead || key == Key::Playhead ||
-        key == Key::HotPlug) {
-        const auto snapshot = runtime->settings().getSettings();
-        if (!snapshot)
-            return fail(snapshot.getError().message);
-        auto settings = snapshot.get().audio;
+    if (key == Key::ReadAhead || key == Key::Playhead || key == Key::HotPlug) {
+        const auto edit = readSettings();
+        if (!edit)
+            return false;
+        auto settings = edit->original.audio;
         if (key == Key::ReadAhead)
             settings.fileBufferingReadAheadSize = value.toLongLong();
         else if (key == Key::HotPlug)
             settings.hotPlugNotificationMode = value.toInt();
         else
             settings.playheadBehavior = value.toInt();
-        const auto result = runtime->settings().updateAudio({}, settings);
+        const auto result = edit->facade.updateAudio({}, settings);
         if (!result)
             return fail(result.getError().message);
         if (key == Key::ReadAhead)
@@ -171,6 +163,10 @@ bool AudioPage::commit(Setting::Key key, const QVariant &value) {
         emit valuesChanged();
         return true;
     }
+    auto *facade = settingsFacade();
+    if (!facade)
+        return false;
+    auto *context = AudioSystem::outputSystem()->outputContext();
     Automation::AudioDeviceSettingsPatchDto change;
     const auto name = value.toString();
     if (key == Key::Driver && !name.isEmpty()) {
@@ -181,13 +177,13 @@ bool AudioPage::commit(Setting::Key key, const QVariant &value) {
         if (!context->setDriver(name)) {
             refreshDevices();
             const auto *driver = context->driverManager()->driver(name);
-            emit writeFailed(
-                QCoreApplication::translate("AppOptionsDialog", "Audio"),
-                tr("Cannot initialize %1 driver").arg(driver ? driver->displayName() : name), true);
+            const auto error =
+                tr("Cannot initialize %1 driver").arg(driver ? driver->displayName() : name);
+            emit writeFailed(AppOptionsDialog::tr("Audio"), error, true);
             return false;
         }
         change.driverName = name;
-        const auto result = runtime->settings().updateAudioDevice({}, change);
+        const auto result = facade->updateAudioDevice({}, change);
         if (!result) {
             context->setDriver(previousDriver, talcs::OutputContext::DO_DoNotChangeAdoptedSpec);
             if (!previousDevice.isEmpty())
@@ -210,7 +206,7 @@ bool AudioPage::commit(Setting::Key key, const QVariant &value) {
         change.pan = value.toDouble() / 100.0;
     else
         return false;
-    const auto result = runtime->settings().updateAudioDevice({}, change);
+    const auto result = facade->updateAudioDevice({}, change);
     if (!result && m_previewGain)
         context->controlMixer()->setGain(*m_previewGain);
     if (!result && m_previewPan)
@@ -228,8 +224,7 @@ bool AudioPage::commit(Setting::Key key, const QVariant &value) {
                               .arg(name.isEmpty() ? tr("Default device") : name) +
                           QLatin1Char('\n') + description;
         }
-        emit writeFailed(QCoreApplication::translate("AppOptionsDialog", "Audio"), description,
-                         true);
+        emit writeFailed(AppOptionsDialog::tr("Audio"), description, true);
     }
     return bool(result);
 }

@@ -54,8 +54,7 @@ public:
         return m_speakers;
     }
 
-    void setDoubleValues(const QVector<double> &values);
-    void setSpeakers(const QStringList &ids);
+    void setSpeakers(const QStringList &ids, QVector<double> weights = {});
     void addSpeaker(const QString &id);
     void removeSpeaker(const QString &id);
     Q_INVOKABLE void replaceSource(int row, int option);
@@ -70,8 +69,8 @@ signals:
 private:
     enum Role { SpeakerId = Qt::UserRole + 1, Options, OptionIndex, SpeakerColor, Position };
 
-    void refreshSources();
-    void syncPositions(const QVector<double> &values);
+    void refreshSources(const QVector<double> &weights);
+    void notifyPositionsChanged();
     QColor speakerColor(const QString &id) const;
 
     SpeakerMixBar *m_bar;
@@ -79,7 +78,6 @@ private:
     int speakerIndex(const QString &id) const;
     QList<MixSpeaker> m_speakers;
     QStringList m_labels;
-    QVector<double> m_positions;
 };
 
 #endif

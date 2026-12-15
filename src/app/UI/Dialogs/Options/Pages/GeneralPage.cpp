@@ -1,7 +1,5 @@
 #include "GeneralPage.h"
 
-#include "AppContext.h"
-#include "Automation/CoreRuntime.h"
 #include "Global/AppGlobal.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "Modules/AutoRecover/AutoRecoverStore.h"
@@ -39,16 +37,16 @@ OptionValues GeneralPage::values() const {
     };
 }
 
-OptionValues GeneralPage::choices() const {
-    const QVariantList uiLanguages{
+OptionChoices GeneralPage::choices() const {
+    const OptionChoiceList uiLanguages{
         choice(tr("Auto Detect"), UiLanguageManager::System),
         choice(QStringLiteral("English"), UiLanguageManager::English),
         choice(QStringLiteral("简体中文"), UiLanguageManager::SimplifiedChinese)};
-    const QVariantList projectModes{
+    const OptionChoiceList projectModes{
         choice(tr("Always Ask"), int(ProjectWindowMode::Ask)),
         choice(tr("Current Window"), int(ProjectWindowMode::CurrentWindow)),
         choice(tr("New Window"), int(ProjectWindowMode::NewWindow))};
-    QVariantList languages;
+    OptionChoiceList languages;
     const auto current = appOptions->general()->defaultSingingLanguage;
     for (const auto &id : AppGlobal::languageNames)
         languages.append(choice(LanguageDisplayUtils::displayName(id), id));
@@ -81,20 +79,20 @@ bool GeneralPage::commit(Setting::Key key, const QVariant &value) {
 }
 
 bool GeneralPage::apply(Setting::Key key, const QVariant &value) {
-    auto *runtime = AppContext::instance<Automation::CoreRuntime>();
-    if (!runtime)
-        return fail(QCoreApplication::translate("AppOptionsDialog", "Settings are unavailable."));
     if (key == Key::PackagePaths) {
+        auto *facade = settingsFacade();
+        if (!facade)
+            return false;
         const auto paths = value.metaType() == QMetaType::fromType<QJSValue>()
                                ? value.value<QJSValue>().toVariant().toStringList()
                                : value.toStringList();
-        const auto result = runtime->settings().setPackageSearchPaths({}, paths);
+        const auto result = facade->setPackageSearchPaths({}, paths);
         return result || fail(result.getError().message);
     }
-    const auto snapshot = runtime->settings().getSettings();
-    if (!snapshot)
-        return fail(snapshot.getError().message);
-    auto general = snapshot.get().general;
+    const auto edit = readSettings();
+    if (!edit)
+        return false;
+    auto general = edit->original.general;
     if (key == Key::UiLanguage)
         general.uiLanguage = value.toString();
     else if (key == Key::ProjectWindow)
@@ -115,8 +113,9 @@ bool GeneralPage::apply(Setting::Key key, const QVariant &value) {
         general.libreSvipPath = value.toString();
     else
         return false;
-    const bool disabling = snapshot.get().general.autoRecoveryEnabled && !general.autoRecoveryEnabled;
-    const auto result = runtime->settings().updateGeneral({}, general);
+    const bool disabling =
+        edit->original.general.autoRecoveryEnabled && !general.autoRecoveryEnabled;
+    const auto result = edit->facade.updateGeneral({}, general);
     if (!result)
         return fail(result.getError().message);
     if (disabling) {
@@ -124,8 +123,7 @@ bool GeneralPage::apply(Setting::Key key, const QVariant &value) {
         if (!remaining.isEmpty())
             emit writeFailed(tr("Could not delete backups"), remaining.join(u'\n'), true);
     }
-    if (key == Key::UiLanguage &&
-        general.uiLanguage != snapshot.get().general.uiLanguage) {
+    if (key == Key::UiLanguage && general.uiLanguage != edit->original.general.uiLanguage) {
         if (auto *manager = UiLanguageManager::instance())
             QTimer::singleShot(0, manager, [manager] {
                 manager->setPreference(appOptions->general()->uiLanguage);

@@ -23,7 +23,8 @@ OptionsForm {
     minimumPageWidth: horizontalInsets + parameterWidths + columnGaps * labelSpacing
     sections: [
         {title: qsTranslate("MidiPage", "MIDI Input"), rows: [
-            {name: "midiDevice", key: Setting.Device, kind: OptionsForm.Choice, label: qsTranslate("MidiPage", "&Device").replace("&", "")}
+            {name: "midiDevice", key: Setting.Device, kind: OptionsForm.Choice,
+             label: ControlStyle.mnemonicText(qsTranslate("MidiPage", "&Device"))}
         ]},
         {title: qsTranslate("MidiPage", "Synthesizer"), header: synthHeader, rows: [
             {name: "midiSynthesizer", label: qsTranslate("MidiPage", "Synthesizer"), fullWidth: true, component: synthBody}

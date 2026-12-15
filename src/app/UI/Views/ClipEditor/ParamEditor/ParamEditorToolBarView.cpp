@@ -1,16 +1,12 @@
 #include "ParamEditorToolBarView.h"
-#include <lite/GUI/Theme/ThemeManager.h>
 
 #include "../QuickSlotLayout.h"
 #include "Model/AppOptions/AppOptions.h"
-#include "Model/Utils/ParamUtils.h"
 #include "UI/Utils/QuickIconProvider.h"
 #include "UI/Utils/EditorQmlEngine.h"
 #include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include "UI/Views/ClipEditor/ClipEditorGlobal.h"
 #include <lite/GUI/Controls/ToolTipFilter.h>
-#include <lite/GUI/Utils/WindowFrameUtils.h>
-#include <lite/Support/SystemUtils.h>
 
 #include <QEvent>
 #include <QGuiApplication>
@@ -23,43 +19,18 @@
 #include <QQuickWindow>
 #include <QTextLayout>
 #include <QTimer>
+#include <algorithm>
 
 namespace {
-    bool validForeground(ParamInfo::Name name) {
-        return name > ParamInfo::Pitch && name < ParamInfo::Unknown;
+    bool offers(const QList<ParameterLabel> &choices, ParamInfo::Name name) {
+        return std::ranges::find(choices, name, &ParameterLabel::name) != choices.cend();
     }
 
-    bool validBackground(ParamInfo::Name name) {
-        return name >= ParamInfo::Expressiveness && name != ParamInfo::SpeakerMix &&
-               name <= ParamInfo::Unknown;
-    }
-
-    int selectorWidth(const QStringList &names, const QFontMetrics &metrics) {
+    int selectorWidth(const QList<ParameterLabel> &choices, const QFontMetrics &metrics) {
         int width = 0;
-        for (const auto &name : names)
-            width = std::max(width, metrics.boundingRect(name).width());
+        for (const auto &entry : choices)
+            width = std::max(width, metrics.boundingRect(entry.text).width());
         return width + 46;
-    }
-
-    bool usesNativePopupBorder() {
-#ifdef Q_OS_WIN
-        return SystemUtils::isWindows11() &&
-               QGuiApplication::platformName() == QStringLiteral("windows") &&
-               ThemeManager::instance()->colorType() != ThemeManager::ThemeColorType::Light;
-#else
-        return false;
-#endif
-    }
-
-    void applyPopupTheme(QWindow &window) {
-        if (auto *popup = qobject_cast<QQuickWindow *>(&window)) {
-            const auto surface =
-                ThemeManager::instance()->semanticColor(ThemeToken::SurfacePopup);
-            popup->setColor(usesNativePopupBorder() && surface.alpha() == 255
-                                ? surface
-                                : QColor(Qt::transparent));
-        }
-        WindowFrameUtils::applyPopupEffects(window);
     }
 }
 
@@ -69,7 +40,6 @@ ParamEditorToolBarView::ParamEditorToolBarView(QObject *parent)
     auto &engine = sharedEditorQmlEngine();
     installEditorQuickIcons(engine);
     QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/ui/ParameterToolbar.qml")));
-    updateTheme();
     updateMetrics();
     m_strip = qobject_cast<QQuickItem *>(component.createWithInitialProperties(
         {{"controller", QVariant::fromValue(this)}}));
@@ -87,8 +57,6 @@ ParamEditorToolBarView::ParamEditorToolBarView(QObject *parent)
             &ParamEditorToolBarView::updateMetrics);
     connect(&engine, &EditorQmlEngine::interfaceFontChanged, this,
             &ParamEditorToolBarView::updateMetrics);
-    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
-            &ParamEditorToolBarView::updateTheme);
     refreshSelection();
 }
 
@@ -110,27 +78,24 @@ ParamEditorToolBarView::~ParamEditorToolBarView() {
     delete m_strip;
 }
 
-void ParamEditorToolBarView::updateTheme() {
-    if (m_openPopup) {
-        applyPopupTheme(*m_openPopup);
-        emit popupStyleChanged();
-    }
-}
-
 void ParamEditorToolBarView::updateMetrics() {
-    auto names = paramUtils->names();
-    names.removeFirst();
-    auto background = names;
-    background.removeLast();
-    background.prepend(tr("(None)"));
+    m_foregroundChoices.clear();
+    m_backgroundChoices = {
+        {ParamInfo::Unknown, tr("(None)")}
+    };
+    for (const auto &entry : paramUtils->labels()) {
+        if (entry.name == ParamInfo::Pitch)
+            continue;
+        m_foregroundChoices.append(entry);
+        if (entry.name != ParamInfo::SpeakerMix)
+            m_backgroundChoices.append(entry);
+    }
     const auto font = QGuiApplication::font();
     const QFontMetrics metrics(font);
     m_font = font;
-    m_foregroundNames = names;
-    m_backgroundNames = background;
-    m_foregroundWidth = selectorWidth(names, metrics);
-    m_backgroundWidth = selectorWidth(background, metrics);
-    const auto sample = names.value(0);
+    m_foregroundWidth = selectorWidth(m_foregroundChoices, metrics);
+    m_backgroundWidth = selectorWidth(m_backgroundChoices, metrics);
+    const auto sample = m_foregroundChoices.value(0).text;
     m_choiceMetrics = PopupWindowStyle::choiceMetrics(font);
     QTextLayout text(sample, font);
     text.beginLayout();
@@ -140,14 +105,6 @@ void ParamEditorToolBarView::updateMetrics() {
     const auto textHeight = text.boundingRect().size().toSize().height();
     m_optionTextTop = (m_choiceMetrics.rowHeight - textHeight) / 2;
     emit metricsChanged();
-}
-
-bool ParamEditorToolBarView::systemPopupBorder() const {
-#ifdef Q_OS_WIN
-    return SystemUtils::isWindows11();
-#else
-    return false;
-#endif
 }
 
 QList<int> ParamEditorToolBarView::availableModes() const {
@@ -205,7 +162,7 @@ bool ParamEditorToolBarView::setEditMode(ParamEditorEditMode mode) {
 }
 
 bool ParamEditorToolBarView::setForeground(ParamInfo::Name name) {
-    if (!validForeground(name))
+    if (!offers(m_foregroundChoices, name))
         return false;
     if (m_foreground != name) {
         m_foreground = name;
@@ -216,7 +173,7 @@ bool ParamEditorToolBarView::setForeground(ParamInfo::Name name) {
 }
 
 bool ParamEditorToolBarView::setBackground(ParamInfo::Name name) {
-    if (!validBackground(name))
+    if (!offers(m_backgroundChoices, name))
         return false;
     if (m_background != name) {
         m_background = name;
@@ -228,7 +185,8 @@ bool ParamEditorToolBarView::setBackground(ParamInfo::Name name) {
 
 bool ParamEditorToolBarView::setParameterPair(ParamInfo::Name foregroundName,
                                               ParamInfo::Name backgroundName) {
-    if (!validForeground(foregroundName) || !validBackground(backgroundName))
+    if (!offers(m_foregroundChoices, foregroundName) ||
+        !offers(m_backgroundChoices, backgroundName))
         return false;
     m_foreground = foregroundName;
     m_background = backgroundName;
@@ -239,16 +197,7 @@ bool ParamEditorToolBarView::setParameterPair(ParamInfo::Name foregroundName,
 }
 
 bool ParamEditorToolBarView::swapParameters() {
-    return m_foreground != ParamInfo::SpeakerMix && m_background != ParamInfo::Unknown &&
-           setParameterPair(m_background, m_foreground);
-}
-
-void ParamEditorToolBarView::chooseForeground(int index) {
-    setForeground(static_cast<ParamInfo::Name>(index + int(ParamInfo::Expressiveness)));
-}
-
-void ParamEditorToolBarView::chooseBackground(int index) {
-    setBackground(index ? static_cast<ParamInfo::Name>(index) : ParamInfo::Unknown);
+    return setParameterPair(m_background, m_foreground);
 }
 
 void ParamEditorToolBarView::chooseEditMode(int mode) {
@@ -266,15 +215,6 @@ void ParamEditorToolBarView::bindPopupWindow(QQuickItem *content) {
             flags = (flags & ~Qt::WindowType_Mask) | Qt::ToolTip;
         popup->setFlags(flags);
     }
-#ifdef Q_OS_WIN
-    const auto surface = ThemeManager::instance()->semanticColor(ThemeToken::SurfacePopup);
-    if (!popup->handle() && surface.alpha() == 255 && usesNativePopupBorder()) {
-        popup->setColor(surface);
-        auto format = popup->format();
-        format.setAlphaBufferSize(0);
-        popup->setFormat(format);
-    }
-#endif
     connect(popup, &QWindow::visibleChanged, this, &ParamEditorToolBarView::popupVisibilityChanged,
             Qt::UniqueConnection);
 }
@@ -295,10 +235,6 @@ void ParamEditorToolBarView::popupVisibilityChanged(bool visible) {
     const QPointer<QWindow> popup(qobject_cast<QWindow *>(sender()));
     if (visible) {
         m_openPopup = popup;
-        QTimer::singleShot(0, this, [popup] {
-            if (popup && popup->isVisible())
-                applyPopupTheme(*popup);
-        });
         return;
     }
     if (m_openPopup == popup) {

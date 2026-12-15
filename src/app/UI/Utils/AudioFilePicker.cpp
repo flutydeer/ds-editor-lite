@@ -91,11 +91,11 @@ namespace AudioFilePicker {
         QStringList patterns;
         for (const auto &extension : formats->extensionHints())
             patterns.append(QStringLiteral("*.%1").arg(extension));
-        const auto supported = QCoreApplication::translate("talcs::AudioFileDialog",
-                                                            "All Supported Files (%1)")
-                                   .arg(patterns.join(u' '));
-        const auto raw = QCoreApplication::translate("talcs::AudioFileDialog", "As Raw Data (*)");
-        const auto all = QCoreApplication::translate("talcs::AudioFileDialog", "All Files (*)");
+        const auto supported =
+            QCoreApplication::translate("AudioFilePicker", "All Supported Files (%1)")
+                .arg(patterns.join(u' '));
+        const auto raw = QCoreApplication::translate("AudioFilePicker", "As Raw Data (*)");
+        const auto all = QCoreApplication::translate("AudioFilePicker", "All Files (*)");
         const auto filters = QStringList{supported} + formats->filters() + QStringList{raw, all};
 
         WindowDialogs::chooseFiles(owner, WindowDialogs::FileMode::OpenFile, caption, directory,

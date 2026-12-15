@@ -53,8 +53,7 @@ void NoteErrorToolTipController::hoverFor(const int noteId, const QString &title
     m_pendingTitle = title;
     m_pendingMessage = message;
     m_pendingAnchor = screenAnchor;
-    m_hoverTimer.start(m_toolTip->isVisible() ? ScreenToolTipMetrics::reshowDelay
-                                             : ScreenToolTipMetrics::wakeDelay());
+    m_hoverTimer.start(ScreenToolTipMetrics::wakeDelayMs(m_toolTip->isVisible()));
 }
 
 bool NoteErrorToolTipController::isOverVisibleBadge(const QPoint &screenPosition) const {

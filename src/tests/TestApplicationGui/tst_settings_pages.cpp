@@ -9,9 +9,9 @@
 #include "Automation/EditorAutomationRuntimeStatus.h"
 #include "Automation/Mcp/EditorMcpController.h"
 #include "Bootstrap/AppEnvironment.h"
+#include "Bootstrap/StartupArguments.h"
 #include "Bootstrap/SingleInstanceCoordinator.h"
 #include "Model/AppOptions/AppOptions.h"
-#include "Model/AppOptions/Options/GraphicsBackend.h"
 #include "Model/AppStatus/AppStatus.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
 #include "UI/Dialogs/Options/AppOptionsDialog.h"
@@ -74,6 +74,7 @@
 #include <algorithm>
 #include <memory>
 #include <optional>
+#include <utility>
 
 using TestSupport::openOptionsPage;
 
@@ -615,20 +616,20 @@ void ApplicationGuiTests::switchingUiLanguagePreservesSettingsAndTheOpenDocument
     if (QTest::currentTestFailed())
         return;
     QTest::keyClick(&panel, Qt::Key_Down);
-    QCOMPARE(panel.currentPage(), int(AppOptionsGlobal::Audio) - 1);
+    QCOMPARE(panel.currentOption(), AppOptionsGlobal::Audio);
     auto *search = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("optionsSearch"));
     QVERIFY(search);
     QTest::keySequence(&panel, QKeySequence::Find);
     QVERIFY(search->hasActiveFocus());
     TestSupport::typeSettingText(panel, QStringLiteral("MIDI"));
     QTest::keyClick(&panel, Qt::Key_Return);
-    QCOMPARE(panel.currentPage(), int(AppOptionsGlobal::Midi) - 1);
+    QCOMPARE(panel.currentOption(), AppOptionsGlobal::Midi);
     QVERIFY(!search->isVisible());
     QTest::keySequence(&panel, QKeySequence::Find);
     QVERIFY(search->hasActiveFocus());
     QTest::keyClick(&panel, Qt::Key_Escape);
     QVERIFY(!search->isVisible());
-    QCOMPARE(panel.currentPage(), int(AppOptionsGlobal::Midi) - 1);
+    QCOMPARE(panel.currentOption(), AppOptionsGlobal::Midi);
     openOptionsPage(panel, AppOptionsGlobal::General);
     if (QTest::currentTestFailed())
         return;
@@ -657,7 +658,8 @@ void ApplicationGuiTests::switchingUiLanguagePreservesSettingsAndTheOpenDocument
                     textOf(QStringLiteral("generalUiLanguageLabel")) ==
                         GeneralPage::tr("UI Language"));
         QCOMPARE(panel.currentPage(), selectedPage);
-        QCOMPARE(textOf(QStringLiteral("optionsCategory0")), AppOptionsDialog::tr("General"));
+        QCOMPARE(textOf(QStringLiteral("optionsCategory%1").arg(selectedPage)),
+                 AppOptionsDialog::tr("General"));
         QVERIFY(
             undo->text().startsWith(QCoreApplication::translate("MainMenuViewPrivate", "&Undo")));
         QCOMPARE(undo->shortcut(), QKeySequence(QStringLiteral("Ctrl+Z")));
@@ -707,7 +709,6 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
     const auto explicitThemeSettings = runtime.settings().getSettings();
     QVERIFY(explicitThemeSettings);
     const auto original = explicitThemeSettings.get().appearance;
-    const bool backendOverridden = AppEnvironment::hasGraphicsBackendEnvironment();
     const bool enabled = !original.animationEnabled;
     const double scale = original.animationTimeScale == 1.75 ? 0.75 : 1.75;
     QString fontFamily;
@@ -718,7 +719,7 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
     };
     {
 
-        AppOptionsDialog panel;
+        AppOptionsDialog panel({}, {.graphics = {}});
         openOptionsPage(panel, AppOptionsGlobal::Appearance);
         if (QTest::currentTestFailed())
             return;
@@ -738,7 +739,7 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
         if (QTest::currentTestFailed())
             return;
         auto *errorPrompt =
-            TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("optionsContent3"))
+            TestSupport::currentSettingsContent(panel)
                 ->findChild<QObject *>(QStringLiteral("settingsErrorDialog"));
         QVERIFY(errorPrompt);
         QVERIFY(errorPrompt->property("visible").toBool());
@@ -809,13 +810,10 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
         auto *backend = TestSupport::settingsItem(panel.bodyItem(),
                                                   QStringLiteral("appearanceGraphicsBackend"));
         QVERIFY(backend);
-        if (backendOverridden) {
-            QVERIFY(!backend->isEnabled());
-        } else {
-            TestSupport::chooseSetting(
-                panel, backend, TestSupport::settingIndex(backend, QStringLiteral("software")));
-            deferRestart(panel);
-        }
+        QVERIFY(backend->isEnabled());
+        TestSupport::chooseSetting(
+            panel, backend, TestSupport::settingIndex(backend, QStringLiteral("software")));
+        deferRestart(panel);
         if (QTest::currentTestFailed())
             return;
         auto *animation = TestSupport::settingsItem(panel.bodyItem(),
@@ -888,8 +886,7 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
                  ThemeIds::lightThemePreferenceId());
         QCOMPARE(appearance.value(QStringLiteral("uiFontFamily")).toString(), fontFamily);
         QCOMPARE(appearance.value(QStringLiteral("graphicsBackend")).toString(),
-                 backendOverridden ? GraphicsBackends::id(original.graphicsBackend)
-                                   : QStringLiteral("software"));
+                 QStringLiteral("software"));
 
         // The seconds-axis lane switch owns the same option the track-editor lane
         // menu writes, so toggling it here must persist immediately.
@@ -905,7 +902,11 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
         panel.close();
     }
 
-    AppOptionsDialog reopened;
+    using Overrides = AppEnvironment::GraphicsBackendOverrides;
+    const auto args = StartupArguments::parseArguments({QStringLiteral("--graphics-backend=auto")});
+    QVERIFY(args.isValid());
+    const auto forced = Overrides::fromEnvironment(args.graphicsBackend, {});
+    AppOptionsDialog reopened({}, {.graphics = forced});
     openOptionsPage(reopened, AppOptionsGlobal::Appearance);
     if (QTest::currentTestFailed())
         return;
@@ -917,9 +918,22 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
     auto *backend =
         TestSupport::settingsItem(reopened.bodyItem(), QStringLiteral("appearanceGraphicsBackend"));
     QVERIFY(backend);
-    QCOMPARE(backend->property("selectedValue").toString(),
-             backendOverridden ? GraphicsBackends::id(AppEnvironment::graphicsBackend(reopened))
-                               : QStringLiteral("software"));
+    QVERIFY(!backend->isEnabled());
+    QCOMPARE(backend->property("selectedValue").toString(), QStringLiteral("auto"));
+    const std::pair<const char *, const char *> overrides[] = {
+        {"QT_QUICK_BACKEND", "software"},
+        {"QMLSCENE_DEVICE", "software"},
+        {"QSG_RHI_BACKEND", "opengl"},
+    };
+    for (const auto &[name, value] : overrides) {
+        QProcessEnvironment env;
+        env.insert(QString::fromLatin1(name), QString::fromLatin1(value));
+        AppearancePage page(&reopened, Overrides::fromEnvironment(std::nullopt, env));
+        QVERIFY2(!page.values().get(Setting::Key::GraphicsBackendEditable).toBool(), name);
+        QVERIFY(!page.commit(Setting::Key::GraphicsBackend, QStringLiteral("auto")));
+    }
+    AppOptions saved;
+    QCOMPARE(saved.appearance()->graphicsBackend, AppOptionsGlobal::GraphicsBackend::Software);
     auto *animation = TestSupport::settingsItem(reopened.bodyItem(),
                                                 QStringLiteral("appearanceAnimationEnabled"));
     auto *duration = TestSupport::settingsItem(reopened.bodyItem(),
@@ -1572,12 +1586,13 @@ void ApplicationGuiTests::gpuDetectionFiltersDevicesAndDiscardsStaleReplies() {
     configured.selectedGpuId = selected.deviceId;
     configured.selectedGpuIndex = 99;
     QVERIFY(runtime.settings().updateInference({}, configured));
-    page = std::make_unique<AppOptionsDialog>(nullptr, [&](const QString &provider) {
+    const auto detect = [&](const QString &provider) {
         requestedProvider = provider;
         entered.release();
         release.acquire();
         return listed;
-    });
+    };
+    page = std::make_unique<AppOptionsDialog>(nullptr, OptionPageInputs{.gpuDetector = detect});
     openOptionsPage(*page, AppOptionsGlobal::Inference);
     if (QTest::currentTestFailed())
         return;

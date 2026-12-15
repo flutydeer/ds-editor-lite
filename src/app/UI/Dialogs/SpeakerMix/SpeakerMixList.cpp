@@ -16,7 +16,6 @@
 SpeakerMixList::SpeakerMixList(const QList<SpeakerInfo> &speakers, SpeakerMixBar &bar,
                                QObject *parent)
     : QAbstractListModel(parent), m_bar(&bar), m_referenceSpeakers(speakers) {
-    bar.setDoubleValues({});
     const auto languages = UiLanguageManager::currentBcp47Candidates();
     for (const auto &speaker : speakers) {
         const auto &id = speaker.id();
@@ -25,9 +24,9 @@ SpeakerMixList::SpeakerMixList(const QList<SpeakerInfo> &speakers, SpeakerMixBar
         const auto name = speaker.name().isEmpty() ? id : speaker.displayName(languages);
         m_speakers.append(MixSpeaker{id, name});
     }
-    connect(&bar, &SpeakerMixBar::valuesChanged, this, &SpeakerMixList::syncPositions);
+    connect(&bar, &SpeakerMixBar::valuesChanged, this, &SpeakerMixList::notifyPositionsChanged);
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
-            [this] { refreshSources(); });
+            [this] { refreshSources(m_bar->getDoubleValues()); });
 }
 
 int SpeakerMixList::rowCount(const QModelIndex &parent) const {
@@ -56,7 +55,7 @@ QVariant SpeakerMixList::data(const QModelIndex &index, int role) const {
         case SpeakerColor:
             return speakerColor(id);
         case Position:
-            return m_positions.value(index.row());
+            return m_bar->segmentStartPercent(index.row());
         case Options: {
             QList<MixSpeakerChoice> options;
             options.reserve(m_speakers.size());
@@ -90,41 +89,25 @@ QColor SpeakerMixList::speakerColor(const QString &id) const {
         .accent;
 }
 
-void SpeakerMixList::refreshSources() {
-    QStringList names;
-    QVector<QColor> colors;
+void SpeakerMixList::refreshSources(const QVector<double> &weights) {
+    QList<SpeakerMixBar::Source> sources;
+    sources.reserve(rowCount());
     for (const auto &id : std::as_const(m_labels)) {
         const int index = speakerIndex(id);
-        names.append(index >= 0 ? m_speakers.at(index).name : id);
-        colors.append(speakerColor(id));
+        sources.append({index >= 0 ? m_speakers.at(index).name : id, speakerColor(id)});
     }
-    m_bar->setLabels(names);
-    m_bar->setSegmentColors(colors);
+    m_bar->setSources(std::move(sources), weights);
     if (rowCount())
-        emit dataChanged(index(0), index(rowCount() - 1),
-                         {SpeakerId, Options, OptionIndex, SpeakerColor});
+        emit dataChanged(index(0), index(rowCount() - 1));
     emit sourcesChanged();
 }
 
-void SpeakerMixList::syncPositions(const QVector<double> &values) {
-    double cumulative = 0;
-    m_positions.resize(values.size());
-    for (int i = 0; i < values.size(); ++i) {
-        m_positions[i] = cumulative;
-        cumulative += values[i];
-    }
+void SpeakerMixList::notifyPositionsChanged() {
     if (rowCount())
         emit dataChanged(index(0), index(rowCount() - 1), {Position});
 }
 
-void SpeakerMixList::setDoubleValues(const QVector<double> &values) {
-    if (values.size() != rowCount())
-        return;
-    m_bar->setDoubleValues(values);
-    syncPositions(m_bar->getDoubleValues());
-}
-
-void SpeakerMixList::setSpeakers(const QStringList &ids) {
+void SpeakerMixList::setSpeakers(const QStringList &ids, QVector<double> weights) {
     QStringList labels;
     for (const auto &id : ids) {
         if (speakerIndex(id) >= 0 && !labels.contains(id))
@@ -134,14 +117,14 @@ void SpeakerMixList::setSpeakers(const QStringList &ids) {
         labels.append(m_speakers.first().sourceId);
     beginResetModel();
     m_labels = std::move(labels);
-    m_positions.clear();
     endResetModel();
     const int n = rowCount();
-    QVector<double> values(n);
-    for (int i = 0; i < n; ++i)
-        values[i] = 100 / n + (i < 100 % n ? 1 : 0);
-    setDoubleValues(values);
-    refreshSources();
+    if (weights.size() != n) {
+        weights.resize(n);
+        for (int i = 0; i < n; ++i)
+            weights[i] = 100 / n + (i < 100 % n ? 1 : 0);
+    }
+    refreshSources(weights);
 }
 
 void SpeakerMixList::addSpeaker(const QString &id) {
@@ -156,8 +139,7 @@ void SpeakerMixList::addSpeaker(const QString &id) {
     for (double &value : values)
         value = total > 0 ? value * (100.0 - newWeight) / total : newWeight;
     values.append(newWeight);
-    setDoubleValues(values);
-    refreshSources();
+    refreshSources(values);
 }
 
 void SpeakerMixList::removeSpeaker(const QString &id) {
@@ -176,8 +158,7 @@ void SpeakerMixList::removeSpeaker(const QString &id) {
     beginRemoveRows({}, row, row);
     m_labels.removeAt(row);
     endRemoveRows();
-    setDoubleValues(values);
-    refreshSources();
+    refreshSources(values);
 }
 
 void SpeakerMixList::replaceSource(int row, int option) {
@@ -187,7 +168,7 @@ void SpeakerMixList::replaceSource(int row, int option) {
     if (m_labels.contains(id))
         return;
     const auto oldId = std::exchange(m_labels[row], id);
-    refreshSources();
+    refreshSources(m_bar->getDoubleValues());
     emit speakerChanged(oldId, id);
 }
 
@@ -201,15 +182,15 @@ void SpeakerMixList::moveSource(int from, int insertion) {
     m_labels.move(from, to);
     values.move(from, to);
     endMoveRows();
-    setDoubleValues(values);
-    refreshSources();
+    refreshSources(values);
 }
 
 void SpeakerMixList::setBoundary(int row, double percent) {
     if (row <= 0 || row >= rowCount() || !std::isfinite(percent))
         return;
-    setDoubleValues(
+    m_bar->setDoubleValues(
         SpeakerMixUtils::adjacentDragWeights(m_bar->getDoubleValues(), row - 1, percent, 100.0));
+    notifyPositionsChanged();
 }
 
 void SpeakerMixList::submitBoundary(int row, const QString &text) {

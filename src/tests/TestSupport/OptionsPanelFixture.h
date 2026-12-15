@@ -99,12 +99,17 @@ namespace TestSupport {
         QTest::keyClick(&panel, Qt::Key_Return);
     }
 
+    inline QQuickItem *currentSettingsContent(AppOptionsDialog &panel) {
+        return settingsItem(panel.bodyItem(),
+                            QStringLiteral("optionsContent%1").arg(panel.currentPage()));
+    }
+
     inline void openOptionsPage(AppOptionsDialog &panel, AppOptionsGlobal::Option option) {
         panel.resize(920, 720);
         panel.show();
         panel.requestActivate();
         QTRY_VERIFY(panel.isActive() && panel.isExposed() && !panel.contentItem()->size().isEmpty());
-        const int index = static_cast<int>(option) - 1;
+        const int index = AppOptionsDialog::pageIndex(option);
         auto *tab =
             settingsItem(panel.bodyItem(), QStringLiteral("optionsCategory%1").arg(index));
         QVERIFY(tab && tab->isVisible());
@@ -112,6 +117,6 @@ namespace TestSupport {
         const auto visible = visibleSettingBounds(*tab);
         QVERIFY(!visible.isEmpty());
         QTest::mouseClick(&panel, Qt::LeftButton, {}, visible.center().toPoint());
-        QCOMPARE(panel.currentPage(), index);
+        QCOMPARE(panel.currentOption(), option);
     }
 }

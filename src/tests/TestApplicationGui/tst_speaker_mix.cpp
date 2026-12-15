@@ -739,7 +739,7 @@ void ApplicationGuiTests::speakerMixSelectionAndDrag_data() {
 void ApplicationGuiTests::speakerMixModifierDragPreservesGroupRatios() {
     QQuickWindow window;
     SpeakerMixBar bar(window.contentItem());
-    bar.setValues({20, 30, 50});
+    bar.setDoubleValues({20, 30, 50});
     window.resize(402, 40);
     bar.setSize(window.size());
     window.show();

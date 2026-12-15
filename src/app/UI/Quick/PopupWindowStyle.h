@@ -19,15 +19,22 @@ public:
 class PopupWindowStyle final : public QObject {
     Q_OBJECT
 public:
-    using QObject::QObject;
+    enum Profile { Standard, ParameterSelector, ScrollMenu };
+    Q_ENUM(Profile)
+
+    explicit PopupWindowStyle(QObject *parent = nullptr);
+    Q_INVOKABLE static bool usesNativeFrame(const QColor &surface);
+    static void prepareSurface(QQuickWindow &window, const QColor &surface,
+                               Profile profile = Standard);
     Q_INVOKABLE bool configureWindow(QQuickWindow *window, QQuickWindow *owner, QColor surface,
-                                     QVariant initialPosition);
+                                     QVariant initialPosition, Profile profile);
     Q_INVOKABLE QPointF below(QQuickItem *anchor, QSizeF size) const;
     Q_INVOKABLE static ChoiceMetrics choiceMetrics(const QFont &font);
     Q_INVOKABLE QRectF placeChoice(QQuickItem *selector, int count,
                                     int padding, const ChoiceMetrics &metrics) const;
-    Q_INVOKABLE int menuRowHeight(const QFont &font) const;
+    Q_INVOKABLE static int menuPadding(const QColor &surface);
 
-protected:
-    bool eventFilter(QObject *object, QEvent *event) override;
+private:
+    QObject *const m_standardCorners;
+    QObject *const m_smallCorners;
 };
