@@ -10,7 +10,8 @@ Basic.MenuSeparator {
     leftPadding: indented ? 34 : horizontalPadding
     rightPadding: indented ? 0 : horizontalPadding
     verticalPadding: (ControlStyle.menuSeparatorHeight() - implicitContentHeight) / 2
-    contentItem: Rectangle {
+    contentItem: PixelAlignedRect {
+        edge: Qt.TopEdge
         implicitHeight: 1
         color: divider.indented ? Theme.controlFillDisabled : Theme.borderSubtle
     }

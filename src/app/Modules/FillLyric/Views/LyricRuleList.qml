@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
@@ -165,7 +166,8 @@ ColumnLayout {
                     anchors.fill: parent
                     radius: 4
                     fill: row.surface
-                    Rectangle {
+                    PixelAlignedRect {
+                        edge: Qt.BottomEdge
                         anchors.bottom: parent.bottom
                         width: parent.width
                         height: 1

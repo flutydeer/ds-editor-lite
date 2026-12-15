@@ -1,10 +1,12 @@
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Theme
 
 Item {
     width: parent.width
     implicitHeight: 8
-    Rectangle {
+    PixelAlignedRect {
+        edge: Qt.TopEdge
         anchors.verticalCenter: parent.verticalCenter
         width: parent.width
         height: 1

@@ -127,7 +127,8 @@ FocusScope {
             visible: !form.handoff
             implicitHeight: commands.implicitHeight + 22
             color: systemColors.window
-            Rectangle {
+            PixelAlignedRect {
+                edge: Qt.TopEdge
                 anchors.left: parent.left
                 anchors.right: parent.right
                 height: 1 / Screen.devicePixelRatio
