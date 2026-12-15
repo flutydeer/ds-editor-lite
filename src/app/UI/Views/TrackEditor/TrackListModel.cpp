@@ -3,6 +3,7 @@
 #include <lite/GUI/Utils/WindowDialogs.h>
 #include "Controller/TrackController.h"
 #include "Global/TracksEditorGlobal.h"
+#include "UI/Views/Common/EditorScrollUtils.h"
 #include "UI/Views/Common/QuickInlineTextEdit.h"
 #include <QGuiApplication>
 #include <QQuickItem>
@@ -87,7 +88,7 @@ void TrackListModel::remove(int index) {
     m_rows.removeAt(index);
     endRemoveRows();
     row->deleteLater();
-    setScrollOffset(m_scrollOffset);
+    syncScrollOffset(m_scrollOffset);
     emit countChanged();
 }
 
@@ -125,7 +126,7 @@ void TrackListModel::setRowHeight(qreal height) {
         return;
     finishEditing();
     m_rowHeight = height;
-    setScrollOffset(m_scrollOffset);
+    syncScrollOffset(m_scrollOffset);
     emit rowHeightChanged();
 }
 
@@ -134,32 +135,37 @@ qreal TrackListModel::scrollOffset() const {
 }
 
 qreal TrackListModel::maximumScrollOffset() const {
-    return std::max(0., qRound(m_rows.size() * m_rowHeight) + qRound(m_rowHeight) -
-                            m_viewport.height());
+    return EditorScrollUtils::rangeMaximum((trackCount() + 1) * m_rowHeight, m_viewport.height());
 }
 
 void TrackListModel::setScrollOffset(qreal value) {
+    if (syncScrollOffset(value))
+        emit scrollRequested(m_scrollOffset);
+}
+
+// Clamping a shrinking range during zoom must not send a new scroll gesture to the canvas.
+bool TrackListModel::syncScrollOffset(qreal value) {
     if (!std::isfinite(value))
-        return;
+        return false;
     const auto offset = std::clamp(value, 0., maximumScrollOffset());
-    if (!qFuzzyCompare(m_scrollOffset + 1., offset + 1.)) {
-        finishEditing();
-        m_scrollOffset = offset;
-        emit scrollOffsetChanged(offset);
-    }
+    if (qFuzzyCompare(m_scrollOffset + 1., offset + 1.))
+        return false;
+    finishEditing();
+    m_scrollOffset = offset;
+    emit scrollOffsetChanged(offset);
+    return true;
 }
 
 void TrackListModel::setViewportSize(const QSizeF &size) {
     m_viewport = size;
-    setScrollOffset(m_scrollOffset);
+    syncScrollOffset(m_scrollOffset);
 }
 
 QRectF TrackListModel::rowRect(int index) const {
     if (index < 0 || index > trackCount())
         return {};
     const auto top = qRound(index * m_rowHeight);
-    const auto height =
-        index < trackCount() ? qRound((index + 1) * m_rowHeight) - top : qRound(m_rowHeight);
+    const auto height = qRound((index + 1) * m_rowHeight) - top;
     return {0, top - m_scrollOffset, m_viewport.width(), double(height)};
 }
 

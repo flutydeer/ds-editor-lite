@@ -72,6 +72,11 @@ PixelAlignedRect {
         boundsBehavior: Flickable.StopAtBounds
         currentIndex: -1
 
+        function rowHeightAt(index: int): int {
+            const height = sidebar.tracks.rowHeight
+            return Math.round((index + 1) * height) - Math.round(index * height)
+        }
+
         function modelScrollOrigin() {
             // ListView can reposition its origin when keeping a visible row in place.
             const first = itemAt(width / 2, contentY)
@@ -110,7 +115,7 @@ PixelAlignedRect {
             readonly property string trackName: track?.name ?? ""
             readonly property color indexColor: track?.indexColor ?? "transparent"
             width: rows.width
-            height: Math.round((index + 1) * sidebar.tracks.rowHeight) - Math.round(index * sidebar.tracks.rowHeight)
+            height: rows.rowHeightAt(index)
             readonly property real bodyHeight: Math.max(0, height
                 - Viewport.aligned(separator.height, Screen.devicePixelRatio))
             readonly property color overlay: index === sidebar.tracks.currentRow ? Theme.selectionInactiveFill
@@ -253,7 +258,7 @@ PixelAlignedRect {
         footer: Item {
             objectName: "trackAppendSlotView"
             width: rows.width
-            height: Math.round(sidebar.tracks.rowHeight)
+            height: rows.rowHeightAt(sidebar.tracks.trackCount)
         }
     }
     TrackSidebarGrip {

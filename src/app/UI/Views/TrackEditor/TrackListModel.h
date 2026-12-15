@@ -40,6 +40,7 @@ public:
     qreal scrollOffset() const;
     qreal maximumScrollOffset() const;
     void setScrollOffset(qreal value);
+    bool syncScrollOffset(qreal value);
     Q_INVOKABLE void setViewportSize(const QSizeF &size);
     Q_INVOKABLE QRectF rowRect(int index) const;
     Q_INVOKABLE int rowAt(QPointF position) const;
@@ -58,6 +59,7 @@ signals:
     void currentRowChanged(int row);
     void rowHeightChanged();
     void scrollOffsetChanged(qreal offset);
+    void scrollRequested(qreal offset);
     void dragChanged();
 
 private:

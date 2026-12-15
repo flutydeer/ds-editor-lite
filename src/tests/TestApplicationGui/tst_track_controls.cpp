@@ -573,6 +573,13 @@ void ApplicationGuiTests::trackHeaderAndInfoLaneWheelsKeepTheCanvasAligned() {
         wheel(240, Qt::AltModifier);
         QTRY_VERIFY(singerHasVisibility(true) && aligned());
 
+        // Shrinking the scroll range at the bottom must not interrupt the return zoom.
+        const auto animations = TestSupport::enableAnimationsForScope();
+        canvas->setVerticalOffset(canvas->scrollContentSize().height());
+        wheel(-120, Qt::AltModifier);
+        QTRY_VERIFY(qFuzzyCompare(canvas->scaleY(), beforeScale.verticalScale));
+        QVERIFY(aligned());
+
         auto &arrangement = editor.editor();
         const auto viewport = arrangement.viewState();
         const auto canvasWidth = canvas->width();

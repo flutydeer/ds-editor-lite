@@ -94,7 +94,6 @@ private:
     TrackEditorPresentation *m_quickContent;
     QList<QMetaObject::Connection> m_quickSlotConnections;
     qreal m_quickSidebarWidth = 0;
-    bool m_syncingVerticalScroll = false;
 
     void onTrackInserted(Track *dsTrack, qsizetype trackIndex);
     void onClipChanged(Track::ClipChangeType type);

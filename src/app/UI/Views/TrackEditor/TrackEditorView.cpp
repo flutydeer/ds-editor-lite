@@ -365,21 +365,9 @@ void TrackEditorView::connectCanvas() {
             &TrackCanvasItem::onWheelVerScale);
     connect(m_trackListView, &TrackListView::wheelVerScroll, m_canvas,
             &TrackCanvasItem::onWheelVerScroll);
-    connect(m_canvas, &TrackCanvasItem::verticalOffsetChanged, this, [this](const double value) {
-        if (m_syncingVerticalScroll)
-            return;
-        m_syncingVerticalScroll = true;
-        m_trackListView->setScrollOffset(value);
-        m_syncingVerticalScroll = false;
-    });
-    connect(m_trackListView, &TrackListView::scrollOffsetChanged, m_canvas,
-            [this, view = m_canvas](qreal value) {
-                if (m_syncingVerticalScroll)
-                    return;
-                m_syncingVerticalScroll = true;
-                view->setVerticalOffset(value);
-                m_syncingVerticalScroll = false;
-            });
+    connect(m_canvas, &TrackCanvasItem::verticalOffsetChanged, rows,
+            &TrackListModel::syncScrollOffset);
+    connect(rows, &TrackListModel::scrollRequested, m_canvas, &TrackCanvasItem::setVerticalOffset);
     connect(appStatus, &AppStatus::projectEditableLengthChanged, m_canvas,
             &TrackCanvasItem::setSceneLength);
     connect(m_canvas, &TrackCanvasItem::autoPageTurnAvailabilityChanged, this,
