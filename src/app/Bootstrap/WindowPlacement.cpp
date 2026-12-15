@@ -94,14 +94,15 @@ bool WindowPlacement::restoreGeometry(const QByteArray &geometry) {
     const qreal width = screen->geometry().width();
     if (screenWidth > 0 && (screenWidth < width * 0.8 || screenWidth > width * 1.25))
         return false;
-    // Stored rectangles describe the client. Leave room for the system caption even when
-    // switching frame modes, and keep a window restored to normal distinct from a maximized one.
     const QRect available = availableGeometry(screen);
-    const int savedCaption = frame.isValid() && client.isValid() && frame.contains(client)
-                                 ? client.top() - frame.top()
-                                 : 0;
-    const int captionHeight = qMax(m_window.frameMargins().top(), savedCaption);
+    // Only use the saved caption height for a system frame with unknown margins.
+    int captionHeight = m_window.frameMargins().top();
+    if (captionHeight <= 0 &&
+        !m_window.flags().testAnyFlags(Qt::FramelessWindowHint | Qt::ExpandedClientAreaHint) &&
+        frame.isValid() && client.isValid() && frame.contains(client))
+        captionHeight = client.top() - frame.top();
     const QRect clientArea = available.adjusted(0, qMax(0, captionHeight), 0, 0);
+    // Keep a window restored to normal distinct from a maximized one.
     if (clientArea.width() > 2 && clientArea.height() > 2) {
         const auto storedSize = target.size();
         if (target.width() >= clientArea.width())
