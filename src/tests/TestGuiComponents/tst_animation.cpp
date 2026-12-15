@@ -55,6 +55,12 @@ void GuiComponentTests::meterPeaksHoldDecayAndKeepClippingLatched() {
     QVERIFY(!model.clippedL() && !model.clippedR());
     QCOMPARE(model.levelL(), 1.0);
     QCOMPARE(model.peakValue(), 0.0);
+    // The right marker must rise even while the left channel owns the peak readout.
+    QSignalSpy markers(&model, &LevelMeterViewModel::peakChanged);
+    model.setLevels(-12, -3);
+    QVERIFY(!markers.isEmpty());
+    QCOMPARE(model.displayedPeakR(), model.levelR());
+    QCOMPARE(model.peakValue(), 0.0);
     model.setLevels(3, 6);
     QVERIFY(model.clippedL() && model.clippedR());
     QVERIFY(model.levelR() > model.levelL() && model.levelL() > 1.0);

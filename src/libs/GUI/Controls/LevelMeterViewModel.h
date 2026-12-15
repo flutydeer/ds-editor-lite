@@ -44,13 +44,11 @@ private:
         double displayedPeak = 0;
         QTimer *peakHoldTimer = nullptr;
         QVariantAnimation *decayAnimation = nullptr;
-        bool isDecaying = false;
         bool clipped = false;
     };
 
     void startDecayAnimation(ChannelData &channel);
-    void updatePeakValue(ChannelData &channel);
-    void cancelDecayAnimation(ChannelData &channel);
+    bool updatePeakValue(ChannelData &channel);
     void handleAnimationUpdate(const QVariant &value, ChannelData &channel);
 
     void notifyDisplayedPeakChange();

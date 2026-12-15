@@ -3,6 +3,7 @@
 #include <QTimer>
 #include <QVariantAnimation>
 
+#include <lite/GUI/Animation/AnimationUtils.h>
 #include <lite/GUI/Utils/VolumeUtils.h>
 
 LevelMeterViewModel::LevelMeterViewModel(QObject *parent)
@@ -17,17 +18,11 @@ LevelMeterViewModel::LevelMeterViewModel(int peakHoldTime, int decayTime, QObjec
         channel.decayAnimation = new QVariantAnimation(this);
         channel.decayAnimation->setDuration(m_decayTime);
         channel.decayAnimation->setEasingCurve(QEasingCurve::InOutCubic);
+        channel.decayAnimation->setEndValue(0.0);
         connect(channel.peakHoldTimer, &QTimer::timeout, this,
                 [this, &channel] { startDecayAnimation(channel); });
         connect(channel.decayAnimation, &QVariantAnimation::valueChanged, this,
                 [this, &channel](const QVariant &value) { handleAnimationUpdate(value, channel); });
-        connect(channel.decayAnimation, &QVariantAnimation::finished, this, [this, &channel] {
-            if (channel.isDecaying && !channel.peakHoldTimer->isActive()) {
-                channel.displayedPeak = 0.0;
-                channel.isDecaying = false;
-                emit peakChanged();
-            }
-        });
     };
     initializeChannel(m_leftChannel);
     initializeChannel(m_rightChannel);
@@ -36,25 +31,18 @@ LevelMeterViewModel::LevelMeterViewModel(int peakHoldTime, int decayTime, QObjec
 void LevelMeterViewModel::setLevels(double dBL, double dBR) {
     m_leftChannel.currentLevel = VolumeUtils::dBToLinear(dBL);
     m_rightChannel.currentLevel = VolumeUtils::dBToLinear(dBR);
-    auto clippedValueL = m_leftChannel.currentLevel;
-    auto clippedValueR = m_rightChannel.currentLevel;
-
-    if (m_leftChannel.currentLevel > 1) {
-        m_leftChannel.clipped = true;
-        clippedValueL = 1;
-        emit clipStateChanged();
-    }
-    if (m_rightChannel.currentLevel > 1) {
-        m_rightChannel.clipped = true;
-        clippedValueR = 1;
+    const bool clipLeft = !m_leftChannel.clipped && m_leftChannel.currentLevel > 1;
+    const bool clipRight = !m_rightChannel.clipped && m_rightChannel.currentLevel > 1;
+    if (clipLeft || clipRight) {
+        m_leftChannel.clipped |= clipLeft;
+        m_rightChannel.clipped |= clipRight;
         emit clipStateChanged();
     }
 
-    updatePeakValue(m_leftChannel);
-    updatePeakValue(m_rightChannel);
-
-    Q_UNUSED(clippedValueL);
-    Q_UNUSED(clippedValueR);
+    const bool leftChanged = updatePeakValue(m_leftChannel);
+    const bool rightChanged = updatePeakValue(m_rightChannel);
+    if (leftChanged || rightChanged)
+        notifyDisplayedPeakChange();
 
     emit levelChanged();
 }
@@ -97,44 +85,36 @@ void LevelMeterViewModel::startDecayAnimation(ChannelData &channel) {
     if (channel.displayedPeak <= 0.0)
         return;
 
-    channel.isDecaying = true;
-    channel.decayAnimation->stop();
-    channel.decayAnimation->setStartValue(channel.displayedPeak);
-    channel.decayAnimation->setEndValue(0.0);
-    channel.decayAnimation->start();
+    auto &decay = *channel.decayAnimation;
+    AnimationUtils::configureSilently(decay, [&] { decay.setStartValue(channel.displayedPeak); });
+    decay.start();
 }
 
-void LevelMeterViewModel::updatePeakValue(ChannelData &channel) {
-    if (channel.currentLevel > channel.displayedPeak) {
-        cancelDecayAnimation(channel);
+bool LevelMeterViewModel::updatePeakValue(ChannelData &channel) {
+    if (!(channel.currentLevel > channel.displayedPeak))
+        return false;
 
-        channel.peak = channel.currentLevel;
-        channel.displayedPeak = channel.peak;
-        channel.peakHoldTimer->stop();
-        channel.peakHoldTimer->start(m_peakHoldTime);
-
-        notifyDisplayedPeakChange();
-    }
-}
-
-void LevelMeterViewModel::cancelDecayAnimation(ChannelData &channel) {
-    if (channel.isDecaying) {
-        channel.decayAnimation->stop();
-        channel.isDecaying = false;
-    }
+    auto &decay = *channel.decayAnimation;
+    if (decay.state() == QAbstractAnimation::Running)
+        AnimationUtils::configureSilently(decay, [&] { decay.stop(); });
+    channel.peak = channel.currentLevel;
+    channel.displayedPeak = channel.peak;
+    channel.peakHoldTimer->start(m_peakHoldTime);
+    return true;
 }
 
 void LevelMeterViewModel::handleAnimationUpdate(const QVariant &value, ChannelData &channel) {
     channel.displayedPeak = value.toDouble();
     notifyDisplayedPeakChange();
-    emit peakChanged();
 }
 
 void LevelMeterViewModel::notifyDisplayedPeakChange() {
+    // Either channel can move its marker without changing the stereo maximum.
+    emit peakChanged();
     const auto peakValue = getPeakValueForTextDisplaying();
     if (!qFuzzyCompare(m_lastPeakValue, peakValue)) {
-        emit peakValueChanged(VolumeUtils::linearTodB(peakValue));
         m_lastPeakValue = peakValue;
+        emit peakValueChanged(VolumeUtils::linearTodB(peakValue));
     }
 }
 
