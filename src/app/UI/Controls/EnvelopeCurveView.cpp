@@ -402,19 +402,27 @@ void EnvelopeCurveView::paintGrid(QPainter &painter, const Layout &geo) const {
     if (!m_gridColor.isValid())
         return;
 
-    painter.setBrush(Qt::NoBrush);
+    // Keep grid strokes sharp without shifting the curve, handles or voice positions.
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing, false);
+    QPen pen;
+    pen.setCosmetic(true);
+    pen.setWidth(qMax(1, qRound(screenScale())));
     for (int msec = 0; msec <= kWindowMsec; msec += kGridStepMsec) {
         // Every second line carries a time label, so it reads as the major grid.
         const auto isMajor = msec % (2 * kGridStepMsec) == 0;
-        painter.setPen(QPen(isMajor ? m_gridMajorColor : m_gridColor, 1));
+        pen.setColor(isMajor ? m_gridMajorColor : m_gridColor);
+        painter.setPen(pen);
         const auto x = geo.xOf(msec);
         painter.drawLine(QPointF(x, geo.plot.top()), QPointF(x, geo.plot.bottom()));
     }
-    painter.setPen(QPen(m_gridColor, 1));
+    pen.setColor(m_gridColor);
+    painter.setPen(pen);
     for (int step = 0; step <= kVerticalGridSteps; ++step) {
         const auto y = geo.yOf(static_cast<double>(step) / kVerticalGridSteps);
         painter.drawLine(QPointF(geo.plot.left(), y), QPointF(geo.plot.right(), y));
     }
+    painter.restore();
 }
 
 void EnvelopeCurveView::paintCurve(QPainter &painter, const QPolygonF &points,
