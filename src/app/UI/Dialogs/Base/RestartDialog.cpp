@@ -10,9 +10,9 @@ RestartDialog::RestartDialog(const QString &message, const bool canRestartLater,
     setMinimumWidth(360);
     setMessageBottomMargin(0);
     setHeading(tr("%1 requires a restart").arg(QGuiApplication::applicationDisplayName()));
-    addAccentButton(tr("Restart Now"), restartNow, QDialogButtonBox::AcceptRole);
+    addAccentButton(tr("Restart Now"), restartNow, QPlatformDialogHelper::AcceptRole);
     if (canRestartLater)
-        addButton(tr("Restart Later"), 0, QDialogButtonBox::RejectRole);
+        addButton(tr("Restart Later"), 0, QPlatformDialogHelper::RejectRole);
 
     auto *controller = appController;
     connect(this, &MessageDialog::buttonChosen, controller, [controller](int choice) {

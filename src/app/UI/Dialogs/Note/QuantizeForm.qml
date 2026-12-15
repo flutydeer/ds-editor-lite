@@ -10,12 +10,10 @@ ColumnLayout {
     required property var controller
     readonly property font controlFont: ControlStyle.controlFont
     required property var divisions
-    required property int rowSpacing
-    required property int columnSpacing
-    spacing: rowSpacing
+    spacing: 6
     RowLayout {
         Layout.fillWidth: true
-        spacing: form.columnSpacing
+        spacing: form.spacing
         ThemedLabel {
             id: gridLabel
             text: qsTranslate("QuantizeDialog", "Grid:")

@@ -2,10 +2,8 @@
 
 #include <lite/GUI/Theme/ThemeManager.h>
 #include "UI/Utils/QuickIconSource.h"
-#include <QApplication>
 #include <QEvent>
 #include <QQuickItem>
-#include <QStyle>
 #include <QtMath>
 
 namespace Audio::Internal {
@@ -22,8 +20,7 @@ namespace Audio::Internal {
     }
 
     QUrl AudioExportFormWindow::warningIcon() const {
-        const auto icon = QApplication::style()->standardIcon(QStyle::SP_MessageBoxWarning);
-        return QUrl(quickIconSource(icon, QSize(16, 16), devicePixelRatio(), QIcon::Normal));
+        return dialogIconSource(DialogIcon::Warning, 16, devicePixelRatio());
     }
 
     bool AudioExportFormWindow::event(QEvent *event) {

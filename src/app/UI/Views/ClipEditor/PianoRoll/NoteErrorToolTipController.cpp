@@ -3,9 +3,8 @@
 #include <lite/GUI/Controls/ToolTip.h>
 
 #include <QObject>
-#include <QStyle>
+#include "UI/Quick/ScreenToolTipMetrics.h"
 #include <QTextDocument>
-#include <QApplication>
 
 NoteErrorToolTipController::NoteErrorToolTipController(QObject *parent)
     : m_toolTip(std::make_unique<ToolTip>(QString(), parent)) {
@@ -54,12 +53,8 @@ void NoteErrorToolTipController::hoverFor(const int noteId, const QString &title
     m_pendingTitle = title;
     m_pendingMessage = message;
     m_pendingAnchor = screenAnchor;
-    // The same delays QToolTip itself honours: the wake-up delay raises a card
-    // from nothing, the fall-asleep delay applies while a card is still on
-    // screen, possibly mid fade-out on its way to another badge
-    const auto *style = QApplication::style();
-    m_hoverTimer.start(style->styleHint(m_toolTip->isVisible() ? QStyle::SH_ToolTip_FallAsleepDelay
-                                                               : QStyle::SH_ToolTip_WakeUpDelay));
+    m_hoverTimer.start(m_toolTip->isVisible() ? ScreenToolTipMetrics::reshowDelay
+                                             : ScreenToolTipMetrics::wakeDelay());
 }
 
 bool NoteErrorToolTipController::isOverVisibleBadge(const QPoint &screenPosition) const {

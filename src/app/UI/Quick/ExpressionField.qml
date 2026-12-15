@@ -7,7 +7,6 @@ ThemedTextField {
     id: field
     required property string formattedValue
     required property var commitValue
-    required property int stepModifier
     property Item nextFocusItem: null
     property bool dirty: false
     signal stepped(int steps)
@@ -48,8 +47,8 @@ ThemedTextField {
         if (nextFocusItem) nextFocusItem.forceActiveFocus(Qt.TabFocusReason)
         else event.accepted = false
     }
-    Keys.onUpPressed: event => step(event.modifiers & stepModifier ? 10 : 1)
-    Keys.onDownPressed: event => step(event.modifiers & stepModifier ? -10 : -1)
+    Keys.onUpPressed: event => step(event.modifiers & Qt.ControlModifier ? 10 : 1)
+    Keys.onDownPressed: event => step(event.modifiers & Qt.ControlModifier ? -10 : -1)
     Accessible.role: Accessible.SpinBox
     Accessible.onIncreaseAction: step(1)
     Accessible.onDecreaseAction: step(-1)
@@ -89,7 +88,7 @@ ThemedTextField {
             remainder += horizontalWheel ? event.angleDelta.x : event.angleDelta.y
             const steps = Math.trunc(remainder / 120)
             remainder -= steps * 120
-            if (steps) field.step(event.modifiers & field.stepModifier ? 10 * steps : steps)
+            if (steps) field.step(event.modifiers & Qt.ControlModifier ? 10 * steps : steps)
             event.accepted = true
         }
     }

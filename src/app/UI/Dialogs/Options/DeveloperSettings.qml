@@ -97,18 +97,29 @@ OptionsForm {
                 columnWidthProvider: column => column === 0 ? form.controller.keyColumnWidth : Math.max(60, tree.width - form.controller.keyColumnWidth)
                 delegate: Basic.TreeViewDelegate {
                     id: entry
+                    readonly property bool showHighlight: selected || (tree.activeFocus && highlighted)
                     text: entry.model.display || ""
                     indentation: 10
+                    spacing: 2
                     implicitHeight: Math.max(22, label.implicitHeight + 4)
                     font: form.panel.controlFont
+                    indicator: Ui.EditorIcon {
+                        readonly property real inset: entry.leftMargin + entry.depth * entry.indentation
+                        x: entry.mirrored ? entry.width - inset - width : inset
+                        height: entry.height
+                        glyph: !entry.isTreeNode || !entry.hasChildren ? ""
+                             : entry.expanded ? "chevron_down_16_regular"
+                             : entry.mirrored ? "chevron_left_16_regular" : "chevron_right_16_regular"
+                        tint: label.color
+                    }
                     background: Rectangle {
-                        color: entry.selected ? Theme.selectionFill : "transparent"
+                        color: entry.showHighlight ? Theme.selectionFill : "transparent"
                     }
                     contentItem: Text {
                         id: label
                         text: entry.text
                         font: entry.font
-                        color: entry.selected ? Theme.textAccent : Theme.textPrimary
+                        color: entry.showHighlight ? Theme.textAccent : Theme.textPrimary
                         verticalAlignment: Text.AlignVCenter
                         elide: Text.ElideRight
                     }

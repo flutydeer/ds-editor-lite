@@ -200,8 +200,7 @@ Rectangle {
                                 readonly property int outerMargin: 2
                                 readonly property int contentPadding: 4
                                 height: visible ? 2 * (outerMargin + contentPadding)
-                                    + root.panel.categoryContentHeight(text, root.panel.controlFont,
-                                                                       iconSize) : 0
+                                    + ControlStyle.listItemHeight(root.panel.controlFont, iconSize) : 0
                                 focusPolicy: Qt.NoFocus
                                 hoverEnabled: true
                                 padding: 0

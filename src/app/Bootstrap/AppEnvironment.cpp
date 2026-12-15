@@ -7,11 +7,10 @@
 #include <lite/Support/Log.h>
 #include <lite/Support/SystemUtils.h>
 
-#include <QApplication>
+#include <QGuiApplication>
 #include <QCoreApplication>
 #include <QQuickWindow>
 #include <QResource>
-#include <QStyleFactory>
 #include <private/qguiapplication_p.h>
 #include <qpa/qplatformintegration.h>
 
@@ -96,8 +95,6 @@ namespace AppEnvironment {
         qputenv("QT_ENABLE_HIGHDPI_SCALING", "1");
         QGuiApplication::setHighDpiScaleFactorRoundingPolicy(
             Qt::HighDpiScaleFactorRoundingPolicy::PassThrough);
-        if (QSysInfo::productType() == "windows")
-            QGuiApplication::setAttribute(Qt::AA_DontCreateNativeWidgetSiblings);
     }
 
     void postInit(const AppHostMode hostMode) {
@@ -110,22 +107,12 @@ namespace AppEnvironment {
         installWindowsGraphicsCleanup();
 #endif
 
-        QApplication::setEffectEnabled(Qt::UI_AnimateTooltip, false);
-        QApplication::setApplicationDisplayName(
+        QGuiApplication::setApplicationDisplayName(
             QString::fromLatin1(LiteProductMetadata::ProductName));
-        QApplication::setEffectEnabled(Qt::UI_AnimateCombo, false);
-        // These backends do not provide the native handles required by platform styles.
-        const auto platform = QGuiApplication::platformName();
-        if (platform == QStringLiteral("offscreen") || platform == QStringLiteral("minimal"))
-            QApplication::setStyle(QStyleFactory::create("fusion"));
-        else if (QSysInfo::productType() != "windows")
-            QApplication::setStyle(QStyleFactory::create("windows"));
-        else
-            QApplication::setStyle(QStyleFactory::create("windowsvista"));
         auto f = QFont();
         f.setHintingPreference(QFont::PreferNoHinting);
         f.setPixelSize(13);
-        QApplication::setFont(f);
+        QGuiApplication::setFont(f);
 
         // Initialize FontManager to load custom fonts early (stays Meyers static)
         FontManager::instance();

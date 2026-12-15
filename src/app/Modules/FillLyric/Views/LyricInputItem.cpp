@@ -33,8 +33,7 @@ namespace FillLyric {
         auto &engine = sharedEditorQmlEngine();
         installEditorQuickIcons(engine);
         auto *form = createEditorSceneItem(engine, *this, QUrl(QStringLiteral("qrc:/ui/LyricInputForm.qml")),
-            {{"editor", QVariant::fromValue(this)},
-             {"optionIconColor", QGuiApplication::palette().color(QPalette::ButtonText)}});
+            {{"editor", QVariant::fromValue(this)}});
         const auto fitTools = [this, form] { setImplicitWidth(qCeil(form->implicitWidth())); };
         connect(form, &QQuickItem::implicitWidthChanged, this, fitTools);
         fitTools();
@@ -142,7 +141,7 @@ namespace FillLyric {
             auto *warning = new MessageDialog(QCoreApplication::translate("LyricInputItem", "Error"),
                 QCoreApplication::translate("LyricInputItem", "Failed to decode lrc file."), window());
             warning->setModality(Qt::WindowModal);
-            warning->addButton(QCoreApplication::translate("QPlatformTheme", "OK"), 0, QDialogButtonBox::AcceptRole);
+            warning->addButton(QCoreApplication::translate("QPlatformTheme", "OK"), 0, QPlatformDialogHelper::AcceptRole);
             connect(warning, &QuickDialogWindow::closed, warning, &QObject::deleteLater);
             warning->show();
             return;

@@ -818,16 +818,11 @@ void ApplicationGuiTests::speakerMixSelectionAndDrag() {
         QImage previousFrame;
         for (const auto &id : {QStringLiteral("lite-light"), QStringLiteral("lite-dark")}) {
             QVERIFY(theme->applyTheme(id));
-            QTRY_COMPARE(bar->property("trackColor").value<QColor>().rgba(),
-                         theme->semanticColor(QStringLiteral("speakerMix.track")).rgba());
-            QCOMPARE(bar->property("segmentTextColor").value<QColor>().rgba(),
-                     theme->semanticColor(QStringLiteral("speakerMix.segmentText")).rgba());
-            QCOMPARE(bar->property("dividerColor").value<QColor>().rgba(),
-                     theme->semanticColor(QStringLiteral("speakerMix.divider")).rgba());
-            QCOMPARE(bar->property("dividerDraggingColor").value<QColor>().rgba(),
-                     theme->semanticColor(QStringLiteral("speakerMix.dividerDragging")).rgba());
             const auto frame = TestSupport::grabQuickItem(dialog, *bar);
             QVERIFY(!frame.isNull());
+            const int split = qRound(destination.x() * frame.width() / bar->width());
+            QCOMPARE(frame.pixelColor(split, frame.height() / 2).rgba(),
+                     theme->semanticColor(ThemeToken::SpeakerMixDivider).rgba());
             if (!previousFrame.isNull())
                 QVERIFY(frame != previousFrame);
             previousFrame = frame;

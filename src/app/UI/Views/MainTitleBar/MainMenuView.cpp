@@ -13,7 +13,8 @@
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Utils/WindowDialogs.h>
 #include <QAction>
-#include <QApplication>
+#include "UI/Quick/ControlStyle.h"
+#include <QGuiApplication>
 #include <QClipboard>
 #include <QFontMetrics>
 #include <QKeyEvent>
@@ -22,7 +23,6 @@
 #include <QQuickWindow>
 #include <QScopedValueRollback>
 #include <QShortcut>
-#include <QStyle>
 #include <algorithm>
 #include <utility>
 
@@ -31,16 +31,7 @@ namespace {
     constexpr int itemVerticalPadding = 6;
     constexpr int overflowSafetyMargin = 4;
 
-    struct MenuMetrics {
-        const QStyle *style = QApplication::style();
-        const int border = style->pixelMetric(QStyle::PM_MenuBarPanelWidth);
-        const int horizontalMargin = style->pixelMetric(QStyle::PM_MenuBarHMargin);
-        const int verticalMargin = style->pixelMetric(QStyle::PM_MenuBarVMargin);
-        const int spacing = style->pixelMetric(QStyle::PM_MenuBarItemSpacing);
-        const int iconSize = style->pixelMetric(QStyle::PM_SmallIconSize);
-        int lead() const { return border + horizontalMargin + spacing; }
-        int top() const { return border + verticalMargin; }
-    };
+    constexpr int iconSize = 16;
 }
 
 MainMenuView::MainMenuView(MainWindow *mainWindow, QWindow *owner)
@@ -210,25 +201,22 @@ QSize MainMenuView::menuItemSize(const QAction *action) const {
     const QSize padding(2 * itemHorizontalPadding, 2 * itemVerticalPadding);
     if (action->icon().isNull())
         return QFontMetrics(m_font).size(Qt::TextShowMnemonic, action->text()) + padding;
-    const int iconSize = QApplication::style()->pixelMetric(QStyle::PM_SmallIconSize);
     return QSize(iconSize, iconSize) + padding;
 }
 
 QSize MainMenuView::sizeHint() const {
     if (!isInWindowMenu())
         return {0, 0};
-    const MenuMetrics metrics;
-    int width = 2 * metrics.lead() + overflowSafetyMargin;
-    int height = metrics.iconSize + 2 * itemVerticalPadding;
-    bool first = true;
+    int width = overflowSafetyMargin;
+    int height = iconSize + 2 * itemVerticalPadding;
     for (const auto *action : topLevelMenuActions()) {
         if (!action->isVisible())
             continue;
         const QSize item = menuItemSize(action);
-        width += item.width() + (std::exchange(first, false) ? 0 : metrics.spacing);
+        width += item.width();
         height = qMax(height, item.height());
     }
-    return {width, height + 2 * metrics.top()};
+    return {width, height};
 }
 
 QSize MainMenuView::minimumSizeHint() const {
@@ -240,9 +228,8 @@ QSize MainMenuView::minimumSizeHint() const {
                                     [](QAction *action) { return action->isVisible(); });
     if (first == actions.cend())
         return preferred;
-    const MenuMetrics metrics;
-    const int width = 2 * metrics.lead() + metrics.spacing + overflowSafetyMargin +
-                      menuItemSize(*first).width() + menuItemSize(overflowAction()).width();
+    const int width = overflowSafetyMargin + menuItemSize(*first).width() +
+                      menuItemSize(overflowAction()).width();
     return {qMin(width, preferred.width()), preferred.height()};
 }
 
@@ -366,9 +353,8 @@ void MainMenuView::updateQuickStrip() {
     const auto preferred = sizeHint();
     strip->setImplicitWidth(preferred.width());
     strip->setImplicitHeight(preferred.height());
-    const MenuMetrics metrics;
     const int minimumWidth = minimumSizeHint().width();
-    const bool mnemonics = metrics.style->styleHint(QStyle::SH_UnderlineShortcut);
+    const bool mnemonics = ControlStyle::showMnemonics();
     if (m_minimumWidth != minimumWidth || m_showMnemonics != mnemonics) {
         m_minimumWidth = minimumWidth;
         m_showMnemonics = mnemonics;
@@ -388,12 +374,12 @@ void MainMenuView::updateQuickStrip() {
     if (auto *overflow = overflowMenu()) {
         qsizetype count = visible.size();
         if (strip->width() < preferred.width() && count > 0) {
-            const int budget = qFloor(strip->width()) - 2 * metrics.lead() -
-                               overflowSafetyMargin - menuItemSize(overflowAction()).width();
+            const int budget = qFloor(strip->width()) - overflowSafetyMargin -
+                               menuItemSize(overflowAction()).width();
             int occupied = 0;
             count = 0;
             for (const auto *action : visible) {
-                occupied += menuItemSize(action).width() + metrics.spacing;
+                occupied += menuItemSize(action).width();
                 if (occupied > budget)
                     break;
                 ++count;
@@ -410,15 +396,15 @@ void MainMenuView::updateQuickStrip() {
             visible.append(overflowAction());
     }
 
-    int x = metrics.lead();
-    const int height = preferred.height() - 2 * metrics.top();
+    int x = 0;
+    const int height = preferred.height();
     QList<MenuBarEntry> entries;
     for (auto *action : visible) {
         const int width = menuItemSize(action).width();
         const QRect position(QGuiApplication::layoutDirection() == Qt::RightToLeft
                                  ? qFloor(strip->width()) - x - width
                                  : x,
-                             metrics.top(), width, height);
+                             0, width, height);
         const bool overflow = action == overflowAction();
         auto label = action->text();
         label.remove(u'&');
@@ -426,7 +412,7 @@ void MainMenuView::updateQuickStrip() {
                                     overflow ? action->toolTip() : label});
         m_quickActions.append(action);
         m_actionRects.insert(action, position);
-        x += width + metrics.spacing;
+        x += width;
     }
     if (m_quickEntries != entries) {
         m_quickEntries = std::move(entries);

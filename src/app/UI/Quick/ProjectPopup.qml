@@ -83,11 +83,9 @@ FocusScope {
 
     FontMetrics { id: metrics; font: popup.controlFont }
 
-    Rectangle {
+    PopupSurface {
         anchors.fill: parent
-        color: Theme.surfacePopup
-        border.color: Theme.controlBorderDefault
-        border.width: popup.frameInset
+        nativeFrame: controller.nativePopupFrame
     }
 
     Row {

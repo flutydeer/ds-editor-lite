@@ -26,11 +26,9 @@ Item {
         }
     }
 
-    Rectangle {
+    PopupSurface {
         anchors.fill: parent
-        color: form.surface
-        border.width: form.nativeBorder ? 0 : 1
-        border.color: Theme.controlBorderDefault
+        nativeFrame: form.nativeBorder
     }
 
     component Caption: ThemedLabel {

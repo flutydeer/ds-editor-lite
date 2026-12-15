@@ -13,7 +13,6 @@
 #include <lite/Support/SystemUtils.h>
 
 #include <QEvent>
-#include <QApplication>
 #include <QGuiApplication>
 #include <QFontMetrics>
 #include <QMetaEnum>
@@ -132,7 +131,7 @@ void ParamEditorToolBarView::updateMetrics() {
     m_foregroundWidth = selectorWidth(names, metrics);
     m_backgroundWidth = selectorWidth(background, metrics);
     const auto sample = names.value(0);
-    m_choiceMetrics = PopupWindowStyle::choiceMetrics(font, sample);
+    m_choiceMetrics = PopupWindowStyle::choiceMetrics(font);
     QTextLayout text(sample, font);
     text.beginLayout();
     if (auto line = text.createLine(); line.isValid())

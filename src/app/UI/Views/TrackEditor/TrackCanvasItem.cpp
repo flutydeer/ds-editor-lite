@@ -37,7 +37,8 @@
 #include <lite/ProjectModel/AppModel/SingingClip.h>
 #include <lite/ProjectModel/AppModel/Track.h>
 
-#include <QApplication>
+#include <QGuiApplication>
+#include <QStyleHints>
 #include <QCoreApplication>
 #include <QContextMenuEvent>
 #include <QCursor>
@@ -795,7 +796,7 @@ void TrackCanvasItem::updateDragAutoScrollState(const QPointF &pointerPosition) 
     const QRectF viewportRect(QPointF(), size());
     m_edgeAutoScroller.setDragAxes(axes);
     m_edgeAutoScroller.updateDragState(pointerPosition, viewportRect,
-                                       QApplication::startDragDistance());
+                                       QGuiApplication::styleHints()->startDragDistance());
 }
 
 void TrackCanvasItem::onDragAutoScrollFrame(const double dtMs) {
@@ -992,7 +993,7 @@ void TrackCanvasItem::updateExternalDropScrollState(const QPointF &viewportPosit
         return;
     if (!m_dropScrollDistanceReached) {
         if ((viewportPosition - m_dropDragStartPos).manhattanLength() <
-            QApplication::startDragDistance())
+            QGuiApplication::styleHints()->startDragDistance())
             return;
         m_dropScrollDistanceReached = true;
     }

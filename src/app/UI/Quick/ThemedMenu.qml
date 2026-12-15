@@ -12,8 +12,6 @@ Basic.Menu {
     background: PopupSurface {
         popup: menu
         initialPosition: menu.openingPosition
-        color: Theme.surfacePopup
-        outline: Theme.controlBorderDefault
     }
 
     function openBelow(anchor: Item) {

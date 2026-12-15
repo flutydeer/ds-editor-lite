@@ -8,7 +8,7 @@ ChoiceControl {
     id: choice
     property bool showIndicator: true
     property alias popupType: choicePopup.popupType
-    readonly property var optionMetrics: PopupWindowStyle.choiceMetrics(font, displayText)
+    readonly property var optionMetrics: PopupWindowStyle.choiceMetrics(font)
     property real maximumPopupHeight: Math.max(32, (choice.Window.contentItem?.height ?? 0) - height - 24)
     readonly property real spaceForPopup: {
         const content = choice.Window.contentItem
@@ -52,7 +52,7 @@ ChoiceControl {
         y: choice.height
         implicitWidth: choice.width
         width: implicitWidth
-        readonly property int visibleRows: choice.optionMetrics.menuStyle ? choice.count : Math.min(10, choice.count)
+        readonly property int visibleRows: Math.min(10, choice.count)
         implicitHeight: Math.min(choice.maximumPopupHeight, visibleRows * choice.optionMetrics.rowHeight + 2 * padding)
         height: implicitHeight
         padding: 4
@@ -68,8 +68,7 @@ ChoiceControl {
         }
         onOpened: {
             contentItem.forceLayout()
-            if (!choice.optionMetrics.menuStyle)
-                contentItem.positionViewAtBeginning()
+            contentItem.positionViewAtBeginning()
             if (choice.highlightedIndex >= 0)
                 contentItem.positionViewAtIndex(choice.highlightedIndex, ListView.Contain)
         }
@@ -77,8 +76,6 @@ ChoiceControl {
             popup: choicePopup
             initialPosition: Window.window && choicePopup.popupType === Basic.Popup.Window
                            ? choice.mapToGlobal(choicePopup.placement()) : null
-            color: Theme.surfacePopup
-            outline: Theme.controlBorderDefault
         }
         contentItem: ChoiceList { selector: choice; highlightMoveDuration: 0 }
     }

@@ -1,17 +1,29 @@
 #ifndef DS_EDITOR_LITE_SPEAKERMIXBAR_H
 #define DS_EDITOR_LITE_SPEAKERMIXBAR_H
 
-#include <QQuickPaintedItem>
+#include <QQuickItem>
 #include <QVector>
 #include <QString>
 #include <QColor>
 
-class SpeakerMixBar : public QQuickPaintedItem {
+struct SpeakerMixSegment {
+    Q_GADGET
+    Q_PROPERTY(QRect bounds MEMBER bounds)
+    Q_PROPERTY(QColor color MEMBER color)
+    Q_PROPERTY(QString name MEMBER name)
+    Q_PROPERTY(int percentage MEMBER percentage)
+    Q_PROPERTY(bool dragging MEMBER dragging)
+public:
+    QRect bounds;
+    QColor color;
+    QString name;
+    int percentage;
+    bool dragging;
+};
+
+class SpeakerMixBar : public QQuickItem {
     Q_OBJECT
-    Q_PROPERTY(QColor trackColor READ trackColor WRITE setTrackColor)
-    Q_PROPERTY(QColor segmentTextColor READ segmentTextColor WRITE setSegmentTextColor)
-    Q_PROPERTY(QColor dividerColor READ dividerColor WRITE setDividerColor)
-    Q_PROPERTY(QColor dividerDraggingColor READ dividerDraggingColor WRITE setDividerDraggingColor)
+    Q_PROPERTY(QList<SpeakerMixSegment> segments READ segments NOTIFY segmentsChanged)
 
 public:
     explicit SpeakerMixBar(QQuickItem *parent = nullptr);
@@ -34,10 +46,10 @@ public:
     }
 
 signals:
+    void segmentsChanged();
     void valuesChanged(const QVector<double> &values);
 
 protected:
-    void paint(QPainter *painter) override;
     void hoverMoveEvent(QHoverEvent *event) override;
     void mouseUngrabEvent() override;
     void mousePressEvent(QMouseEvent *event) override;
@@ -52,24 +64,13 @@ private:
     int findHandleAtPosition(const QPoint &position) const;
     int valueToPixel(double value) const;
     double pixelToSnappedValue(int pixel) const;
-    [[nodiscard]] QColor trackColor() const;
-    void setTrackColor(const QColor &color);
-    [[nodiscard]] QColor segmentTextColor() const;
-    void setSegmentTextColor(const QColor &color);
-    [[nodiscard]] QColor dividerColor() const;
-    void setDividerColor(const QColor &color);
-    [[nodiscard]] QColor dividerDraggingColor() const;
-    void setDividerDraggingColor(const QColor &color);
+    QList<SpeakerMixSegment> segments() const;
 
     QVector<double> m_values;
     QVector<QString> m_labels;
     QVector<double> m_dividers;
     QVector<double> m_dragStartValues;
     QVector<QColor> m_segmentColors;
-    QColor m_trackColor = QColor("#2A2E38");
-    QColor m_segmentTextColor = QColor("#111318");
-    QColor m_dividerColor = QColor("#21242B");
-    QColor m_dividerDraggingColor = QColor("#FFFFFF");
     int m_draggingIndex;
     int m_dragOffset;
     bool m_isDragging;

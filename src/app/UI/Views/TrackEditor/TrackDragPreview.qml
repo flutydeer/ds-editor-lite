@@ -33,10 +33,16 @@ Item {
                 dragPreview = { row: row, width: request.width, height: request.height, image: result }
         })
     }
-    component DragImage: TrackSidebarPreview {
+    component DragImage: Rectangle {
+        // Composite the row with its backdrop before fading the preview as a whole.
+        layer.enabled: visible
         opacity: 0.65
-        background: Qt.tint(Theme.surfaceWindow, Theme.surfacePanel)
-        snapshot: preview.dragPreview?.image ?? null
+        color: Qt.tint(Theme.surfaceWindow, Theme.surfacePanel)
+        Image {
+            anchors.fill: parent
+            source: preview.dragPreview?.image?.url ?? ""
+            cache: false
+        }
     }
     DragImage {
         objectName: "trackDragPreviewItem"

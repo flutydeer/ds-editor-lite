@@ -10,7 +10,6 @@ FocusScope {
     id: form
     required property QtObject editor
     readonly property font controlFont: ControlStyle.controlFont
-    required property color optionIconColor
     readonly property color surface: Theme.surfaceWindow
     implicitWidth: actions.implicitWidth
     implicitHeight: 350
@@ -126,7 +125,7 @@ FocusScope {
             Accessible.name: qsTranslate("LyricInputItem", "Fill-in Options:")
             contentItem: Ui.EditorIcon {
                 glyph: "chevron_down_16_regular"
-                tint: form.optionIconColor
+                tint: Theme.controlForegroundDefault
             }
             onClicked: optionsPanel.visible = !optionsPanel.visible
         }

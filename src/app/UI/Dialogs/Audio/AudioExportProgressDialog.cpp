@@ -171,14 +171,14 @@ namespace Audio::Internal {
     void AudioExportProgressDialog::refreshActions() {
         if (m_uiState == UiState::Running) {
             QList<Command> commands{
-                {int(Action::OpenFolder), tr("Open Folder"), QDialogButtonBox::ActionRole, true,
+                {int(Action::OpenFolder), tr("Open Folder"), QPlatformDialogHelper::ActionRole, true,
                  false},
-                {int(Action::Close), tr("Close"), QDialogButtonBox::RejectRole, false, false},
-                {int(Action::Cancel), tr("Cancel"), QDialogButtonBox::RejectRole, false,
+                {int(Action::Close), tr("Close"), QPlatformDialogHelper::RejectRole, false, false},
+                {int(Action::Cancel), tr("Cancel"), QPlatformDialogHelper::RejectRole, false,
                  !m_cancelPending}};
             const auto layout = commandLayout();
             // Quick preserves insertion order within each role.
-            if (layout == QDialogButtonBox::MacLayout || layout == QDialogButtonBox::GnomeLayout)
+            if (layout == QPlatformDialogHelper::MacLayout || layout == QPlatformDialogHelper::GnomeLayout)
                 commands.swapItemsAt(1, 2);
             setCommands(commands);
             setDefaultCommand(int(Action::Cancel));
@@ -187,9 +187,9 @@ namespace Audio::Internal {
         QList<Command> commands;
         if (m_uiState == UiState::Succeeded) {
             commands.append({int(Action::OpenFolder), tr("Open Folder"),
-                             QDialogButtonBox::ActionRole, true});
+                             QPlatformDialogHelper::ActionRole, true});
         }
-        commands.append({int(Action::Close), tr("Close"), QDialogButtonBox::RejectRole});
+        commands.append({int(Action::Close), tr("Close"), QPlatformDialogHelper::RejectRole});
         setCommands(commands);
         setDefaultCommand(commands.first().id);
     }

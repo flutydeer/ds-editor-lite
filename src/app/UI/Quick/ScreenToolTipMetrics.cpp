@@ -1,13 +1,9 @@
 #include "ScreenToolTipMetrics.h"
 
-#include <QApplication>
-#include <QFontMetrics>
+#include <QGuiApplication>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QScreen>
-#include <QStyle>
-#include <QStyleOption>
-#include <QToolTip>
 #include <private/qhighdpiscaling_p.h>
 #include <qpa/qplatformcursor.h>
 #include <qpa/qplatformscreen.h>
@@ -19,43 +15,6 @@ static void registerToolTipMetrics() {
         [](QQmlEngine *, QJSEngine *) { return new ScreenToolTipMetrics; });
 }
 Q_COREAPP_STARTUP_FUNCTION(registerToolTipMetrics)
-
-int ScreenToolTipMetrics::wakeDelay() const {
-    return QApplication::style()->styleHint(QStyle::SH_ToolTip_WakeUpDelay);
-}
-
-ToolTipLabelStyle ScreenToolTipMetrics::labelStyle() const {
-    const auto font = QToolTip::font();
-    const QFontMetrics metrics(font);
-    const auto *style = QApplication::style();
-    // Tooltips inherit the themed 1px border and 4px horizontal padding from
-    // their parent. Windows creates an unparented tooltip before applying the theme.
-#ifdef Q_OS_WIN
-    const int frame = style->pixelMetric(QStyle::PM_ToolTipLabelFrameWidth);
-#else
-    constexpr int frame = 5;
-#endif
-    const int margin = 1 + frame;
-    const bool vista = style->name() == QLatin1String("windowsvista");
-    const int extraHeight = metrics.descent() == 2 && metrics.ascent() >= 11 ? 1 : 0;
-    const int horizontal = 5 + margin + 1;
-    return {font, horizontal + (vista ? 3 : 0), horizontal + (vista ? 4 : 0),
-            3 + margin, 3 + margin + extraHeight};
-}
-
-void ScreenToolTipMetrics::updateWindowMask(QQuickItem *owner, QQuickItem *content) const {
-    auto *window = content ? content->window() : nullptr;
-    if (!owner || !owner->window() || !window || window == owner->window())
-        return;
-    const auto *style = QApplication::style();
-    QStyleOptionFrame option;
-    option.rect = QRect(QPoint(), window->size());
-    QStyleHintReturnMask mask;
-    const bool shaped = style->styleHint(QStyle::SH_ToolTip_Mask, &option, nullptr, &mask);
-    const auto region = shaped ? mask.region : QRegion();
-    if (window->mask() != region)
-        window->setMask(region);
-}
 
 QPointF ScreenToolTipMetrics::position(QQuickItem *owner, QPointF pointer, qreal height) const {
     if (!owner)

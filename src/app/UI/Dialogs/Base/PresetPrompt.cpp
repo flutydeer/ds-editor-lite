@@ -1,64 +1,23 @@
 #include "PresetPrompt.h"
 #include <lite/GUI/Utils/WindowDialogs.h>
 #include <lite/Support/ObjectContext.h>
-#include <QApplication>
-#include <QDialogButtonBox>
 #include <QTimer>
 #include <QQmlComponent>
 #include <QQmlEngine>
-#include <QQuickImageProvider>
 #include <QQuickView>
 #include <QQuickWindow>
-#include <QStyleOption>
 #include <QVariantMap>
 #include <memory>
 
 namespace PresetPrompt {
-    namespace {
-        class QuestionIcon final : public QQuickImageProvider {
-        public:
-            QuestionIcon() : QQuickImageProvider(Pixmap) {}
-
-            QPixmap requestPixmap(const QString &id, QSize *size, const QSize &) override {
-                const auto *style = QApplication::style();
-                const int side = style->pixelMetric(QStyle::PM_MessageBoxIconSize);
-                const auto icon = style->standardIcon(QStyle::SP_MessageBoxQuestion);
-                const qreal ratio = id.section('/', -1).toDouble();
-                auto pixels = icon.pixmap(QSize(side, side), ratio > 0 ? ratio : 1);
-                if (size)
-                    *size = pixels.size();
-                pixels.setDevicePixelRatio(1);
-                return pixels;
-            }
-        };
-
-        QVariantMap layoutMetrics() {
-            QStyleOption option;
-            option.state = QStyle::State_Window;
-            const auto *style = QApplication::style();
-            const auto metric = [&](QStyle::PixelMetric key) {
-                return style->pixelMetric(key, &option);
-            };
-            const auto order = style->styleHint(QStyle::SH_DialogButtonLayout, &option);
-            return {{"margin", metric(QStyle::PM_LayoutLeftMargin)},
-                    {"spacing", qMax(0, metric(QStyle::PM_LayoutVerticalSpacing))},
-                    {"iconSide", metric(QStyle::PM_MessageBoxIconSize)},
-                    {"reverseButtons", order == QDialogButtonBox::MacLayout ||
-                                           order == QDialogButtonBox::GnomeLayout}};
-        }
-    }
-
     QQuickWindow *open(QQuickView &owner, Kind kind, const QString &message,
                        const QString &initialText,
                        std::function<void(std::optional<QString>)> finished,
                        const QString &controlPrefix) {
         auto &engine = *owner.engine();
-        if (!engine.imageProvider(QStringLiteral("preset-prompt")))
-            engine.addImageProvider(QStringLiteral("preset-prompt"), new QuestionIcon);
         QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/ui/PresetPrompt.qml")));
         auto *session = new PromptSession(&owner);
         QVariantMap properties{{"session", QVariant::fromValue(session)},
-                               {"metrics", layoutMetrics()},
                                {"naming", kind == Kind::Name},
                                {"message", message}, {"initialText", initialText}};
         if (!controlPrefix.isEmpty())

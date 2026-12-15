@@ -2,7 +2,6 @@
 #define AUDIO_AUDIOEXPORTDIALOG_H
 
 #include "Modules/Audio/AudioExporter.h"
-#include <array>
 #include "Automation/AutomationTypes.h"
 #include "AudioExportFormWindow.h"
 #include <lite/GUI/Utils/WindowDialogs.h>
@@ -68,22 +67,6 @@ namespace Audio::Internal {
     public:
         QString path;
         QString warning;
-    };
-
-    struct ExportTrackAppearance {
-        Q_GADGET
-        Q_PROPERTY(int height MEMBER height)
-        Q_PROPERTY(QRect check MEMBER check)
-        Q_PROPERTY(int textLeft MEMBER textLeft)
-    public:
-        int height = 0;
-        QRect check;
-        int textLeft = 0;
-        std::array<std::array<QUrl, 2>, 2> icons;
-
-        Q_INVOKABLE QUrl icon(bool enabled, bool selected) const {
-            return icons[enabled][selected];
-        }
     };
 
     class AudioExportDialog : public AudioExportFormWindow {
@@ -156,8 +139,6 @@ namespace Audio::Internal {
         Q_INVOKABLE void browseFile();
         Q_INVOKABLE void openAdvancedDialog();
         Q_INVOKABLE int choiceWidth(const QStringList &labels, bool editable, const QFont &font) const;
-        Q_INVOKABLE ExportTrackAppearance trackAppearance(qreal devicePixelRatio, const QFont &font,
-                                               const QColor &ink) const;
         Q_INVOKABLE QString mnemonic(const QString &label) const;
 
     signals:

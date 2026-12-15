@@ -3,6 +3,7 @@
 #include "QuickDialogWindow.h"
 #include "DialogCommand.h"
 #include "DialogSummary.h"
+#include "UI/Utils/QuickIconSource.h"
 #include <functional>
 
 class MessageDialog : public QuickDialogWindow {
@@ -18,7 +19,7 @@ class MessageDialog : public QuickDialogWindow {
     Q_PROPERTY(bool detailsExpanded MEMBER m_expanded NOTIFY detailsChanged)
 
 public:
-    enum class StatusIcon { None, Information, Warning, Critical };
+    using StatusIcon = DialogIcon;
 
     explicit MessageDialog(const QString &title = {}, const QString &message = {},
                            WindowDialogs::Owner parent = {});
@@ -37,8 +38,8 @@ public:
     QString heading() const { return m_summary.heading; }
     QString message() const { return m_summary.description; }
     const QList<DialogCommand> &commands() const { return m_commands; }
-    void addButton(const QString &text, int buttonId, QDialogButtonBox::ButtonRole role);
-    void addAccentButton(const QString &text, int buttonId, QDialogButtonBox::ButtonRole role);
+    void addButton(const QString &text, int buttonId, QPlatformDialogHelper::ButtonRole role);
+    void addAccentButton(const QString &text, int buttonId, QPlatformDialogHelper::ButtonRole role);
     void addCheckBox(const QString &text);
     bool isCheckBoxChecked() const { return m_checked; }
     int exec();
@@ -66,7 +67,7 @@ protected:
     bool event(QEvent *event) override;
 
 private:
-    void appendButton(const QString &text, int buttonId, QDialogButtonBox::ButtonRole role,
+    void appendButton(const QString &text, int buttonId, QPlatformDialogHelper::ButtonRole role,
                       bool accent);
     void refreshText();
     void refreshStatusIcon();

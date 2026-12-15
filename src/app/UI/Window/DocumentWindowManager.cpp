@@ -22,7 +22,7 @@
 #include <lite/Tasking/Task.h>
 #include <lite/GUI/Utils/WindowDialogs.h>
 
-#include <QApplication>
+#include <QGuiApplication>
 #include <QEvent>
 #include <QFileInfo>
 #include <QScopedValueRollback>

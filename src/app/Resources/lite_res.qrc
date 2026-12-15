@@ -73,7 +73,6 @@
         <file alias="ui/EditorWorkspace.qml">../UI/Window/EditorWorkspace.qml</file>
         <file alias="ui/EditorPanel.qml">../UI/Views/Common/EditorPanel.qml</file>
         <file alias="ui/AudioEditorPane.qml">../UI/Views/ClipEditor/AudioView/AudioEditorPane.qml</file>
-        <file alias="ui/ParameterValueLabels.qml">../UI/Views/ClipEditor/ParamEditor/ParameterValueLabels.qml</file>
         <file alias="ui/ClipEditorToolbar.qml">../UI/Views/ClipEditor/ToolBar/ClipEditorToolbar.qml</file>
         <file alias="ui/ParameterToolbar.qml">../UI/Views/ClipEditor/ParamEditor/ParameterToolbar.qml</file>
         <file alias="ui/Viewport.js">../UI/Quick/Viewport.js</file>
@@ -90,6 +89,7 @@
         <file alias="ui/ThemedLabel.qml">../UI/Quick/ThemedLabel.qml</file>
         <file alias="ui/MnemonicLabel.qml">../UI/Quick/MnemonicLabel.qml</file>
         <file alias="ui/SearchLyrics.qml">../UI/Dialogs/Search/SearchLyrics.qml</file>
+        <file alias="ui/CheckIndicator.qml">../UI/Quick/CheckIndicator.qml</file>
         <file alias="ui/DialogCheckBox.qml">../UI/Quick/DialogCheckBox.qml</file>
         <file alias="ui/QuantizeForm.qml">../UI/Dialogs/Note/QuantizeForm.qml</file>
         <file alias="ui/PitchSourceList.qml">../UI/Dialogs/Extractor/PitchSourceList.qml</file>

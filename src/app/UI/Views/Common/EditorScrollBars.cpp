@@ -4,7 +4,7 @@
 #include <lite/GUI/Utils/WindowFrameUtils.h>
 #include <lite/Support/SystemUtils.h>
 
-#include <QApplication>
+#include <QGuiApplication>
 #include <QContextMenuEvent>
 #include <QFontMetrics>
 #include <QHoverEvent>
@@ -12,9 +12,7 @@
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickWindow>
-#include <QStyle>
 #include <QStyleHints>
-#include <QStyleOptionSlider>
 #include <QTabletEvent>
 #include <QTouchEvent>
 #include <algorithm>
@@ -26,9 +24,10 @@ static void registerEditorScrollBars() {
 Q_COREAPP_STARTUP_FUNCTION(registerEditorScrollBars)
 
 namespace {
-    QStyle *widgetStyle() {
-        return qobject_cast<QApplication *>(QCoreApplication::instance()) ? QApplication::style()
-                                                                          : nullptr;
+    int mapScrollRange(int value, int extent, int target) {
+        if (extent <= 0 || target <= 0)
+            return 0;
+        return int((qint64(std::clamp(value, 0, extent)) * target + extent / 2) / extent);
     }
 }
 
@@ -152,12 +151,11 @@ qreal EditorScrollBar::axisPosition(QPointF point) const {
 QRectF EditorScrollBar::thumb() const {
     if (m_persistent) {
         const int length = qRound(m_orientation == Qt::Horizontal ? width() : height());
-        const auto minHandle =
-            widgetStyle() ? widgetStyle()->pixelMetric(QStyle::PM_ScrollBarSliderMin) : 20;
+        constexpr int minHandle = 18;
         const auto total = std::max<qint64>(1, qint64(m_maximum) + m_page);
         const int handle =
             qBound(std::min(length, minHandle), int(qint64(length) * m_page / total), length);
-        const int start = QStyle::sliderPositionFromValue(0, m_maximum, m_value, length - handle);
+        const int start = mapScrollRange(m_value, m_maximum, length - handle);
         return m_orientation == Qt::Horizontal ? QRectF(start, 0, handle, height())
                                                : QRectF(0, start, width(), handle);
     }
@@ -169,30 +167,22 @@ int EditorScrollBar::valueAt(qreal leading) const {
     const int padding = m_persistent ? 0 : margin;
     const int travel =
         qRound(axisPosition({width() - handle.width(), height() - handle.height()})) - 2 * padding;
-    return QStyle::sliderValueFromPosition(0, m_maximum, qRound(leading) - padding,
-                                           std::max(0, travel));
+    return mapScrollRange(qRound(leading) - padding, travel, m_maximum);
 }
 
 void EditorScrollBar::scrollToPointer() {
     setValue(valueAt(m_menuPosition));
 }
 
-void EditorScrollBar::beginAt(QPointF point, Qt::MouseButton button,
-                              Qt::KeyboardModifiers modifiers) {
+void EditorScrollBar::beginAt(QPointF point, Qt::MouseButton button) {
     showActivity();
     m_pointer = axisPosition(point);
     const auto handle = thumb();
     const auto start = axisPosition(handle.topLeft());
     const auto end = axisPosition(handle.bottomRight());
     const bool hit = m_pointer >= start && m_pointer <= end;
-    QStyleOptionSlider option;
-    option.orientation = m_orientation;
-    option.keyboardModifiers = modifiers;
-    const auto hint = button == Qt::MiddleButton ? QStyle::SH_ScrollBar_MiddleClickAbsolutePosition
-                                                 : QStyle::SH_ScrollBar_LeftClickAbsolutePosition;
-    const auto *style = widgetStyle();
-    const bool jump = style ? style->styleHint(hint, &option) : button == Qt::MiddleButton;
-    if (button != Qt::LeftButton && !(button == Qt::MiddleButton && jump))
+    const bool jump = button == Qt::MiddleButton;
+    if (button != Qt::LeftButton && !jump)
         return;
     emit interactionStarted();
     if (hit || jump) {
@@ -264,7 +254,7 @@ void EditorScrollBar::mousePressEvent(QMouseEvent *event) {
     if (event->button() == Qt::RightButton)
         m_contextPressed = true;
     else
-        beginAt(event->position(), event->button(), event->modifiers());
+        beginAt(event->position(), event->button());
     setKeepMouseGrab(interacting());
     event->setAccepted(interacting());
 }
@@ -299,7 +289,7 @@ void EditorScrollBar::touchEvent(QTouchEvent *event) {
     } else if (m_touchId < 0 && event->type() == QEvent::TouchBegin && !event->points().isEmpty()) {
         const auto &point = event->points().first();
         m_touchId = point.id();
-        beginAt(point.position(), Qt::LeftButton, {});
+        beginAt(point.position(), Qt::LeftButton);
         setKeepTouchGrab(true);
     } else if (const auto *point = event->pointById(m_touchId)) {
         moveAt(point->position());
@@ -379,9 +369,6 @@ bool EditorScrollBar::event(QEvent *event) {
 }
 
 bool EditorScrollBar::openMenu(QContextMenuEvent *event) {
-    if (const auto *style = widgetStyle();
-        style && !style->styleHint(QStyle::SH_ScrollBar_ContextMenu))
-        return false;
     const auto point = event->reason() == QContextMenuEvent::Keyboard
                            ? thumb().center()
                            : mapFromScene(event->pos());
@@ -557,8 +544,7 @@ bool EditorScrollBars::handleDirectEvent(QEvent *event) {
         m_penBar = barAt(m_viewport.mapFromGlobal(pen->globalPosition()));
         if (!m_penBar)
             return false;
-        m_penBar->beginAt(m_penBar->mapFromGlobal(pen->globalPosition()), Qt::LeftButton,
-                          pen->modifiers());
+        m_penBar->beginAt(m_penBar->mapFromGlobal(pen->globalPosition()), Qt::LeftButton);
     } else {
         m_penBar->moveAt(m_penBar->mapFromGlobal(pen->globalPosition()));
         if (!pen->buttons().testFlag(Qt::LeftButton) && pen->pressure() <= 0) {

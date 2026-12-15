@@ -3,7 +3,7 @@
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
-#include <QApplication>
+#include <QGuiApplication>
 
 #include <lite/ProjectModel/AppModel/Note.h>
 #include "Model/AppOptions/AppOptions.h"
@@ -56,7 +56,7 @@ LyricDialog::LyricDialog(SingingClip *clip, const QList<Note *> &notes, SingerId
     updateTranslations();
     setDefaultCommand(-1);
 
-    const auto size = QApplication::primaryScreen()->availableSize();
+    const auto size = QGuiApplication::primaryScreen()->availableSize();
     resizeLyricWindow(*this, {int(size.width() * 0.6), int(size.height() * 0.6)}, {720, 450});
 
     const bool lyricExtVisible = appOptions->fillLyric()->extVisible;
@@ -126,8 +126,8 @@ QObject *LyricDialog::testPage() const { return m_ruleTestTab; }
 void LyricDialog::updateTranslations() {
     setTitle(tr("Fill Lyric"));
     m_tabTitles.setStringList({tr("Lyric"), tr("Splitter"), tr("Tagger"), tr("Test"), tr("Help")});
-    setCommands({{Accepted, tr("&Import"), QDialogButtonBox::AcceptRole, true},
-                 {Rejected, tr("&Cancel"), QDialogButtonBox::RejectRole}});
+    setCommands({{Accepted, tr("&Import"), QPlatformDialogHelper::AcceptRole, true},
+                 {Rejected, tr("&Cancel"), QPlatformDialogHelper::RejectRole}});
 }
 
 void LyricDialog::ensureTabInitialized(const int index) {
@@ -196,7 +196,7 @@ void LyricDialog::shrinkWindowRight(const int &newWidth) {
 }
 
 void LyricDialog::expandWindowRight() {
-    const auto size = QApplication::primaryScreen()->availableSize();
+    const auto size = QGuiApplication::primaryScreen()->availableSize();
     resizeLyricWindow(*this, {int(size.width() * 0.6), height()}, {720, 450});
 }
 

@@ -6,8 +6,6 @@
 
 #include <algorithm>
 
-#include <QApplication>
-#include <QStyle>
 
 #include "Modules/FillLyric/Utils/G2pService.h"
 
@@ -108,7 +106,7 @@ namespace FillLyric {
     }
 
     int LyricTab::paneSpacing() {
-        return qMax(0, QApplication::style()->pixelMetric(QStyle::PM_LayoutHorizontalSpacing));
+        return 6;
     }
 
     void LyricTab::layoutPanes() {
@@ -210,7 +208,7 @@ namespace FillLyric {
         dialog->setModality(Qt::WindowModal);
         const auto add = [dialog](bool yes) {
             dialog->addButton(QCoreApplication::translate("QPlatformTheme", yes ? "&Yes" : "&No"),
-                              int(yes), yes ? QDialogButtonBox::YesRole : QDialogButtonBox::NoRole);
+                              int(yes), yes ? QPlatformDialogHelper::YesRole : QPlatformDialogHelper::NoRole);
         };
         add(defaultYes);
         add(!defaultYes);

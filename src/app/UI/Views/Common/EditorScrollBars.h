@@ -92,7 +92,7 @@ private:
     qreal axisPosition(QPointF position) const;
     QRectF thumb() const;
     int valueAt(qreal leading) const;
-    void beginAt(QPointF point, Qt::MouseButton button, Qt::KeyboardModifiers modifiers);
+    void beginAt(QPointF point, Qt::MouseButton button);
     void moveAt(QPointF point);
     void endInteraction();
     void repeatPage();

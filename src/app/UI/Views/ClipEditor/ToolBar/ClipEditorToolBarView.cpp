@@ -24,7 +24,6 @@
 #include <lite/Support/ObjectContext.h>
 #include <QGuiApplication>
 #include <QCursor>
-#include <QDialogButtonBox>
 #include <QFontMetrics>
 #include <QQmlComponent>
 #include <QQuickItem>

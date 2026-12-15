@@ -1,6 +1,6 @@
 #include "WindowDialogs.h"
 
-#include <QApplication>
+#include <QGuiApplication>
 #include <QEvent>
 #include <QPointer>
 #include <QScreen>

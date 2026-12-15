@@ -1,12 +1,12 @@
 #include "PopupWindowStyle.h"
+#include "ControlStyle.h"
 
 #include <lite/GUI/Utils/WindowFrameUtils.h>
 #include <lite/Support/SystemUtils.h>
-#include <QApplication>
+#include <QGuiApplication>
+#include <QFontMetrics>
 #include <QPlatformSurfaceEvent>
 #include <QScreen>
-#include <QStyle>
-#include <QStyleOption>
 #include <qqml.h>
 #include <algorithm>
 
@@ -72,26 +72,11 @@ QPointF PopupWindowStyle::below(QQuickItem *anchor, QSizeF size) const {
                                          std::clamp(y, bounds.top(), bottomLimit)));
 }
 
-ChoiceMetrics PopupWindowStyle::choiceMetrics(const QFont &font, const QString &text) {
-    QStyleOptionViewItem row;
-    row.state = QStyle::State_Enabled;
-    row.direction = QGuiApplication::layoutDirection();
-    row.palette = QGuiApplication::palette();
-    row.features = QStyleOptionViewItem::HasDisplay;
-    row.font = font;
-    row.fontMetrics = QFontMetrics(font);
-    row.text = text.isEmpty() ? QStringLiteral("M") : text;
-    const auto *style = QApplication::style();
-    QStyleOptionComboBox combo;
-    combo.state = row.state;
-    combo.direction = row.direction;
-    combo.palette = row.palette;
-    return {8 + style->sizeFromContents(QStyle::CT_ItemViewItem, &row, {}).height(),
-            5 + style->pixelMetric(QStyle::PM_FocusFrameHMargin, &row),
-            bool(style->styleHint(QStyle::SH_ComboBox_Popup, &combo))};
+ChoiceMetrics PopupWindowStyle::choiceMetrics(const QFont &font) {
+    return {ControlStyle::listItemHeight(font, 0) + 8, 7};
 }
 
-QRectF PopupWindowStyle::placeChoice(QQuickItem *selector, int count, int currentIndex,
+QRectF PopupWindowStyle::placeChoice(QQuickItem *selector, int count,
                                       int padding, const ChoiceMetrics &metrics) const {
     if (!selector)
         return {};
@@ -109,18 +94,14 @@ QRectF PopupWindowStyle::placeChoice(QQuickItem *selector, int count, int curren
     int height = std::min(count * row + 2 * padding, screen.height());
     const auto fieldHeight = qRound(selector->height());
     int top = field.y();
-    if (metrics.menuStyle) {
-        top -= currentIndex * row;
+    const int below = std::max(0, screen.bottom() + 1 - (field.y() + fieldHeight - 1));
+    const int above = std::max(0, field.y() + 1 - screen.top());
+    if (height <= below || (above < height && below >= above)) {
+        height = std::min(height, below);
+        top += fieldHeight - 1;
     } else {
-        const int below = std::max(0, screen.bottom() + 1 - (field.y() + fieldHeight - 1));
-        const int above = std::max(0, field.y() + 1 - screen.top());
-        if (height <= below || (above < height && below >= above)) {
-            height = std::min(height, below);
-            top += fieldHeight - 1;
-        } else {
-            height = std::min(height, above);
-            top += 1 - height;
-        }
+        height = std::min(height, above);
+        top += 1 - height;
     }
     const int left = std::clamp(field.x(), screen.left(), screen.right() - width + 1);
     top = std::clamp(top, screen.top(), screen.bottom() - height + 1);

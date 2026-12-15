@@ -253,8 +253,8 @@ void InferencePage::confirmCleanCache() {
                             "used by undo history and current playback will be kept.")
                              .arg(unused),
                          m_host);
-    dialog.addButton(tr("Cancel"), 0, QDialogButtonBox::RejectRole);
-    dialog.addAccentButton(tr("Clean Up"), 1, QDialogButtonBox::AcceptRole);
+    dialog.addButton(tr("Cancel"), 0, QPlatformDialogHelper::RejectRole);
+    dialog.addAccentButton(tr("Clean Up"), 1, QPlatformDialogHelper::AcceptRole);
     if (dialog.exec() != 1)
         return;
     m_scanState = ScanState::Cleaning;

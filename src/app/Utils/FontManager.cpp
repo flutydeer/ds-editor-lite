@@ -5,7 +5,7 @@
 #include "FontManager.h"
 #include <lite/Support/Log.h>
 
-#include <QApplication>
+#include <QGuiApplication>
 #include <QFile>
 #include <QFontDatabase>
 
@@ -17,7 +17,7 @@ FontManager &FontManager::instance() {
 FontManager::FontManager() {
     // Use the system default font family as fallback; Microsoft Yahei UI is
     // absent on non-Chinese systems and must not be hard-coded here.
-    m_fallbackFontFamily = QApplication::font().family();
+    m_fallbackFontFamily = QGuiApplication::font().family();
 
     loadMusicFont();
 }
@@ -57,7 +57,7 @@ void FontManager::applyInterfaceFont(const QString &family) {
     QFont font = trimmedFamily.isEmpty() ? QFont(m_fallbackFontFamily) : QFont(trimmedFamily);
     font.setHintingPreference(QFont::PreferNoHinting);
     font.setPixelSize(13);
-    QApplication::setFont(font);
+    QGuiApplication::setFont(font);
 }
 
 QFont FontManager::musicUIFont(int pixelSize) const {

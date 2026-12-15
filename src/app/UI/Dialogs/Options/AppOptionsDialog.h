@@ -34,8 +34,6 @@ public:
     QList<QObject *> nativePages() const;
     QStringList pageNames() const;
     QFont controlFont() const;
-    Q_INVOKABLE int categoryContentHeight(const QString &text, const QFont &font,
-                                          int iconSize) const;
     qreal animationScale() const;
 
 signals:

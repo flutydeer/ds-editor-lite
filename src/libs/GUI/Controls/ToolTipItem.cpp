@@ -132,14 +132,6 @@ void ToolTipItem::setLayoutDirection(Qt::LayoutDirection direction) {
     layoutContent();
 }
 
-void ToolTipItem::setLayoutSpacing(int horizontal, int vertical) {
-    if (m_horizontalSpacing == horizontal && m_verticalSpacing == vertical)
-        return;
-    m_horizontalSpacing = horizontal;
-    m_verticalSpacing = vertical;
-    layoutContent();
-}
-
 void ToolTipItem::layoutContent() {
     m_blocks.clear();
     const auto add = [&](const QString &text, const QFont &font, const QColor &color) {
@@ -154,7 +146,7 @@ void ToolTipItem::layoutContent() {
     const auto shortcut =
         m_shortcut.isEmpty() ? QSize(0, 0) : add(m_shortcut, m_font, m_shortcutColor);
     const int headerHeight = std::max(title.height(), shortcut.height());
-    const int shortcutX = title.width() + (m_shortcut.isEmpty() ? 0 : m_horizontalSpacing);
+    const int shortcutX = title.width() + (m_shortcut.isEmpty() ? 0 : spacing);
     int contentWidth = shortcutX + shortcut.width();
     int contentHeight = headerHeight;
     m_blocks[0].rect.setHeight(headerHeight);
@@ -163,7 +155,7 @@ void ToolTipItem::layoutContent() {
         m_blocks[1].rect.setHeight(headerHeight);
     }
     if (!m_messages.isEmpty())
-        contentHeight += m_verticalSpacing;
+        contentHeight += spacing;
     const auto firstMessage = m_blocks.size();
     for (const auto &line : std::as_const(m_messages)) {
         const auto size = add(line, m_font, m_messageColor);

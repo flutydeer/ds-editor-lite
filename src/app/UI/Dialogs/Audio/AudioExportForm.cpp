@@ -8,14 +8,10 @@
 #include <lite/ProjectModel/AppModel/Track.h>
 #include <lite/GUI/Utils/WindowDialogs.h>
 #include <lite/Support/ObjectContext.h>
-#include <QApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QFontMetrics>
 #include <QKeySequence>
-#include <QBuffer>
-#include <QPainter>
-#include <QStyleOptionViewItem>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QScreen>
@@ -64,11 +60,11 @@ namespace Audio::Internal {
         connect(form, &QQuickItem::implicitHeightChanged, this,
                 &AudioExportDialog::updateMinimumFormHeight);
         QList<Command> commands{
-            {int(Action::Export), tr("Export"), QDialogButtonBox::AcceptRole, true},
-            {int(Action::Cancel), tr("Cancel"), QDialogButtonBox::RejectRole},
+            {int(Action::Export), tr("Export"), QPlatformDialogHelper::AcceptRole, true},
+            {int(Action::Cancel), tr("Cancel"), QPlatformDialogHelper::RejectRole},
         };
         if (advanced()) {
-            commands.append({int(Action::DryRun), tr("Dry &Run"), QDialogButtonBox::ActionRole,
+            commands.append({int(Action::DryRun), tr("Dry &Run"), QPlatformDialogHelper::ActionRole,
                              false, true,
                              tr("\"Dry Run\" shows the paths of files to export. No files will "
                                 "actually be exported.")});
@@ -156,53 +152,6 @@ namespace Audio::Internal {
 
     QString AudioExportDialog::mnemonic(const QString &label) const {
         return QKeySequence::mnemonic(label).toString(QKeySequence::PortableText);
-    }
-
-    ExportTrackAppearance AudioExportDialog::trackAppearance(qreal devicePixelRatio, const QFont &font,
-                                                   const QColor &ink) const {
-        constexpr int horizontalInset = 8;
-        constexpr int verticalInset = 4;
-        QStyleOptionViewItem option;
-        option.features = QStyleOptionViewItem::HasDisplay | QStyleOptionViewItem::HasCheckIndicator;
-        option.text = QStringLiteral("X");
-        option.checkState = Qt::Checked;
-        option.font = font;
-        option.fontMetrics = QFontMetrics(font);
-        option.palette = QGuiApplication::palette();
-        option.palette.setColor(QPalette::Text, ink);
-        option.state = QStyle::State_Enabled;
-        const auto *style = QApplication::style();
-        const auto content = style->sizeFromContents(QStyle::CT_ItemViewItem, &option, {});
-        option.rect = QRect(horizontalInset, verticalInset, 256, content.height());
-        const auto indicator = style->subElementRect(QStyle::SE_ItemViewItemCheckIndicator, &option);
-        const auto text = style->subElementRect(QStyle::SE_ItemViewItemText, &option);
-        const auto margin = style->pixelMetric(QStyle::PM_FocusFrameHMargin, &option) + 1;
-        ExportTrackAppearance result{content.height() + 2 * verticalInset, indicator,
-                                     text.left() + margin, {}};
-        const auto dpr = qreal(float(devicePixelRatio));
-        const auto size = indicator.size() * dpr;
-        for (const auto enabled : {false, true}) {
-            for (const auto checked : {false, true}) {
-                QImage image(size, QImage::Format_ARGB32_Premultiplied);
-                image.setDevicePixelRatio(dpr);
-                image.fill(Qt::transparent);
-                QPainter painter(&image);
-                auto state = option;
-                state.rect = QRect(QPoint(), indicator.size());
-                state.state.setFlag(QStyle::State_Enabled, enabled);
-                state.state.setFlag(QStyle::State_On, checked);
-                state.state.setFlag(QStyle::State_Off, !checked);
-                state.checkState = checked ? Qt::Checked : Qt::Unchecked;
-                style->drawPrimitive(QStyle::PE_IndicatorItemViewItemCheck, &state, &painter);
-                painter.end();
-                QBuffer png;
-                png.open(QIODevice::WriteOnly);
-                image.save(&png, "PNG");
-                result.icons[enabled][checked] = QUrl(QStringLiteral("data:image/png;base64,") +
-                                                     QString::fromLatin1(png.data().toBase64()));
-            }
-        }
-        return result;
     }
 
     QStringList AudioExportDialog::sampleRates() const {

@@ -26,8 +26,8 @@ ProjectImportConfigDialog::ProjectImportConfigDialog(Variant variant, WindowDial
     const auto cancel = variant == Variant::BatchMidi
                             ? QCoreApplication::translate("MidiBatchImportDialog", "Cancel")
                             : tr("Cancel");
-    setCommands({{Accepted, ok, QDialogButtonBox::AcceptRole, true},
-                 {Rejected, cancel, QDialogButtonBox::RejectRole}});
+    setCommands({{Accepted, ok, QPlatformDialogHelper::AcceptRole, true},
+                 {Rejected, cancel, QPlatformDialogHelper::RejectRole}});
     connect(this, &QuickFormDialog::commandTriggered, this, [this](int command) {
         if (command == Accepted)
             accept();

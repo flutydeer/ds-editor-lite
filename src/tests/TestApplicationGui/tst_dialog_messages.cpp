@@ -30,8 +30,8 @@ void ApplicationGuiTests::dialogMessagesWrap() {
     QFETCH(int, dialogWidth);
     QFETCH(bool, updateWhileVisible);
     MessageDialog dialog(QStringLiteral("Clear cache"), message);
-    dialog.addButton(QStringLiteral("Cancel"), 0, QDialogButtonBox::RejectRole);
-    dialog.addAccentButton(QStringLiteral("OK"), 1, QDialogButtonBox::AcceptRole);
+    dialog.addButton(QStringLiteral("Cancel"), 0, QPlatformDialogHelper::RejectRole);
+    dialog.addAccentButton(QStringLiteral("OK"), 1, QPlatformDialogHelper::AcceptRole);
     dialog.addCheckBox(QStringLiteral("Remember my choice"));
     if (dialogWidth) {
         dialog.setMinimumWidth(dialogWidth);

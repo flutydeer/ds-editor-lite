@@ -21,7 +21,6 @@ public:
     void setMessage(const QStringList &lines);
     void setTextFont(const QFont &font);
     void setLayoutDirection(Qt::LayoutDirection direction);
-    void setLayoutSpacing(int horizontal, int vertical);
     QRect cardRect() const;
 
 signals:
@@ -53,8 +52,7 @@ private:
     QFont m_font;
     QColor m_background, m_border, m_titleColor, m_shortcutColor, m_messageColor, m_shadowColor;
     Qt::LayoutDirection m_direction = Qt::LeftToRight;
-    int m_horizontalSpacing = 6;
-    int m_verticalSpacing = 6;
+    static constexpr int spacing = 6;
     QList<TextBlock> m_blocks;
     QImage m_shadow;
     QImage m_cardImage;

@@ -7,7 +7,7 @@
 #include <QGuiApplication>
 #include <QQuickItem>
 
-#include <QApplication>
+#include <QStyleHints>
 #include <algorithm>
 #include <cmath>
 
@@ -268,7 +268,7 @@ void TrackListModel::moveReorder(QPointF position) {
     }
     if (!m_edgeScroll.isDragArmed())
         m_edgeScroll.prepareDrag(position, Qt::Vertical);
-    m_edgeScroll.updateDragState(position, target, QApplication::startDragDistance());
+    m_edgeScroll.updateDragState(position, target, QGuiApplication::styleHints()->startDragDistance());
     updateDropBoundary(position);
 }
 

@@ -72,7 +72,7 @@
 #include <lite/ProjectModel/AppModel/Track.h>
 #include <lite/Tasking/TaskManager.h>
 
-#include <QApplication>
+#include <QGuiApplication>
 #include <QAccessible>
 #include <QAction>
 #include <QCloseEvent>
@@ -221,10 +221,10 @@ namespace {
         QMimeData mime;
         mime.setUrls(urls);
         QDragEnterEvent enter(position, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
-        QApplication::sendEvent(&receiver, &enter);
+        QGuiApplication::sendEvent(&receiver, &enter);
         QVERIFY(enter.isAccepted());
         QDropEvent drop(position, Qt::CopyAction, &mime, Qt::LeftButton, Qt::NoModifier);
-        QApplication::sendEvent(&receiver, &drop);
+        QGuiApplication::sendEvent(&receiver, &drop);
         QVERIFY(drop.isAccepted());
     }
 
@@ -336,10 +336,10 @@ void ApplicationGuiTests::cancelingMainWindowClosePreservesTheEditableDocument()
     const ActionSequence *undo = nullptr;
     QSignalSpy approved(documentWorkflowController,
                         &DocumentWorkflowController::terminationApproved);
-    const auto nativeDialogsDisabled = QApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
-    QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, true);
+    const auto nativeDialogsDisabled = QGuiApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
+    QGuiApplication::setAttribute(Qt::AA_DontUseNativeDialogs, true);
     const auto restoreDialogs = qScopeGuard(
-        [&] { QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, nativeDialogsDisabled); });
+        [&] { QGuiApplication::setAttribute(Qt::AA_DontUseNativeDialogs, nativeDialogsDisabled); });
     bool answered = false;
     bool pickerCanceled = false;
     TestSupport::ModalDialogResponse<MessageDialog> answer([&](MessageDialog &dialog) {
@@ -856,7 +856,7 @@ void ApplicationGuiTests::editorAutomationConfiguresTheVisibleWorkspaceWithoutEd
                           QPoint(0, modifier == Qt::ControlModifier ? 40 : -80), {},
                           Qt::NoButton, modifier, Qt::ScrollUpdate, false);
         wheel.setTimestamp(wheelTimestamp++);
-        QApplication::sendEvent(parameterInput, &wheel);
+        QGuiApplication::sendEvent(parameterInput, &wheel);
         if (modifier == Qt::ControlModifier) {
             QTRY_VERIFY(canvas->scaleX() > scale);
         } else {
@@ -894,7 +894,7 @@ void ApplicationGuiTests::editorAutomationConfiguresTheVisibleWorkspaceWithoutEd
     QMouseEvent move(QEvent::MouseMove, QPointF(release),
                      QPointF(parameterInput->mapToGlobal(release)), Qt::NoButton, Qt::LeftButton,
                      Qt::NoModifier);
-    QApplication::sendEvent(parameterInput, &move);
+    QGuiApplication::sendEvent(parameterInput, &move);
     QTRY_COMPARE(started.count(), 1);
     QTRY_COMPARE(appStatus->currentEditObject.get(), AppStatus::EditObjectType::Param);
     QTRY_VERIFY(!foreground->editedCurves().isEmpty());
@@ -1005,7 +1005,7 @@ void ApplicationGuiTests::trackEditInputsFollowTheFocusedPanelAndUndo() {
     };
     invoke(QKeySequence::SelectAll, "Select &all");
     QCOMPARE(appStatus->selectedClips.get(), QList<int>{originalId});
-    QApplication::clipboard()->clear();
+    QGuiApplication::clipboard()->clear();
     invoke(QKeySequence::Copy, "&Copy");
     QCOMPARE(runtime.documentVersion(), before);
     QVERIFY(!historyManager->canUndo());
@@ -1665,10 +1665,10 @@ void ApplicationGuiTests::titleFilePopupOpensProjectsAndRemovesOnlyRecentEntries
     QVERIFY(!historyManager->canUndo());
     const auto created = runtime.documentVersion();
     const auto createdModel = TestSupport::projectSnapshot(*context->m_appModel);
-    const auto nativeDialogsDisabled = QApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
-    QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+    const auto nativeDialogsDisabled = QGuiApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
+    QGuiApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     const auto restoreDialogs = qScopeGuard(
-        [&] { QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, nativeDialogsDisabled); });
+        [&] { QGuiApplication::setAttribute(Qt::AA_DontUseNativeDialogs, nativeDialogsDisabled); });
     bool sawPicker = false;
     TestSupport::FilePickerResponse dismiss([&](QQuickWindow &picker) {
         sawPicker = true;
@@ -1764,10 +1764,10 @@ void ApplicationGuiTests::fileMenuOpensSavesAndExportsThroughThePicker() {
     QVERIFY(runtime.documents().commitNewDocument(
         commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false)));
     QTRY_VERIFY(!documentWorkflowController->busy());
-    const auto nativeDialogsDisabled = QApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
-    QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+    const auto nativeDialogsDisabled = QGuiApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
+    QGuiApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     const auto restoreDialogs = qScopeGuard(
-        [&] { QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, nativeDialogsDisabled); });
+        [&] { QGuiApplication::setAttribute(Qt::AA_DontUseNativeDialogs, nativeDialogsDisabled); });
     const auto chooseFile = [&](const char *action, MenuInput input,
                                 const std::function<void(QQuickWindow &)> &respond,
                                 const char *submenu = nullptr) {
@@ -2207,7 +2207,7 @@ void ApplicationGuiTests::mixedFileDropRejectsAtomicallyAndAllowsTheNextImport()
                          QUrl::fromLocalFile(directory.filePath(QStringLiteral("notes.txt")))});
     QDragEnterEvent rejected(QPoint(20, 20), Qt::CopyAction, &unsupported, Qt::LeftButton,
                              Qt::NoModifier);
-    QApplication::sendEvent(host.window.get(), &rejected);
+    QGuiApplication::sendEvent(host.window.get(), &rejected);
     QVERIFY(!rejected.isAccepted());
 
     bool errorShown = false;
@@ -2311,7 +2311,7 @@ void ApplicationGuiTests::detachedBottomPanelReattachesWithItsEditingContext() {
     QCOMPARE(mixer->window(), floatingWorkspace);
     QVERIFY(!canvas->isVisible());
     QCloseEvent close;
-    QApplication::sendEvent(detached, &close);
+    QGuiApplication::sendEvent(detached, &close);
     QVERIFY(!close.isAccepted());
     QVERIFY(!detached->isVisible());
     QVERIFY(bottom->quickContent()->isVisible());
@@ -2485,13 +2485,13 @@ void ApplicationGuiTests::detachedPanelUsesReducedMainTitleBar() {
         QCOMPARE(chrome->minimumSizeHint().width(), minimumWidth);
 
         {
-            const auto originalFont = QApplication::font();
-            const auto restoreFont = qScopeGuard([&] { QApplication::setFont(originalFont); });
+            const auto originalFont = QGuiApplication::font();
+            const auto restoreFont = qScopeGuard([&] { QGuiApplication::setFont(originalFont); });
             auto *transportPopup = chrome->playbackView()->findChild<TransportPopupWindow *>();
             QVERIFY(transportPopup);
             auto changedFont = originalFont;
             changedFont.setItalic(!changedFont.italic());
-            QApplication::setFont(changedFont);
+            QGuiApplication::setFont(changedFont);
             QTRY_COMPARE(captionItem->property("titleFont").value<QFont>(), changedFont);
             QCOMPARE(chrome->menuView()->font(), changedFont);
             QCOMPARE(mainChrome->titleComboBox()->popupWindow()->property("controlFont")
@@ -2779,10 +2779,10 @@ void ApplicationGuiTests::detachedMenuSaveActionsReachDocumentWorkflow() {
     auto *secondaryMenu = detached->menuView();
     QVERIFY(secondaryMenu && secondaryMenu != primaryMenu);
 
-    const auto nativeDisabled = QApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
-    QApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
+    const auto nativeDisabled = QGuiApplication::testAttribute(Qt::AA_DontUseNativeDialogs);
+    QGuiApplication::setAttribute(Qt::AA_DontUseNativeDialogs);
     const auto restore = qScopeGuard(
-        [&] { QApplication::setAttribute(Qt::AA_DontUseNativeDialogs, nativeDisabled); });
+        [&] { QGuiApplication::setAttribute(Qt::AA_DontUseNativeDialogs, nativeDisabled); });
     for (auto *menu : {primaryMenu, secondaryMenu}) {
         for (auto *action : {menu->actionSave(), menu->actionSaveAs()}) {
             QPointer<QWindow> origin;
@@ -2842,7 +2842,7 @@ void ApplicationGuiTests::detachedMenuGlobalDialogsBlockAllProjects() {
                      QStringLiteral("apache.org/licenses"));
             TestSupport::clickTextEditAction(
                 *description, QCoreApplication::translate("QLineEdit", "&Copy").remove(u'&'));
-            QCOMPARE(QApplication::clipboard()->text(), QStringLiteral("apache.org/licenses"));
+            QCOMPARE(QGuiApplication::clipboard()->text(), QStringLiteral("apache.org/licenses"));
             QVERIFY(TestSupport::clickDialogButton(*about, AboutDialog::tr("OK")));
         } else if (QLatin1StringView(label) == "Manage packages") {
             auto *packages = qobject_cast<PackageManagerDialog *>(modal.data());

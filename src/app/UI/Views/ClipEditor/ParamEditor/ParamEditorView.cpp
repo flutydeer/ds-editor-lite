@@ -1,7 +1,6 @@
 #include "ParamEditorView.h"
 
 #include "ParamEditorCanvas.h"
-#include "ParamEditorInfoArea.h"
 #include "ParamEditorToolBarView.h"
 #include "SpeakerMixEditorView.h"
 #include "../QuickSlotLayout.h"
@@ -44,8 +43,7 @@ ParamEditorView::ParamEditorView(QObject *parent) : QObject(parent) {
     const auto foregroundProperties = paramUtils->getPropertiesByName(foregroundParam);
     const auto backgroundProperties = paramUtils->getPropertiesByName(backgroundParam);
 
-    m_infoArea = new ParamEditorInfoArea(this);
-    m_infoArea->setParamProperties(*foregroundProperties);
+    setAxisLabels(*foregroundProperties);
 
     m_canvas = new ParamEditorCanvas(*foregroundProperties, *backgroundProperties);
     m_canvas->setParent(this);
@@ -137,8 +135,7 @@ ParamEditorView::~ParamEditorView() {
     delete m_quickContent;
 }
 
-void ParamEditorView::attachPanes(QQuickItem *axis, QQuickItem *canvas, QQuickItem *toolbar) {
-    m_infoArea->attachQuickPresentation(axis);
+void ParamEditorView::attachPanes(QQuickItem *canvas, QQuickItem *toolbar) {
     fillQuickSlot(*m_canvas, *canvas);
     m_toolBar->attachQuickPresentation(toolbar);
 }
@@ -239,11 +236,19 @@ bool ParamEditorView::hasEditorFocus() const {
     return focus && (focus == m_quickContent || m_quickContent->isAncestorOf(focus));
 }
 
+void ParamEditorView::setAxisLabels(const ParamProperties &properties) {
+    m_upperValue = properties.valueToString(properties.maximum, true, 1);
+    m_lowerValue = properties.valueToString(properties.minimum, true, 1);
+    emit axisChanged();
+}
+
 void ParamEditorView::onForegroundChanged(const ParamInfo::Name name) {
     m_foregroundParam = name;
     if (name == ParamInfo::SpeakerMix) {
         qDebug() << "foreground changed to Speaker Mix";
-        m_infoArea->clearParamProperties();
+        m_upperValue.clear();
+        m_lowerValue.clear();
+        emit axisChanged();
         m_canvas->setForeground(name, *paramUtils->getPropertiesByName(name));
 
         auto *mixView = m_canvas->speakerMixView();
@@ -256,7 +261,7 @@ void ParamEditorView::onForegroundChanged(const ParamInfo::Name name) {
         return;
     }
     qDebug() << "foreground changed" << paramUtils->nameFromType(name);
-    m_infoArea->setParamProperties(*paramUtils->getPropertiesByName(name));
+    setAxisLabels(*paramUtils->getPropertiesByName(name));
     m_canvas->setForeground(name, *paramUtils->getPropertiesByName(name));
     refreshParameterSupportState();
 }
@@ -381,8 +386,8 @@ void ParamEditorView::onStopDynamicMix() {
     dialog->setHeading(tr("Stop using dynamic speaker mix?"));
     dialog->setProjectModal();
     dialog->addAccentButton(tr("停止使用动态混合"), stopDynamicMixButtonId,
-                            QDialogButtonBox::AcceptRole);
-    dialog->addButton(tr("取消"), keepDynamicMixButtonId, QDialogButtonBox::RejectRole);
+                            QPlatformDialogHelper::AcceptRole);
+    dialog->addButton(tr("取消"), keepDynamicMixButtonId, QPlatformDialogHelper::RejectRole);
     connect(this, &QObject::destroyed, dialog, &QObject::deleteLater);
     connect(m_clip, &QObject::destroyed, dialog, &MessageDialog::reject);
     connect(dialog, &QuickDialogWindow::closed, dialog, &QObject::deleteLater);

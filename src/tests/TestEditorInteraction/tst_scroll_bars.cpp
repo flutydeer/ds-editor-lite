@@ -6,13 +6,12 @@
 
 #include "UI/Views/Common/EditorScrollBars.h"
 
-#include <QApplication>
+#include <QGuiApplication>
 #include <QWheelEvent>
 #include <QQuickWindow>
 #include <QPointingDevice>
 #include <QAccessible>
 #include <QContextMenuEvent>
-#include <QStyle>
 
 #include <algorithm>
 
@@ -112,7 +111,7 @@ void EditorInteractionTests::editorScrollBars() {
     QCoreApplication::sendEvent(&window, &trackpad);
     QCOMPARE(requestedOffset, QPointF(310, previousY));
 
-    if (QApplication::style()->styleHint(QStyle::SH_ScrollBar_ContextMenu)) {
+    {
         QContextMenuEvent menuEvent(QContextMenuEvent::Mouse, start, window.mapToGlobal(start));
         QCoreApplication::sendEvent(&window, &menuEvent);
         auto *menu = horizontalBar->property("activeMenu").value<QObject *>();

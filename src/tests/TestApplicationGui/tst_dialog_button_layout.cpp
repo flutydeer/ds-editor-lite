@@ -26,9 +26,9 @@ namespace {
 void ApplicationGuiTests::dialogButtonRolesFollowPlatformLayout_data() {
     QTest::addColumn<int>("policy");
     QTest::addColumn<bool>("acceptOnRight");
-    QTest::newRow("windows") << int(QDialogButtonBox::WinLayout) << false;
-    QTest::newRow("macos") << int(QDialogButtonBox::MacLayout) << true;
-    QTest::newRow("gnome") << int(QDialogButtonBox::GnomeLayout) << true;
+    QTest::newRow("windows") << int(QPlatformDialogHelper::WinLayout) << false;
+    QTest::newRow("macos") << int(QPlatformDialogHelper::MacLayout) << true;
+    QTest::newRow("gnome") << int(QPlatformDialogHelper::GnomeLayout) << true;
 }
 
 void ApplicationGuiTests::dialogButtonRolesFollowPlatformLayout() {
@@ -37,10 +37,10 @@ void ApplicationGuiTests::dialogButtonRolesFollowPlatformLayout() {
     const auto previousTheme = ThemeManager::instance()->currentThemeId();
     const auto restoreTheme =
         qScopeGuard([&] { ThemeManager::instance()->applyThemePreference(previousTheme); });
-    const QuickFormDialog::Command ok{1, QStringLiteral("OK"), QDialogButtonBox::AcceptRole, true};
-    const QuickFormDialog::Command cancel{2, QStringLiteral("Cancel"), QDialogButtonBox::RejectRole};
+    const QuickFormDialog::Command ok{1, QStringLiteral("OK"), QPlatformDialogHelper::AcceptRole, true};
+    const QuickFormDialog::Command cancel{2, QStringLiteral("Cancel"), QPlatformDialogHelper::RejectRole};
     const QuickFormDialog::Command discard{3, QStringLiteral("Don't save"),
-                                          QDialogButtonBox::DestructiveRole};
+                                          QPlatformDialogHelper::DestructiveRole};
     QuickFormDialog dialog;
     dialog.setCommands({ok, discard, cancel});
     dialog.resize(440, 160);
@@ -49,11 +49,11 @@ void ApplicationGuiTests::dialogButtonRolesFollowPlatformLayout() {
     auto *bar = dialog.bodyItem()->findChild<QQuickItem *>(QStringLiteral("DialogButtonBox"));
     QVERIFY(bar);
 #ifdef Q_OS_MAC
-    constexpr auto nativeLayout = QDialogButtonBox::MacLayout;
+    constexpr auto nativeLayout = QPlatformDialogHelper::MacLayout;
 #elif defined(Q_OS_LINUX)
-    constexpr auto nativeLayout = QDialogButtonBox::GnomeLayout;
+    constexpr auto nativeLayout = QPlatformDialogHelper::GnomeLayout;
 #else
-    constexpr auto nativeLayout = QDialogButtonBox::WinLayout;
+    constexpr auto nativeLayout = QPlatformDialogHelper::WinLayout;
 #endif
     QCOMPARE(bar->property("buttonLayout").toInt(), int(nativeLayout));
     if (policy != nativeLayout)
@@ -78,11 +78,11 @@ void ApplicationGuiTests::dialogButtonRolesFollowPlatformLayout() {
         QCOMPARE(chosen.takeFirst().first().toInt(), ok.id);
     }
     const QuickFormDialog::Command openFolder{4, QStringLiteral("Open Folder"),
-                                             QDialogButtonBox::ActionRole, true};
+                                             QPlatformDialogHelper::ActionRole, true};
     dialog.setCommands({openFolder, cancel});
     QTRY_VERIFY(!buttonRect(dialog, openFolder.text).isEmpty() &&
                 buttonRect(dialog, openFolder.text).right() < buttonRect(dialog, cancel.text).left());
-    if (policy == QDialogButtonBox::MacLayout) {
+    if (policy == QPlatformDialogHelper::MacLayout) {
         const auto midpoint = dialog.mapToGlobal(QPoint(dialog.width() / 2, 0)).x();
         QTRY_VERIFY(buttonRect(dialog, openFolder.text).right() < midpoint &&
                     buttonRect(dialog, cancel.text).left() > midpoint);
@@ -93,10 +93,10 @@ void ApplicationGuiTests::dialogButtonRolesFollowPlatformLayout() {
 }
 
 void ApplicationGuiTests::dialogButtonResetPreservesOwnershipAndCallbacks() {
-    const QuickFormDialog::Command save{1, QStringLiteral("&Save"), QDialogButtonBox::AcceptRole, true};
+    const QuickFormDialog::Command save{1, QStringLiteral("&Save"), QPlatformDialogHelper::AcceptRole, true};
     const QuickFormDialog::Command discard{2, QStringLiteral("Don't save"),
-                                          QDialogButtonBox::DestructiveRole};
-    const QuickFormDialog::Command cancel{3, QStringLiteral("Cancel"), QDialogButtonBox::RejectRole};
+                                          QPlatformDialogHelper::DestructiveRole};
+    const QuickFormDialog::Command cancel{3, QStringLiteral("Cancel"), QPlatformDialogHelper::RejectRole};
     QuickFormDialog dialog;
     dialog.setCommands({save, discard, cancel});
     dialog.resize(440, 160);
@@ -137,10 +137,10 @@ void ApplicationGuiTests::messageDialogRolesPreserveResultAndDefault() {
     QFETCH(int, policy);
     QFETCH(bool, acceptOnRight);
     MessageDialog dialog(QStringLiteral("Confirm"), QStringLiteral("Message"));
-    dialog.addButton(QStringLiteral("Cancel"), 42, QDialogButtonBox::RejectRole);
-    dialog.addAccentButton(QStringLiteral("Proceed"), 7, QDialogButtonBox::AcceptRole);
+    dialog.addButton(QStringLiteral("Cancel"), 42, QPlatformDialogHelper::RejectRole);
+    dialog.addAccentButton(QStringLiteral("Proceed"), 7, QPlatformDialogHelper::AcceptRole);
     const auto discardText = QStringLiteral("Discard all unsaved changes");
-    dialog.addButton(discardText, 9, QDialogButtonBox::DestructiveRole);
+    dialog.addButton(discardText, 9, QPlatformDialogHelper::DestructiveRole);
     auto *box = dialog.bodyItem()->findChild<QQuickItem *>(QStringLiteral("DialogButtonBox"));
     QVERIFY(box && box->setProperty("buttonLayout", policy));
     {
@@ -159,7 +159,7 @@ void ApplicationGuiTests::messageDialogRolesPreserveResultAndDefault() {
             for (const auto *button : {cancel, proceed, discard})
                 QVERIFY(prompt.geometry().contains(button->rect()));
             const int gap = cancel->rect().left() - discard->rect().right() - 1;
-            QCOMPARE(gap, policy == QDialogButtonBox::MacLayout ? 40 : 12);
+            QCOMPARE(gap, policy == QPlatformDialogHelper::MacLayout ? 40 : 12);
             const QPoint between(discard->rect().right() + gap / 2, cancel->rect().center().y());
             QTest::mouseClick(&prompt, Qt::LeftButton, Qt::NoModifier, prompt.mapFromGlobal(between));
             QVERIFY(prompt.isVisible());
@@ -178,7 +178,7 @@ void ApplicationGuiTests::messageDialogRolesPreserveResultAndDefault() {
     };
     chooseWithKey(Qt::Key_Escape, -1);
     chooseWithKey(Qt::Key_Return, 42);
-    if (policy == QDialogButtonBox::WinLayout) {
+    if (policy == QPlatformDialogHelper::WinLayout) {
         for (const bool notice : {false, true}) {
             const auto kind = notice ? StartupDialog::Kind::Information
                                      : StartupDialog::Kind::ConfirmWarning;

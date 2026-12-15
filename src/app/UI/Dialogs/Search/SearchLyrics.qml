@@ -10,12 +10,8 @@ FocusScope {
     focus: true
     required property var controller
     readonly property font controlFont: ControlStyle.controlFont
-    required property int rowSpacing
-    required property int radioSize
-    required property int radioSpacing
-    required property int radioTextMargin
-    required property int radioHeight
-    required property int resultHeight
+    readonly property int rowSpacing: 6
+    readonly property int resultHeight: ControlStyle.listItemHeight(controlFont, 0) + 8
     property bool ready: false
     readonly property color ink: Theme.controlForegroundDefault
     FontMetrics { id: resultMetrics; font: root.controlFont }
@@ -35,29 +31,28 @@ FocusScope {
         id: choice
         required property string hint
         hoverEnabled: true
-        spacing: root.radioSpacing - 1
+        spacing: 6
         padding: 0
-        implicitWidth: root.radioTextMargin + Math.ceil(implicitContentWidth)
-        implicitHeight: root.radioHeight
+        implicitWidth: leftPadding + Math.ceil(implicitContentWidth)
+        implicitHeight: Math.max(indicator.height, Math.ceil(implicitContentHeight)) + 4
         Layout.fillWidth: true
         Layout.preferredWidth: 1
         Layout.maximumWidth: implicitWidth
         HoverToolTip { text: choice.hint; pressed: choice.down }
         Accessible.description: hint
-        indicator: Image {
-            width: root.radioSize
-            height: width
-            y: Math.floor((choice.height - height) / 2)
-            source: "image://lyric-search-radio/" + width + "/" + Screen.devicePixelRatio + "/"
-                    + choice.checked + "/" + choice.hovered + "/" + choice.down + "/"
-                    + root.ink.toString().slice(1)
+        indicator: CheckIndicator {
+            radio: true
+            checkState: choice.checked ? Qt.Checked : Qt.Unchecked
+            hovered: choice.hovered
+            down: choice.down
+            anchors.verticalCenter: parent.verticalCenter
         }
         contentItem: Item {
             implicitWidth: label.implicitWidth
             implicitHeight: label.implicitHeight
             Caption { id: label; anchors.fill: parent; text: choice.text; clip: true }
         }
-        leftPadding: root.radioSize + spacing
+        leftPadding: indicator.width + spacing
         onToggled: if (checked) root.refresh()
     }
     component Flag: DialogCheckBox {

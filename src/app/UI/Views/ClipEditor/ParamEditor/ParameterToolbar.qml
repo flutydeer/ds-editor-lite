@@ -91,7 +91,7 @@ Item {
             id: choices
             function place() {
                 const frame = PopupWindowStyle.placeChoice(control, control.count,
-                    control.currentIndex, padding, strip.controller.choiceMetrics)
+                    padding, strip.controller.choiceMetrics)
                 if (!frame.width || !frame.height) return
                 x = frame.x
                 y = frame.y

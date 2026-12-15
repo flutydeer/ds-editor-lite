@@ -204,8 +204,6 @@ Item {
             background: PopupSurface {
                 popup: overflowPopup
                 fallbackRadius: 0
-                color: Theme.surfacePopup
-                outline: Theme.controlBorderDefault
             }
             onOpened: {
                 strip.openedGroup = anchor.index;

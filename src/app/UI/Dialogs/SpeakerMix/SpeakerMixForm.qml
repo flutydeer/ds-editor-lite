@@ -286,7 +286,66 @@ FocusScope {
         objectName: "speakerMixBarSlot"
         anchors.bottom: parent.bottom
         width: parent.width
-        height: 42
+        height: form.mixBar.implicitHeight
+        clip: true
+        Ui.ControlSurface {
+            anchors.fill: parent
+            anchors.margins: 1
+            alignFill: true
+            fill: Theme.speakerMixTrack
+        }
+        readonly property var segments: form.mixBar.segments
+        Repeater {
+            model: barSlot.segments.length
+            delegate: Item {
+                id: part
+                required property int index
+                readonly property var segment: barSlot.segments[index]
+                x: segment?.bounds.x ?? 0
+                y: segment?.bounds.y ?? 0
+                width: segment?.bounds.width ?? 0
+                height: segment?.bounds.height ?? 0
+                Ui.ControlSurface {
+                    anchors.fill: parent
+                    anchors.leftMargin: part.index > 0 ? 1 : 0
+                    anchors.rightMargin: divider.visible ? 1 : 0
+                    visible: width > 0
+                    alignFill: true
+                    radius: 3
+                    fill: part.segment?.color ?? "transparent"
+                }
+                Ui.ThemedLabel {
+                    visible: part.width > 40
+                    width: part.width
+                    y: 4
+                    height: 16
+                    text: part.segment?.name ?? ""
+                    font.pointSize: 9
+                    horizontalAlignment: Text.AlignHCenter
+                    color: Theme.speakerMixSegmentText
+                }
+                Ui.ThemedLabel {
+                    visible: part.width > 25
+                    width: part.width
+                    y: 20
+                    height: 20
+                    text: (part.segment?.percentage ?? 0).toLocaleString(Qt.locale(), "f", 0) + "%"
+                    font.pointSize: 8.5
+                    horizontalAlignment: Text.AlignHCenter
+                    color: Theme.speakerMixSegmentText
+                }
+                PixelAlignedRect {
+                    id: divider
+                    parent: barSlot
+                    z: 1
+                    visible: part.index + 1 < barSlot.segments.length
+                    x: part.x + part.width - width / 2
+                    width: 4
+                    height: barSlot.height
+                    color: part.segment?.dragging ? Theme.speakerMixDividerDragging : Theme.speakerMixDivider
+                }
+            }
+        }
     }
 
 }

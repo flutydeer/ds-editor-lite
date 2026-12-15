@@ -3,11 +3,9 @@
 #include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/NumericExpression.h"
 #include <lite/GUI/Theme/ThemeManager.h>
-#include <QApplication>
 #include <QEvent>
 #include <QGuiApplication>
 #include <QLocale>
-#include <QStyle>
 #include <cmath>
 #include <limits>
 #include <numeric>
@@ -178,10 +176,6 @@ void TimelineMarkerEditor::resetTapTempo() {
 
 QFont TimelineMarkerEditor::controlFont() const {
     return QGuiApplication::font();
-}
-
-int TimelineMarkerEditor::stepModifier() const {
-    return QApplication::style()->styleHint(QStyle::SH_SpinBox_StepModifier);
 }
 
 qreal TimelineMarkerEditor::animationScale() const {

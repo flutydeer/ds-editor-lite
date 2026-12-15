@@ -7,30 +7,23 @@ import DsEditor.Controls
 Basic.ToolTip {
     id: tip
     required property point pointerPosition
-    property var labelStyle: ScreenToolTipMetrics.labelStyle()
-    font: labelStyle.font
+    font: ControlStyle.controlFont
     popupType: Basic.Popup.Window
     width: Math.min(implicitWidth, Screen.width)
     delay: ScreenToolTipMetrics.wakeDelay()
     timeout: 10000 + Math.max(0, text.length - 100) * 40
-    leftPadding: labelStyle.left
-    rightPadding: labelStyle.right
-    topPadding: labelStyle.top
-    bottomPadding: labelStyle.bottom
+    leftPadding: Qt.platform.os === "windows" ? 11 : 12
+    rightPadding: 12
+    verticalPadding: Qt.platform.os === "windows" ? 5 : 9
 
-    function updateWindowMask() { ScreenToolTipMetrics.updateWindowMask(parent, contentItem) }
-    onOpened: updateWindowMask()
-    onWidthChanged: if (opened) Qt.callLater(updateWindowMask)
-    onHeightChanged: if (opened) Qt.callLater(updateWindowMask)
     onAboutToShow: {
-        labelStyle = ScreenToolTipMetrics.labelStyle()
         const pos = ScreenToolTipMetrics.position(parent, pointerPosition, implicitHeight)
         x = pos.x
         y = pos.y
     }
     contentItem: ThemedLabel {
         text: tip.text
-        font: tip.labelStyle.font
+        font: tip.font
         verticalAlignment: Qt.AlignTop
         wrapMode: tip.width < tip.implicitWidth ? Text.WordWrap : Text.NoWrap
         color: Theme.tooltipText

@@ -1,19 +1,13 @@
 #include "SpeakerMixBar.h"
 #include "UI/Utils/AppColorPalette.h"
 #include "UI/Utils/SpeakerMixUtils.h"
-#include "UI/Utils/ScreenTextImage.h"
-#include <lite/GUI/Theme/ThemeManager.h>
 #include <QCursor>
-#include <QGuiApplication>
 #include <QHoverEvent>
-#include <QPainter>
-#include <QPainterPath>
 #include <QMouseEvent>
-#include <QLocale>
 #include <cmath>
 
 SpeakerMixBar::SpeakerMixBar(QQuickItem *parent)
-    : QQuickPaintedItem(parent), m_draggingIndex(-1), m_dragOffset(0), m_isDragging(false),
+    : QQuickItem(parent), m_draggingIndex(-1), m_dragOffset(0), m_isDragging(false),
       m_dragSplitResolved(false), m_readOnly(false) {
     setImplicitSize(300, m_trackHeight + 2 * m_margin);
     setAcceptedMouseButtons(Qt::LeftButton);
@@ -25,15 +19,7 @@ SpeakerMixBar::SpeakerMixBar(QQuickItem *parent)
     updateDividers();
 
     setFocusPolicy(Qt::StrongFocus);
-    auto *theme = ThemeManager::instance();
-    const auto applyTheme = [this, theme] {
-        setTrackColor(theme->semanticColor(ThemeToken::SpeakerMixTrack));
-        setSegmentTextColor(theme->semanticColor(ThemeToken::SpeakerMixSegmentText));
-        setDividerColor(theme->semanticColor(ThemeToken::SpeakerMixDivider));
-        setDividerDraggingColor(theme->semanticColor(ThemeToken::SpeakerMixDividerDragging));
-    };
-    connect(theme, &ThemeManager::themeChanged, this, applyTheme);
-    applyTheme();
+    connect(this, &QQuickItem::widthChanged, this, &SpeakerMixBar::segmentsChanged);
 }
 
 void SpeakerMixBar::setValues(const QVector<int> &values) {
@@ -50,13 +36,13 @@ void SpeakerMixBar::setDoubleValues(const QVector<double> &values) {
 
 void SpeakerMixBar::setLabels(const QVector<QString> &labels) {
     m_labels = labels;
-    update();
+    emit segmentsChanged();
 }
 
 void SpeakerMixBar::setSegmentColors(const QVector<QColor> &colors) {
     m_segmentColors =
         colors.isEmpty() ? QVector<QColor>{AppColorPalette::instance()->baseColor(0)} : colors;
-    update();
+    emit segmentsChanged();
 }
 
 QVector<int> SpeakerMixBar::getValues() const {
@@ -79,131 +65,25 @@ void SpeakerMixBar::setReadOnly(const bool readOnly) {
         m_dragSplitResolved = false;
         unsetCursor();
     }
-    update();
+    emit segmentsChanged();
 }
 
 bool SpeakerMixBar::isReadOnly() const {
     return m_readOnly;
 }
 
-void SpeakerMixBar::paint(QPainter *target) {
-    auto &painter = *target;
-    painter.setFont(QGuiApplication::font());
-    painter.setRenderHint(QPainter::Antialiasing);
-
-    const int trackTop = m_margin;
-    const QRect trackRect(m_margin, trackTop, qRound(width()) - 2 * m_margin, m_trackHeight);
-
-    painter.setPen(Qt::NoPen);
-    painter.setBrush(m_trackColor);
-    painter.drawRoundedRect(trackRect, 4, 4);
-
-    const QVector<int> displayValues = roundedValues();
-    double currentPosition = 0;
-    const int segmentCount = m_values.size();
-    for (int i = 0; i < segmentCount; ++i) {
-        const double segmentEnd = currentPosition + m_values[i];
-        const int segmentStartX = valueToPixel(currentPosition);
-        const int segmentEndX = valueToPixel(segmentEnd);
-
-        QRect segmentRect(segmentStartX, trackTop, segmentEndX - segmentStartX, m_trackHeight);
-        QColor segmentColor = m_segmentColors[i % m_segmentColors.size()];
-
-        painter.setBrush(segmentColor);
-        painter.setPen(Qt::NoPen);
-        if (segmentCount == 1) {
-            painter.drawRoundedRect(segmentRect, 3, 3);
-        } else if (i == 0) {
-            painter.drawRoundedRect(segmentRect.adjusted(0, 0, -1, 0), 3, 3);
-        } else if (i == segmentCount - 1) {
-            painter.drawRoundedRect(segmentRect.adjusted(1, 0, 0, 0), 3, 3);
-        } else {
-            painter.drawRoundedRect(segmentRect.adjusted(1, 0, -1, 0), 3, 3);
-        }
-
-        if (segmentRect.width() > 0 && segmentRect.width() < 24) {
-            currentPosition = segmentEnd;
-            continue;
-        }
-
-        if (segmentRect.width() > 40 && i < m_labels.size()) {
-            QRect nameRect = segmentRect;
-            nameRect.setTop(nameRect.top() + 4);
-            nameRect.setBottom(nameRect.top() + 15);
-
-            painter.setPen(m_segmentTextColor);
-            QFont nameFont = painter.font();
-            nameFont.setPointSizeF(9.0);
-            painter.setFont(nameFont);
-            ScreenTextImage::drawText(painter, nameRect, Qt::AlignCenter, m_labels[i]);
-        }
-
-        if (segmentRect.width() > 25) {
-            QRect valueRect = segmentRect;
-            valueRect.setTop(valueRect.top() + 20);
-
-            painter.setPen(m_segmentTextColor);
-            QFont valueFont = painter.font();
-            valueFont.setPointSizeF(8.5);
-            painter.setFont(valueFont);
-            ScreenTextImage::drawText(painter, valueRect, Qt::AlignCenter,
-                                      QLocale().toString(displayValues.value(i)) + "%");
-        }
-
-        currentPosition = segmentEnd;
+QList<SpeakerMixSegment> SpeakerMixBar::segments() const {
+    const auto percentages = roundedValues();
+    QList<SpeakerMixSegment> result;
+    result.reserve(m_values.size());
+    for (int i = 0; i < m_values.size(); ++i) {
+        const int left = valueToPixel(m_dividers[i]);
+        const int right = valueToPixel(m_dividers[i + 1]);
+        result.append({QRect(left, m_margin, right - left, m_trackHeight),
+                       m_segmentColors[i % m_segmentColors.size()], m_labels.value(i),
+                       percentages.value(i), m_draggingIndex == i + 1});
     }
-
-    for (int i = 1; i < m_dividers.size() - 1; ++i) {
-        const int lineX = valueToPixel(m_dividers[i]);
-        const QColor lineColor = i == m_draggingIndex ? m_dividerDraggingColor : m_dividerColor;
-
-        painter.setPen(QPen(lineColor, 4));
-        painter.drawLine(lineX, trackTop, lineX, trackTop + m_trackHeight);
-    }
-}
-
-QColor SpeakerMixBar::trackColor() const {
-    return m_trackColor;
-}
-
-void SpeakerMixBar::setTrackColor(const QColor &color) {
-    if (m_trackColor == color)
-        return;
-    m_trackColor = color;
-    update();
-}
-
-QColor SpeakerMixBar::segmentTextColor() const {
-    return m_segmentTextColor;
-}
-
-void SpeakerMixBar::setSegmentTextColor(const QColor &color) {
-    if (m_segmentTextColor == color)
-        return;
-    m_segmentTextColor = color;
-    update();
-}
-
-QColor SpeakerMixBar::dividerColor() const {
-    return m_dividerColor;
-}
-
-void SpeakerMixBar::setDividerColor(const QColor &color) {
-    if (m_dividerColor == color)
-        return;
-    m_dividerColor = color;
-    update();
-}
-
-QColor SpeakerMixBar::dividerDraggingColor() const {
-    return m_dividerDraggingColor;
-}
-
-void SpeakerMixBar::setDividerDraggingColor(const QColor &color) {
-    if (m_dividerDraggingColor == color)
-        return;
-    m_dividerDraggingColor = color;
-    update();
+    return result;
 }
 
 QRect SpeakerMixBar::getHandleRect(const int dividerIndex) const {
@@ -241,7 +121,7 @@ void SpeakerMixBar::mousePressEvent(QMouseEvent *event) {
             m_dragSplitResolved = false;
             setKeepMouseGrab(true);
             setCursor(Qt::SizeHorCursor);
-            update();
+            emit segmentsChanged();
         }
     }
 }
@@ -279,7 +159,7 @@ void SpeakerMixBar::mouseMoveEvent(QMouseEvent *event) {
                                                                        splitIndex, newValue, 100.0);
         updateDividers();
 
-        update();
+        emit segmentsChanged();
         emit valuesChanged(m_values);
     } else {
         const bool handleHovered = findHandleAtPosition(event->pos()) != -1;
@@ -299,7 +179,7 @@ void SpeakerMixBar::mouseUngrabEvent() {
         setKeepMouseGrab(false);
         m_dragSplitResolved = false;
         setCursor(Qt::ArrowCursor);
-        update();
+        emit segmentsChanged();
     }
 }
 
@@ -322,7 +202,7 @@ void SpeakerMixBar::updateDividers() {
 void SpeakerMixBar::setInternalValues(const QVector<double> &values) {
     m_values = SpeakerMixUtils::normalizeFullWeights(values, 100.0);
     updateDividers();
-    update();
+    emit segmentsChanged();
 }
 
 QVector<int> SpeakerMixBar::roundedValues() const {

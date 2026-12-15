@@ -79,11 +79,7 @@ EditorScrollBarItem {
                 return widest + leftPadding + rightPadding
             }
             onOpened: bar.styleMenuWindow(contentItem)
-            background: Rectangle {
-                color: Theme.surfacePopup
-                border.color: Theme.controlBorderDefault
-                border.width: bar.nativeMenuFrame ? 0 : 1
-            }
+            background: PopupSurface { nativeFrame: bar.nativeMenuFrame }
             Entry {
                 text: qsTranslate("OverlayScrollBar", "Scroll here")
                 onTriggered: bar.scrollToPointer()

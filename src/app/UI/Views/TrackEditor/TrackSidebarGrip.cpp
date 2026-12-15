@@ -3,24 +3,7 @@
 #include <QGuiApplication>
 #include <QMouseEvent>
 #include <QTouchEvent>
-#include <QPainter>
 #include <QStyleHints>
-
-TrackSidebarPreview::TrackSidebarPreview(QQuickItem *parent) : QQuickPaintedItem(parent) {
-    setSmooth(false);
-    connect(this, &TrackSidebarPreview::snapshotChanged, this, [this] {
-        m_image = m_snapshot ? m_snapshot->image() : QImage{};
-        update();
-    });
-    connect(this, &TrackSidebarPreview::backgroundChanged, this, &QQuickItem::update);
-}
-
-void TrackSidebarPreview::paint(QPainter *painter) {
-    const auto bounds = boundingRect();
-    // Paint the row and its background as one surface before applying preview opacity.
-    painter->fillRect(bounds, m_background);
-    painter->drawImage(bounds, m_image);
-}
 
 TrackSidebarGrip::TrackSidebarGrip(QQuickItem *parent) : QQuickItem(parent) {
     setAcceptedMouseButtons(Qt::LeftButton);

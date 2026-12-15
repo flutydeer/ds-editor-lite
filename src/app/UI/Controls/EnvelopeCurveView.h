@@ -1,17 +1,27 @@
 #ifndef ENVELOPECURVEVIEW_H
 #define ENVELOPECURVEVIEW_H
 
+#include "UI/Quick/PixelAlignment.h"
+
 #include <QColor>
 #include <QElapsedTimer>
 #include <QHash>
 #include <QPointF>
 #include <QPolygonF>
 #include <QTimer>
-#include <QQuickPaintedItem>
 
 #include <functional>
 
 class QPainter;
+
+struct EnvelopeDot {
+    Q_GADGET
+    Q_PROPERTY(QPointF center MEMBER center)
+    Q_PROPERTY(double opacity MEMBER opacity)
+public:
+    QPointF center;
+    double opacity;
+};
 
 /// Editable ADSR envelope of the MIDI synthesizer. The curve is laid out in a
 /// fixed time window so different settings stay comparable, and three handles
@@ -19,8 +29,9 @@ class QPainter;
 /// and the release time. The item can also play the envelope back for
 /// sounding notes, which draws a dot that follows the same curve the
 /// synthesizer shapes.
-class EnvelopeCurveView : public QQuickPaintedItem {
+class EnvelopeCurveView : public PixelAlignedPaintedItem {
     Q_OBJECT
+    Q_PROPERTY(QList<EnvelopeDot> voiceDots READ voiceDots NOTIFY voiceDotsChanged)
     Q_PROPERTY(int attack READ attack WRITE setAttack NOTIFY attackChanged)
     Q_PROPERTY(int decay READ decay WRITE setDecay NOTIFY decayChanged)
     Q_PROPERTY(double sustain READ sustain WRITE setSustain NOTIFY sustainChanged)
@@ -98,6 +109,7 @@ public slots:
     void setRelease(int msec);
 
 signals:
+    void voiceDotsChanged();
     void attackChanged(int msec);
     void decayChanged(int msec);
     void sustainChanged(double ratio);
@@ -139,6 +151,7 @@ private:
     [[nodiscard]] Layout layout() const;
     [[nodiscard]] Handle handleAt(const QPointF &pos) const;
     [[nodiscard]] QPolygonF curvePoints() const;
+    [[nodiscard]] QPointF voicePosition(const Voice &voice, const Layout &geo, qint64 now) const;
     [[nodiscard]] double voiceLevel(const Voice &voice, qint64 now) const;
     [[nodiscard]] double voiceX(const Voice &voice, qint64 now) const;
     [[nodiscard]] double voiceOpacity(const Voice &voice, qint64 now) const;
@@ -150,7 +163,7 @@ private:
     void paintCurve(QPainter &painter, const QPolygonF &points, const Layout &layout) const;
     void paintLabels(QPainter &painter, const Layout &layout) const;
     void paintHandles(QPainter &painter) const;
-    void paintVoices(QPainter &painter) const;
+    [[nodiscard]] QList<EnvelopeDot> voiceDots() const;
 
     int m_attack = 10;
     int m_decay = 1000;

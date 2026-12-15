@@ -1,15 +1,12 @@
 #include "MessageDialog.h"
 
 #include "UI/Utils/EditorQmlEngine.h"
-#include "UI/Utils/QuickIconSource.h"
 #include <lite/GUI/Theme/ThemeManager.h>
-#include <QApplication>
 #include <QCloseEvent>
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QQuickItem>
 #include <QScreen>
-#include <QStyle>
 
 
 MessageDialog::MessageDialog(const QString &title, const QString &message, WindowDialogs::Owner parent)
@@ -37,7 +34,7 @@ void MessageDialog::showNotice(const QString &title, const QString &heading, con
     dialog->setHeading(heading);
     dialog->setModality(Qt::NonModal);
     dialog->setShowWithoutActivating();
-    dialog->addAccentButton(closeText, QDialogButtonBox::Close, QDialogButtonBox::RejectRole);
+    dialog->addAccentButton(closeText, QPlatformDialogHelper::Close, QPlatformDialogHelper::RejectRole);
     connect(dialog, &QuickDialogWindow::closed, dialog, &QObject::deleteLater);
     dialog->show();
 }
@@ -47,13 +44,13 @@ void MessageDialog::confirmDestructive(QuickDialogWindow &owner, const QString &
                                       std::function<void()> confirmed) {
     auto *dialog = new MessageDialog(title, message, &owner);
     dialog->setProjectModal();
-    dialog->addButton(tr("Cancel"), QDialogButtonBox::Cancel, QDialogButtonBox::RejectRole);
-    dialog->addButton(action, QDialogButtonBox::Discard, QDialogButtonBox::DestructiveRole);
+    dialog->addButton(tr("Cancel"), QPlatformDialogHelper::Cancel, QPlatformDialogHelper::RejectRole);
+    dialog->addButton(action, QPlatformDialogHelper::Discard, QPlatformDialogHelper::DestructiveRole);
     connect(&owner, &QuickDialogWindow::closed, dialog, &MessageDialog::reject);
     connect(dialog, &QuickDialogWindow::closed, dialog, &QObject::deleteLater);
     connect(dialog, &MessageDialog::buttonChosen, &owner,
             [&owner, confirmed = std::move(confirmed)](int choice) {
-                if (choice == QDialogButtonBox::Discard && owner.isVisible())
+                if (choice == QPlatformDialogHelper::Discard && owner.isVisible())
                     confirmed();
             });
     dialog->show();
@@ -78,28 +75,8 @@ void MessageDialog::setStatusIcon(StatusIcon icon) {
 }
 
 void MessageDialog::refreshStatusIcon() {
-    auto pixmap = QStyle::SP_MessageBoxInformation;
-    switch (m_statusIcon) {
-        case StatusIcon::Information:
-            break;
-        case StatusIcon::Warning:
-            pixmap = QStyle::SP_MessageBoxWarning;
-            break;
-        case StatusIcon::Critical:
-            pixmap = QStyle::SP_MessageBoxCritical;
-            break;
-        case StatusIcon::None:
-            m_iconSource.clear();
-            m_iconSize = 0;
-            emit iconChanged();
-            return;
-    }
-    const auto *style = QApplication::style();
-    const int size = style->pixelMetric(QStyle::PM_MessageBoxIconSize);
-    const auto source = quickIconSource(style->standardIcon(pixmap), QSize(size, size),
-                                        devicePixelRatio(), QIcon::Normal);
-    m_iconSource = QUrl(source);
-    m_iconSize = source.isEmpty() ? 0 : size;
+    m_iconSource = dialogIconSource(m_statusIcon, dialogIconSize, devicePixelRatio());
+    m_iconSize = m_iconSource.isEmpty() ? 0 : dialogIconSize;
     emit iconChanged();
 }
 
@@ -132,7 +109,7 @@ void MessageDialog::addCheckBox(const QString &text) {
     }
 }
 
-void MessageDialog::appendButton(const QString &text, int id, QDialogButtonBox::ButtonRole role,
+void MessageDialog::appendButton(const QString &text, int id, QPlatformDialogHelper::ButtonRole role,
                                  bool accent) {
     m_commands.append(DialogCommand{id, text, role, accent});
     emit commandsChanged();
@@ -140,11 +117,11 @@ void MessageDialog::appendButton(const QString &text, int id, QDialogButtonBox::
         fitContent();
 }
 
-void MessageDialog::addButton(const QString &text, int id, QDialogButtonBox::ButtonRole role) {
+void MessageDialog::addButton(const QString &text, int id, QPlatformDialogHelper::ButtonRole role) {
     appendButton(text, id, role, false);
 }
 
-void MessageDialog::addAccentButton(const QString &text, int id, QDialogButtonBox::ButtonRole role) {
+void MessageDialog::addAccentButton(const QString &text, int id, QPlatformDialogHelper::ButtonRole role) {
     appendButton(text, id, role, true);
 }
 

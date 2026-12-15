@@ -5,7 +5,6 @@
 #include "UI/Dialogs/Base/MessageDialog.h"
 #include "Modules/Audio/AudioSettings.h"
 
-#include <QDialogButtonBox>
 #include <QState>
 #include <QStateMachine>
 
@@ -117,8 +116,8 @@ namespace Audio::Internal {
             dialog->QObject::setParent(this);
             dialog->setModality(Qt::WindowModal);
             constexpr int proceed = 0;
-            dialog->addAccentButton(tr("Continue"), proceed, QDialogButtonBox::AcceptRole);
-            dialog->addButton(tr("Cancel"), 1, QDialogButtonBox::RejectRole);
+            dialog->addAccentButton(tr("Continue"), proceed, QPlatformDialogHelper::AcceptRole);
+            dialog->addButton(tr("Cancel"), 1, QPlatformDialogHelper::RejectRole);
             const bool canIgnore = flag == AudioExporter::W_LossyFormat ||
                                    flag == AudioExporter::W_UnrecognizedTemplate;
             if (canIgnore)

@@ -11,16 +11,16 @@ Window {
     readonly property font controlFont: ControlStyle.controlFont
     required property bool naming
     required property string message
-    required property var metrics
+    readonly property int iconSide: ControlStyle.dialogIconSize
     property string initialText
     required property QtObject session
     property bool initialFocusPending: false
     readonly property bool macQuestion: !naming && Qt.platform.os === "osx"
-    readonly property int margin: macQuestion ? 24 : metrics.margin
-    readonly property int topMargin: macQuestion ? 15 : metrics.margin
-    readonly property int bottomMargin: macQuestion ? 20 : metrics.margin
-    readonly property int spacing: macQuestion ? 8 : metrics.spacing
-    readonly property int labelLeft: naming ? margin : margin + metrics.iconSide + (macQuestion ? 14 : 7 + 2 * spacing)
+    readonly property int margin: macQuestion ? 24 : 11
+    readonly property int topMargin: macQuestion ? 15 : margin
+    readonly property int bottomMargin: macQuestion ? 20 : margin
+    readonly property int spacing: macQuestion ? 8 : 6
+    readonly property int labelLeft: naming ? margin : margin + prompt.iconSide + (macQuestion ? 14 : 7 + 2 * spacing)
     readonly property int naturalWidth: naming ? Math.max(200, margin * 2 + buttons.width) :
         Math.max(margin * 2 + buttons.width, labelLeft + margin + Math.ceil(lineWidth))
     readonly property real lineWidth: {
@@ -82,8 +82,8 @@ Window {
             visible: !prompt.naming
             x: prompt.margin
             y: prompt.topMargin
-            width: prompt.metrics.iconSide; height: width
-            source: prompt.naming ? "" : "image://preset-prompt/question/" + Screen.devicePixelRatio
+            width: prompt.iconSide; height: width
+            source: prompt.naming ? "" : ControlStyle.questionIcon(Screen.devicePixelRatio)
             Accessible.ignored: true
         }
         Ui.ThemedLabel {
@@ -112,9 +112,10 @@ Window {
             id: buttons
             x: parent.width - prompt.margin - width
             y: prompt.naming ? input.y + input.height + prompt.spacing :
-                prompt.topMargin + Math.max(prompt.metrics.iconSide, messageLines.height) + (prompt.macQuestion ? 14 : 3 * prompt.spacing + 3)
+                prompt.topMargin + Math.max(prompt.iconSide, messageLines.height) + (prompt.macQuestion ? 14 : 3 * prompt.spacing + 3)
             spacing: prompt.spacing
-            layoutDirection: prompt.metrics.reverseButtons ? Qt.RightToLeft : Qt.LeftToRight
+            layoutDirection: Qt.platform.os === "osx" || Qt.platform.os === "linux"
+                             ? Qt.RightToLeft : Qt.LeftToRight
             component Action: Ui.ThemedTextButton {
                 font: prompt.controlFont
             }

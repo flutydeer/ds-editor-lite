@@ -9,15 +9,14 @@
 #include <lite/Support/LogBus.h>
 #include <lite/Support/ObjectContext.h>
 
-#include <QApplication>
+#include <QGuiApplication>
+#include <QFontMetrics>
 #include <QClipboard>
 #include <QCloseEvent>
 #include <QItemSelectionModel>
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QScopedValueRollback>
-#include <QStyle>
-#include <QStyleOption>
 #include <QTextLayout>
 #include <algorithm>
 
@@ -202,15 +201,7 @@ LogWindow::LogWindow(QWindow *owner)
             Qt::QueuedConnection);
     QFont logFont;
     logFont.setFamilies({QStringLiteral("Cascadia Code"), QStringLiteral("Microsoft YaHei UI")});
-    QStyleOption layout;
-    layout.state |= QStyle::State_Window;
-    const auto *style = qobject_cast<QApplication *>(QCoreApplication::instance())
-                            ? QApplication::style()
-                            : nullptr;
-    const auto metric = [&](QStyle::PixelMetric id, int fallback) {
-        return style ? style->pixelMetric(id, &layout) : fallback;
-    };
-    const auto headerMargin = metric(QStyle::PM_HeaderMargin, 4);
+    constexpr int headerMargin = 4;
     const int rowHeight =
         qMax(22, QFontMetrics(QGuiApplication::font()).height() + 2 * headerMargin);
     QTextLayout lineMetrics(QStringLiteral("Hg"), logFont);
@@ -224,8 +215,8 @@ LogWindow::LogWindow(QWindow *owner)
         {"messages", QVariant::fromValue(m_proxyModel)},
         {"selection", QVariant::fromValue(m_selection)},
         {"logFont", logFont},
-        {"windowMargin", metric(QStyle::PM_LayoutLeftMargin, 11)},
-        {"spacing", metric(QStyle::PM_LayoutHorizontalSpacing, 6)},
+        {"windowMargin", 11},
+        {"spacing", 6},
         {"rowExtent", rowHeight},
         {"rowTextTop", (rowHeight - lineMetrics.boundingRect().size().toSize().height()) / 2}
     });

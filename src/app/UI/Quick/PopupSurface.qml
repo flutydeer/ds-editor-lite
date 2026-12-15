@@ -2,16 +2,15 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Templates as T
 import DsEditor.Controls
+import DsEditor.Theme
 
-Rectangle {
-    required property T.Popup popup
-    required property color outline
-    property real fallbackRadius: 6
+ControlSurface {
+    property T.Popup popup
+    property real fallbackRadius: popup ? 6 : 0
     property var initialPosition: null
-    readonly property bool nativeFrame: PopupWindowStyle.configureWindow(
-        Window.window, popup && popup.parent ? popup.parent.Window.window : null, color, initialPosition)
+    property bool nativeFrame: popup && PopupWindowStyle.configureWindow(
+        Window.window, popup.parent?.Window.window ?? null, fill, initialPosition)
     radius: nativeFrame ? 0 : fallbackRadius
-    border.width: nativeFrame ? 0 : 1
-    // Rectangle reserves the border pixels from the fill. Composite the stroke on the menu surface.
-    border.color: Qt.tint(color, outline)
+    fill: Theme.surfacePopup
+    stroke: nativeFrame ? "transparent" : Qt.tint(fill, Theme.controlBorderDefault)
 }

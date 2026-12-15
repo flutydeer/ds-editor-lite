@@ -8,10 +8,16 @@
 #include <QSysInfo>
 #include <lite/GUI/Controls/LevelMeterItem.h>
 
-#include <QApplication>
+#include <QGuiApplication>
+#include <QFontMetricsF>
+#include <private/qguiapplication_p.h>
+#include <qpa/qplatformtheme.h>
 #include <QEvent>
-#include <QStyle>
+#include <lite/GUI/Theme/ThemeManager.h>
 #include <qqml.h>
+#ifdef Q_OS_WIN
+#  include <qt_windows.h>
+#endif
 
 void registerScreenControls() {
     static constexpr char uri[] = "DsEditor.Controls";
@@ -55,8 +61,64 @@ QString ControlStyle::windowIcon(const QString &name, const QColor &tint, qreal 
     return quickIconSource(icon, size, dpr, QIcon::Normal);
 }
 
-bool ControlStyle::showMnemonics() const {
-    return QApplication::style()->styleHint(QStyle::SH_UnderlineShortcut);
+int ControlStyle::listItemHeight(const QFont &font, int iconSize) {
+    // Desktop Windows leaves an extra pixel above and below the row contents.
+    const int inset = QGuiApplication::platformName() == QStringLiteral("windows") ? 1 : 0;
+    return qMax(qCeil(QFontMetricsF(font).height()), iconSize > 0 ? iconSize + 2 : 0) + 2 * inset;
+}
+
+bool ControlStyle::showMnemonics() {
+#ifdef Q_OS_WIN
+    BOOL alwaysShow = FALSE;
+    if (QGuiApplication::platformName() == QStringLiteral("windows") &&
+        SystemParametersInfoW(SPI_GETKEYBOARDCUES, 0, &alwaysShow, 0))
+        return alwaysShow;
+#endif
+    const auto *theme = QGuiApplicationPrivate::platformTheme();
+    return theme && theme->themeHint(QPlatformTheme::UnderlineShortcut).toBool();
+}
+
+int ControlStyle::messageIconSize() const {
+    return dialogIconSize;
+}
+
+QUrl ControlStyle::questionIcon(qreal dpr) const {
+    return dialogIconSource(DialogIcon::Question, dialogIconSize, dpr);
+}
+
+QUrl dialogIconSource(DialogIcon kind, int side, qreal dpr) {
+    const auto render = [side, dpr](QPlatformTheme::StandardPixmap type, const QString &glyph,
+                                    const QColor &color) {
+        const QSize size(side, side);
+        QIcon icon;
+        if (auto *theme = QGuiApplicationPrivate::platformTheme()) {
+            const auto pixmap = theme->standardPixmap(type, size * dpr);
+            if (!pixmap.isNull())
+                icon = QIcon(pixmap);
+        }
+        if (icon.isNull())
+            icon = IconUtils::createTintedSvgIcon(
+                QStringLiteral(":/svg/icons/%1_16_filled.svg").arg(glyph), size, color, color);
+        return QUrl(quickIconSource(icon, size, dpr, QIcon::Normal));
+    };
+    const auto *theme = ThemeManager::instance();
+    switch (kind) {
+        case DialogIcon::Information:
+            return render(QPlatformTheme::MessageBoxInformation, QStringLiteral("info"),
+                          theme->semanticColor(ThemeToken::AccentDefault));
+        case DialogIcon::Question:
+            return render(QPlatformTheme::MessageBoxQuestion, QStringLiteral("question_circle"),
+                          theme->semanticColor(ThemeToken::AccentDefault));
+        case DialogIcon::Warning:
+            return render(QPlatformTheme::MessageBoxWarning, QStringLiteral("warning"),
+                          theme->semanticColor(ThemeToken::StatusWarning));
+        case DialogIcon::Critical:
+            return render(QPlatformTheme::MessageBoxCritical, QStringLiteral("dismiss_circle"),
+                          theme->semanticColor(ThemeToken::StatusError));
+        case DialogIcon::None:
+            return {};
+    }
+    return {};
 }
 
 QString ControlStyle::mnemonicText(const QString &text, bool underline) const {

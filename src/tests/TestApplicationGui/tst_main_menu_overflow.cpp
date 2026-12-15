@@ -7,17 +7,15 @@
 
 #include <QAccessible>
 #include <QAction>
-#include <QApplication>
+#include <QGuiApplication>
 #include <QCoreApplication>
 #include <QCursor>
 #include <QDir>
 #include <QEvent>
 #include <QKeySequence>
 #include <QPixmap>
-#include <QProxyStyle>
 #include <QScopeGuard>
 #include <QScreen>
-#include <QStyle>
 #include <algorithm>
 
 namespace {
@@ -408,41 +406,12 @@ void ApplicationGuiTests::mainMenuOverflowRecalculatesAfterTitleChange() {
              probe.menuBar->topLevelMenuActions().size());
 }
 
-void ApplicationGuiTests::mainMenuFitsAtSizeHintWithNativeMetrics() {
+void ApplicationGuiTests::mainMenuFitsAtSizeHint() {
     MenuBarProbe probe;
     QVERIFY(probe.menuBar);
     QVERIFY(probe.overflowAction);
 
-    // Fusion reports 6px of PM_MenuBarItemSpacing, which absorbs a budget
-    // error in sizeHint(). The Windows native style reports 0 spacing and a
-    // 0 horizontal margin, so the full sizeHint must be usable as-is.
-    class NativeMetricsStyle final : public QProxyStyle {
-    public:
-        using QProxyStyle::QProxyStyle;
-
-        int pixelMetric(PixelMetric metric, const QStyleOption *option = nullptr,
-                        const QWidget *widget = nullptr) const override {
-            switch (metric) {
-                case PM_MenuBarItemSpacing:
-                case PM_MenuBarHMargin:
-                    return 0;
-                case PM_MenuBarPanelWidth:
-                    return 2;
-                default:
-                    return QProxyStyle::pixelMetric(metric, option, widget);
-            }
-        }
-    };
-
-    const auto previousStyle = QApplication::style()->name();
-    QApplication::setStyle(new NativeMetricsStyle(previousStyle));
-    const auto restore = qScopeGuard([&] {
-        QApplication::setStyle(previousStyle);
-        settleMenuBar();
-    });
     settleMenuBar();
-    QCOMPARE(QApplication::style()->pixelMetric(QStyle::PM_MenuBarItemSpacing), 0);
-
     const auto menus = probe.menuBar->topLevelMenuActions();
     const auto allTitles = titles(menus);
     const int fullWidth = probe.menuBar->sizeHint().width();

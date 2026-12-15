@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Shapes
 import DsEditor.Controls
 import "qrc:/ui/EditorIcons.js" as Icons
 import DsEditor.Theme
@@ -145,6 +146,33 @@ OptionsForm {
                 decay: midiForm.controller.values.get(Setting.Decay)
                 sustain: midiForm.controller.values.get(Setting.Sustain) / 100
                 release: midiForm.controller.values.get(Setting.Release)
+                // Keep the curve texture intact while the playheads move and fade.
+                readonly property var dots: voiceDots
+                Repeater {
+                    model: curve.dots.length
+                    delegate: Shape {
+                        required property int index
+                        readonly property var dot: curve.dots[index]
+                        x: (dot?.center.x ?? 0) - width / 2
+                        y: (dot?.center.y ?? 0) - height / 2
+                        opacity: dot?.opacity ?? 0
+                        width: 11
+                        height: width
+                        preferredRendererType: Shape.CurveRenderer
+                        ShapePath {
+                            fillColor: Theme.accentDefault
+                            strokeColor: Theme.surfacePanel
+                            strokeWidth: 1.5
+                            PathAngleArc {
+                                centerX: 5.5
+                                centerY: 5.5
+                                radiusX: 4.5
+                                radiusY: radiusX
+                                sweepAngle: 360
+                            }
+                        }
+                    }
+                }
                 onAttackChanged: if (attack !== midiForm.controller.values.get(Setting.Attack)) midiForm.controller.preview(Setting.Attack, attack)
                 onDecayChanged: if (decay !== midiForm.controller.values.get(Setting.Decay)) midiForm.controller.preview(Setting.Decay, decay)
                 onSustainChanged: if (Math.round(sustain * 100) !== midiForm.controller.values.get(Setting.Sustain)) midiForm.controller.preview(Setting.Sustain, Math.round(sustain * 100))

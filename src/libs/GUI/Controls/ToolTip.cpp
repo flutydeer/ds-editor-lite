@@ -1,13 +1,12 @@
 #include "ToolTip.h"
 #include "ToolTipItem.h"
 
-#include <QApplication>
+#include <QGuiApplication>
 #include <QAccessibleObject>
 #include <QHideEvent>
 #include <QPropertyAnimation>
 #include <QQuickItem>
 #include <QScreen>
-#include <QStyle>
 #include <QTextDocument>
 
 #include <algorithm>
@@ -271,12 +270,6 @@ QPoint ToolTip::clampToScreen(const QPoint &position, const QScreen *screen) con
 void ToolTip::prepareWindow(const QScreen *screen, QWindow *presentation) {
     m_card->setTextFont(QGuiApplication::font());
     m_card->setLayoutDirection(QGuiApplication::layoutDirection());
-    if (qobject_cast<QApplication *>(qGuiApp)) {
-        const auto *style = QApplication::style();
-        m_card->setLayoutSpacing(
-            std::max(0, style->pixelMetric(QStyle::PM_LayoutHorizontalSpacing)),
-            std::max(0, style->pixelMetric(QStyle::PM_LayoutVerticalSpacing)));
-    }
     if (auto *transient = presentation ? presentation : ownerWindow(QObject::parent());
         transient != transientParent())
         setTransientParent(transient);

@@ -13,7 +13,6 @@
 
 #include <optional>
 
-class ParamEditorInfoArea;
 class SingingClip;
 class ParamEditorCanvas;
 class ParamEditorToolBarView;
@@ -23,6 +22,8 @@ class MessageDialog;
 
 class ParamEditorView final : public QObject {
     Q_OBJECT
+    Q_PROPERTY(QString upperValue MEMBER m_upperValue NOTIFY axisChanged)
+    Q_PROPERTY(QString lowerValue MEMBER m_lowerValue NOTIFY axisChanged)
     Q_PROPERTY(QString noticeTitle MEMBER m_noticeTitle NOTIFY noticeChanged)
     Q_PROPERTY(QString noticeMessage MEMBER m_noticeMessage NOTIFY noticeChanged)
     Q_PROPERTY(QString noticeAction MEMBER m_noticeAction NOTIFY noticeChanged)
@@ -49,11 +50,12 @@ public:
     [[nodiscard]] QQuickItem *quickContent() const { return m_quickContent; }
     static constexpr int minimumHeight() { return 128; }
 
-    Q_INVOKABLE void attachPanes(QQuickItem *axis, QQuickItem *canvas, QQuickItem *toolbar);
+    Q_INVOKABLE void attachPanes(QQuickItem *canvas, QQuickItem *toolbar);
     Q_INVOKABLE void onEmptyStateAction();
 
 signals:
     void noticeChanged();
+    void axisChanged();
 
 public slots:
     void onForegroundChanged(ParamInfo::Name name);
@@ -86,11 +88,13 @@ private:
     static SpeakerMixModel::SpeakerMixData
         dataWithDynamicStopped(const SpeakerMixModel::SpeakerMixData &data);
     void executeEditCommand(EditorInteraction::Command command) const;
+    void setAxisLabels(const ParamProperties &properties);
 
     SingingClip *m_clip = nullptr;
     QPointer<MessageDialog> m_stopDynamicMixDialog;
     ParamEditorCanvas *m_canvas;
-    ParamEditorInfoArea *m_infoArea;
+    QString m_upperValue;
+    QString m_lowerValue;
     ParamEditorToolBarView *m_toolBar;
     QString m_noticeTitle;
     QString m_noticeMessage;

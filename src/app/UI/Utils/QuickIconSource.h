@@ -2,6 +2,11 @@
 
 #include <QBuffer>
 #include <QIcon>
+#include <QUrl>
+
+enum class DialogIcon { None, Information, Warning, Critical, Question };
+inline constexpr int dialogIconSize = 32;
+QUrl dialogIconSource(DialogIcon kind, int side, qreal dpr);
 
 inline QString quickIconSource(const QIcon &icon, QSize size, qreal dpr, QIcon::Mode mode) {
     if (icon.isNull())

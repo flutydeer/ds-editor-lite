@@ -5,7 +5,6 @@
 #include "UI/Views/TrackEditor/InfoLane/InfoLaneItem.h"
 #include "../TestSupport/OptionsPanelFixture.h"
 #include <QStyleHints>
-#include <QStyle>
 #ifdef Q_OS_WIN
 #  include <QtGui/private/qguiapplication_p.h>
 #endif
@@ -83,8 +82,7 @@
 #include <lite/Tasking/TaskManager.h>
 
 #include <QAction>
-#include <QApplication>
-#include <QDialogButtonBox>
+#include <QGuiApplication>
 #include <QDir>
 #include <QFileInfo>
 #include <QFontMetrics>
@@ -320,7 +318,7 @@ namespace {
             constexpr int headingGap = 24;
             constexpr int captionGap = 12;
             constexpr int minimumCaptionWidth = 320;
-            QFont headingFont = QApplication::font();
+            QFont headingFont = QGuiApplication::font();
             headingFont.setPixelSize(40);
             headingFont.setBold(true);
             QFont captionFont = headingFont;
@@ -1287,7 +1285,7 @@ void ApplicationGuiTests::captureUiGallery() try {
         QTest::mousePress(surface, Qt::LeftButton, {}, first);
         QMouseEvent move(QEvent::MouseMove, QPointF(last), viewport.mapToGlobal(end),
                          Qt::NoButton, Qt::LeftButton, Qt::NoModifier);
-        QApplication::sendEvent(surface, &move);
+        QGuiApplication::sendEvent(surface, &move);
         QTest::mouseRelease(surface, Qt::LeftButton, {}, last);
         const auto transformed = [&] {
             const auto frame = captureQuickViewport(*surface, viewport);
@@ -1324,7 +1322,7 @@ void ApplicationGuiTests::captureUiGallery() try {
         QContextMenuEvent event(QContextMenuEvent::Mouse,
                                 pianoCanvas->mapToScene(point).toPoint(),
                                 pianoCanvas->mapToGlobal(point).toPoint());
-        QApplication::sendEvent(surface, &event);
+        QGuiApplication::sendEvent(surface, &event);
         const auto closeMenu = qScopeGuard(TestSupport::dismissEditorContextMenu);
         QQuickItem *menu = nullptr;
         QTRY_VERIFY((menu = TestSupport::editorContextMenu()));
@@ -1622,8 +1620,8 @@ void ApplicationGuiTests::captureUiGallery() try {
                                          "project. Files used by undo history and current playback "
                                          "will be kept."),
                           controls);
-    cleanup.addButton(QStringLiteral("Cancel"), 0, QDialogButtonBox::RejectRole);
-    cleanup.addAccentButton(QStringLiteral("Clean Up"), 1, QDialogButtonBox::AcceptRole);
+    cleanup.addButton(QStringLiteral("Cancel"), 0, QPlatformDialogHelper::RejectRole);
+    cleanup.addAccentButton(QStringLiteral("Clean Up"), 1, QPlatformDialogHelper::AcceptRole);
     gallery.show(cleanup, Module::Settings, QStringLiteral("Clean up cache confirmation"));
     TaskDialog task(nullptr, true, true, controls);
     task.setHeading(QStringLiteral("Processing project"));

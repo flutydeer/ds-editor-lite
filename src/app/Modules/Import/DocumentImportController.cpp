@@ -385,7 +385,7 @@ void DocumentImportController::showMessageDialog(const QString &title,
     m_messageDialog = dialog;
     dialog->setProjectModal();
     dialog->setHeading(title);
-    dialog->addButton(tr("Close"), QDialogButtonBox::Close, QDialogButtonBox::RejectRole);
+    dialog->addButton(tr("Close"), QPlatformDialogHelper::Close, QPlatformDialogHelper::RejectRole);
     connect(dialog, &QuickDialogWindow::closed, dialog, &QObject::deleteLater);
     dialog->show();
     dialog->requestActivate();

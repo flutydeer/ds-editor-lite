@@ -16,7 +16,6 @@
 namespace {
     void registerTrackItems() {
         qmlRegisterType<TrackSidebarGrip>("DsEditor.Tracks", 1, 0, "TrackSidebarGrip");
-        qmlRegisterType<TrackSidebarPreview>("DsEditor.Tracks", 1, 0, "TrackSidebarPreview");
         qmlRegisterUncreatableType<TrackListModel>("DsEditor.Tracks", 1, 0, "TrackListModel",
                                                    "Provided by the active project");
         qmlRegisterUncreatableType<TrackControlView>("DsEditor.Tracks", 1, 0, "TrackControl",

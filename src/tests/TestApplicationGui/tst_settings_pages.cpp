@@ -37,7 +37,7 @@
 #include <lite/Support/JsonUtils.h>
 
 #include <QAction>
-#include <QApplication>
+#include <QGuiApplication>
 #include <QClipboard>
 #include <QDir>
 #include <QDragEnterEvent>
@@ -783,7 +783,7 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
         for (int index = 1; index < font->property("count").toInt(); ++index) {
             if (!TestSupport::settingValueAt(font, index).toString().isEmpty() &&
                 TestSupport::settingValueAt(font, index).toString() !=
-                    QApplication::font().family()) {
+                    QGuiApplication::font().family()) {
                 fontIndex = index;
                 break;
             }
@@ -792,7 +792,7 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
         fontFamily = TestSupport::settingValueAt(font, fontIndex).toString();
         const auto retainedFontSettings = runtime.settings().getSettings();
         QVERIFY(retainedFontSettings);
-        const auto retainedFont = QApplication::font();
+        const auto retainedFont = QGuiApplication::font();
         QVERIFY(writeFailure.block());
         TestSupport::chooseSetting(panel, font, fontIndex);
         const auto afterFontFailure = runtime.settings().getSettings();
@@ -800,12 +800,12 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
         QCOMPARE(afterFontFailure.get().appearance, retainedFontSettings.get().appearance);
         QCOMPARE(font->property("selectedValue").toString(),
                  retainedFontSettings.get().appearance.uiFontFamily);
-        QCOMPARE(QApplication::font(), retainedFont);
+        QCOMPARE(QGuiApplication::font(), retainedFont);
         QVERIFY(writeFailure.restore());
         TestSupport::chooseSetting(panel, font, fontIndex);
         if (QTest::currentTestFailed())
             return;
-        QCOMPARE(QApplication::font().family(), fontFamily);
+        QCOMPARE(QGuiApplication::font().family(), fontFamily);
         auto *backend = TestSupport::settingsItem(panel.bodyItem(),
                                                   QStringLiteral("appearanceGraphicsBackend"));
         QVERIFY(backend);
@@ -854,7 +854,7 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
         QCOMPARE(animation->property("checked").toBool(), enabled);
         TestSupport::clickSetting(panel, duration);
         QVERIFY(duration->hasActiveFocus());
-        QApplication::clipboard()->setText(QLocale().toString(scale));
+        QGuiApplication::clipboard()->setText(QLocale().toString(scale));
         QTest::keySequence(&panel, QKeySequence::SelectAll);
         QTest::keySequence(&panel, QKeySequence::Paste);
         QCOMPARE(QLocale().toDouble(duration->property("text").toString()), scale);
@@ -1094,7 +1094,7 @@ void ApplicationGuiTests::automationCustomToolsetInputsPersistAndExportPermissio
             return;
         QJsonParseError error;
         const auto config =
-            QJsonDocument::fromJson(QApplication::clipboard()->text().toUtf8(), &error).object();
+            QJsonDocument::fromJson(QGuiApplication::clipboard()->text().toUtf8(), &error).object();
         QCOMPARE(error.error, QJsonParseError::NoError);
         QVERIFY(QFileInfo(config.value(QStringLiteral("command")).toString()).isAbsolute());
         const auto args = config.value(QStringLiteral("args")).toArray();
@@ -1184,15 +1184,15 @@ void ApplicationGuiTests::automationServerReconfigurationUpdatesAccessAndConnect
     };
     const auto checkNativeCopies = [&] {
         TestSupport::clickSetting(panel, jsonRpcCopy);
-        QCOMPARE(QApplication::clipboard()->text(), configuredNativeEndpoint());
+        QCOMPARE(QGuiApplication::clipboard()->text(), configuredNativeEndpoint());
         TestSupport::clickSetting(panel, descriptionCopy);
-        QCOMPARE(QApplication::clipboard()->text(), configuredNativeEndpoint() + "/openrpc.json");
+        QCOMPARE(QGuiApplication::clipboard()->text(), configuredNativeEndpoint() + "/openrpc.json");
     };
     checkNativeCopies();
     TestSupport::clickSetting(panel, endpointCopy);
     if (QTest::currentTestFailed())
         return;
-    QCOMPARE(QApplication::clipboard()->text(), configuredEndpoint());
+    QCOMPARE(QGuiApplication::clipboard()->text(), configuredEndpoint());
     QCOMPARE(coordinator.automationState().state, SingleInstanceAutomationState::ServerDisabled);
 
     TestSupport::clickSetting(panel, enabled);
@@ -1376,13 +1376,13 @@ void ApplicationGuiTests::automationServerReconfigurationUpdatesAccessAndConnect
         return;
     QJsonParseError parseError;
     const auto config =
-        QJsonDocument::fromJson(QApplication::clipboard()->text().toUtf8(), &parseError).object();
+        QJsonDocument::fromJson(QGuiApplication::clipboard()->text().toUtf8(), &parseError).object();
     QCOMPARE(parseError.error, QJsonParseError::NoError);
     QCOMPARE(config.value(QStringLiteral("url")).toString(), configuredEndpoint());
     TestSupport::clickSetting(panel, endpointCopy);
     if (QTest::currentTestFailed())
         return;
-    QCOMPARE(QApplication::clipboard()->text(), configuredEndpoint());
+    QCOMPARE(QGuiApplication::clipboard()->text(), configuredEndpoint());
     TestSupport::clickSetting(panel, rpcEnabled);
     QTRY_VERIFY(controller.nativeEndpoint().isEmpty());
     QCOMPARE(coordinator.automationState().state, SingleInstanceAutomationState::ServerReady);
@@ -1414,7 +1414,7 @@ void ApplicationGuiTests::automationServerReconfigurationUpdatesAccessAndConnect
     TestSupport::clickSetting(panel, endpointCopy);
     if (QTest::currentTestFailed())
         return;
-    QCOMPARE(QApplication::clipboard()->text(), configuredEndpoint());
+    QCOMPARE(QGuiApplication::clipboard()->text(), configuredEndpoint());
     QCOMPARE(context->m_coreRuntime->documentVersion(), before);
     QVERIFY(!historyManager->canUndo());
 }
@@ -1732,10 +1732,10 @@ void ApplicationGuiTests::inferenceInputsPersistAcrossReopening() {
         TestSupport::clickSetting(panel, sampling);
         QTRY_VERIFY(sampling->hasActiveFocus());
         QTest::keySequence(&panel, QKeySequence::SelectAll);
-        QApplication::clipboard()->clear();
+        QGuiApplication::clipboard()->clear();
         TestSupport::clickTextEditAction(
             *sampling, QCoreApplication::translate("QLineEdit", "&Copy").remove(u'&'));
-        QCOMPARE(QApplication::clipboard()->text(), QLocale().toString(original.samplingSteps));
+        QCOMPARE(QGuiApplication::clipboard()->text(), QLocale().toString(original.samplingSteps));
         QTRY_VERIFY(sampling->hasActiveFocus());
         QTest::keySequence(&panel, QKeySequence::SelectAll);
         QTest::keyClick(&panel, Qt::Key_Backspace);
@@ -1743,7 +1743,7 @@ void ApplicationGuiTests::inferenceInputsPersistAcrossReopening() {
         const auto whileTyping = runtime.settings().getSettings();
         QVERIFY(whileTyping);
         QCOMPARE(whileTyping.get().inference.samplingSteps, original.samplingSteps);
-        QApplication::clipboard()->setText(QLocale().toString(steps));
+        QGuiApplication::clipboard()->setText(QLocale().toString(steps));
         TestSupport::clickTextEditAction(
             *sampling, QCoreApplication::translate("QLineEdit", "&Paste").remove(u'&'));
         QCOMPARE(sampling->property("text").toString(), QLocale().toString(steps));

@@ -4,9 +4,9 @@
 
 #include <lite/Support/SystemUtils.h>
 #include <QAction>
-#include <QApplication>
+#include "UI/Quick/ControlStyle.h"
+#include <QGuiApplication>
 #include <QFontMetrics>
-#include <QStyle>
 #include <utility>
 
 namespace {
@@ -103,7 +103,7 @@ ApplicationMenuSpec applicationMenuSpec(QuickMenu &menu, qreal dpr, const QFont 
         .width = rowWidth + 2 * edge,
         .height = height + 2 * edge,
         .inset = edge,
-        .mnemonics = bool(QApplication::style()->styleHint(QStyle::SH_UnderlineShortcut))};
+        .mnemonics = ControlStyle::showMnemonics()};
     spec.rows.reserve(measurements.size());
     for (const auto &row : measurements) {
         const auto icon = row.command->isIconVisibleInMenu() ? row.command->icon() : QIcon();

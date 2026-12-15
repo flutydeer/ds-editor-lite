@@ -200,7 +200,7 @@ private slots:
     void mainMenuOverflowsFromRightToLeft();
     void mainMenuOverflowRestoresWithoutHysteresis();
     void mainMenuOverflowRecalculatesAfterTitleChange();
-    void mainMenuFitsAtSizeHintWithNativeMetrics();
+    void mainMenuFitsAtSizeHint();
     void titleBarLayoutPlanFollowsPlatformChrome();
     void dialogTitleBarFollowsFrameMode_data();
     void dialogTitleBarFollowsFrameMode();

@@ -44,11 +44,10 @@ Item {
         }
     }
 
-    Rectangle {
+    PopupSurface {
         anchors.fill: parent
-        color: form.surface
-        border.width: form.popup && !form.nativeBorder ? 1 : 0
-        border.color: Theme.controlBorderDefault
+        fill: form.surface
+        nativeFrame: !form.popup || form.nativeBorder
     }
     ThemedLabel {
         id: heading
@@ -72,7 +71,6 @@ Item {
             height: 28
             font: form.editor.controlFont
             formattedValue: form.editor.numberText
-            stepModifier: form.editor.stepModifier
             commitValue: text => form.editor.submitNumber(text)
             nextFocusItem: form.editor.isTempo ? tap : denominator
             onStepped: steps => form.editor.stepNumber(steps)

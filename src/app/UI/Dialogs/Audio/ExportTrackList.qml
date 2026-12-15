@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Theme
 import ".."
 
@@ -17,9 +18,7 @@ ListView {
     activeFocusOnTab: enabled
     boundsBehavior: Flickable.StopAtBounds
     property int selectionAnchor: -1
-    readonly property var appearance: form.editor.trackAppearance(Screen.devicePixelRatio,
-                                                                  form.controlFont,
-                                                                  Theme.textPrimary)
+    readonly property int rowHeight: ControlStyle.listItemHeight(form.controlFont, 0) + 8
     function selectRow(row, modifiers, checkbox) {
         if (!enabled || row < 0 || row >= count) return
         const selected = form.editor.mix.selectedTracks
@@ -59,7 +58,7 @@ ListView {
         readonly property bool selected: list.form.editor.mix.selectedTracks.indexOf(index) >= 0
         objectName: "audioExportTrack-" + index
         width: list.width
-        height: list.appearance.height
+        height: Math.max(list.rowHeight, check.height + 8)
         Accessible.role: Accessible.CheckBox
         Accessible.name: modelData
         Accessible.checked: selected
@@ -70,18 +69,18 @@ ListView {
                   : hover.hovered ? Theme.controlFillDefault : "transparent"
             radius: 6
         }
-        Image {
+        CheckIndicator {
             id: check
-            readonly property rect bounds: list.appearance.check
-            x: bounds.x
-            y: bounds.y
-            width: bounds.width
-            height: bounds.height
-            source: list.appearance.icon(list.enabled, row.selected)
+            x: 11
+            anchors.verticalCenter: parent.verticalCenter
+            checkState: row.selected ? Qt.Checked : Qt.Unchecked
+            hovered: hover.hovered
         }
         ThemedLabel {
             id: label
-            x: list.appearance.textLeft; height: row.height; width: Math.max(0, row.width - x - 8)
+            x: check.x + check.width + 6
+            height: row.height
+            width: Math.max(0, row.width - x - 8)
             text: row.modelData; font: list.form.controlFont
             color: Theme.textPrimary
         }
