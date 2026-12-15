@@ -67,10 +67,13 @@ namespace AutoRecover {
 
     struct ScanReport {
         QList<RecoveryCandidate> candidates;
+        // Failed paths are reported separately from completed removals.
+        QStringList removalFailures;
         // Leftovers of an interrupted write: no usable backup ever existed here.
         int discarded = 0;
         // Backups whose content already equals the project file on disk.
         int unchanged = 0;
+        // Temporary sharing failures are retried. Invalid project data is kept but hidden.
         int unreadable = 0;
         int expired = 0;
         // Same-session snapshots replaced by a newer one and removed.

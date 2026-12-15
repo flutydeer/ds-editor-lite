@@ -28,9 +28,7 @@
 #include <algorithm>
 #include <cmath>
 
-#ifdef Q_OS_WIN
-#  include <windows.h>
-#endif
+#include "ReplacementBlocker.h"
 
 namespace {
 
@@ -64,31 +62,6 @@ namespace {
         return QDir(path).entryList(
             QDir::AllEntries | QDir::Hidden | QDir::System | QDir::NoDotAndDotDot, QDir::Name);
     }
-
-#ifdef Q_OS_WIN
-    class ReplacementBlocker final {
-    public:
-        explicit ReplacementBlocker(const QString &path) {
-            m_handle = CreateFileW(reinterpret_cast<LPCWSTR>(path.utf16()), GENERIC_READ,
-                                   FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
-                                   FILE_ATTRIBUTE_NORMAL, nullptr);
-        }
-
-        ~ReplacementBlocker() {
-            if (valid())
-                CloseHandle(m_handle);
-        }
-
-        Q_DISABLE_COPY_MOVE(ReplacementBlocker)
-
-        [[nodiscard]] bool valid() const {
-            return m_handle != INVALID_HANDLE_VALUE;
-        }
-
-    private:
-        HANDLE m_handle = INVALID_HANDLE_VALUE;
-    };
-#endif
 
     template <typename Save>
     void verifyAtomicReplacement(const QString &label, const QString &suffix, Save save,
