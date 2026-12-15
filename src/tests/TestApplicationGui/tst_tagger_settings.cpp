@@ -123,7 +123,8 @@ namespace {
         auto *list = popup->property("contentItem").value<QQuickItem *>();
         QVERIFY(list);
         QQuickItem *option = nullptr;
-        QTRY_VERIFY(popup->property("opened").toBool() && (option = lyricRuleRow(list, index)));
+        QTRY_VERIFY2(popup->property("opened").toBool() && (option = lyricRuleRow(list, index)),
+                     qPrintable(name));
         QTest::mouseMove(option->window(), TestSupport::quickCenter(option));
         clickLyricRuleControl(option);
         QTRY_VERIFY(!popup->property("visible").toBool());
@@ -213,13 +214,18 @@ void ApplicationGuiTests::taggerRuleInputsApplyPersistAndReopen() {
         QVERIFY(entryScroll);
         auto *viewport = entryScroll->property("contentItem").value<QQuickItem *>();
         QVERIFY(viewport);
-        const auto isInViewport = [viewport](QQuickItem *field) {
-            return field && viewport->contains(
-                                viewport->mapFromItem(field, field->boundingRect().center()));
+        const auto entryRevealed = [viewport](QQuickItem *field) {
+            if (!field)
+                return false;
+            // A new field can be partly visible before the list finishes scrolling to it.
+            TestSupport::polishQuickLayout(*field);
+            const auto center = QRectF(QPointF(), field->size()).center();
+            return !field->size().isEmpty() && viewport->property("atYEnd").toBool() &&
+                   viewport->contains(viewport->mapFromItem(field, center));
         };
         clickLyricRuleControl(addEntry);
         auto *secondValues = lyricRuleControl(page, QStringLiteral("taggerEntryValues1"));
-        QTRY_VERIFY(isInViewport(secondValues));
+        QTRY_VERIFY(entryRevealed(secondValues));
         chooseTaggerOption(*page, QStringLiteral("taggerEntryType1"), 1);
         typeLyricRuleText(lyricRuleControl(page, QStringLiteral("taggerEntryTag1")),
                              QStringLiteral("filler"));
@@ -230,12 +236,12 @@ void ApplicationGuiTests::taggerRuleInputsApplyPersistAndReopen() {
         clickLyricRuleControl(addEntry);
         clickLyricRuleControl(addEntry);
         QQuickItem *lastValues = nullptr;
-        QTRY_VERIFY2((lastValues = lyricRuleControl(page, QStringLiteral("taggerEntryValues3"))) &&
-                         viewport->property("atYEnd").toBool() && isInViewport(lastValues),
-                     qPrintable(QStringLiteral("Last values field: %1, scroll offset %2 of %3")
-                                    .arg(lastValues ? QStringLiteral("present") : QStringLiteral("missing"))
-                                    .arg(viewport->property("contentY").toReal())
-                                    .arg(viewport->property("contentHeight").toReal() - viewport->height())));
+        QTRY_VERIFY2(
+            entryRevealed(lastValues = lyricRuleControl(page, QStringLiteral("taggerEntryValues3"))),
+            qPrintable(QStringLiteral("Last values field: %1, scroll offset %2 of %3")
+                           .arg(lastValues ? QStringLiteral("present") : QStringLiteral("missing"))
+                           .arg(viewport->property("contentY").toReal())
+                           .arg(viewport->property("contentHeight").toReal() - viewport->height())));
         typeLyricRuleText(lastValues, QStringLiteral("ignored without a tag"));
         if (QTest::currentTestFailed())
             return;
