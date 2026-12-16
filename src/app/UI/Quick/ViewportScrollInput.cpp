@@ -1,6 +1,8 @@
 #include "ViewportScrollInput.h"
 #include "UI/Views/Common/EditorScrollBars.h"
 #include <QCoreApplication>
+#include <QGuiApplication>
+#include <QStyleHints>
 #include <QWheelEvent>
 #include <qqml.h>
 #include <algorithm>
@@ -24,7 +26,7 @@ void ViewportScrollInput::bindViewport(QQuickItem *viewport, bool horizontalOnly
     connect(bars->verticalBar(), &EditorScrollBar::interactionStarted, this,
             &ViewportScrollInput::stop);
     const auto refresh = [this, bars] {
-        bars->setMetrics({width(), m_contentSize.height()}, {0, m_offset.y()});
+        bars->setMetrics({width(), m_contentSize.height()}, {0, m_offset.y()}, {0, m_rowHeight});
     };
     connect(this, &ViewportScrollInput::metricsChanged, this, refresh);
     connect(this, &QQuickItem::widthChanged, this, refresh);
@@ -54,7 +56,14 @@ void ViewportScrollInput::installAxis(Qt::Orientation axis) {
                 emit verticalScrollRequested(bounded(value));
         },
         .boundedValue = bounded,
-        .step = [extent] { return extent() * 0.15; },
+        .step = [this, horizontal, extent] {
+            if (!horizontal && m_rowHeight > 0) {
+                const int lines = QGuiApplication::styleHints()->wheelScrollLines();
+                if (lines > 0)
+                    return m_rowHeight * lines;
+            }
+            return extent() * 0.15;
+        },
         .canScroll = [maximum] { return maximum() > 0.; },
     });
 }

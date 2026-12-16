@@ -297,10 +297,8 @@ bool WheelInputController::handleScroll(QWheelEvent *event, const Qt::Orientatio
     if (!animate) {
         stopMotion(motion, false);
         target.setValue(endValue);
-    } else if (!qFuzzyCompare(currentValue, endValue)) {
-        startMotion(motion, currentValue, endValue);
     } else {
-        motion.logicalValue.reset();
+        startMotion(motion, currentValue, endValue);
     }
     return true;
 }
@@ -334,16 +332,19 @@ bool WheelInputController::handleZoom(QWheelEvent *event, const Qt::Orientation 
         stopMotion(motion, false);
         target.setValueAt(endValue, targetAxis == Qt::Horizontal ? m_horizontalZoomAnchor
                                                                  : m_verticalZoomAnchor);
-    } else if (!qFuzzyCompare(currentValue, endValue)) {
-        startMotion(motion, currentValue, endValue);
     } else {
-        motion.logicalValue.reset();
+        startMotion(motion, currentValue, endValue);
     }
     return true;
 }
 
 void WheelInputController::startMotion(Motion &motion, const double currentValue,
                                        const double targetValue) {
+    // Opposite steps can cancel before the first animation frame.
+    if (qFuzzyCompare(currentValue, targetValue)) {
+        stopMotion(motion);
+        return;
+    }
     // Reconfiguring an animation that already ran to its end publishes the new end
     // value before the animation starts. The zoom target derives the scroll offset
     // from the scale it is handed, so that stray frame moves the viewport off a

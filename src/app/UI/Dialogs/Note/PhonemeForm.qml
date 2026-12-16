@@ -101,7 +101,6 @@ FocusScope {
                             onActivated: row => phone.model.language = form.languageCodes[row]
                             maximumPopupHeight: Math.min(360, spaceForPopup)
                             popup.width: Math.max(language.width, form.languageWidth)
-                            popupType: Basic.Popup.Item
                             Accessible.name: qsTranslate("PhonemeEditorDialog", "Language")
                         }
                         ThemedTextField {

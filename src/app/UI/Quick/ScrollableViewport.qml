@@ -8,11 +8,11 @@ ViewportScrollInput {
     property bool horizontalOnly: false
     anchors.fill: viewport
     contentSize: Qt.size(viewport.contentWidth, viewport.contentHeight)
-    contentOffset: Qt.point(viewport.contentX, viewport.contentY)
+    contentOffset: Qt.point(viewport.contentX - viewport.originX, viewport.contentY - viewport.originY)
     Component.onCompleted: bindViewport(viewport, horizontalOnly)
     onWheelStarted: if (horizontalOnly || viewport.flicking) viewport.cancelFlick()
-    onHorizontalScrollRequested: value => viewport.contentX = value
-    onVerticalScrollRequested: value => viewport.contentY = value
+    onHorizontalScrollRequested: value => viewport.contentX = viewport.originX + value
+    onVerticalScrollRequested: value => viewport.contentY = viewport.originY + value
     Connections {
         target: input.viewport
         function onMovementStarted() { input.stop() }

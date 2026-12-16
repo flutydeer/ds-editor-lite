@@ -109,27 +109,18 @@ Controls.ChoiceControl {
             color: entry.foreground
         }
     }
-    popup: Basic.Popup {
+    popup: Controls.ChoicePopup {
         objectName: choice.objectName + "Popup"
-        y: choice.height
-        width: choice.width
-        padding: 4
+        selector: choice
         topMargin: 6
         bottomMargin: 6
-        height: Math.min(360, Math.max(0, choice.Window.height - topMargin - bottomMargin),
-                         items.contentHeight + padding * 2)
-        popupType: Basic.Popup.Item
+        implicitHeight: Math.min(360, Math.max(0, choice.Window.height - topMargin - bottomMargin),
+                                 contentItem.implicitHeight + padding * 2)
         onAboutToShow: choice.forceActiveFocus(Qt.PopupFocusReason)
         onOpened: choice.form.activeChoice = choice
         onClosed: {
             if (choice.form.activeChoice === choice)
                 choice.form.activeChoice = null
-        }
-        contentItem: Controls.ChoiceList { id: items; selector: choice; highlightMoveDuration: 0 }
-        background: Controls.ControlSurface {
-            radius: 6
-            fill: Theme.surfacePopup
-            stroke: Theme.controlBorderDefault
         }
     }
 }

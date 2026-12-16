@@ -8,6 +8,7 @@ class ViewportScrollInput : public QQuickItem {
     Q_OBJECT
     Q_PROPERTY(QPointF contentOffset MEMBER m_offset NOTIFY metricsChanged)
     Q_PROPERTY(QSizeF contentSize MEMBER m_contentSize NOTIFY metricsChanged)
+    Q_PROPERTY(qreal rowHeight MEMBER m_rowHeight NOTIFY metricsChanged)
 public:
     using QQuickItem::QQuickItem;
     Q_INVOKABLE void bindViewport(QQuickItem *viewport, bool horizontalOnly);
@@ -27,5 +28,6 @@ private:
     QPointer<QQuickItem> m_viewport;
     QPointF m_offset;
     QSizeF m_contentSize;
+    qreal m_rowHeight = 0;
     bool m_horizontalOnly = false;
 };

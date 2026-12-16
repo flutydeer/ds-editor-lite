@@ -132,6 +132,7 @@
         <file alias="ui/ChoiceNavigation.qml">../UI/Quick/ChoiceNavigation.qml</file>
         <file alias="ui/ChoiceControl.qml">../UI/Quick/ChoiceControl.qml</file>
         <file alias="ui/ChoiceList.qml">../UI/Quick/ChoiceList.qml</file>
+        <file alias="ui/ChoicePopup.qml">../UI/Quick/ChoicePopup.qml</file>
         <file alias="ui/MenuEntry.qml">../UI/Quick/MenuEntry.qml</file>
         <file alias="ui/ChoiceOption.qml">../UI/Quick/ChoiceOption.qml</file>
         <file alias="ui/RowNavigation.qml">../UI/Quick/RowNavigation.qml</file>

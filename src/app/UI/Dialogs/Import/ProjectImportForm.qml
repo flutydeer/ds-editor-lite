@@ -120,7 +120,6 @@ FocusScope {
                 onActivated: index => form.controller.selectCodec(index)
                 wheelEnabled: true
                 maximumPopupHeight: Math.min(360, spaceForPopup)
-                popupType: Basic.Popup.Item
                 Accessible.name: encodingLabel.text
                 Keys.onPressed: event => {
                     if (popup.visible || (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter))

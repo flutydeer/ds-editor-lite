@@ -372,6 +372,13 @@ void EditorInteractionTests::wheelMotionSettingsAndExternalInputPreserveDestinat
         configureScrollTarget(controller, orientation, value, 100.0, 20.0);
     }
 
+    const auto initial = value;
+    QVERIFY(controller.handleWheel(&forward));
+    QVERIFY(controller.handleWheel(&reverse));
+    controller.setAnimationEnabled(false);
+    QCOMPARE(value, initial);
+    controller.setAnimationEnabled(true);
+
     QVERIFY(controller.handleWheel(&forward));
     QTRY_VERIFY(qFuzzyCompare(value, zoom ? 1.4 : 70.0));
     if (zoom)
@@ -394,13 +401,10 @@ void EditorInteractionTests::wheelMotionSettingsAndExternalInputPreserveDestinat
     controller.stop();
     const auto externalValue = zoom ? 0.75 : 25.0;
     value = externalValue;
-    QTest::qWait(300);
+    controller.setAnimationEnabled(false);
     QCOMPARE(value, externalValue);
     if (!zoom)
         QVERIFY(!controller.logicalScrollValue(orientation).has_value());
-
-    controller.setAnimationEnabled(false);
-    QCOMPARE(value, externalValue);
     QVERIFY(controller.handleWheel(&forward));
     QVERIFY(qFuzzyCompare(value, zoom ? 1.05 : 45.0));
     if (zoom)

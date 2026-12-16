@@ -8,8 +8,10 @@ ListView {
     implicitHeight: contentHeight
     model: selector.popup.visible ? selector.delegateModel : null
     currentIndex: selector.highlightedIndex
-    ViewportOverlayBar {
+    ScrollableViewport {
+        parent: options.parent
+        anchors.rightMargin: -options.selector.popup.rightPadding
         viewport: options
-        geometryHost: options.parent
+        rowHeight: options.count > 0 ? options.contentHeight / options.count : 0
     }
 }
