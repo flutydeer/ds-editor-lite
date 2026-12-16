@@ -1,22 +1,28 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import "EditorIcons.js" as Icons
+import DsEditor.Controls
+import DsEditor.Theme
 import "Viewport.js" as Viewport
 
-Item {
+PixelAlignedFrame {
     id: icon
-    required property string glyph
-    required property color tint
+    property string glyph
+    property color tint: Theme.iconPrimary
+    property url source
     property int side: 16
+    property alias mirror: image.mirror
     implicitWidth: side
     implicitHeight: side
     Image {
-        // Resolve half-pixel ties in the cell's local coordinates.
+        id: image
         readonly property real dpr: Screen.devicePixelRatio
-        x: Viewport.aligned((icon.width - width) / 2, dpr)
-        y: Viewport.aligned((icon.height - height) / 2, dpr)
-        width: icon.side
-        height: width
-        source: icon.glyph ? Icons.source(icon.glyph, icon.tint, dpr, icon.side) : ""
+        // Keep the SVG raster at native resolution, including at fractional scale.
+        x: icon.pixelBounds.x + Viewport.aligned((icon.width - icon.implicitWidth) / 2, dpr)
+        y: icon.pixelBounds.y + Viewport.aligned((icon.height - icon.implicitHeight) / 2, dpr)
+        width: icon.glyph ? sourceSize.width / dpr : Viewport.aligned(icon.implicitWidth, dpr)
+        height: icon.glyph ? sourceSize.height / dpr : Viewport.aligned(icon.implicitHeight, dpr)
+        source: icon.glyph ? "image://editor-icons/" + icon.glyph + "/"
+                           + icon.implicitWidth + "x" + icon.implicitHeight + "/"
+                           + icon.tint.toString().slice(1) + "/" + dpr : icon.source
     }
 }

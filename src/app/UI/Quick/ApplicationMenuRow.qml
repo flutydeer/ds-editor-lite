@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import "qrc:/ui/EditorIcons.js" as Icons
 import DsEditor.Theme
 
 MenuEntry {
@@ -32,13 +31,12 @@ MenuEntry {
         fill: item.active ? Theme.controlFillHover : "transparent"
     }
     contentItem: Item {
-        Image {
+        EditorIcon {
             x: 6
             y: Math.floor((parent.height - height) / 2)
-            width: 16
-            height: 16
-            source: !item.entry ? "" : item.checked
-                ? Icons.source("checkmark_16_filled", item.ink, Screen.devicePixelRatio) : item.entry.icon
+            glyph: item.checked ? "checkmark_16_filled" : ""
+            tint: item.ink
+            source: item.entry?.icon ?? ""
         }
         MnemonicLabel {
             x: item.entry ? item.entry.textInset : 0
@@ -61,13 +59,12 @@ MenuEntry {
             color: !item.enabled ? item.ink : item.active ? Theme.textPrimary
                                                           : Theme.textSecondary
         }
-        Image {
+        EditorIcon {
             x: parent.width - width - 7
             y: Math.floor((parent.height - height) / 2)
-            width: 14
-            height: 14
-            source: item.entry && item.entry.children
-                ? Icons.source("chevron_right_16_regular", item.ink, Screen.devicePixelRatio, 14) : ""
+            side: 14
+            glyph: item.entry?.children ? "chevron_right_16_regular" : ""
+            tint: item.ink
         }
     }
 }

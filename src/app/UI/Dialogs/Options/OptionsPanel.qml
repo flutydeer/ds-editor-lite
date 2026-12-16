@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import DsEditor.Controls
-import "qrc:/ui/EditorIcons.js" as Icons
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import "qrc:/ui" as Controls
@@ -195,14 +194,12 @@ Item {
                                     }
                                 }
                                 contentItem: Item {
-                                    Image {
+                                    Controls.EditorIcon {
                                         x: tab.contentPadding + 3
                                         anchors.verticalCenter: parent.verticalCenter
-                                        width: tab.iconSize
-                                        height: tab.iconSize
-                                        source: Icons.source(root.panel.pageIcon(tab.index),
-                                                tab.ink,
-                                                Screen.devicePixelRatio, tab.iconSize)
+                                        side: tab.iconSize
+                                        glyph: root.panel.pageIcon(tab.index)
+                                        tint: tab.ink
                                     }
                                     Controls.ThemedLabel {
                                         x: 33

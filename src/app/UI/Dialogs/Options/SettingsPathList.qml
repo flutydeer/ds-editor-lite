@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import DsEditor.Controls
-import "qrc:/ui/EditorIcons.js" as Icons
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import "qrc:/ui" as Ui
@@ -245,13 +244,10 @@ Item {
                     objectName: control.setting.name + "Grip" + row.index
                     width: 28
                     height: parent.height
-                    Image {
+                    Ui.EditorIcon {
                         anchors.centerIn: parent
-                        width: 16
-                        height: 16
-                        source: Icons.source("re_order_dots_vertical_16_regular",
-                                row.selected ? Theme.textAccent : Theme.textPrimary,
-                                Screen.devicePixelRatio)
+                        glyph: "re_order_dots_vertical_16_regular"
+                        tint: row.selected ? Theme.textAccent : Theme.textPrimary
                         Accessible.ignored: true
                     }
                     DragHandler {

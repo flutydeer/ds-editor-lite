@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Shapes
 import DsEditor.Controls
-import "qrc:/ui/EditorIcons.js" as Icons
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
@@ -119,13 +118,14 @@ OptionsForm {
                         }
                         contentItem: Column {
                             spacing: 4
-                            topPadding: Math.floor((wave.height - 22 - 4 - waveLabel.implicitHeight) / 2)
-                            Image {
+                            topPadding: Math.floor((wave.height - waveIcon.height - spacing - waveLabel.implicitHeight) / 2)
+                            Controls.EditorIcon {
+                                id: waveIcon
                                 anchors.horizontalCenter: parent.horizontalCenter
-                                width: 46; height: 22
-                                source: Icons.source(wave.modelData.icon,
-                                        wave.checked ? Theme.accentDefault : Theme.iconSecondary,
-                                        Screen.devicePixelRatio, "46x22")
+                                implicitWidth: 46
+                                implicitHeight: 22
+                                glyph: wave.modelData.icon
+                                tint: wave.checked ? Theme.accentDefault : Theme.iconSecondary
                             }
                             Controls.ThemedLabel {
                                 id: waveLabel

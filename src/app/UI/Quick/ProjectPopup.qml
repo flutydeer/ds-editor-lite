@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import "qrc:/ui/EditorIcons.js" as Icons
 import "Viewport.js" as Viewport
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
@@ -258,14 +257,9 @@ FocusScope {
                             border.width: more.visualFocus ? 1 : 0
                             border.color: Theme.controlBorderFocus
                         }
-                        contentItem: Item {
-                            Image {
-                                anchors.centerIn: parent
-                                width: 16
-                                height: 16
-                                source: Icons.source("more_vertical_16_regular",
-                                                     Theme.iconSecondary, Screen.devicePixelRatio)
-                            }
+                        contentItem: EditorIcon {
+                            glyph: "more_vertical_16_regular"
+                            tint: Theme.iconSecondary
                         }
                     }
                 }
@@ -346,12 +340,9 @@ FocusScope {
                 anchors.centerIn: parent
                 anchors.horizontalCenterOffset: -2
                 spacing: 2
-                Image {
-                    readonly property color ink: Theme.iconPrimary
-                    width: 16
-                    height: 16
+                EditorIcon {
                     anchors.verticalCenter: parent.verticalCenter
-                    source: Icons.source(action.glyph, ink, Screen.devicePixelRatio)
+                    glyph: action.glyph
                 }
                 Text {
                     anchors.verticalCenter: parent.verticalCenter

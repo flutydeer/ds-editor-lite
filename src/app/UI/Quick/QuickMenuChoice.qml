@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import "qrc:/ui/EditorIcons.js" as Icons
 import DsEditor.Theme
 import DsEditor.Controls
 
@@ -18,14 +17,14 @@ MenuEntry {
     bottomPadding: 5
     Accessible.name: text
     readonly property color ink: enabled ? Theme.textPrimary : Theme.controlForegroundDisabled
-    arrow: Image {
+    arrow: EditorIcon {
         x: choice.mirrored ? 7 : choice.width - width - 7
         y: Math.floor((choice.height - height) / 2)
-        width: 14
-        height: 14
+        side: 14
         visible: choice.subMenu !== null
         mirror: choice.mirrored
-        source: visible ? Icons.source("chevron_right_16_regular", choice.ink, Screen.devicePixelRatio, 14) : ""
+        glyph: visible ? "chevron_right_16_regular" : ""
+        tint: choice.ink
     }
     contentItem: Text {
         text: choice.text
@@ -33,14 +32,12 @@ MenuEntry {
         color: choice.ink
         verticalAlignment: Text.AlignVCenter
     }
-    indicator: Image {
+    indicator: EditorIcon {
         x: 6
         anchors.verticalCenter: parent.verticalCenter
-        width: 16
-        height: 16
-        readonly property string iconName: choice.glyph || (choice.marked ? "checkmark_16_filled" : "")
-        visible: iconName !== ""
-        source: visible ? Icons.source(iconName, choice.ink, Screen.devicePixelRatio) : ""
+        glyph: choice.glyph || (choice.marked ? "checkmark_16_filled" : "")
+        visible: !!glyph
+        tint: choice.ink
     }
     background: Rectangle {
         radius: 4

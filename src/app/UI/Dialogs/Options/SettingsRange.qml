@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Shapes
 import DsEditor.Controls
-import "qrc:/ui/EditorIcons.js" as Icons
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import "qrc:/ui" as Controls
@@ -240,13 +239,10 @@ Item {
                 color: parent.step.pressed ? Theme.controlFillPressed
                        : parent.step.hovered ? Theme.controlFillHover : "transparent"
             }
-            Image {
+            Controls.EditorIcon {
                 anchors.centerIn: parent
-                width: 16
-                height: 16
-                source: Icons.source(parent.icon,
-                        spin.enabled ? Theme.controlForegroundDefault : Theme.controlForegroundDisabled,
-                        Screen.devicePixelRatio)
+                glyph: parent.icon
+                tint: spin.enabled ? Theme.controlForegroundDefault : Theme.controlForegroundDisabled
             }
         }
         up.indicator: StepArrow { increase: true; icon: "chevron_up_16_regular" }

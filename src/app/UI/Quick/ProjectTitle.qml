@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import "qrc:/ui/EditorIcons.js" as Icons
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
@@ -55,13 +54,11 @@ Item {
                 font: root.labelFont
                 color: Theme.controlForegroundDefault
             }
-            Image {
-                width: 16
-                height: 16
+            EditorIcon {
                 x: parent.width - (root.arrowAreaWidth + width) / 2
                 y: (parent.height - height) / 2
-                source: Icons.source("chevron_down_16_regular",
-                        Theme.controlForegroundDefault, Screen.devicePixelRatio)
+                glyph: "chevron_down_16_regular"
+                tint: Theme.controlForegroundDefault
             }
         }
     }

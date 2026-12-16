@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import "qrc:/ui/EditorIcons.js" as Icons
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
@@ -116,14 +115,11 @@ Item {
                     color: entry.enabled ? Theme.textPrimary : Theme.controlForegroundDisabled
                     horizontalAlignment: Qt.AlignHCenter
                 }
-                Image {
+                EditorIcon {
                     visible: entry.modelData.overflow
-                    width: 16
-                    height: 16
                     x: Math.floor((parent.width - width) / 2)
                     y: Math.floor((parent.height - height) / 2)
-                    source: visible ? Icons.source("more_horizontal_24_regular",
-                            Theme.iconPrimary, Screen.devicePixelRatio) : ""
+                    glyph: visible ? "more_horizontal_24_regular" : ""
                 }
             }
         }

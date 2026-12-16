@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import "qrc:/ui/EditorIcons.js" as Icons
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
@@ -20,16 +19,9 @@ Item {
         height: 30
         padding: 0
         hoverEnabled: true
-        contentItem: Item {
-            Image {
-                width: 16
-                height: 16
-                x: (parent.width - width) / 2
-                y: (parent.height - height) / 2
-                source: Icons.source(button.glyph,
-                        button.enabled ? Theme.iconPrimary : Theme.iconDisabled,
-                        Screen.devicePixelRatio)
-            }
+        contentItem: EditorIcon {
+            glyph: button.glyph
+            tint: button.enabled ? Theme.iconPrimary : Theme.iconDisabled
         }
         background: Rectangle {
             radius: 6

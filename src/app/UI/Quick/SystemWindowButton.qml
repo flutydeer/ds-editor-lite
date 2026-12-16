@@ -40,11 +40,10 @@ Basic.AbstractButton {
                    : button.down ? Theme.controlForegroundPressed : button.ink
             horizontalAlignment: Qt.AlignHCenter
         }
-        Image {
+        EditorIcon {
             visible: !button.symbol.length
             anchors.centerIn: parent
-            width: 14
-            height: 14
+            side: 14
             source: visible ? QuickIcons.windowIcon(button.iconName,
                 button.enabled ? Theme.iconPrimary : Theme.iconDisabled, Screen.devicePixelRatio) : ""
         }

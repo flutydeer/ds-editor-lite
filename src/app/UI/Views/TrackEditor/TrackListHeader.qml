@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import "qrc:/ui/EditorIcons.js" as Icons
 import DsEditor.Controls
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
@@ -43,16 +42,7 @@ Item {
             focusColor: button.visualFocus && Qt.styleHints.accessibility.contrastPreference === Qt.HighContrast
                         ? button.palette.highlight : "transparent"
         }
-        contentItem: Item {
-            Image {
-                readonly property real dpr: Screen.devicePixelRatio
-                width: 16
-                height: 16
-                x: (parent.width - width) / 2
-                y: (parent.height - height) / 2
-                source: Icons.source(button.glyph, Theme.iconPrimary, dpr)
-            }
-        }
+        contentItem: EditorIcon { glyph: button.glyph }
     }
     HeaderButton {
         objectName: "btnNewTrack"

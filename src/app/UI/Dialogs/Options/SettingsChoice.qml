@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import DsEditor.Controls
-import "qrc:/ui/EditorIcons.js" as Icons
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import "qrc:/ui" as Controls
@@ -88,15 +87,12 @@ Controls.ChoiceControl {
             Keys.onDownPressed: choice.popup.open()
         }
     }
-    indicator: Image {
+    indicator: Controls.EditorIcon {
         anchors.right: parent.right
         anchors.rightMargin: 7
         anchors.verticalCenter: parent.verticalCenter
-        width: 16
-        height: 16
-        source: Icons.source("chevron_down_16_regular",
-                choice.enabled ? Theme.textSecondary : choice.foreground,
-                Screen.devicePixelRatio)
+        glyph: "chevron_down_16_regular"
+        tint: choice.enabled ? Theme.textSecondary : choice.foreground
     }
     delegate: Controls.ChoiceOption {
         id: entry
