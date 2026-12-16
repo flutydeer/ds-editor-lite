@@ -7,6 +7,13 @@ ThemedTextField {
     property bool navigationEnabled: false
     readonly property bool menuVisible: visible && editContext.visible
     onMenuVisibleChanged: controller.menuVisibilityChanged(menuVisible)
+    onEditingFocusChanged: if (visible && !editingFocus) Qt.callLater(submitIfUnfocused)
+
+    // Allow the field's own context menu to return focus before committing.
+    function submitIfUnfocused() {
+        if (visible && !activeFocus && !editContext.ownsFocus())
+            controller.submit()
+    }
 
     Connections {
         target: field.controller

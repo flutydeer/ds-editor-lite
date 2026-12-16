@@ -1,4 +1,5 @@
 #include "TextContextTarget.h"
+#include "UI/Utils/PopupFocus.h"
 
 #include <QGuiApplication>
 #include <QKeySequence>
@@ -37,9 +38,7 @@ bool TextContextTarget::restoreEditorFocus(QWindow *popup, bool commandSelected)
         focusedWindow != activationOwner && focusedWindow->isVisible())
         return false;
 
-    const auto *focusedItem = owner->activeFocusItem();
-    if (!commandSelected && focusedItem && focusedItem != editor &&
-        !focusedItem->isAncestorOf(editor))
+    if (!commandSelected && !PopupFocus::canRestore(*editor))
         return false;
 
     // A queued focus event can reach the native popup after it has already closed.

@@ -1,18 +1,15 @@
 #include "QuickInlineTextEdit.h"
 #include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickIconProvider.h"
-#include <lite/GUI/Utils/QuickItemCoordinates.h>
 
 #include <QQmlComponent>
 #include <QQmlEngine>
-#include <QFocusEvent>
 #include <QGuiApplication>
 #include <QInputMethod>
 #include <QMouseEvent>
 #include <QQuickItem>
 #include <QWindow>
 #include <QStyleHints>
-#include <QTimer>
 #include <QTouchEvent>
 
 QuickInlineTextEdit::QuickInlineTextEdit(QQuickItem *host) : QObject(host), m_host(host) {
@@ -55,7 +52,6 @@ bool QuickInlineTextEdit::showAt(const QRectF &rect, const QString &text, const 
                                  const Style &style, bool navigationEnabled) {
     if (!ensureField())
         return false;
-    ++m_session;
     setGeometry(rect);
     m_editing = true;
     emit editingStarted(text, font, style, navigationEnabled);
@@ -73,17 +69,29 @@ bool QuickInlineTextEdit::finish(bool commitInputMethod) {
     if (!m_editing)
         return false;
     m_editing = false;
-    m_menuOwnsFocus = false;
     relayTouchCancel();
     if (m_field->hasActiveFocus()) {
         if (commitInputMethod)
             QGuiApplication::inputMethod()->commit();
         else
             QGuiApplication::inputMethod()->reset();
-        m_host->forceActiveFocus(Qt::OtherFocusReason);
+    }
+    // An inactive window retains local focus. Leave it on the host so that
+    // reactivation cannot give keyboard input to the hidden field.
+    if (m_field->hasFocus()) {
+        if (m_host->isFocusScope())
+            m_field->setFocus(false);
+        else
+            m_host->setFocus(true);
     }
     m_field->setVisible(false);
     return true;
+}
+
+void QuickInlineTextEdit::submitActive(QWindow *window) {
+    auto *field = window ? window->focusObject() : nullptr;
+    if (auto *editor = qobject_cast<QuickInlineTextEdit *>(field ? field->parent() : nullptr))
+        editor->submit();
 }
 
 void QuickInlineTextEdit::submit() {
@@ -106,35 +114,6 @@ void QuickInlineTextEdit::updateInput(const QString &text) {
         return;
     m_text = text;
     emit textChanged(text);
-}
-
-void QuickInlineTextEdit::menuVisibilityChanged(bool visible) {
-    m_menuVisible = visible;
-    if (!m_editing)
-        return;
-    if (m_menuVisible) {
-        m_menuOwnsFocus = true;
-        return;
-    }
-    if (!m_menuOwnsFocus)
-        return;
-    QTimer::singleShot(0, this, [this, session = m_session] {
-        if (m_session != session || !m_editing || m_menuVisible)
-            return;
-        auto *owner = quickItemWindow(m_field);
-        auto *active = QGuiApplication::focusWindow();
-        if (owner && (!active || active == owner || active->transientParent() == owner)) {
-            // A popup's asynchronous activation can still be queued after its close event.
-            if (QGuiApplication::applicationState() == Qt::ApplicationActive)
-                owner->requestActivate();
-            m_field->forceActiveFocus(Qt::PopupFocusReason);
-        }
-        m_menuOwnsFocus = false;
-    });
-}
-
-bool QuickInlineTextEdit::menuVisible() const {
-    return isEditing() && (m_menuOwnsFocus || m_menuVisible);
 }
 
 bool QuickInlineTextEdit::contains(const QPointF &globalPosition) const {
@@ -224,17 +203,6 @@ bool QuickInlineTextEdit::eventFilter(QObject *watched, QEvent *event) {
             case QEvent::TouchEnd:
             case QEvent::TouchCancel:
                 return handleFieldTouch(static_cast<QTouchEvent *>(event));
-            case QEvent::FocusOut: {
-                const auto reason = static_cast<QFocusEvent *>(event)->reason();
-                if (reason != Qt::ActiveWindowFocusReason && reason != Qt::PopupFocusReason) {
-                    QTimer::singleShot(0, this, [this, session = m_session] {
-                        if (session == m_session && m_editing && !menuVisible() &&
-                            !m_field->hasActiveFocus())
-                            submit();
-                    });
-                }
-                break;
-            }
             default:
                 break;
         }

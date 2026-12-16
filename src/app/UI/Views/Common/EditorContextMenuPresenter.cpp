@@ -2,6 +2,7 @@
 #include "UI/Utils/EditorQmlEngine.h"
 #include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include "UI/Utils/ApplicationMenuSpec.h"
+#include "UI/Utils/PopupFocus.h"
 #include "UI/Utils/QuickIconProvider.h"
 #include "UI/Utils/QuickMenu.h"
 
@@ -146,24 +147,11 @@ void EditorContextMenuPresenter::finish() {
     const SingletonRegistry::Scope scope(m_context);
     const QPointer<EditorContextMenuPresenter> alive(this);
     if (m_anchor && m_anchor->window() == m_scene && quickItemWindowVisible(m_anchor)) {
-        restoreFocus();
-        if (m_triggered && m_triggered->isEnabled() && m_triggered->isVisible())
+        auto *target = m_previousQuickFocus.data();
+        PopupFocus::restore(m_scene, target && target->window() == m_scene ? target : nullptr);
+        if (alive && m_triggered && m_triggered->isEnabled() && m_triggered->isVisible())
             m_triggered->trigger();
     }
     if (alive)
         deleteLater();
-}
-
-void EditorContextMenuPresenter::restoreFocus() {
-    if (!m_scene || QGuiApplication::modalWindow())
-        return;
-    const auto *active = QGuiApplication::focusWindow();
-    if (active && active != m_scene && (active->type() != Qt::Popup || active->isVisible()))
-        return;
-    if (QGuiApplication::applicationState() == Qt::ApplicationActive)
-        m_scene->requestActivate();
-    if (m_previousQuickFocus && m_previousQuickFocus->window() == m_scene &&
-        m_previousQuickFocus->isVisible() && m_previousQuickFocus->isEnabled()) {
-        m_previousQuickFocus->forceActiveFocus(Qt::PopupFocusReason);
-    }
 }

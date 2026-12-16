@@ -7,6 +7,7 @@
 #include "Controller/EditorViewController.h"
 #include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickMenu.h"
+#include "UI/Views/Common/QuickInlineTextEdit.h"
 #include "UI/Window/DocumentWindowManager.h"
 #include "UI/Window/MainWindow.h"
 
@@ -64,6 +65,13 @@ MainMenuView::MainMenuView(MainWindow *mainWindow, QWindow *owner)
         addMenu(d->buildEditMenu());
         addMenu(d->buildOptionsMenu());
         d->menuWindow = new QuickMenu(tr("&Window"), this);
+        addMenu(d->menuWindow);
+        addMenu(d->buildHelpMenu());
+        d->m_overflowMenu = new QuickMenu(this);
+        const auto finishEdit = [this] { QuickInlineTextEdit::submitActive(commandWindow()); };
+        for (auto *action : topLevelMenuActions())
+            connect(QuickMenu::fromAction(action), &QuickMenu::aboutToShow, this, finishEdit);
+        connect(overflowMenu(), &QuickMenu::aboutToShow, this, finishEdit);
         connect(d->menuWindow, &QuickMenu::aboutToShow, this, [d] {
             d->menuWindow->clear();
             if (auto *manager = DocumentWindowManager::instance()) {
@@ -78,9 +86,6 @@ MainMenuView::MainMenuView(MainWindow *mainWindow, QWindow *owner)
                 }
             }
         });
-        addMenu(d->menuWindow);
-        addMenu(d->buildHelpMenu());
-        d->m_overflowMenu = new QuickMenu(this);
         d->setMenuIcon(overflowAction(), QStringLiteral(":/svg/icons/more_horizontal_24_regular.svg"));
         d->retranslateOverflowUi();
     } else {

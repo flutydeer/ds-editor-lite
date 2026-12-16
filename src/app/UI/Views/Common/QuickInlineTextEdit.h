@@ -10,6 +10,7 @@
 
 class QQuickItem;
 class QTouchEvent;
+class QWindow;
 
 struct InlineTextStyle {
     Q_GADGET
@@ -44,12 +45,13 @@ public:
 
     explicit QuickInlineTextEdit(QQuickItem *host);
     ~QuickInlineTextEdit() override;
+    static void submitActive(QWindow *window);
     bool showAt(const QRectF &rect, const QString &text, const QFont &font, const Style &style,
                 bool navigationEnabled = false);
     void setGeometry(const QRectF &rect);
     bool isEditing() const { return m_editing && !m_field.isNull(); }
 
-    bool menuVisible() const;
+    bool menuVisible() const { return isEditing() && m_menuVisible; }
     bool contains(const QPointF &globalPosition) const;
     bool relayTouchBegin(const QPointF &globalPosition);
     void relayTouchMove(const QPointF &globalPosition);
@@ -60,7 +62,7 @@ public slots:
     void submit();
     void cancel();
     void navigate(bool backwards);
-    void menuVisibilityChanged(bool visible);
+    void menuVisibilityChanged(bool visible) { m_menuVisible = visible; }
     void updateInput(const QString &text);
 
 signals:
@@ -85,9 +87,7 @@ private:
     QPointer<QQuickItem> m_field;
     QString m_text;
     bool m_menuVisible = false;
-    quint64 m_session = 0;
     bool m_editing = false;
-    bool m_menuOwnsFocus = false;
     QDeadlineTimer m_longPressDeadline{QDeadlineTimer::Forever};
     QPointF m_touchStart, m_touchPosition;
     int m_fieldTouchId = -1;

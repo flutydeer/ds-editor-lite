@@ -15,6 +15,7 @@
 #include "UI/Views/Common/EditorItemGeometry.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
 #include "../TestSupport/QuickTrackCanvas.h"
+#include "../TestSupport/QuickEditorWindow.h"
 #include "UI/Views/Common/TimelineItem.h"
 
 #include "UI/Views/Common/QuickInlineTextEdit.h"
@@ -1588,14 +1589,21 @@ void ApplicationGuiTests::trackClipTitleRenamesInline() {
     QCOMPARE(clipName(), clipDraft.properties.name);
     QVERIFY(!historyManager->canUndo());
 
-    // A clip name may be empty.
+    // Switching windows commits even an empty name. Returning must not focus a hidden field.
     TestSupport::trackMouseDClick(canvas, Qt::LeftButton, Qt::NoModifier, titlePoint);
     TestSupport::trackMouseRelease(canvas, Qt::LeftButton, Qt::NoModifier, titlePoint);
     QTRY_VERIFY(TestSupport::trackTitleField(canvas) && TestSupport::trackTitleField(canvas)->hasActiveFocus());
     QTest::keySequence(canvas->window(), QKeySequence::SelectAll);
     QTest::keyClick(canvas->window(), Qt::Key_Delete);
-    QTest::keyClick(canvas->window(), Qt::Key_Return);
-    QTRY_COMPARE(clipName(), QString());
+    {
+        QQuickWindow other;
+        TestSupport::showQuickEditorWindow(other, editor.size());
+        QTRY_COMPARE(clipName(), QString());
+    }
+    editor.requestActivate();
+    QTRY_VERIFY(editor.isActive());
+    const auto *closedField = TestSupport::trackTitleField(canvas);
+    QVERIFY(!closedField || (!closedField->isVisible() && !closedField->hasActiveFocus()));
     historyManager->undo();
     QTRY_COMPARE(clipName(), clipDraft.properties.name);
     historyManager->reset();

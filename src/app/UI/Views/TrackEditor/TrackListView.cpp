@@ -3,6 +3,7 @@
 #include "TrackSidebarGrip.h"
 #include "UI/Utils/AppColorPalette.h"
 #include "UI/Utils/EditorQmlEngine.h"
+#include "UI/Utils/PopupFocus.h"
 #include "UI/Utils/QuickIconProvider.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <QGuiApplication>
@@ -89,19 +90,13 @@ void TrackListView::restoreSingerFocus(QQuickItem *opener) {
     const auto source = m_presentationWindow;
     const QPointer<QQuickItem> returnTo(opener);
     QMetaObject::invokeMethod(this, [this, source, returnTo] {
-        if (!source || source != m_presentationWindow || !source->isVisible() ||
-            !m_root->isVisible() || QGuiApplication::modalWindow())
-            return;
-        const auto *active = QGuiApplication::focusWindow();
-        if (active && active != source && active->isVisible())
+        if (!source || source != m_presentationWindow || !m_root->isVisible())
             return;
         auto *target = returnTo && returnTo->window() == source && returnTo->isVisible() &&
                                      returnTo->isEnabled()
                            ? returnTo.data()
                            : m_root;
-        target->forceActiveFocus(Qt::PopupFocusReason);
-        if (QGuiApplication::applicationState() == Qt::ApplicationActive)
-            source->requestActivate();
+        PopupFocus::restore(source, target);
     }, Qt::QueuedConnection);
 }
 

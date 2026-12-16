@@ -3,8 +3,8 @@
 #include "TitleBarComboBox.h"
 #include "Controller/DocumentWorkflow/DocumentWorkflowController.h"
 #include "Controller/DocumentWorkflow/DocumentWorkflowPathUtils.h"
+#include "UI/Utils/PopupFocus.h"
 #include <lite/GUI/Theme/ThemeManager.h>
-#include <lite/GUI/Utils/WindowDialogs.h>
 #include <lite/Support/ObjectContext.h>
 
 #include <QMCore/qmsystem.h>
@@ -162,17 +162,11 @@ void ProjectPopupWindow::keyPressEvent(QKeyEvent *event) {
 }
 
 void ProjectPopupWindow::restoreEditorFocus() {
-    auto *owner = transientParent();
-    auto *active = QGuiApplication::focusWindow();
-    if (isVisible() || !owner || !owner->isVisible() || WindowDialogs::blocks(*owner) ||
-        (active && active != owner && (active->type() != Qt::Popup || active->isVisible())))
+    if (isVisible())
         return;
-    if (QGuiApplication::applicationState() == Qt::ApplicationActive)
-        owner->requestActivate();
-    if (auto *item = m_previousQuickFocus.data();
-        item && m_anchor && item->isVisible() && item->isEnabled() &&
-        item->window() == m_anchor->window())
-        item->forceActiveFocus(Qt::PopupFocusReason);
+    auto *item = m_previousQuickFocus.data();
+    PopupFocus::restore(transientParent(),
+                        item && m_anchor && item->window() == m_anchor->window() ? item : nullptr);
 }
 
 void ProjectPopupWindow::runAfterClose(std::function<void()> command) {

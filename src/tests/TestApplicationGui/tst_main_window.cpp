@@ -994,6 +994,30 @@ void ApplicationGuiTests::trackEditInputsFollowTheFocusedPanelAndUndo() {
     QVERIFY(track);
     const auto originalId = singingClip->id();
     const auto originalLength = singingClip->length();
+    if (useMenu) {
+        auto *canvas = window.findChild<TrackCanvasItem *>();
+        QVERIFY(canvas);
+        const auto clip = canvas->clipPresentation(originalId);
+        QVERIFY(clip);
+        const auto title = clip->titleViewportRect.intersected(canvas->boundingRect());
+        QVERIFY(!title.isEmpty());
+        const auto name = QStringLiteral("Renamed clip");
+        replaceInlineText(canvas, canvas->mapToScene(title.center()).toPoint(), name);
+        if (QTest::currentTestFailed())
+            return;
+        auto *bar = window.menuView();
+        auto *menu = bar ? QuickMenu::fromAction(bar->actions().value(0)) : nullptr;
+        QVERIFY(menu);
+        openMainMenu(*bar, *menu);
+        if (QTest::currentTestFailed())
+            return;
+        QCOMPARE(singingClip->name(), name);
+        const auto renamed = canvas->clipPresentation(originalId);
+        QVERIFY(renamed && !renamed->titleEditing);
+        QTest::keyClick(bar->menuSurface(menu)->window(), Qt::Key_Escape);
+        QTRY_VERIFY(!bar->menuSurface(menu));
+        QVERIFY(runtime.history().undo(commandContext()));
+    }
     const auto original = TestSupport::projectSnapshot(*context->m_appModel);
     const auto before = runtime.documentVersion();
     const auto invoke = [&](QKeySequence::StandardKey command, const char *menuText) {

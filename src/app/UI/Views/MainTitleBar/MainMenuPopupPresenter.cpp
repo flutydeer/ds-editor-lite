@@ -2,6 +2,7 @@
 #include "MainMenuView.h"
 #include "MainTitleBar.h"
 #include "UI/Utils/ApplicationMenuSpec.h"
+#include "UI/Utils/PopupFocus.h"
 #include "UI/Utils/QuickMenu.h"
 #include "UI/Window/EditorWorkspaceHost.h"
 
@@ -52,6 +53,8 @@ ApplicationMenuSpec MainMenuPopupPresenter::prepare(QObject *source) {
     auto *menu = qobject_cast<QuickMenu *>(source);
     if (!menu)
         return {};
+    // Finishing an inline edit can move focus back to the canvas.
+    emit menu->aboutToShow();
     if (!m_hasFocusSnapshot) {
         m_hasFocusSnapshot = true;
         m_previousQuickFocus.clear();
@@ -59,7 +62,6 @@ ApplicationMenuSpec MainMenuPopupPresenter::prepare(QObject *source) {
         if (scene)
             m_previousQuickFocus = scene->activeFocusItem();
     }
-    emit menu->aboutToShow();
     const auto *window = m_bar.commandWindow();
     return applicationMenuSpec(*menu, window ? window->devicePixelRatio() : 1, m_bar.font());
 }
@@ -94,18 +96,9 @@ void MainMenuPopupPresenter::restoreEditorFocus() {
     const auto target = m_previousQuickFocus;
     m_previousQuickFocus.clear();
     m_hasFocusSnapshot = false;
-    auto *surface = m_bar.commandWindow();
     const auto *strip = m_bar.quickStrip();
-    const auto *active = QGuiApplication::focusWindow();
-    if (!surface || !strip || !target || target->window() != strip->window() ||
-        !target->isVisible() || !target->isEnabled() || WindowDialogs::blocks(*surface))
-        return;
-    if (active && active != surface && (active->type() != Qt::Popup || active->isVisible()))
-        return;
-    // Native focus changes from the closing popup may still be queued.
-    if (QGuiApplication::applicationState() == Qt::ApplicationActive)
-        surface->requestActivate();
-    target->forceActiveFocus(Qt::PopupFocusReason);
+    if (strip && target && target->window() == strip->window())
+        PopupFocus::restore(m_bar.commandWindow(), target);
 }
 
 void MainMenuPopupPresenter::trigger(QObject *object) {

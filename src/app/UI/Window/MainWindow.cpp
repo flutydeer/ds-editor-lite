@@ -35,6 +35,7 @@
 #include "UI/Views/BottomPanelView.h"
 #include "UI/Views/ClipEditor/ClipEditorView.h"
 #include <QQuickItem>
+#include "UI/Views/Common/QuickInlineTextEdit.h"
 #include "UI/Views/Common/TabPanelTitleBar.h"
 #include "UI/Views/MainTitleBar/TitleBarComboBox.h"
 #include "UI/Views/MainTitleBar/ProjectPopupWindow.h"
@@ -279,9 +280,11 @@ WindowDialogs::Owner MainWindow::documentWorkflowOwner() {
 void MainWindow::prepareDocumentWorkflow(QWindow *origin) {
     const SingletonRegistry::Scope scope(ObjectContext::of(this));
     m_workflowWindow = origin ? origin : this;
-    // Include the active track rename before the workflow checks or snapshots the document.
-    if (!documentWorkflowController->busy())
+    // Include pending edits before the workflow checks or snapshots the document.
+    if (!documentWorkflowController->busy()) {
+        QuickInlineTextEdit::submitActive(m_workflowWindow);
         m_trackEditorView->trackList()->trackModel()->finishEditing();
+    }
 }
 
 std::optional<AppOptionsGlobal::ProjectWindowMode>
