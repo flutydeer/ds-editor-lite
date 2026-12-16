@@ -1,5 +1,6 @@
 #pragma once
 
+#include "PointerInput.h"
 #include <QContextMenuEvent>
 #include <QImage>
 #include <QPointer>
@@ -58,6 +59,14 @@ namespace TestSupport {
         auto *window = content ? content->window() : nullptr;
         return window && window->type() == Qt::Popup && window->isVisible() && window->isExposed()
                    ? window : nullptr;
+    }
+
+    inline void hoverPopupControl(QQuickItem *item) {
+        QVERIFY(item && item->window());
+        polishQuickLayout(*item);
+        // A native move at the popup's opening position can undo a synthetic hover.
+        auto *window = item->window();
+        hoverWindowAtGlobal(*window, window->mapToGlobal(quickCenter(item)));
     }
 
     inline void clickPopupControl(QQuickItem *item) {

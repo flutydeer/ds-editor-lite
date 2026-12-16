@@ -134,10 +134,7 @@ void ApplicationGuiTests::trackContextMenuPastePreviewCancelsAndMatchesCommitted
     const auto runMenu = [&](const QPoint &position, const auto &interact) {
         const auto globalPosition = canvas->mapToGlobal(position).toPoint();
         const auto scenePosition = canvas->mapToScene(position).toPoint();
-        QCursor::setPos(globalPosition);
-        // Cursor warping can be a no-op after a synthetic popup move; also update Qt's input
-        // position.
-        QTest::mouseMove(&editor, scenePosition);
+        TestSupport::hoverWindowAtGlobal(editor, globalPosition);
         QContextMenuEvent event(QContextMenuEvent::Mouse, scenePosition, globalPosition);
         QApplication::sendEvent(&editor, &event);
         const auto closeMenu = qScopeGuard(TestSupport::dismissEditorContextMenu);
@@ -168,8 +165,7 @@ void ApplicationGuiTests::trackContextMenuPastePreviewCancelsAndMatchesCommitted
             auto *paste = TestSupport::editorContextAction(menu, TrackEditorContextMenuController::tr("&Paste"));
             QVERIFY(paste);
             QVERIFY(paste->isEnabled());
-            QVERIFY(menu.window());
-            QTest::mouseMove(menu.window(), TestSupport::quickCenter(paste));
+            TestSupport::hoverPopupControl(paste);
             QTRY_COMPARE(previewItems().size(), 1);
             const auto preview = previewItems().first();
             QCOMPARE(preview.trackIndex, 1);

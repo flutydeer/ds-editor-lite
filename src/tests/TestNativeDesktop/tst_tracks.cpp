@@ -805,7 +805,7 @@ void NativeDesktopTests::trackMenuPasteAndSelectionUseTheFullEditor() {
         QVERIFY(action && action->isEnabled());
         if (preview) {
             const auto rendered = frames.size();
-            QTest::mouseMove(action->window(), TestSupport::quickCenter(action));
+            TestSupport::hoverPopupControl(action);
             QTRY_VERIFY(action->property("highlighted").toBool());
             QTRY_VERIFY(frames.size() > rendered);
             QCOMPARE(destination->clips().count(), 0);

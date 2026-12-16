@@ -3320,7 +3320,7 @@ void NativeDesktopTests::pianoMenuPasteAndVisibilityUseTheFullEditor() {
     const auto runMenu = [&](QPoint position, const QString &text, bool paste, bool commit,
                              bool mixedInterpolation = false) {
         const auto global = canvas->mapToGlobal(position).toPoint();
-        QTest::mouseMove(editorWindow, surface.mapFromGlobal(global));
+        TestSupport::hoverWindowAtGlobal(*editorWindow, global);
         QContextMenuEvent event(QContextMenuEvent::Mouse, canvas->mapToScene(position).toPoint(), global);
         QApplication::sendEvent(editorWindow, &event);
         const auto close = qScopeGuard(TestSupport::dismissEditorContextMenu);
@@ -3339,7 +3339,7 @@ void NativeDesktopTests::pianoMenuPasteAndVisibilityUseTheFullEditor() {
         }
         if (paste) {
             const auto frame = frames.size();
-            QTest::mouseMove(action->window(), TestSupport::quickCenter(action));
+            TestSupport::hoverPopupControl(action);
             QTRY_VERIFY(action->property("highlighted").toBool());
             QTRY_VERIFY(frames.size() > frame);
             QCOMPARE(clip->notes().count(), 1);

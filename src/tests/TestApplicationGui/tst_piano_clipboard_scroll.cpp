@@ -29,8 +29,7 @@
 namespace {
     void withPianoMenu(PianoRollCanvasItem &canvas, const QPoint &position,
                        const std::function<void(QQuickItem &)> &interact) {
-        QCursor::setPos(canvas.mapToGlobal(position).toPoint());
-        QTest::mouseMove(canvas.window(), canvas.mapToScene(position).toPoint());
+        TestSupport::hoverWindowAtGlobal(*canvas.window(), canvas.mapToGlobal(position).toPoint());
         TestSupport::requestPianoMenu(canvas, position);
         const auto closeMenu = qScopeGuard(TestSupport::dismissEditorContextMenu);
         QQuickItem *menu = nullptr;
@@ -136,8 +135,7 @@ void ApplicationGuiTests::pianoContextMenuPastePreservesRelativeNotesAndManualWo
             auto *paste = TestSupport::editorContextAction(menu, PianoRollContextMenuController::tr("&Paste"));
             QVERIFY(paste);
             QVERIFY(paste->isEnabled());
-            QVERIFY(menu.window());
-            QTest::mouseMove(menu.window(), TestSupport::quickCenter(paste));
+            TestSupport::hoverPopupControl(paste);
             const auto previewIsVisible = [&] {
                 previewRegions = noteAndPronunciationImages();
                 for (qsizetype i = 0; i < previewRegions.size(); ++i) {

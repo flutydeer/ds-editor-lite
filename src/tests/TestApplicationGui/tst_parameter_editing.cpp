@@ -500,7 +500,6 @@ void ApplicationGuiTests::parameterAnchorEditingPreviewsAndUsesTheContextMenu() 
         QApplication::sendEvent(&editor.window, &deactivate);
         auto *choice = TestSupport::editorContextAction(*menu, label);
         QVERIFY(choice && choice->isEnabled() && choice->window());
-        QTest::mouseMove(choice->window(), TestSupport::quickCenter(choice));
         auto *command = qvariant_cast<QAction *>(choice->property("modelAction"));
         QVERIFY(command);
         QSignalSpy activated(command, &QAction::triggered);

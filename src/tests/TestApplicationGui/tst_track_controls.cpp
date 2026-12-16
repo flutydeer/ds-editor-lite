@@ -858,7 +858,7 @@ void ApplicationGuiTests::trackColorMenuPreviewsAndCommits() {
         TestSupport::clickPopupControl(colorAction);
         QQuickItem *swatch = nullptr;
         QTRY_VERIFY((swatch = TestSupport::popupControl(swatchName)));
-        QTest::mouseMove(swatch->window(), TestSupport::quickCenter(swatch));
+        TestSupport::hoverPopupControl(swatch);
         QTRY_COMPARE(track->colorIndex(), chosenColor);
         QCOMPARE(runtime.documentVersion(), before);
         QVERIFY(!historyManager->canUndo());
