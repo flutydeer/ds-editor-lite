@@ -28,7 +28,7 @@ EditorScrollBarItem {
             activeMenu.popup(bar, position)
     }
 
-    component Entry: Basic.MenuItem {
+    component Entry: MenuEntry {
         id: entry
         implicitWidth: Math.max(96, contentItem.implicitWidth) + leftPadding + rightPadding
         implicitHeight: ControlStyle.menuRowHeight(font, 0)

@@ -395,11 +395,11 @@ ScreenRoot {
         id: copyMenu
         objectName: "logContextMenu"
         popupType: Basic.Popup.Item
-        Basic.MenuItem {
+        MenuEntry {
             text: qsTranslate("LogWindow", "Copy")
             onTriggered: viewer.controller.copySelection(false)
         }
-        Basic.MenuItem {
+        MenuEntry {
             objectName: "copyLogMessages"
             text: qsTranslate("LogWindow", "Copy Message Only")
             onTriggered: viewer.controller.copySelection(true)

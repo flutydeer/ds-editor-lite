@@ -73,12 +73,12 @@ FocusScope {
                 palette.windowText: Theme.textPrimary
                 palette.highlight: Theme.selectionFill
                 font: form.controlFont
-                Basic.MenuItem {
+                Ui.MenuEntry {
                     objectName: "mixInitialize"
                     text: qsTranslate("SpeakerMixDialog", "Initialize")
                     onTriggered: Qt.callLater(() => form.editor.promptInitializePreset())
                 }
-                Basic.MenuItem {
+                Ui.MenuEntry {
                     objectName: "mixDelete"
                     text: qsTranslate("SpeakerMixDialog", "Delete")
                     enabled: form.editor.presetIndex > 0

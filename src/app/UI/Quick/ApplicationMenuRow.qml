@@ -2,15 +2,14 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "qrc:/ui/EditorIcons.js" as Icons
 import DsEditor.Theme
-import QtQuick.Controls.Basic as Basic
 
-Basic.MenuItem {
+MenuEntry {
     id: item
     objectName: "applicationMenuAction"
     required property var menuOwner
     property var entry
     readonly property var modelAction: entry ? entry.command : null
-    readonly property bool active: highlighted || hovered
+    readonly property bool active: enabled && highlighted
     readonly property color ink: enabled ? Theme.textPrimary : Theme.controlForegroundDisabled
     width: menuOwner.availableWidth
     height: entry ? entry.height : 26
@@ -30,7 +29,7 @@ Basic.MenuItem {
     }
     background: ControlSurface {
         radius: 4
-        fill: item.active && item.enabled ? Theme.controlFillHover : "transparent"
+        fill: item.active ? Theme.controlFillHover : "transparent"
     }
     contentItem: Item {
         Image {

@@ -2,10 +2,9 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import "qrc:/ui/EditorIcons.js" as Icons
 import DsEditor.Theme
-import QtQuick.Controls.Basic as Basic
 import DsEditor.Controls
 
-Basic.MenuItem {
+MenuEntry {
     id: choice
     required property font menuFont
     property bool marked: false
@@ -45,6 +44,6 @@ Basic.MenuItem {
     }
     background: Rectangle {
         radius: 4
-        color: choice.highlighted ? Theme.controlFillHover : "transparent"
+        color: choice.enabled && choice.highlighted ? Theme.controlFillHover : "transparent"
     }
 }
