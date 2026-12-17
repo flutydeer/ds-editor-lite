@@ -10,7 +10,7 @@ ControlSurface {
     property bool down: false
     readonly property bool marked: checkState !== Qt.Unchecked
     implicitWidth: 16
-    implicitHeight: implicitWidth
+    implicitHeight: width
     radius: radio ? width / 2 : 4
     fill: {
         if (marked)

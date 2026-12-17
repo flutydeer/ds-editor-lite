@@ -94,8 +94,6 @@ FocusScope {
                 x: form.cellPadding
                 y: Math.round((cell.height - height) / 2)
                 sourceComponent: DialogCheckBox {
-                    width: form.checkSize
-                    height: form.checkSize
                     indicator.width: form.checkSize
                     focusPolicy: Qt.NoFocus
                     checked: cell.model.checked === Qt.Checked

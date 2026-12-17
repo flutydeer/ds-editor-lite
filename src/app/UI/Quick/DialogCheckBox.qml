@@ -13,9 +13,9 @@ Basic.CheckBox {
     hoverEnabled: true
     spacing: 6
     padding: 0
-    leftPadding: indicator.width + spacing
+    leftPadding: indicator.width + (text.length ? spacing : 0)
     implicitWidth: leftPadding + Math.ceil(implicitContentWidth)
-    implicitHeight: Math.max(indicator.height, contentItem.implicitHeight)
+    implicitHeight: Math.max(indicator.height, text.length ? implicitContentHeight : 0)
     indicator: CheckIndicator {
         checkState: box.checkState
         down: box.down

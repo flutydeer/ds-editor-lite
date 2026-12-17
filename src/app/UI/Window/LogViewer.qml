@@ -104,33 +104,20 @@ ScreenRoot {
             text: qsTranslate("LogWindow", "Auto-scroll")
             padding: 0
             spacing: 6
-            implicitWidth: 16 + spacing + followText.implicitWidth
+            implicitWidth: indicator.width + spacing + followText.implicitWidth
             implicitHeight: 28
             hoverEnabled: true
             onToggled: viewer.updateScrollPosition()
-            indicator: Item {
-                width: 16
-                height: 16
+            indicator: CheckIndicator {
+                checkState: follow.checkState
+                down: follow.down
+                hovered: follow.hovered
                 y: Math.floor((follow.height - height - 1) / 2)
-                ControlSurface {
-                    anchors.fill: parent
-                    radius: 4
-                    fill: follow.checked
-                        ? (follow.down ? Theme.controlFillCheckedPressed :
-                           follow.hovered ? Theme.controlFillCheckedHover : Theme.controlFillChecked)
-                        : (follow.down ? Theme.checkBoxFillUncheckedPressed :
-                           follow.hovered ? Theme.checkBoxFillUncheckedHover : Theme.checkBoxFillUnchecked)
-                }
-                Image {
-                    anchors.fill: parent
-                    source: "qrc:/svg/checkbox/check-line-padded.svg"
-                    visible: follow.checked
-                }
             }
             contentItem: Item {
                 ThemedLabel {
                     id: followText
-                    x: 16 + follow.spacing
+                    x: follow.indicator.width + follow.spacing
                     y: -1 / Screen.devicePixelRatio
                     width: parent.width - x
                     height: parent.height

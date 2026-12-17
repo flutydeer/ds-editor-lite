@@ -228,8 +228,6 @@ ColumnLayout {
                     id: enabledBox
                     objectName: "lyricRuleEnabled"
                     x: 26
-                    width: 16
-                    height: 16
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.verticalCenterOffset: -1
                     checked: row.enabledRule
