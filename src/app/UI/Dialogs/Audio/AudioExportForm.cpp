@@ -1,6 +1,6 @@
 #include "AudioExportDialog.h"
 #include <numeric>
-#include "UI/Dialogs/Base/PresetPrompt.h"
+#include "UI/Dialogs/Base/DialogPrompt.h"
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
 #include "Modules/Audio/AudioExporter_p.h"
@@ -432,7 +432,7 @@ namespace Audio::Internal {
     }
 
     void AudioExportDialog::requestPresetName(const QString &initial) {
-        m_presetPrompt = PresetPrompt::open(*this, PresetPrompt::Kind::Name,
+        m_presetPrompt = DialogPrompt::open(*this, DialogPrompt::Kind::TextInput,
                                            tr("Preset name"), initial, [this](auto answer) {
             m_presetPrompt.clear();
             if (!answer || answer->isEmpty())
@@ -443,7 +443,7 @@ namespace Audio::Internal {
                 return;
             }
             const auto message = tr("Preset \"%1\" already exists. Overwrite it?").arg(name);
-            m_presetPrompt = PresetPrompt::open(*this, PresetPrompt::Kind::Confirmation,
+            m_presetPrompt = DialogPrompt::open(*this, DialogPrompt::Kind::Confirmation,
                                                 message, {}, [this, name](auto confirmed) {
                 m_presetPrompt.clear();
                 if (confirmed)

@@ -9,19 +9,20 @@ Window {
     property string controlPrefix: "dialog"
     objectName: controlPrefix + "Prompt"
     readonly property font controlFont: ControlStyle.controlFont
-    required property bool naming
+    required property bool asksForText
     required property string message
     readonly property int iconSide: QuickIcons.dialogIconSize
     property string initialText
     required property QtObject session
     property bool initialFocusPending: false
-    readonly property bool macQuestion: !naming && Qt.platform.os === "osx"
+    readonly property bool macQuestion: !asksForText && Qt.platform.os === "osx"
     readonly property int margin: macQuestion ? 24 : 11
     readonly property int topMargin: macQuestion ? 15 : margin
     readonly property int bottomMargin: macQuestion ? 20 : margin
     readonly property int spacing: macQuestion ? 8 : 6
-    readonly property int labelLeft: naming ? margin : margin + prompt.iconSide + (macQuestion ? 14 : 7 + 2 * spacing)
-    readonly property int naturalWidth: naming ? Math.max(200, margin * 2 + buttons.width) :
+    readonly property int labelLeft: asksForText ? margin : margin + prompt.iconSide + (macQuestion ? 14 : 7 + 2 * spacing)
+    readonly property int naturalWidth: asksForText ? Math.max(200, margin * 2 + buttons.width,
+                                                         margin * 2 + Math.ceil(lineWidth)) :
         Math.max(margin * 2 + buttons.width, labelLeft + margin + Math.ceil(lineWidth))
     readonly property real lineWidth: {
         let widest = 0
@@ -33,7 +34,7 @@ Window {
     modality: Qt.WindowModal
     color: Theme.surfaceWindow
     minimumWidth: naturalWidth
-    maximumWidth: naming ? 16777215 : naturalWidth
+    maximumWidth: asksForText ? 16777215 : naturalWidth
     minimumHeight: buttons.y + buttons.height + bottomMargin
     maximumHeight: minimumHeight
     width: naturalWidth
@@ -58,7 +59,7 @@ Window {
     function focusInitialControl() {
         if (!active || !initialFocusPending) return
         initialFocusPending = false
-        if (naming) {
+        if (asksForText) {
             input.forceActiveFocus(Qt.PopupFocusReason)
             input.selectAll()
         } else {
@@ -67,7 +68,7 @@ Window {
     }
     Shortcut {
         sequences: ["Return", "Enter"]
-        enabled: prompt.active && !prompt.naming
+        enabled: prompt.active && !prompt.asksForText
         onActivated: { if (cancel.activeFocus) prompt.close(); else prompt.confirm() }
     }
     function confirm() {
@@ -80,11 +81,11 @@ Window {
         focus: true
         Keys.onEscapePressed: event => { prompt.close(); event.accepted = true }
         Image {
-            visible: !prompt.naming
+            visible: !prompt.asksForText
             x: prompt.margin
             y: prompt.topMargin
             width: prompt.iconSide; height: width
-            source: prompt.naming ? "" : QuickIcons.questionIcon(Screen.devicePixelRatio)
+            source: prompt.asksForText ? "" : QuickIcons.questionIcon(Screen.devicePixelRatio)
             Accessible.ignored: true
         }
         Ui.ThemedLabel {
@@ -99,11 +100,11 @@ Window {
         }
         Ui.ThemedTextField {
             id: input
-            objectName: prompt.controlPrefix + "PresetName"
+            objectName: prompt.controlPrefix + "PromptInput"
             x: prompt.margin; y: messageLines.y + messageLines.height + prompt.spacing
             width: parent.width - 2 * x
-            visible: prompt.naming
-            focus: prompt.naming
+            visible: prompt.asksForText
+            focus: prompt.asksForText
             font: prompt.controlFont
             Accessible.name: prompt.message
             onAccepted: prompt.confirm()
@@ -112,7 +113,7 @@ Window {
         Row {
             id: buttons
             x: parent.width - prompt.margin - width
-            y: prompt.naming ? input.y + input.height + prompt.spacing :
+            y: prompt.asksForText ? input.y + input.height + prompt.spacing :
                 prompt.topMargin + Math.max(prompt.iconSide, messageLines.height) + (prompt.macQuestion ? 14 : 3 * prompt.spacing + 3)
             spacing: prompt.spacing
             layoutDirection: DialogCommand.NativeLayout === DialogCommand.WinLayout
@@ -122,9 +123,9 @@ Window {
             }
             Action {
                 id: affirmative
-                focus: !prompt.naming
+                focus: !prompt.asksForText
                 objectName: prompt.controlPrefix + "PromptAccept"
-                text: prompt.naming ? qsTranslate("QPlatformTheme", "OK") : qsTranslate("QPlatformTheme", "&Yes")
+                text: prompt.asksForText ? qsTranslate("QPlatformTheme", "OK") : qsTranslate("QPlatformTheme", "&Yes")
                 onClicked: prompt.confirm()
                 Keys.onReturnPressed: prompt.confirm()
                 Keys.onEnterPressed: prompt.confirm()
@@ -132,7 +133,7 @@ Window {
             Action {
                 id: cancel
                 objectName: prompt.controlPrefix + "PromptCancel"
-                text: prompt.naming ? qsTranslate("QPlatformTheme", "Cancel") : qsTranslate("QPlatformTheme", "&No")
+                text: prompt.asksForText ? qsTranslate("QPlatformTheme", "Cancel") : qsTranslate("QPlatformTheme", "&No")
                 onClicked: prompt.close()
                 Keys.onReturnPressed: prompt.close()
                 Keys.onEnterPressed: prompt.close()

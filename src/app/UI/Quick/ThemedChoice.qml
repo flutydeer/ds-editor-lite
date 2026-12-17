@@ -1,14 +1,11 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import DsEditor.Theme
-import QtQuick.Controls.Basic as Basic
-import DsEditor.Controls
 
 ChoiceControl {
     id: choice
     property bool showIndicator: true
     property alias popupType: choicePopup.popupType
-    readonly property var optionMetrics: PopupWindowStyle.choiceMetrics(font)
     property real maximumPopupHeight: Math.max(32, (choice.Window.contentItem?.height ?? 0) - height - 24)
     readonly property real spaceForPopup: {
         const content = choice.Window.contentItem
@@ -19,7 +16,6 @@ ChoiceControl {
                         content.height - y - choice.height - choicePopup.bottomMargin)
     }
     implicitWidth: Math.ceil(implicitContentWidth) + 46
-    implicitContentWidthPolicy: Basic.ComboBox.WidestTextWhenCompleted
     contentItem: ThemedLabel {
         text: choice.displayText
         font: choice.font
@@ -40,8 +36,11 @@ ChoiceControl {
         selector: choice
         height: choice.optionMetrics.rowHeight
         leftPadding: choice.optionMetrics.labelInset
+        verticalPadding: 0
         contentItem: Text {
             text: option.text
+            textFormat: Text.PlainText
+            elide: Text.ElideRight
             font: option.font
             color: option.foreground
             verticalAlignment: Text.AlignVCenter

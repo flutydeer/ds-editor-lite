@@ -86,19 +86,17 @@ FocusScope {
                 Layout.maximumHeight: messageText.implicitHeight
                 contentWidth: availableWidth
                 Basic.ScrollBar.horizontal.policy: Basic.ScrollBar.AlwaysOff
-                Basic.TextArea {
+                Ui.ThemedTextArea {
                     id: messageText
+                    scrollView: viewport
                     padding: 0
                     leftPadding: 0
                     readOnly: true
-                    selectByMouse: true
-                    Ui.TextEditContext { editor: messageText }
                     activeFocusOnTab: false
-                    textFormat: TextEdit.PlainText
-                    wrapMode: TextEdit.Wrap
                     text: form.handoff ? form.details : form.message
                     color: systemColors.windowText
-                    background: null
+                    selectionColor: systemColors.highlight
+                    selectedTextColor: systemColors.highlightedText
                 }
             }
         }

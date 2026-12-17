@@ -25,7 +25,7 @@ EditorScrollBarItem {
         if (!activeMenu)
             activeMenu = menuComponent.createObject(bar)
         if (activeMenu)
-            activeMenu.popup(bar, position)
+            activeMenu.openAt(bar, position)
     }
 
     component Entry: MenuEntry {
@@ -48,23 +48,14 @@ EditorScrollBarItem {
     }
     Component {
         id: menuComponent
-        Basic.Menu {
+        ThemedMenu {
             id: menu
             focus: true
             padding: PopupWindowStyle.menuPadding(Theme.surfacePopup)
             spacing: 0
-            popupType: Basic.Popup.Window
-            implicitWidth: {
-                let widest = 0
-                for (let index = 0; index < count; ++index) {
-                    const item = itemAt(index)
-                    if (item)
-                        widest = Math.max(widest, item.implicitWidth)
-                }
-                return widest + leftPadding + rightPadding
-            }
             background: PopupSurface {
                 popup: menu
+                initialPosition: menu.openingPosition
                 profile: PopupWindowStyle.ScrollMenu
                 fallbackRadius: 0
             }

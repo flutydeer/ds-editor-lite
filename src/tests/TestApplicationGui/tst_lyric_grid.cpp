@@ -360,15 +360,16 @@ void ApplicationGuiTests::lyricGridSplitKeepsTheNewLineEditable() {
         chooseMenu(grid, editPosition, cellMenuText("Custom Syllables"));
         if (QTest::currentTestFailed())
             return;
-        auto *field = LyricInput::item(&grid, QStringLiteral("lyricSyllableText"));
-        QVERIFY(field);
-        QTRY_VERIFY(field->hasActiveFocus());
-        LyricInput::paste(&grid, field, QStringLiteral("t uw"));
+        QPointer<QQuickWindow> prompt;
+        QTRY_VERIFY((prompt = window.findChild<QQuickWindow *>("lyricSyllablePrompt")) &&
+                    prompt->isActive() && prompt->activeFocusItem());
+        QCOMPARE(prompt->transientParent(), &window);
+        LyricInput::paste(prompt->contentItem(), prompt->activeFocusItem(), QStringLiteral("t uw"));
         if (QTest::currentTestFailed())
             return;
-        QTest::keyClick(&window, accept ? Qt::Key_Return : Qt::Key_Escape);
-        QVERIFY(!field->isVisible());
-        QCOMPARE(cell->note()->revised, accept);
+        QTest::keyClick(prompt, accept ? Qt::Key_Return : Qt::Key_Escape);
+        QTRY_VERIFY(!prompt && window.isActive());
+        QTRY_COMPARE(cell->note()->revised, accept);
     }
     QCOMPARE(cell->note()->syllableRevised, QStringLiteral("t uw"));
     clickAt(grid, cellPosition(grid, 1, 0));

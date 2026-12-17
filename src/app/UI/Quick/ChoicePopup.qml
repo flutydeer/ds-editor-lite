@@ -7,19 +7,32 @@ import DsEditor.Theme
 Basic.Popup {
     id: dropdown
     required property ChoiceControl selector
+    property real optionsWidth: 0
+    FontMetrics { id: metrics; font: dropdown.selector.font }
     popupType: PopupWindowStyle.usesNativeFrame(Theme.surfacePopup) ? Basic.Popup.Window : Basic.Popup.Item
     y: selector.height
-    implicitWidth: selector.width
+    implicitWidth: Math.max(selector.width, optionsWidth)
     height: implicitHeight
     padding: 4
     function placement(): point {
         const point = PopupWindowStyle.below(selector, Qt.size(width, height))
         return Qt.point(point.x, point.y + (point.y >= selector.height ? -1 : 1))
     }
-    onAboutToShow: if (popupType === Basic.Popup.Window) {
-        const point = placement()
-        x = point.x
-        y = point.y
+    onAboutToShow: {
+        // Measure on demand, including labels that are outside the ListView viewport.
+        let widest = 0
+        for (let i = 0; i < selector.count; ++i)
+            widest = Math.max(widest, metrics.advanceWidth(selector.textAt(i)))
+        const naturalWidth = Math.ceil(widest) + 2 * selector.optionMetrics.labelInset + leftPadding + rightPadding
+        const separate = popupType === Basic.Popup.Window
+        const limit = separate ? selector.Screen.desktopAvailableWidth
+                               : selector.Window.width - Math.max(0, leftMargin) - Math.max(0, rightMargin)
+        optionsWidth = Math.min(naturalWidth, limit)
+        if (separate) {
+            const point = placement()
+            x = point.x
+            y = point.y
+        }
     }
     contentItem: ChoiceList { selector: dropdown.selector; highlightMoveDuration: 0 }
     background: PopupSurface {

@@ -50,6 +50,7 @@ Item {
             }
         }
         Item {
+            id: dot
             width: 10; height: 28
             Ui.ControlSurface {
                 x: 0.5; y: 9.5
@@ -58,11 +59,14 @@ Item {
                 fill: row.speakerColor
             }
         }
-        Label { text: qsTranslate("SpeakerMixList", "Speaker: ") }
+        Label { id: speakerLabel; text: qsTranslate("SpeakerMixList", "Speaker: ") }
         Ui.ThemedChoice {
             id: choice
             objectName: "mixChoice-" + row.speakerId
-            width: 120
+            readonly property real available: row.width - 2 * content.x - 5 * content.spacing
+                - handle.width - dot.width - speakerLabel.width - positionLabel.width - boundary.width
+            width: Math.min(Math.max(0, available),
+                            Math.max(120, row.editorForm.speakerNameWidth + leftPadding + rightPadding))
             font: row.editorForm.controlFont
             model: row.options
             textRole: "name"
@@ -88,7 +92,7 @@ Item {
                 event.accepted = true
             }
         }
-        Label { text: qsTranslate("SpeakerMixList", "Position: ") }
+        Label { id: positionLabel; text: qsTranslate("SpeakerMixList", "Position: ") }
         Item {
             id: boundary
             objectName: "mixBoundary-" + row.speakerId

@@ -80,7 +80,6 @@ namespace FillLyric {
         void metricsChanged();
         void scrollOffsetChanged();
         void editRequested(QRectF rect, const QString &text);
-        void syllableRequested(const QString &title, const QString &label);
         void foldLeftRequested();
         void insertTextRequested();
 
@@ -112,7 +111,6 @@ namespace FillLyric {
         QPointer<LyricCell> m_hoverCell, m_editCell;
         QPointer<CellList> m_hoverRow;
         QObject *m_actions = nullptr;
-        bool m_editingSyllable = false;
         QPointF m_press, m_anchor, m_cursor;
         qreal m_scrollOffset = 0, m_contentHeight = 0;
         int m_noteCount = -1;

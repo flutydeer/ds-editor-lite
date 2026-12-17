@@ -12,6 +12,13 @@ TextContextTarget {
     property bool closing: false
     property Window popupWindow: null
     readonly property bool visible: opening || closing || !!editMenu?.visible
+    // A popup window can take focus on hover, before a menu command is chosen.
+    readonly property Binding preserveSelection: Binding {
+        target: context.editor
+        property: "persistentSelection"
+        when: context.visible
+        value: true
+    }
     signal focusLost()
 
     function ownsFocus(): bool {
@@ -42,8 +49,11 @@ TextContextTarget {
             return
         const restored = editor && restoreEditorFocus(popupWindow, editMenu.commandSelected)
         closing = false
-        if (editor && !restored && !editor.activeFocus)
+        if (editor && !restored && !editor.activeFocus) {
+            if (!editor.persistentSelection)
+                editor.deselect()
             focusLost()
+        }
     }
 
     onRequested: position => popupAt(position)

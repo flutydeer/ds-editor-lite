@@ -1,4 +1,5 @@
 #include "AppOptionsDialog.h"
+#include "UI/Dialogs/Base/MessageDialog.h"
 #include "UI/Quick/DialogFocus.h"
 
 #include <QEvent>
@@ -179,6 +180,19 @@ OptionPageModel *AppOptionsDialog::ensurePage(const int index) {
             return nullptr;
     }
 
+    connect(page, &OptionPageModel::writeFailed, this,
+            [this](const QString &title, const QString &message, bool modal) {
+                if (!modal || !isVisible())
+                    return;
+                auto *dialog = new MessageDialog(title, message, this);
+                dialog->setModality(Qt::WindowModal);
+                dialog->addAccentButton(QCoreApplication::translate("QPlatformTheme", "OK"),
+                                        DialogCommand::Ok, DialogCommand::AcceptRole);
+                connect(this, &QuickDialogWindow::closed, dialog, &MessageDialog::reject);
+                connect(dialog, &QuickDialogWindow::closed, dialog, &QObject::deleteLater);
+                dialog->show();
+                dialog->requestActivate();
+            });
     m_pages[index] = page;
     return page;
 }

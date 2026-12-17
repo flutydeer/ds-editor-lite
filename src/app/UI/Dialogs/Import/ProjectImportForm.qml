@@ -3,7 +3,6 @@ import QtQuick
 import DsEditor.Controls
 import DsEditor.Theme
 import QtQuick.Layouts
-import QtQuick.Controls.Basic as Basic
 
 FocusScope {
     id: form
@@ -193,25 +192,17 @@ FocusScope {
                     id: scroll
                     anchors.fill: parent
                     anchors.margins: form.previewFrameInset
-                    Basic.TextArea {
-                        id: lyrics
+                    ThemedTextArea {
+                        scrollView: scroll
                         objectName: "projectImportLyricsPreview"
                         Accessible.name: qsTranslate("MidiConfigPage", "Lyrics Preview")
                         font: form.controlFont
                         readOnly: true
-                        selectByMouse: true
-                        TextEditContext { editor: lyrics }
-                        wrapMode: TextEdit.Wrap
-                        textFormat: TextEdit.PlainText
                         text: form.controller.lyricsPreview
                         placeholderText: form.controller.currentTrack < 0
                             ? qsTranslate("MidiConfigPage", "Select a track to preview its lyrics")
                             : qsTranslate("MidiConfigPage", "No lyrics in current track")
-                        color: Theme.textPrimary
                         placeholderTextColor: Theme.textSecondary
-                        selectionColor: Theme.selectionTextFill
-                        selectedTextColor: Theme.selectionText
-                        background: null
                         padding: form.previewTextPadding
                         leftPadding: padding
                         onTextChanged: {

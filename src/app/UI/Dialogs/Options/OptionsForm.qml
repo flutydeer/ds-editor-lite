@@ -21,14 +21,9 @@ FocusScope {
     readonly property var settingValues: controller.values
     readonly property var settingChoices: controller.choices
     property string errorText: ""
-    property string errorTitle: ""
     property var activeChoice: null
     property Item activePathList: null
     function dismissTransient(): bool {
-        if (errorDialog.visible) {
-            errorDialog.close()
-            return true
-        }
         if (activeChoice && activeChoice.popup.visible) {
             activeChoice.popup.close()
             return true
@@ -48,10 +43,7 @@ FocusScope {
     Connections {
         target: form.controller
         function onWriteFailed(title, message, modal) {
-            form.errorTitle = title
-            form.errorText = message
-            if (modal)
-                errorDialog.open()
+            form.errorText = modal ? "" : message
         }
     }
     function labelFont(pixels) {
@@ -89,7 +81,7 @@ FocusScope {
             spacing: 12
             Basic.Label {
                 objectName: "settingsWriteError"
-                visible: form.errorText.length > 0 && !errorDialog.visible
+                visible: form.errorText.length > 0
                 text: form.errorText
                 width: parent.width
                 wrapMode: Text.Wrap
@@ -154,31 +146,4 @@ FocusScope {
         }
     }
     Controls.ScrollableViewport { id: scrollBars; viewport: scroller }
-    Basic.Dialog {
-        id: errorDialog
-        objectName: "settingsErrorDialog"
-        anchors.centerIn: parent
-        width: Math.min(400, form.width - 32)
-        title: form.errorTitle
-        modal: true
-        focus: true
-        standardButtons: Basic.Dialog.Ok
-        palette.window: Theme.surfacePopup
-        palette.windowText: Theme.textPrimary
-        palette.button: Theme.controlFillDefault
-        palette.buttonText: Theme.controlForegroundDefault
-        palette.mid: Theme.controlFillPressed
-        palette.dark: Theme.controlBorderDefault
-        contentItem: Basic.Label {
-            text: form.errorText
-            wrapMode: Text.Wrap
-            color: Theme.textPrimary
-        }
-        background: Controls.ControlSurface {
-            fill: Theme.surfacePopup
-            stroke: Theme.controlBorderDefault
-            radius: 6
-        }
-        onClosed: form.errorText = ""
-    }
 }

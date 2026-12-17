@@ -16,6 +16,7 @@ ExportCard {
         id: tool
         required property string glyph
         property string hint
+        property int hintFormat: Text.PlainText
         implicitWidth: 24; implicitHeight: 24
         padding: 4
         Accessible.name: hint
@@ -27,7 +28,7 @@ ExportCard {
             fill: tool.down ? Theme.controlFillPressed
                   : tool.hovered ? Theme.controlFillHover : "transparent"
         }
-        HoverToolTip { text: tool.hint; pressed: tool.down }
+        HoverToolTip { text: tool.hint; textFormat: tool.hintFormat; pressed: tool.down }
     }
     title: qsTranslate("Audio::Internal::AudioExportDialog", "Output File")
     ExportRow {
@@ -91,6 +92,7 @@ ExportCard {
                 }
                 Tool {
                     objectName: "audioExportTemplateHelpButton"; glyph: "question_circle_16_regular"
+                    hintFormat: Text.RichText
                     hint: qsTranslate("Audio::Internal::AudioExportDialog", "<p>Template tags in the file name are replaced with the corresponding text:</p><ul><li><b>${projectName}</b>: the base name of the project file</li><li><b>${sampleRate}</b>: the sample rate of the export configuration</li><li><b>${today}</b>: today's date in \"yyyyMMdd\" format</li><li><b>${$}</b>: a single \"$\" character</li></ul><p>When the mixing option is not \"mixed\", the following tags are available as well:</p><ul><li><b>${trackName}</b>: the name of the track</li><li><b>${trackIndex}</b>: the index of the track (starting from 1)</li></ul><p>The file extension follows the format and the track tags are appended automatically unless the name already contains them.</p>")
                 }
             }

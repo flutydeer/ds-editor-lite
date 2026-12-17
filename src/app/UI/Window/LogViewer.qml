@@ -378,15 +378,16 @@ ScreenRoot {
         enabled: !search.activeFocus && viewer.selection.hasSelection
         onActivated: viewer.controller.copySelection(false)
     }
-    Basic.Menu {
+    ThemedMenu {
         id: copyMenu
         objectName: "logContextMenu"
-        popupType: Basic.Popup.Item
-        MenuEntry {
+        QuickMenuChoice {
+            menuFont: copyMenu.font
             text: qsTranslate("LogWindow", "Copy")
             onTriggered: viewer.controller.copySelection(false)
         }
-        MenuEntry {
+        QuickMenuChoice {
+            menuFont: copyMenu.font
             objectName: "copyLogMessages"
             text: qsTranslate("LogWindow", "Copy Message Only")
             onTriggered: viewer.controller.copySelection(true)

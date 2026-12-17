@@ -1,7 +1,9 @@
-#include "PresetPrompt.h"
+#include "DialogPrompt.h"
+#include "UI/Utils/EditorQmlEngine.h"
 #include <lite/GUI/Utils/WindowDialogs.h>
 #include <lite/Support/ObjectContext.h>
 #include <QTimer>
+#include <QGuiApplication>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickView>
@@ -9,23 +11,24 @@
 #include <QVariantMap>
 #include <memory>
 
-namespace PresetPrompt {
-    QQuickWindow *open(QQuickView &owner, Kind kind, const QString &message,
+namespace DialogPrompt {
+    QQuickWindow *open(QQuickWindow &owner, Kind kind, const QString &message,
                        const QString &initialText,
                        std::function<void(std::optional<QString>)> finished,
                        const QString &controlPrefix) {
-        auto &engine = *owner.engine();
-        QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/ui/PresetPrompt.qml")));
+        auto *view = qobject_cast<QQuickView *>(&owner);
+        auto *engine = view ? view->engine() : &sharedEditorQmlEngine();
+        QQmlComponent component(engine, QUrl(QStringLiteral("qrc:/ui/DialogPrompt.qml")));
         auto *session = new PromptSession(&owner);
         QVariantMap properties{{"session", QVariant::fromValue(session)},
-                               {"naming", kind == Kind::Name},
+                               {"asksForText", kind == Kind::TextInput},
                                {"message", message}, {"initialText", initialText}};
         if (!controlPrefix.isEmpty())
             properties.insert(QStringLiteral("controlPrefix"), controlPrefix);
         auto *window =
             qobject_cast<QQuickWindow *>(component.createWithInitialProperties(properties));
         if (!window)
-            qFatal("Cannot construct preset prompt: %s", qPrintable(component.errorString()));
+            qFatal("Cannot construct dialog prompt: %s", qPrintable(component.errorString()));
         window->QObject::setParent(&owner);
         session->setParent(window);
         window->setTransientParent(&owner);
@@ -46,8 +49,12 @@ namespace PresetPrompt {
             QTimer::singleShot(0, &owner, [&owner, context, answer, busy = std::move(busy),
                                             finish = std::move(finished)] {
                 const SingletonRegistry::Scope scope(context);
-                if (owner.isVisible())
-                    finish(answer);
+                if (!owner.isVisible())
+                    return;
+                const auto *focus = QGuiApplication::focusWindow();
+                if (!focus || !focus->isVisible())
+                    owner.requestActivate();
+                finish(answer);
             });
         };
         QObject::connect(window, &QWindow::visibleChanged, &owner, std::move(closed));

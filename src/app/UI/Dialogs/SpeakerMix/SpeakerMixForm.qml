@@ -12,6 +12,13 @@ FocusScope {
     required property QtObject editor
     required property var sources
     readonly property font controlFont: ControlStyle.controlFont
+    FontMetrics { id: metrics; font: form.controlFont }
+    readonly property int speakerNameWidth: {
+        let widest = 0
+        for (const speaker of sources.speakers)
+            widest = Math.max(widest, metrics.advanceWidth(speaker.name))
+        return Math.ceil(widest)
+    }
     required property Item mixBar
     Component.onCompleted: {
         mixBar.parent = barSlot
@@ -64,21 +71,18 @@ FocusScope {
             id: more
             objectName: "mixMore"
             text: qsTranslate("SpeakerMixDialog", "More...")
-            onClicked: menu.popup(more, 0, more.height)
-            Basic.Menu {
+            onClicked: menu.openBelow(more)
+            Ui.ThemedMenu {
                 id: menu
                 objectName: "mixMenu"
-                popupType: Basic.Popup.Item
-                palette.window: Theme.surfacePopup
-                palette.windowText: Theme.textPrimary
-                palette.highlight: Theme.selectionFill
-                font: form.controlFont
-                Ui.MenuEntry {
+                Ui.QuickMenuChoice {
+                    menuFont: menu.font
                     objectName: "mixInitialize"
                     text: qsTranslate("SpeakerMixDialog", "Initialize")
                     onTriggered: Qt.callLater(() => form.editor.promptInitializePreset())
                 }
-                Ui.MenuEntry {
+                Ui.QuickMenuChoice {
+                    menuFont: menu.font
                     objectName: "mixDelete"
                     text: qsTranslate("SpeakerMixDialog", "Delete")
                     enabled: form.editor.presetIndex > 0

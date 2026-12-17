@@ -88,7 +88,10 @@ ThemedTextField {
             remainder += horizontalWheel ? event.angleDelta.x : event.angleDelta.y
             const steps = Math.trunc(remainder / 120)
             remainder -= steps * 120
-            if (steps) field.step(event.modifiers & Qt.ControlModifier ? 10 * steps : steps)
+            if (steps) {
+                field.forceActiveFocus(Qt.MouseFocusReason)
+                field.step(event.modifiers & Qt.ControlModifier ? 10 * steps : steps)
+            }
             event.accepted = true
         }
     }

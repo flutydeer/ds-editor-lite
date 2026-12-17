@@ -1,7 +1,7 @@
 #include "SpeakerMixDialog.h"
 #include "SpeakerMixBar.h"
 #include "SpeakerMixList.h"
-#include "UI/Dialogs/Base/PresetPrompt.h"
+#include "UI/Dialogs/Base/DialogPrompt.h"
 #include "Model/SpeakerMixPreset/SpeakerMixPresetStore.h"
 #include <lite/GUI/Controls/Toast.h>
 
@@ -181,16 +181,15 @@ void SpeakerMixDialog::openPresetPrompt(const QString &message, bool naming,
                                         std::function<void(const QString &)> confirmed) {
     if (m_prompt)
         return;
-    const auto promptKind = naming ? PresetPrompt::Kind::Name : PresetPrompt::Kind::Confirmation;
+    const auto promptKind = naming ? DialogPrompt::Kind::TextInput : DialogPrompt::Kind::Confirmation;
     const auto initialText = naming && presetIndex() > 0 ? m_presetNames.at(presetIndex()) : QString{};
     updatePromptCommands(false);
-    m_prompt = PresetPrompt::open(*this, promptKind, message, initialText,
+    m_prompt = DialogPrompt::open(*this, promptKind, message, initialText,
         [this, naming, confirmed = std::move(confirmed)](const std::optional<QString> &answer) {
             m_prompt.clear();
             updatePromptCommands(true);
             if (answer)
                 confirmed(*answer);
-            requestActivate();
             emit promptFinished(naming);
         }, QStringLiteral("mix"));
 }

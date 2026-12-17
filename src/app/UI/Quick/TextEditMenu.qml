@@ -16,14 +16,7 @@ ThemedMenu {
     readonly property bool canStep: editable && step !== null
     objectName: editor.objectName + "EditMenu"
     popupType: Qt.platform.pluginName === "wayland" ? Basic.Popup.Item : Basic.Popup.Window
-    font: editor.font
     onAboutToShow: commandSelected = false
-    implicitWidth: {
-        let widest = 114
-        for (let index = 0; index < count; ++index)
-            widest = Math.max(widest, itemAt(index).implicitWidth)
-        return widest + leftPadding + rightPadding
-    }
     component Entry: QuickMenuChoice {
         id: entry
         required property string label

@@ -742,22 +742,12 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
         TestSupport::chooseSetting(panel, theme, TestSupport::settingIndex(theme, rejectedTheme));
         if (QTest::currentTestFailed())
             return;
-        auto *errorPrompt =
-            TestSupport::currentSettingsContent(panel)
-                ->findChild<QObject *>(QStringLiteral("settingsErrorDialog"));
-        QVERIFY(errorPrompt);
-        QVERIFY(errorPrompt->property("visible").toBool());
-        QVERIFY(!errorPrompt->property("title").toString().isEmpty());
-        auto *errorLabel = errorPrompt->property("contentItem").value<QQuickItem *>();
-        QVERIFY(errorLabel && !errorLabel->property("text").toString().isEmpty());
-        auto *errorFooter = errorPrompt->property("footer").value<QQuickItem *>();
-        QVERIFY(errorFooter && errorFooter->isVisible());
-        auto *footerBackground = errorFooter->property("background").value<QQuickItem *>();
-        QVERIFY(footerBackground);
-        QCOMPARE(footerBackground->property("color").value<QColor>().rgba(),
-                 ThemeManager::instance()->semanticColor(QStringLiteral("surface.popup")).rgba());
-        QTest::keyClick(&panel, Qt::Key_Escape);
-        QTRY_VERIFY(!errorPrompt->property("visible").toBool());
+        QPointer<MessageDialog> errorPrompt;
+        QTRY_VERIFY((errorPrompt = TestSupport::visibleDialogForWindow<MessageDialog>(panel)));
+        QVERIFY(!errorPrompt->title().isEmpty() && !errorPrompt->message().isEmpty());
+        QCOMPARE(errorPrompt->color(), panel.color());
+        QTest::keyClick(errorPrompt, Qt::Key_Escape);
+        QTRY_VERIFY(!errorPrompt || !errorPrompt->isVisible());
         const auto afterFailure = runtime.settings().getSettings();
         QVERIFY(afterFailure);
         QCOMPARE(afterFailure.get().appearance, original);

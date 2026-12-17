@@ -3,6 +3,7 @@
 #include "../TestSupport/FileWriteBlocker.h"
 #include "../TestSupport/FixtureAudioDriver.h"
 #include "../TestSupport/QuickItems.h"
+#include "../TestSupport/WindowDialogs.h"
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
@@ -15,6 +16,7 @@
 #include "Modules/Audio/utils/MidiPortList.h"
 #include "Modules/Audio/utils/SettingPagesSynthHelper.h"
 #include "UI/Dialogs/Options/AppOptionsDialog.h"
+#include "UI/Dialogs/Base/MessageDialog.h"
 #include "UI/Dialogs/Options/Pages/AudioPage.h"
 #include "UI/Dialogs/Options/Pages/MidiPage.h"
 #include "UI/Controls/EnvelopeCurveView.h"
@@ -111,15 +113,11 @@ namespace {
         QVERIFY(QMetaObject::invokeMethod(choice, "textAt", Q_RETURN_ARG(QString, name), Q_ARG(int, index)));
         QVERIFY(!name.isEmpty());
         TestSupport::chooseSetting(panel, choice, index);
-        auto *active = TestSupport::currentSettingsContent(panel);
-        QVERIFY(active);
-        auto *warning = active->findChild<QObject *>(QStringLiteral("settingsErrorDialog"));
-        QVERIFY(warning);
-        QTRY_VERIFY(warning->property("visible").toBool());
-        auto *label = warning->property("contentItem").value<QQuickItem *>();
-        QVERIFY(label && label->property("text").toString().contains(name));
-        QTest::keyClick(&panel, Qt::Key_Escape);
-        QTRY_VERIFY(!warning->property("visible").toBool());
+        QPointer<MessageDialog> warning;
+        QTRY_VERIFY((warning = TestSupport::visibleDialogForWindow<MessageDialog>(panel)));
+        QVERIFY(warning->message().contains(name));
+        QTest::keyClick(warning, Qt::Key_Escape);
+        QTRY_VERIFY(!warning || !warning->isVisible());
     }
 
     /// A MIDI system whose port enumeration the test drives.

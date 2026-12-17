@@ -53,27 +53,22 @@ FocusScope {
         clip: true
         Basic.ScrollBar.horizontal.policy: Basic.ScrollBar.AlwaysOff
 
-        Basic.TextArea {
+        ThemedTextArea {
             id: description
+            scrollView: scroll
             focus: true
             objectName: "aboutDescription"
             width: scroll.availableWidth
             padding: 0
             leftPadding: 0
-            background: null
             text: form.html
             font: form.controlFont
-            color: Theme.textPrimary
-            selectionColor: Theme.selectionTextFill
-            selectedTextColor: Theme.selectionText
             textFormat: TextEdit.RichText
             wrapMode: TextEdit.WordWrap
             readOnly: true
-            selectByMouse: true
-            TextEditContext {
-                id: editContext
-                editor: description
-                onFocusLost: description.clearKeyboardLink()
+            Connections {
+                target: description.editContext
+                function onFocusLost() { description.clearKeyboardLink() }
             }
             activeFocusOnTab: true
             onLinkActivated: link => Qt.openUrlExternally(link)

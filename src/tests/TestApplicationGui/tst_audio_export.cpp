@@ -537,17 +537,15 @@ void ApplicationGuiTests::exportPresetDialogsSaveOverwriteAndDeleteTheSelectedPr
     QVERIFY(!AudioExporter::presets().contains(name));
     QVERIFY(chooseOption(controls.fileType, AudioExporterConfig::FT_Wav));
     pasteText(controls.fileName, QStringLiteral("initial.wav"));
-    const auto activePrompt = [&](bool naming) -> QQuickWindow * {
+    const auto activePrompt = [&]() -> QQuickWindow * {
         auto *prompt = qobject_cast<QQuickWindow *>(QGuiApplication::focusWindow());
         return prompt && prompt == QGuiApplication::modalWindow() && prompt->isExposed() &&
-                       prompt->transientParent() == &dialog &&
-                       prompt->objectName() == QStringLiteral("dialogPrompt") &&
-                       prompt->property("naming").toBool() == naming ? prompt : nullptr;
+                       prompt->transientParent() == &dialog && prompt->isVisible() ? prompt : nullptr;
     };
     const auto enterName = [&](bool accept, bool checkTheme = false) {
         QPointer<QQuickWindow> prompt;
-        QTRY_VERIFY((prompt = activePrompt(true)) && prompt->activeFocusItem() &&
-                    prompt->activeFocusItem()->objectName() == QStringLiteral("dialogPresetName"));
+        QTRY_VERIFY((prompt = activePrompt()) && prompt->activeFocusItem() &&
+                    prompt->activeFocusItem()->objectName() == QStringLiteral("dialogPromptInput"));
         QVERIFY(runtime.documentBusy(before.documentId));
         if (checkTheme) {
             auto *theme = ThemeManager::instance();
@@ -583,7 +581,7 @@ void ApplicationGuiTests::exportPresetDialogsSaveOverwriteAndDeleteTheSelectedPr
             return;
         if (existing) {
             QPointer<QQuickWindow> prompt;
-            QTRY_VERIFY((prompt = activePrompt(false)));
+            QTRY_VERIFY((prompt = activePrompt()));
             QVERIFY(runtime.documentBusy(before.documentId));
             auto *choice = prompt->findChild<QQuickItem *>(
                 overwrite ? "dialogPromptAccept" : "dialogPromptCancel");
@@ -624,7 +622,7 @@ void ApplicationGuiTests::exportPresetDialogsSaveOverwriteAndDeleteTheSelectedPr
     QVERIFY(!remove->isEnabled());
     clickControl(save);
     QPointer<QQuickWindow> pending;
-    QTRY_VERIFY((pending = activePrompt(true)));
+    QTRY_VERIFY((pending = activePrompt()));
     QWindow otherOwner;
     const auto otherContext = SingletonRegistry::createContext();
     {

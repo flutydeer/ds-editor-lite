@@ -98,7 +98,7 @@ Controls.ChoiceControl {
         id: entry
         selector: choice
         implicitHeight: rowLabel.implicitHeight + 8
-        leftPadding: 7
+        leftPadding: choice.optionMetrics.labelInset
         topPadding: 0
         bottomPadding: 0
         Accessible.name: text

@@ -139,47 +139,8 @@ FocusScope {
             onAccepted: { root.editor.commitEdit(text); edit.close() }
         }
     }
-    Basic.Dialog {
-        id: syllable
-        objectName: "lyricSyllableDialog"
-        parent: root
-        x: Math.max(0, (root.width - width) / 2)
-        y: Math.max(0, (root.height - height) / 2)
-        width: Math.min(root.width, Math.max(240, prompt.implicitWidth + 36))
-        modal: true; focus: true
-        closePolicy: Basic.Popup.CloseOnEscape
-        standardButtons: Basic.Dialog.Ok | Basic.Dialog.Cancel
-        palette.window: Theme.surfacePopup
-        palette.windowText: Theme.textPrimary
-        palette.buttonText: Theme.controlForegroundDefault
-        palette.button: Theme.controlFillDefault
-        contentItem: Column {
-            spacing: 8
-            Text {
-                id: prompt
-                font: root.controlFont
-                color: Theme.textPrimary
-            }
-            Ui.ThemedTextField {
-                id: syllableText
-                objectName: "lyricSyllableText"
-                width: parent.width
-                font: root.controlFont
-                onAccepted: syllable.accept()
-            }
-        }
-        onAccepted: root.editor.commitEdit(syllableText.text)
-        onRejected: root.editor.cancelEdit()
-        onClosed: gridViewport.forceActiveFocus(Qt.PopupFocusReason)
-    }
     Connections {
         target: root.editor
-        function onSyllableRequested(title, label) {
-            syllable.title = title
-            prompt.text = label
-            syllableText.clear()
-            Qt.callLater(function() { syllable.open(); syllableText.forceActiveFocus(Qt.PopupFocusReason) })
-        }
         function onEditRequested(bounds, text) {
             field.text = text
             edit.x = Math.max(0, Math.min(bounds.x, gridViewport.width - edit.width))

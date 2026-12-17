@@ -3,11 +3,13 @@ import QtQuick
 import QtQuick.Controls.Basic as Basic
 import QtQml.Models
 import DsEditor.Theme
+import DsEditor.Controls
 
 Basic.ComboBox {
     id: choice
     property int excludedIndex: -1
     property string enabledRole
+    readonly property var optionMetrics: PopupWindowStyle.choiceMetrics(font)
     readonly property int displayedIndex: navigation.displayedIndex
     readonly property color fill: !enabled ? Theme.controlFillDisabled
                                   : hovered ? Theme.controlFillHover : Theme.controlFillDefault

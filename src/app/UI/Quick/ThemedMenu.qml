@@ -8,7 +8,14 @@ Basic.Menu {
     id: menu
     property var openingPosition: null
     popupType: Basic.Popup.Window
+    font: ControlStyle.controlFont
     padding: 6
+    implicitWidth: {
+        let widest = 0
+        for (let i = 0; i < count; ++i)
+            widest = Math.max(widest, itemAt(i)?.implicitWidth ?? 0)
+        return Math.ceil(widest) + leftPadding + rightPadding
+    }
     background: PopupSurface {
         popup: menu
         initialPosition: menu.openingPosition

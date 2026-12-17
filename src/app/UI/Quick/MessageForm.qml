@@ -1,7 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import DsEditor.Theme
-import QtQuick.Controls.Basic as Basic
 
 Item {
     id: form
@@ -91,25 +90,19 @@ Item {
             height: 100
             active: form.dialog.detailedText.length > 0 && form.dialog.detailsExpanded
             sourceComponent: FormScrollView {
+                id: scroll
                 background: ControlSurface {
                     fill: Theme.surfaceInput
                     stroke: Theme.controlBorderDefault
                 }
-                Basic.TextArea {
-                    id: textArea
+                ThemedTextArea {
+                    scrollView: scroll
                     objectName: "messageDetails"
                     font: form.controlFont
                     text: form.dialog.detailedText
-                    textFormat: TextEdit.PlainText
                     color: Theme.controlForegroundDefault
-                    selectionColor: Theme.selectionTextFill
-                    selectedTextColor: Theme.selectionText
-                    wrapMode: TextEdit.Wrap
                     readOnly: true
-                    selectByMouse: true
-                    TextEditContext { editor: textArea }
                     padding: 8
-                    background: null
                 }
             }
         }

@@ -5,10 +5,9 @@
 #include <functional>
 #include <optional>
 
-class QQuickView;
 class QQuickWindow;
 
-namespace PresetPrompt {
+namespace DialogPrompt {
     class PromptSession final : public QObject {
         Q_OBJECT
     public:
@@ -20,8 +19,8 @@ namespace PresetPrompt {
         void openRequested();
     };
 
-    enum class Kind { Name, Confirmation };
-    QQuickWindow *open(QQuickView &owner, Kind kind, const QString &message,
+    enum class Kind { TextInput, Confirmation };
+    QQuickWindow *open(QQuickWindow &owner, Kind kind, const QString &message,
                        const QString &initialText,
                        std::function<void(std::optional<QString>)> finished,
                        const QString &controlPrefix = {});

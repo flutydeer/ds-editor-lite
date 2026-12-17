@@ -277,7 +277,6 @@ FocusScope {
         property bool selectFirst: false
         closePolicy: Basic.Popup.CloseOnEscape | Basic.Popup.CloseOnPressOutside
         focus: true
-        width: Math.max(reveal.implicitWidth, remove.implicitWidth) + leftPadding + rightPadding
         contentItem: ListView {
             id: entries
             implicitHeight: contentHeight

@@ -17,6 +17,8 @@ namespace SpeakerMixInput {
         const auto matches = [&name](const QQuickItem *item) { return item->objectName() == name; };
         if (auto *control = TestSupport::findQuickItem(dialog.contentItem(), matches))
             return control;
+        if (auto *control = dialog.findChild<QQuickItem *>(name); control && control->window())
+            return control;
         auto *window = prompt(dialog);
         return window && window->isVisible()
             ? TestSupport::findQuickItem(window->contentItem(), matches) : nullptr;

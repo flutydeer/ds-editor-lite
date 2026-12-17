@@ -910,7 +910,7 @@ void ApplicationGuiTests::speakerMixPresetsFollowSaveSelectAndDeleteInputs() {
         QPointer<QQuickWindow> window;
         QTRY_VERIFY((window = SpeakerMixInput::prompt(dialog)) && window->isActive() &&
                     window->activeFocusItem() &&
-                    window->activeFocusItem()->objectName() == QStringLiteral("mixPresetName"));
+                    window->activeFocusItem()->objectName() == QStringLiteral("mixPromptInput"));
         QCOMPARE(window->transientParent(), &dialog);
         QVERIFY(!dialog.okEnabled() && !dialog.cancelEnabled());
         for (const auto letter : QByteArrayLiteral("Saved GUI mix"))

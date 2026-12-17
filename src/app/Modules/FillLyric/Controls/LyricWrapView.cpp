@@ -1,6 +1,7 @@
 #include "LyricWrapView.h"
 #include "Modules/FillLyric/Utils/QssParser.h"
 #include "UI/Utils/EditorQmlEngine.h"
+#include "UI/Dialogs/Base/DialogPrompt.h"
 #include "UI/Quick/PixelAlignment.h"
 #include "UI/Utils/QuickIconProvider.h"
 #include <lite/GUI/Theme/ThemeManager.h>
@@ -9,6 +10,7 @@
 #include <QGuiApplication>
 #include <QRegularExpression>
 #include <QQmlEngine>
+#include <QQuickWindow>
 #include <QPainter>
 #include <QWheelEvent>
 
@@ -491,17 +493,13 @@ namespace FillLyric {
         if (!cell || !cell->lyricRect().contains(point))
             return;
         m_editCell = cell;
-        m_editingSyllable = false;
         emit editRequested(cell->lyricRect().translated(0, -m_scrollOffset), cell->lyric());
     }
 
     void LyricWrapView::commitEdit(const QString &text) {
         if (!m_editCell)
             return;
-        if (!m_editingSyllable)
-            m_editCell->row()->editLyric(m_editCell, text);
-        else if (!text.isEmpty())
-            m_editCell->row()->changeSyllable(m_editCell, text);
+        m_editCell->row()->editLyric(m_editCell, text);
         cancelEdit();
     }
 
@@ -559,10 +557,17 @@ namespace FillLyric {
                     action(candidate, cell,
                            [cell, candidate] { cell->row()->changeSyllable(cell, candidate); });
             action(cellText("Custom Syllables"), cell, [this, cell] {
-                m_editCell = cell;
-                m_editingSyllable = true;
-                emit syllableRequested(cellText("Custom Syllables"),
-                                       cellText("Please input syllables"));
+                if (!window())
+                    return;
+                auto *prompt = DialogPrompt::open(
+                    *window(), DialogPrompt::Kind::TextInput, cellText("Please input syllables"), {},
+                    [cell = QPointer(cell), viewport = QPointer(m_viewport)](const auto &answer) {
+                        if (cell && answer && !answer->isEmpty())
+                            cell->row()->changeSyllable(cell, *answer);
+                        if (viewport)
+                            viewport->forceActiveFocus(Qt::PopupFocusReason);
+                    }, QStringLiteral("lyricSyllable"));
+                prompt->setTitle(cellText("Custom Syllables"));
             });
             if (cell->lyricRect().contains(point)) {
                 separator();

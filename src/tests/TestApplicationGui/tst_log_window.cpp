@@ -300,9 +300,11 @@ void ApplicationGuiTests::logWindowFiltersLiveMessagesAndCopiesDisplayedOrder() 
     auto *messagesOnly = view->findChild<QQuickItem *>("copyLogMessages");
     QVERIFY(menu && messagesOnly);
     QTRY_VERIFY(menu->property("visible").toBool() && messagesOnly->isVisible());
-    QTest::mouseClick(&window, Qt::LeftButton, {}, center(*messagesOnly));
+    TestSupport::clickPopupControl(messagesOnly);
     QCOMPARE(QApplication::clipboard()->text(), error.text + QLatin1Char('\n') + recovered.text);
+    window.requestActivate();
     table->forceActiveFocus(Qt::TabFocusReason);
+    QTRY_VERIFY(table->hasActiveFocus());
     QTest::keyClick(&window, Qt::Key_Home);
     QCOMPARE(selection->selectedRows().size(), 1);
     QTest::keyClick(&window, Qt::Key_Down, Qt::ShiftModifier);

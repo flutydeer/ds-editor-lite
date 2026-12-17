@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import DsEditor.Controls
 import DsEditor.Theme
-import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import "qrc:/ui" as Ui
 
@@ -66,23 +65,17 @@ FocusScope {
             id: scroll
             anchors.fill: parent
             anchors.margins: 3
-            Basic.TextArea {
+            Ui.ThemedTextArea {
                 id: input
+                scrollView: scroll
                 objectName: "lyricInput"
                 Accessible.name: qsTranslate("LyricInputItem", "Please input lyric here.")
                 placeholderText: qsTranslate("LyricInputItem", "Please input lyric here.")
                 placeholderTextColor: Theme.textSecondary
                 font.family: form.controlFont.family
                 font.pointSize: form.editor.fontSize
-                color: Theme.textPrimary
-                selectionColor: Theme.selectionTextFill; selectedTextColor: Theme.selectionText
-                background: null
                 padding: 4
                 leftPadding: padding
-                wrapMode: TextEdit.Wrap
-                textFormat: TextEdit.PlainText
-                selectByMouse: true
-                Ui.TextEditContext { editor: input }
                 text: form.editor.lyricText
                 onTextChanged: if (form.editor.lyricText !== text) form.editor.lyricText = text
                 WheelHandler {
