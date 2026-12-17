@@ -75,10 +75,13 @@
 | 歌手语言的 `g2p_id` | 保留兼容字段，但始终为空。客户端以歌手身份、`language_id` 和 `g2p_ready` 判断语言路由，不再从 G2P ID 推断可用性。 |
 | 语言错误定位 | 语言选择错误使用 `language_id`，嵌套参数按实际字段路径定位。客户端应读取返回的错误字段，不再匹配旧的 `language` 名称。 |
 
-`packages.refresh` 区分刷新过程失败与单个包加载失败。过程失败的任务终态为 `failed`。
+`packages.refresh` 区分刷新过程失败与单个包加载失败。过程失败的任务终态为 `failed`，全部包都打不开同样算过程失败。
 扫描完成的任务为 `succeeded`，单包失败列在 `application_result.failures`，可同时存在成功加载的包。
 这一区分在迁移前已经存在。客户端等待 `succeeded`、`failed` 或 `canceled` 任一终态，再检查结果中的
-`failures`，不能以“是否存在坏包”预测任务终态。`packages.list` 也提供当前目录的失败列表。
+`failures`，不能以“是否存在坏包”预测任务终态。
+
+已安装但当前构建不支持其契约的分析器包，以 `failures` 条目出现，原因文本写明缺少哪个契约接口。
+这类包保持已安装并继续列出，只是对应的分析器不进入可选项。
 
 ## 插件与 ONNX Runtime 部署
 

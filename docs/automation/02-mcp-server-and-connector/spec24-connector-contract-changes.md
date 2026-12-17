@@ -25,11 +25,9 @@
 
 ## `packages.refresh` 的终态
 
-旧契约：任务失败以 `failed` 终态表示。
+单包失败仍以 `succeeded` 终态结束，失败项走 `application_result.failures`，同一结果里可以同时存在成功加载的包。扫描整体失败才以 `failed` 终态结束，例如全部包都打不开、扫描中途异常、包元数据服务未就绪。
 
-新契约：**失败也返回 `succeeded`**，具体失败项走 `application_result.failures`。
-
-影响：**按旧语义轮询 `failed` 终态的客户端会一直等到超时**。这是本次变更中最容易造成实际故障的一条。
+影响：**以「结果里有没有坏包」预测任务终态的客户端会误判**。客户端等 `succeeded`、`failed` 或 `canceled` 任一终态，再读结果里的 `failures`。这条终态划分在 spec 2.4 迁移前就已存在。
 
 ## 错误字段路径
 
@@ -53,5 +51,5 @@
 ## 核对依据
 
 - 字段命中统计：对 `src` 全目录 *.cpp/*.h 计数（`gameDirectory` 0、`pitchModelPath` 0、`noteAnalyzer` 26、`pitchAnalyzer` 28、`g2p_id` 3、`language_id` 47）。
-- `public-tool-matrix.md` 当前仅有 `packages.refresh` 的两条描述，上述变更均未记录。
+- `public-tool-matrix.md` 已补记 `packages.refresh` 的终态口径，设置字段改名、`models[]`、`g2p_id` 与错误字段路径这四项仍无对应描述。
 - 基线：`ds-editor-lite` 分支 `synthrt/spec2.4-uptake`，提交 `76d64402d`。

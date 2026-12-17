@@ -110,7 +110,8 @@ GAME/RMVPE 实际模型、主观听感和硬件组合不在本期扩展范围。
 | TestConnector | Connector 连接、重连、stdio 分帧、背压、超时与结果不明确 | protocol/process。真实 Connector |
 | TestBootstrap | 启动参数、Host 模式、单实例身份与传输 | protocol/process。当前平台 |
 | TestProcessIntegration | 真实 Editor/Connector 启动、跨 Host、编辑/文件闭环、音频导入属性及幂等、退出/重启和信号，退出响应后进程已结束或尚在结束时均验证正常退出 | process。通用/offscreen/平台 |
-| TestModelResources | 内置或显式声库的 CPU 推理、语言和声线接线、缓存/失效与 WAV 导出。隔离副本验证模型加载失败，以及各推理阶段实际执行失败后切换声库恢复。插件部署失败时保留编辑能力，恢复目录后重启并重新扫描。内置包的 DirectML/CUDA 实际推理及声码器执行 | workflow、默认内置资源、GPU 行按构建与设备条件执行 |
+| TestModelResources | 内置或显式声库的 CPU 推理、语言和声线接线、缓存/失效与 WAV 导出。隔离副本验证模型加载失败，以及各推理阶段实际执行失败后切换声库恢复。插件部署失败时保留编辑能力，恢复目录后重启并重新扫描。语言包闭包按搜索路径顺序与 [compatVersion, version] 区间解析并共存，同身份重复安装被拒（tst_language_package_compat）。刷新区分坏包扫描失败与空目录或空安装，失败不伪装成空成功，坏包按路径与原因逐条列出（tst_refresh_failure_reporting）。内置包的 DirectML/CUDA 实际推理及声码器执行 | workflow、默认内置资源、GPU 行按构建与设备条件执行。缺部署好的 DsEditorLite 时跳过 |
+| TestUnsupportedContractReporting | 当前构建无法承载的分析器契约以原因报告，包保持已安装，该贡献不出现在分析器列表 | workflow。缺部署好的 DsEditorLite 时跳过 |
 | TestGuiComponents | 主题颜色/图标与系统主题通知、二级菜单、组件动画、SeekBar/Fader/Pan 的输入与提交。触控占用与滚动、重建行的重排手柄、目录内联编辑及指针提示框位置 | gui。offscreen |
 | TestNativeDesktop | 原生分隔布局、窗口动画设置、Null RHI 钢琴窗/轨道输入与帧提交、条件音频及 MIDI 回环 | gui/workflow。原生桌面。设备条件按例报告 |
 | TestEditorInteraction | 控制器、视口、边缘滚动、钢琴窗/轨道输入、滚动条、快捷键及轨道/歌词规则拖放。触控和笔的意图状态机、工具路由及触控音符手柄命中 | gui/domain。通用/minimal |
