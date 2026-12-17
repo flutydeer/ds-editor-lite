@@ -5,7 +5,8 @@
 身份资料、训练权重或语料。
 
 - 歌手：`fixture`。声线：`clear`、`soft`，具有不同的四维 embedding。
-- 语言：`cmn`、`eng`。默认歌词：`la`。
+- 语言：`cmn`、`eng`。夹具未声明语言级 `defaultLyric`，新音符默认歌词由内置设置解析
+  （`cmn` 为 `啦`、`eng` 为 `la`）。
 - spec 2.4 的 Wolf pipe-chain 字典将中文 `la` 或 `啦` 转为 `la`，英语 `la` 转为 `l aa`。未命中词交给随程序部署的 wolf 语言包。中文默认
   用例使用 `啦` 验证 UTF-8 输入。S2P 分别通过
   字典和直接音素路径得到 `l a`、`l aa`，使用包内的小型起音规则和音素表。

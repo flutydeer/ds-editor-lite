@@ -50,6 +50,6 @@
 
 ## 核对依据
 
-- 字段命中统计：对 `src` 全目录 *.cpp/*.h 计数（`gameDirectory` 0、`pitchModelPath` 0、`noteAnalyzer` 26、`pitchAnalyzer` 28、`g2p_id` 3、`language_id` 47）。
+- 字段命中统计：对 `src` 全目录 *.cpp/*.h 计数（`gameDirectory` 0、`pitchModelPath` 0、`noteAnalyzer` 26、`pitchAnalyzer` 28、`g2p_id` 3、`language_id` 31）。
 - `public-tool-matrix.md` 已补记 `packages.refresh` 的终态口径，设置字段改名、`models[]`、`g2p_id` 与错误字段路径这四项仍无对应描述。
 - 基线：`ds-editor-lite` 分支 `synthrt/spec2.4-uptake`，提交 `76d64402d`。

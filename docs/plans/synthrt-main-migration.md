@@ -64,30 +64,30 @@ CI 使用 [voicebank-fixture.zip](../../src/tests/resources/voicebank-fixture.zi
 真实提取模型通过 `LITE_OTTER_FIXTURES` 配置。未提供外部资源时仅跳过对应可选用例。
 具体步骤见 [验证指南](../synthrt/developer-repro.md)。
 
-本地验收环境为 Visual Studio 2026 x64 加 Qt 6.12.0（`msvc2022_64`）。
-Debug preset 下 `ctest` 的 25 个测试目标中 24 个通过，唯一失败是
-`TestApplicationGui::voiceMenusApplyPresetsToTheChosenTarget` 的两条数据行，
-卡在测试夹具的菜单交互时序，与 synthrt 契约无关。
+本地验收环境为 Visual Studio 2026 x64 加 Qt 6.12.1（`msvc2022_64`）。
+Debug preset 下 `ctest` 的 26 个测试项全部通过。
 
 ## 5. 当前边界
 
 - 声库加载成功只证明声明和依赖可用，模型是否可执行仍需推理验证。
-- 声库的 `defaultLyric` 声明已读取为元数据。实际默认歌词仍按用户设置、内置语言默认值、
-  `la` 的顺序选择，尚未消费声库声明。
+- 声库的 `defaultLyric` 声明已读取为语言元数据，并通过 `SingerInfo::defaultLyricForLanguage`
+  暴露。新音符的默认歌词仍按用户设置、内置语言默认值、`la` 的顺序选择，尚未把声库声明
+  接入新音符默认值。
 - SP、AP 与声库声明的保留音素参与宿主处理。宿主没有为“额外注入保留标记”提供用户设置。
 - CoreML 名称可被识别，但当前编辑器构建不提供对应运行时或设置入口。
 - 声库的 `languages`、`defaultLanguage` 与 `reservedPhonemes` 已按新契约从声明根部搬到
   歌手的 `exports`，测试夹具与 doctored 包都同步到该位置。仍写在根部的包会在加载期被拒。
-- “语言 role 指向非 linguist 模块时整包必须被拒”这条用例已从测试中移除：该路径会让
+- “语言 role 指向非 linguist 模块时整包必须被拒”这条用例已从 lite 测试中移除：该路径会让
   synthrt 的回滚在关闭未激活（`Prepared`）的导入绑定时触发
-  `assert(m_state == State::Active)`，Debug 构型下整个测试进程中止。
-  上游修好后应恢复该用例。
+  `assert(m_state == State::Active)`，Debug 构型下整个测试进程中止。synthrt 侧已在
+  `fix/abort-binding-state` 分支修复卸载编排，只关闭已激活的绑定。该修复尚未进入 lite
+  端口固定的远端 `main`，待上游合并并更新端口后恢复该用例。
 
 ## 6. 与主线合并后的状态
 
-分支已变基到最新 `origin/main`。主线仍停留在旧 dsinfer 架构，因此 25 个冲突文件按两条规则
-合并：同一职责被两侧各自重写的取迁移侧（`SynthrtEngine`、`PackageManager`），两侧各自新增的
-取并集。
+当前分支已合并最新 `origin/main`（合并提交 `f73d529f9`，基线 `f25241957`）。主线仍停留在旧
+dsinfer 架构，合并冲突按两条规则处理：同一职责被两侧各自重写的取迁移侧（`SynthrtEngine`、
+`PackageManager`），两侧各自新增的取并集。
 
 合并后补齐的贯通点：
 
@@ -95,11 +95,13 @@ Debug preset 下 `ctest` 的 25 个测试目标中 24 个通过，唯一失败�
   语言选择框与歌词语言上下文才拿得到可转换语言。
 - `src/app/Automation/Public/PublicAutomationRegistry.cpp` 的 `voices.describe` 让
   `g2p_ready` 以已存投影为准，只在没有投影时才查引擎路由。
-- `src/app/Modules/FillLyric/configs/tagger/cmn.json` 增加拼音音节正则，拉丁输入在 cmn
-  可路由时按拼音解析，而不是被 eng 的拉丁规则先命中。
+- `src/app/Modules/FillLyric/configs/tagger/cmn.json` 的拼音规则改为由 wolf-lang-cmn 路由
+  音节表派生的闭集，拉丁输入在 cmn 可路由时按拼音解析，不再被 eng 的拉丁规则先命中，也不
+  再把过宽的拉丁串误判为拼音。
 
-本地验收（Visual Studio 2026 x64、Qt 6.12.0、Debug preset）：25 个测试目标全部通过。
-`TestApplicationGui` 内 384 通过、0 失败、15 跳过。
+本地验收（Visual Studio 2026 x64、Qt 6.12.1、Debug preset）：`ctest` 的 26 个测试项全部通过。
+`TestApplicationGui` 在离屏平台下有四个依赖真实窗口或焦点的用例用 `QSKIP` 跳过，真实窗口
+平台下照常执行。
 
 `ctest` 按 `cmake/LiteBuildApi.cmake` 的约定给未标 `NATIVE_GUI` 的 GUI 用例设
 `QT_QPA_PLATFORM=offscreen`。离屏平台没有真实窗口系统，菜单项点选、内联编辑与歌词输入框
