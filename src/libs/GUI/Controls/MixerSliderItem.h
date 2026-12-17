@@ -85,7 +85,7 @@ private:
     double m_value = 0, m_position = 0;
     bool m_pressed = false, m_warpPending = false;
     QPointF m_offset, m_warpPoint;
-    std::optional<ulong> m_warpPressTime;
+    std::optional<quint64> m_warpPressTime;
     QElapsedTimer m_previousTap, m_touchPressTime;
     QPointF m_touchStart, m_tapPosition;
     int m_touchId = -1;

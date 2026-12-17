@@ -180,7 +180,7 @@ void MixerSliderItem::mousePressEvent(QMouseEvent *event) {
         event->ignore();
         return;
     }
-    const bool mouse = event->pointingDevice()->type() == QInputDevice::DeviceType::Mouse;
+    const bool mouse = event->deviceType() == QInputDevice::DeviceType::Mouse;
     const auto *hints = QGuiApplication::styleHints();
     const auto atWarpPoint = [&](QPointF point) {
         const auto delta = point - m_warpPoint;
@@ -189,7 +189,7 @@ void MixerSliderItem::mousePressEvent(QMouseEvent *event) {
     // Warping the cursor beyond the system double-click distance cancels
     // Qt's click pair. A second press at the warped thumb still counts.
     if (mouse && previous &&
-        event->timestamp() - *previous < ulong(hints->mouseDoubleClickInterval()) &&
+        event->timestamp() - *previous < quint64(hints->mouseDoubleClickInterval()) &&
         atWarpPoint(event->position()) && (m_kind == Pan || thumbRect().contains(event->position()))) {
         resetValue();
         event->accept();
