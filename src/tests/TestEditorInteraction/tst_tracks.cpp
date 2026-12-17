@@ -567,7 +567,7 @@ void EditorInteractionTests::clipSelectionGroupTrimClampsPerClip() {
 }
 
 void EditorInteractionTests::clipSelectionRealTimeAnchorKeepsTruth() {
-    const Timeline timeline;
+    const Timeline timeline({{0, 120}, {5760, 60}});
     const auto environment = groupEnvironment(timeline, 2);
     constexpr double trimStartMs = 500.0;
     constexpr double playLengthMs = 2500.0;
@@ -590,14 +590,21 @@ void EditorInteractionTests::clipSelectionRealTimeAnchorKeepsTruth() {
     audio.properties.materialLengthMs = materialLengthMs;
 
     ClipSelectionDrag::Session session;
-    session.begin(ClipSelectionDrag::Gesture::Move, 7, {audio}, environment,
-                  static_cast<double>(visibleStartTick), 0);
-    QVERIFY(session.update(visibleStartTick + 960.0, 0, false));
+    // Grab 500 ms into the audio. That offset spans 480 ticks at 120 BPM and
+    // only 240 ticks after moving the left edge to the 60 BPM marker.
+    const auto other = groupClipState(8, 1, 4320, 0, 480);
+    session.begin(ClipSelectionDrag::Gesture::Move, 7, {audio, other}, environment, 5280.0, 0);
+    QVERIFY(session.update(6000.0, 0, false));
     const auto *placement = groupPlacement(session.placements(), 7);
     QVERIFY(placement);
     QCOMPARE(groupVisibleStart(*placement), visibleStartTick + 960);
+    const auto *companion = groupPlacement(session.placements(), 8);
+    QVERIFY(companion);
+    QCOMPARE(groupVisibleStart(*companion), 5280);
     QVERIFY2((closeTo(placement->properties.trimStartMs, trimStartMs) &&
               closeTo(placement->properties.playLengthMs, playLengthMs) &&
               closeTo(placement->properties.materialLengthMs, materialLengthMs)),
              "moving a realtime-anchored clip must preserve its millisecond window");
+    QVERIFY(session.update(5280.0, 0, true));
+    QVERIFY(!session.moved());
 }

@@ -1,11 +1,14 @@
 #ifndef CLIPSELECTIONDRAG_H
 #define CLIPSELECTIONDRAG_H
 
+#include "AudioClipDragState.h"
+
 #include <lite/ProjectModel/AppModel/Clip.h>
 
 #include <QList>
 
 #include <functional>
+#include <optional>
 
 class Timeline;
 
@@ -91,7 +94,7 @@ namespace ClipSelectionDrag {
         [[nodiscard]] const ClipState *originalFor(int clipId) const;
         [[nodiscard]] int gridStep(int tick, bool snapOff) const;
         [[nodiscard]] int snapTick(int tick, bool snapOff) const;
-        void planMove(int appliedTicks, int appliedTracks, bool snapOff, int rowLimit);
+        void planMove(double pointerTick, int rawTracks, bool snapOff, int rowLimit);
         void planResize(int appliedTicks, bool snapOff);
 
         bool m_active = false;
@@ -99,6 +102,7 @@ namespace ClipSelectionDrag {
         Gesture m_gesture = Gesture::Move;
         int m_anchorClipId = -1;
         double m_pressTick = 0.0;
+        std::optional<AudioClipDragState> m_audioAnchor;
         int m_pressTrackIndex = -1;
         QList<ClipState> m_originals;
         QList<Placement> m_placements;

@@ -1,12 +1,9 @@
 #include "ClipSelectionDrag.h"
 
-#include "AudioClipDragState.h"
-
 #include <lite/MusicBase/TimelineSnapUtils.h>
 #include <lite/ProjectModel/Utils/ClipResizeUtils.h>
 
 #include <algorithm>
-#include <cmath>
 #include <limits>
 
 namespace ClipSelectionDrag {
@@ -15,6 +12,13 @@ namespace ClipSelectionDrag {
 
         int visibleStart(const Clip::ClipCommonProperties &properties) {
             return properties.start + properties.clipStart;
+        }
+
+        AudioClipDragState audioDrag(const Clip::ClipCommonProperties &properties,
+                                     double grabTick, const Timeline &timeline) {
+            return AudioClipDragState::begin(properties.trimStartMs, properties.playLengthMs,
+                                             properties.materialLengthMs, visibleStart(properties),
+                                             grabTick, timeline);
         }
 
         bool sameGeometry(const Clip::ClipCommonProperties &left,
@@ -55,6 +59,8 @@ namespace ClipSelectionDrag {
         m_originals = clips;
         m_environment = environment;
         m_pressTick = pressTick;
+        if (gesture == Gesture::Move && anchor->realTimeAnchored && environment.timeline)
+            m_audioAnchor = audioDrag(anchor->properties, pressTick, *environment.timeline);
         m_pressTrackIndex = pressTrackIndex >= 0 ? pressTrackIndex : anchor->trackIndex;
     }
 
@@ -64,6 +70,7 @@ namespace ClipSelectionDrag {
         m_gesture = Gesture::Move;
         m_anchorClipId = -1;
         m_pressTick = 0.0;
+        m_audioAnchor.reset();
         m_pressTrackIndex = -1;
         m_originals.clear();
         m_placements.clear();
@@ -74,11 +81,10 @@ namespace ClipSelectionDrag {
                          const int rowLimit) {
         if (!m_active)
             return false;
-        const auto rawTicks = static_cast<int>(std::llround(pointerTick - m_pressTick));
         if (m_gesture == Gesture::Move)
-            planMove(rawTicks, pointerTrackIndex - m_pressTrackIndex, snapOff, rowLimit);
+            planMove(pointerTick, pointerTrackIndex - m_pressTrackIndex, snapOff, rowLimit);
         else
-            planResize(rawTicks, snapOff);
+            planResize(qRound(pointerTick - m_pressTick), snapOff);
 
         bool moved = false;
         for (const auto &placement : m_placements) {
@@ -114,7 +120,7 @@ namespace ClipSelectionDrag {
                                               *m_environment.timeline);
     }
 
-    void Session::planMove(const int rawTicks, const int rawTracks, const bool snapOff,
+    void Session::planMove(const double pointerTick, const int rawTracks, const bool snapOff,
                            const int rowLimit) {
         const auto *anchor = originalFor(m_anchorClipId);
         if (!anchor) {
@@ -145,12 +151,15 @@ namespace ClipSelectionDrag {
             }
         }
 
-        // The block is rigid: clamp it as a whole, snap the anchor, then clamp again because
-        // snapping can round back below the block limit. Every clip then takes the same delta.
+        // Keep the grabbed sample under the pointer through tempo changes. Snap
+        // the resulting left edge once, then shift the entire selection in ticks.
         const auto anchorLeft = visibleStart(anchor->properties);
-        auto applied = std::max(rawTicks, -minimumVisibleStart);
-        applied = snapTick(anchorLeft + applied, snapOff) - anchorLeft;
-        applied = std::max(applied, -minimumVisibleStart);
+        const auto requested = m_audioAnchor
+                                   ? m_audioAnchor->visibleStartForCursor(pointerTick, *m_environment.timeline)
+                                   : anchorLeft + qRound(pointerTick - m_pressTick);
+        const auto earliest = anchorLeft - minimumVisibleStart;
+        const auto snapped = snapTick(std::max(requested, earliest), snapOff);
+        const auto applied = std::max(snapped, earliest) - anchorLeft;
 
         const auto lowestTrackDelta = -minimumTrackIndex;
         const auto highestTrackDelta = rowCount - 1 - maximumTrackIndex;
@@ -166,9 +175,10 @@ namespace ClipSelectionDrag {
             if (clip.realTimeAnchored && m_environment.timeline) {
                 // Same projection the move command recomputes, so preview and commit agree to the
                 // tick even across tempo changes.
-                auto drag = AudioClipDragState::begin(
-                    clip.properties.trimStartMs, clip.properties.playLengthMs,
-                    clip.properties.materialLengthMs, left, left, *m_environment.timeline);
+                const auto drag = clip.clipId == m_anchorClipId
+                                      ? *m_audioAnchor
+                                      : audioDrag(clip.properties, visibleStart(clip.properties),
+                                                  *m_environment.timeline);
                 drag.moveTo(left, placement.properties, *m_environment.timeline);
                 drag.writeTruth(placement.properties);
             } else {
@@ -207,9 +217,7 @@ namespace ClipSelectionDrag {
             bool accepted;
             if (m_gesture == Gesture::ResizeLeft) {
                 if (clip.realTimeAnchored && m_environment.timeline) {
-                    auto drag = AudioClipDragState::begin(
-                        clip.properties.trimStartMs, clip.properties.playLengthMs,
-                        clip.properties.materialLengthMs, left, left, *m_environment.timeline);
+                    auto drag = audioDrag(clip.properties, left, *m_environment.timeline);
                     accepted = drag.resizeLeftTo(requested, right, minimumLength,
                                                  placement.properties, *m_environment.timeline);
                     if (accepted)
@@ -220,9 +228,7 @@ namespace ClipSelectionDrag {
                 }
             } else {
                 if (clip.realTimeAnchored && m_environment.timeline) {
-                    auto drag = AudioClipDragState::begin(
-                        clip.properties.trimStartMs, clip.properties.playLengthMs,
-                        clip.properties.materialLengthMs, left, left, *m_environment.timeline);
+                    auto drag = audioDrag(clip.properties, left, *m_environment.timeline);
                     accepted = drag.resizeRightTo(requested, left, minimumLength,
                                                   placement.properties, *m_environment.timeline);
                     if (accepted)
