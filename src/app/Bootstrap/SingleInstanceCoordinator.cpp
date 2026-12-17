@@ -713,7 +713,16 @@ SingleInstanceCoordinator::StartResult SingleInstanceCoordinator::start() {
         if (readable &&
             (host.isEmpty() || host == QSysInfo::machineHostName()) &&
             !ProcessProbe::isAlive(holder)) {
-            m_lockFile->removeStaleLockFile();
+            // Refuse to remove the lock if another process replaced it after the snapshot above.
+            qint64 currentHolder = 0;
+            QString currentHost;
+            QString currentApplication;
+            const bool unchanged =
+                m_lockFile->getLockInfo(&currentHolder, &currentHost, &currentApplication) &&
+                currentHolder == holder && currentHost == host &&
+                currentApplication == application;
+            if (unchanged)
+                m_lockFile->removeStaleLockFile();
         } else if (!readable) {
             // Allow Qt's stale-file recovery for malformed locks without expiring valid live locks.
             m_lockFile->setStaleLockTime(30000);
