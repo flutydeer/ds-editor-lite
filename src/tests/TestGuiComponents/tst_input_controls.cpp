@@ -49,12 +49,20 @@ void GuiComponentTests::mixerSliderDragsCommitAndDoubleClickResets() {
         QCOMPARE(slider.value(), externalValue);
         QCOMPARE(changed.count(), changesBeforeReset);
     }
-    const auto resetPoint = touch ? QPoint(window.width() / 2, window.height() / 2) : release;
+    auto resetPoint = touch ? QPoint(window.width() / 2, window.height() / 2)
+                            : slider.property("thumbRect").toRectF().center().toPoint();
     if (touch) {
         gesture.press(0, resetPoint).commit();
         gesture.release(0, resetPoint).commit();
     } else {
-        QTest::mouseClick(&window, Qt::LeftButton, Qt::NoModifier, resetPoint);
+        const auto offCenter = resetPoint + (vertical ? QPoint(0, 9) : QPoint(36, 0));
+        QTest::mousePress(&window, Qt::LeftButton, {}, offCenter, 1);
+        // Some window systems leave the pointer in place.
+        if (QCursor::pos() == window.mapToGlobal(resetPoint))
+            QTest::mouseMove(&window, resetPoint, 1);
+        else
+            resetPoint = offCenter;
+        QTest::mouseRelease(&window, Qt::LeftButton, {}, resetPoint, 1);
     }
     QCOMPARE(slider.value(), externalValue);
     QCOMPARE(changed.count(), changesBeforeReset);
@@ -62,8 +70,7 @@ void GuiComponentTests::mixerSliderDragsCommitAndDoubleClickResets() {
         gesture.press(0, resetPoint).commit();
         gesture.release(0, resetPoint).commit();
     } else {
-        QTest::mouseDClick(&window, Qt::LeftButton, Qt::NoModifier, resetPoint);
-        QTest::mouseRelease(&window, Qt::LeftButton, Qt::NoModifier, resetPoint);
+        QTest::mouseClick(&window, Qt::LeftButton, {}, resetPoint);
     }
     QCOMPARE(slider.value(), 0.0);
     QCOMPARE(slider.sliderPosition(), 0.0);
