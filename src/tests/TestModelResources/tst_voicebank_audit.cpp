@@ -366,7 +366,8 @@ int runVoicebankAudit() {
 
     std::vector<srt::PackageHandle> opened;
     std::vector<PackageProblem> problems;
-    auto singers = scan(unit->unit(), {voicebank.parent_path()}, opened, problems);
+    ScanStats stats;
+    auto singers = scan(unit->unit(), {voicebank.parent_path()}, opened, problems, stats);
     for (const auto &problem : problems) {
         std::cout << "  note  " << problem.path << ": " << problem.reason << "\n";
     }
@@ -883,7 +884,8 @@ int runDefaultLyricDeclaration() {
     if (ready) {
         std::vector<srt::PackageHandle> opened;
         std::vector<PackageProblem> problems;
-        const auto singers = scan(unit->unit(), {staging}, opened, problems);
+        ScanStats stats;
+        const auto singers = scan(unit->unit(), {staging}, opened, problems, stats);
         for (const auto &problem : problems) {
             std::cout << "  note  " << problem.path << ": " << problem.reason << "\n";
         }
@@ -909,7 +911,8 @@ int runDefaultLyricDeclaration() {
     {
         std::vector<srt::PackageHandle> opened;
         std::vector<PackageProblem> problems;
-        const auto singers = scan(unit->unit(), {voicebank.parent_path()}, opened, problems);
+        ScanStats stats;
+        const auto singers = scan(unit->unit(), {voicebank.parent_path()}, opened, problems, stats);
         for (const auto &problem : problems) {
             std::cout << "  note  " << problem.path << ": " << problem.reason << "\n";
         }

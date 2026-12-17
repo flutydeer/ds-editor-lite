@@ -31,6 +31,8 @@ int runAnalyzerPackages();
 int runOtterExtraction();
 int runVoicebankAudit();
 int runDefaultLyricDeclaration();
+int runLanguagePackageCompat();
+int runRefreshFailureReporting();
 
 namespace {
     class NativeClient final {
@@ -311,6 +313,23 @@ private slots:
         QCOMPARE(runDefaultLyricDeclaration(), 0);
     }
 
+    void languagePackageCompat() {
+        const auto result = runLanguagePackageCompat();
+        if (result == 77)
+            QSKIP("The deployed plugin root, ONNX runtime, or bundled language packages are "
+                  "unavailable");
+        QCOMPARE(result, 0);
+    }
+
+    /// A refresh that cannot open what a search root holds must not report a clean empty success.
+    void refreshFailureReporting() {
+        qputenv("DSEL_TEST_PLUGIN_ROOT", QByteArray(TEST_PLUGIN_ROOT));
+        const auto result = runRefreshFailureReporting();
+        if (result == 77)
+            QSKIP("The deployed plugin root or ONNX runtime is unavailable");
+        QCOMPARE(result, 0);
+    }
+
 
     void runtimePluginFailurePreservesEditing_data() {
         QTest::addColumn<bool>("createDirectory");
@@ -377,7 +396,9 @@ private slots:
         QVERIFY2(client.call(QStringLiteral("packages.refresh"), {}, result),
                  qPrintable(client.error));
         const auto failedTaskId = result.value(QStringLiteral("task_id"));
-        QVERIFY2(client.waitForTask(result, true, 60000, QStringLiteral("succeeded")),
+        // Without its plugins every package fails to load, so the refresh reports a failure instead
+        // of publishing an empty catalog that reads like a successful scan of an empty install.
+        QVERIFY2(client.waitForTask(result, true, 60000, QStringLiteral("failed")),
                  qPrintable(client.error));
         QVERIFY2(client.call(QStringLiteral("tasks.get"),
                              {
@@ -386,11 +407,15 @@ private slots:
         },
                              result),
                  qPrintable(client.error));
-        const auto report = result.value(QStringLiteral("application_result")).toObject();
-        QCOMPARE(report.value(QStringLiteral("packages")).toInt(), 0);
-        const auto failures = report.value(QStringLiteral("failures")).toArray();
-        QVERIFY(!failures.isEmpty());
-        QVERIFY(!failures.first().toObject().value(QStringLiteral("reason")).toString().isEmpty());
+        const auto refreshError = result.value(QStringLiteral("error")).toObject();
+        QCOMPARE(refreshError.value(QStringLiteral("code")).toString(),
+                 QStringLiteral("module_not_ready"));
+        // The public error keeps the generic metadata-service message. The terminal state and the
+        // absent result are what stop a caller from reading the failure as an empty install.
+        QCOMPARE(refreshError.value(QStringLiteral("message")).toString(),
+                 QStringLiteral("Package metadata service is unavailable"));
+        // A failed refresh publishes no result, so no caller can mistake it for an empty install.
+        QVERIFY(!result.contains(QStringLiteral("application_result")));
         QVERIFY2(client.call(QStringLiteral("documents.get"), document, result),
                  qPrintable(client.error));
         QCOMPARE(result, before);

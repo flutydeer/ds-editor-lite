@@ -3,7 +3,8 @@ project(TestModelResources)
 lite_add_test(${PROJECT_NAME}
     SOURCES tst_model_resources.cpp ../TestSupport/ProcessFixture.cpp
         tst_analyzer_packages.cpp tst_otter_extraction.cpp
-        tst_voicebank_audit.cpp
+        tst_voicebank_audit.cpp tst_language_package_compat.cpp
+        tst_refresh_failure_reporting.cpp
 )
 find_package(Qt6 REQUIRED COMPONENTS Core Network)
 find_package(SndFile CONFIG REQUIRED)
@@ -38,3 +39,16 @@ target_compile_definitions(${PROJECT_NAME} PRIVATE
     TEST_PLUGIN_ROOT="${_spec24_plugin_root}"
     TEST_ONNXRUNTIME_DIR="${_spec24_plugin_root}/plugins/dsinfer/inferencedrivers/onnx/runtime"
 )
+
+# Catalog reporting only needs the engine, so it keeps its own executable instead of extending
+# the resource-workflow main.
+lite_add_test(TestUnsupportedContractReporting SOURCES
+    tst_unsupported_contract_reporting.cpp
+    tst_unsupported_contract_reporting.h
+)
+target_include_directories(TestUnsupportedContractReporting PRIVATE ../../app ../../libs/SynthrtEngine)
+target_link_libraries(TestUnsupportedContractReporting PRIVATE
+    Qt6::Core EditorInferenceCore lite::SynthrtEngine
+)
+add_dependencies(TestUnsupportedContractReporting DsEditorLite)
+lite_register_test(TestUnsupportedContractReporting CATEGORY workflow RESOURCE_TEST TIMEOUT 120)
