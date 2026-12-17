@@ -35,6 +35,8 @@ public:
     Q_INVOKABLE static int menuPadding(const QColor &surface);
 
 private:
+    bool eventFilter(QObject *watched, QEvent *event) override;
+
     QObject *const m_standardCorners;
     QObject *const m_smallCorners;
 };

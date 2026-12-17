@@ -69,14 +69,12 @@ namespace {
         auto *host = list->window();
         QVERIFY(host);
         auto touch = QTest::touchEvent(host, device, false);
-        const auto cancelTouch = qScopeGuard([&] {
-            QTouchEvent cancel(QEvent::TouchCancel, device);
-            QCoreApplication::sendEvent(host, &cancel);
-        });
         touch.press(0, from).commit();
-        QVERIFY(TestSupport::moveTouchAcrossFrames(*host, touch, 0, from, to));
-        QVERIFY(list->property("contentY").toReal() > start);
+        const bool moved = TestSupport::moveTouchAcrossFrames(*host, touch, 0, from, to);
+        const auto afterDrag = list->property("contentY").toReal();
         touch.release(0, to).commit();
+        QVERIFY(moved);
+        QVERIFY(afterDrag > start);
         QTRY_VERIFY(!list->property("moving").toBool());
         QVERIFY(popup->property("opened").toBool());
         QCOMPARE(tag.property("currentIndex").toInt(), initial);
@@ -92,6 +90,12 @@ namespace {
         QVERIFY(row > initial && row < tags.size());
         const auto selectedTag = tags.at(row);
         const auto tap = center(*list);
+        touch.press(0, tap).commit();
+        QTouchEvent cancel(QEvent::TouchCancel, device);
+        QCoreApplication::sendEvent(host, &cancel);
+        QVERIFY(popup->property("opened").toBool());
+        QVERIFY(accepted.isEmpty());
+
         touch.press(0, tap).commit();
         touch.release(0, tap).commit();
         QTRY_VERIFY(!popup->property("visible").toBool());

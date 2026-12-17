@@ -7,6 +7,8 @@
 #include <QGuiApplication>
 #include <QPlatformSurfaceEvent>
 #include <QScreen>
+#include <private/qevent_p.h>
+#include <private/qpointingdevice_p.h>
 #include <algorithm>
 
 namespace {
@@ -40,6 +42,22 @@ bool PopupWindowStyle::usesNativeFrame(const QColor &surface) {
            SystemUtils::isWindows11();
 }
 
+bool PopupWindowStyle::eventFilter(QObject *, QEvent *event) {
+    if (event->type() != QEvent::TouchCancel)
+        return false;
+    auto *cancel = static_cast<QTouchEvent *>(event);
+    if (cancel->pointCount())
+        return false;
+
+    // Qt 6.11 popup windows inspect the first point before Quick's delivery agent
+    // populates an empty cancellation. Keep the original event and its grabbers.
+    if (const auto *device = cancel->pointingDevice()) {
+        for (const auto &point : QPointingDevicePrivate::get(device)->activePoints.values())
+            QMutableTouchEvent::addPoint(cancel, point.eventPoint);
+    }
+    return !cancel->pointCount();
+}
+
 void PopupWindowStyle::prepareSurface(QQuickWindow &window, const QColor &surface,
                                       Profile profile) {
     // Light parameter lists paint their rounded fill over a transparent window.
@@ -63,6 +81,7 @@ bool PopupWindowStyle::configureWindow(QQuickWindow *window, QQuickWindow *owner
                                        QVariant initialPosition, Profile profile) {
     if (!window || !owner || window == owner || window->type() != Qt::Popup)
         return false;
+    window->installEventFilter(this);
     // Quick shows a Popup.Window before its positioner runs. Give the first native frame its anchor.
     if (!window->isVisible() && initialPosition.canConvert<QPointF>() &&
         !QGuiApplication::platformName().startsWith(QStringLiteral("wayland"))) {
