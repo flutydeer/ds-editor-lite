@@ -369,22 +369,30 @@ namespace lite::synthrt {
         }
 
         std::vector<std::set<std::string>> tables;
-        if (const auto *config =
-                configurationOf<Du::Onnx::Configuration>(duration, Du::Contract)) {
-            tables.push_back(barePhonemeKeys(config->phonemes));
-        }
-        if (const auto *config =
-                configurationOf<Pi::Onnx::Configuration>(pitch, Pi::Contract)) {
-            tables.push_back(barePhonemeKeys(config->phonemes));
-        }
-        if (const auto *config =
-                configurationOf<Va::Onnx::Configuration>(variance, Va::Contract)) {
-            tables.push_back(barePhonemeKeys(config->phonemes));
-        }
-        if (const auto *config =
-                configurationOf<Ac::Onnx::Configuration>(acoustic, Ac::Contract)) {
-            tables.push_back(barePhonemeKeys(config->phonemes));
-        }
+        std::set<std::string> referenceTable;
+        bool haveReference = false;
+        bool everyStageHasTable = true;
+        bool tablesAgree = true;
+        const auto addStageTable = [&](const auto *config) {
+            if (!config || config->phonemes.empty()) {
+                everyStageHasTable = false;
+                return;
+            }
+            auto table = barePhonemeKeys(config->phonemes);
+            if (!haveReference) {
+                referenceTable = table;
+                haveReference = true;
+            } else if (table != referenceTable) {
+                tablesAgree = false;
+            }
+            tables.push_back(std::move(table));
+        };
+        addStageTable(configurationOf<Du::Onnx::Configuration>(duration, Du::Contract));
+        addStageTable(configurationOf<Pi::Onnx::Configuration>(pitch, Pi::Contract));
+        addStageTable(configurationOf<Va::Onnx::Configuration>(variance, Va::Contract));
+        addStageTable(configurationOf<Ac::Onnx::Configuration>(acoustic, Ac::Contract));
+        result.phonemeDegraded = !everyStageHasTable;
+        result.phonemeConsistency = tablesAgree ? 0 : 2;
         result.singablePhonemes = commonPhonemes(tables);
 
         // The language map, the default language and the reserved markers are all fields of the
@@ -408,9 +416,10 @@ namespace lite::synthrt {
             }
             result.defaultLanguage = value.defaultLanguage;
         } else {
-            qWarning().noquote() << "VoicebankCatalog: failed to read the singer language exports of"
-                                 << QString::fromStdString(singer.locator().toString()) << ":"
-                                 << QString::fromUtf8(languages.error().toString());
+            qWarning().noquote().nospace()
+                << "VoicebankCatalog: failed to read the singer language exports of "
+                << QString::fromStdString(singer.locator().toString()) << ": "
+                << QString::fromUtf8(languages.error().toString());
         }
 
         return result;

@@ -498,6 +498,8 @@ void ApplicationWorkflowTests::singerCapabilitySummaryProjectsVocoderPitchContro
                                           QStringLiteral("a"), QStringLiteral("aa"),
                                           QStringLiteral("l")};
     QCOMPARE(baseline.capability()->effectivePhonemes, expectedPhonemes);
+    QVERIFY(!baseline.capability()->phonemeDegraded);
+    QCOMPARE(baseline.capability()->phonemeConsistency, 0);
     QVERIFY(paramUtils->isSupportedBySinger(ParamInfo::ToneShift, baseline));
 
     QTemporaryDir staging;
@@ -530,6 +532,8 @@ void ApplicationWorkflowTests::singerCapabilitySummaryProjectsVocoderPitchContro
     QVERIFY(declared.capability());
     QCOMPARE(declared.capability()->vocoderPitchControllable, std::optional<bool>(false));
     QCOMPARE(declared.capability()->effectivePhonemes, expectedPhonemes);
+    QVERIFY(!declared.capability()->phonemeDegraded);
+    QCOMPARE(declared.capability()->phonemeConsistency, 0);
     QVERIFY(!paramUtils->isSupportedBySinger(ParamInfo::ToneShift, declared));
 }
 

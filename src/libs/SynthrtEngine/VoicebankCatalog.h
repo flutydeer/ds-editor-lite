@@ -77,8 +77,9 @@ namespace lite::synthrt {
         /// Vocoder output sample rate in Hz. Zero if absent.
         int vocoderSampleRate = 0;
 
-        /// Whether the vocoder accepts an independently modified pitch curve.
-        bool vocoderPitchControllable = false;
+        /// Whether the ONNX vocoder accepts an independently modified pitch curve.
+        /// No value means the declared vocoder configuration could not be read.
+        std::optional<bool> vocoderPitchControllable;
 
         std::vector<std::string> languages;
         std::map<std::string, srt::DisplayText> languageNames;
@@ -94,6 +95,12 @@ namespace lite::synthrt {
         /// prefixes.
         /// No value means unknown coverage; an empty vector means no common phonemes.
         std::optional<std::vector<std::string>> singablePhonemes;
+
+        /// Whether every non-vocoder stage contributed a phoneme table.
+        bool phonemeDegraded = false;
+
+        /// 0 when every contributed table agrees, 2 when they disagree.
+        int phonemeConsistency = 0;
 
         bool supportsEditorPipeline() const {
             return duration && pitch && variance && acoustic && vocoder;
