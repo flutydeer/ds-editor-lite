@@ -202,7 +202,7 @@ void ApplicationGuiTests::playbackPopupsEditTheMarkerChosenWhenTheyOpen() {
     auto *denominator =
         signaturePopup->rootObject()->findChild<QQuickItem *>(QStringLiteral("cbDenominator"));
     QVERIFY(denominator);
-    auto *choices = denominator->findChild<QObject *>(QStringLiteral("denominatorMenu"));
+    auto *choices = denominator->property("popup").value<QObject *>();
     QVERIFY(choices);
     const auto position = denominator->mapToScene(denominator->boundingRect().center()).toPoint();
     QTest::mouseClick(signaturePopup, Qt::LeftButton, {}, position);
@@ -212,12 +212,13 @@ void ApplicationGuiTests::playbackPopupsEditTheMarkerChosenWhenTheyOpen() {
     QVERIFY(signaturePopup->isVisible());
     QTest::mouseClick(signaturePopup, Qt::LeftButton, {}, position);
     QTRY_VERIFY(choices->property("opened").toBool());
+    auto *list = choices->property("contentItem").value<QQuickItem *>();
+    QVERIFY(list);
     QQuickItem *sixteenth = nullptr;
-    QVERIFY(QMetaObject::invokeMethod(choices, "itemAt", Q_RETURN_ARG(QQuickItem *, sixteenth),
-                                      Q_ARG(int, 4)));
-    QVERIFY(sixteenth && sixteenth->window());
-    QTest::mouseClick(sixteenth->window(), Qt::LeftButton, {},
-                      sixteenth->mapToScene(sixteenth->boundingRect().center()).toPoint());
+    QTRY_VERIFY((sixteenth = TestSupport::findQuickItem(list, [](QQuickItem *item) {
+        return item->property("text").toString() == QStringLiteral("16");
+    })));
+    TestSupport::clickPopupControl(sixteenth);
     QTRY_COMPARE(context->m_appModel->timeline().timeSignatureAt(0).denominator, 16);
     QVERIFY(runtime.history().undo(commandContext()));
     QCOMPARE(context->m_appModel->timeline().timeSignatureAt(0).denominator, 4);

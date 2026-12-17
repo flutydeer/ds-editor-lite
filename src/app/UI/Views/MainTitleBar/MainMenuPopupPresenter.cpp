@@ -1,6 +1,7 @@
 #include "MainMenuPopupPresenter.h"
 #include "MainMenuView.h"
 #include "MainTitleBar.h"
+#include "UI/Quick/PopupWindowStyle.h"
 #include "UI/Utils/ApplicationMenuSpec.h"
 #include "UI/Utils/PopupFocus.h"
 #include "UI/Utils/QuickMenu.h"
@@ -134,6 +135,8 @@ bool MainMenuPopupPresenter::eventFilter(QObject *watched, QEvent *event) {
     auto *window = qobject_cast<QWindow *>(watched);
     if (!window)
         return false;
+    if (PopupWindowStyle::consumeTouchMouse(event))
+        return true;
     if (type == QEvent::MouseButtonPress &&
         static_cast<QMouseEvent *>(event)->button() != Qt::LeftButton)
         return false;

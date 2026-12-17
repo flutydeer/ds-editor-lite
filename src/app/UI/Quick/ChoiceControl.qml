@@ -22,6 +22,16 @@ Basic.ComboBox {
     topPadding: 0
     bottomPadding: 0
     Keys.forwardTo: [navigation]
+    Keys.onPressed: event => {
+        if ((event.key === Qt.Key_F4 && event.modifiers === Qt.NoModifier) ||
+            (event.key === Qt.Key_Down && event.modifiers === Qt.AltModifier)) {
+            if (!event.isAutoRepeat) {
+                if (popup.visible) popup.close()
+                else popup.open()
+            }
+            event.accepted = true
+        }
+    }
     // The popup lives outside the clipped page. Only scrolling an ancestor dismisses it.
     Instantiator {
         model: {

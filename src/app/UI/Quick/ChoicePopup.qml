@@ -34,7 +34,15 @@ Basic.Popup {
             y = point.y
         }
     }
-    contentItem: ChoiceList { selector: dropdown.selector; highlightMoveDuration: 0 }
+    // A non-activating parent is skipped when Qt sends keys to the top popup.
+    // Forward navigation to its combo while the workspace keeps native focus.
+    focus: !!(selector.Window.window?.flags & Qt.WindowDoesNotAcceptFocus)
+    contentItem: ChoiceList {
+        selector: dropdown.selector
+        highlightMoveDuration: 0
+        focus: dropdown.focus
+        Keys.forwardTo: dropdown.focus ? [selector] : []
+    }
     background: PopupSurface {
         popup: dropdown
         initialPosition: Window.window && dropdown.popupType === Basic.Popup.Window

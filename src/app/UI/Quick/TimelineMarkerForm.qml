@@ -27,8 +27,8 @@ Item {
         target: form.transport ?? null
         function onEscapePressed() {
             if (number.dismissMenu()) return
-            if (denominatorMenu.visible) {
-                denominatorMenu.close()
+            if (denominator.popup.visible) {
+                denominator.popup.close()
                 return
             }
             number.discard()
@@ -93,68 +93,13 @@ Item {
             model: form.editor.denominators
             currentIndex: form.editor.denominatorIndex
             onActivated: index => form.editor.selectDenominator(index)
-            popup: null
-            function showOptions() {
-                if (denominatorMenu.visible) denominatorMenu.close()
-                else {
-                    denominator.forceActiveFocus(Qt.PopupFocusReason)
-                    denominatorMenu.openBelow(denominator)
-                    denominatorMenu.currentIndex = denominator.currentIndex
-                }
-            }
-            Accessible.onPressAction: showOptions()
-            Keys.onPressed: function(event) {
-                if (event.key === Qt.Key_Space || event.key === Qt.Key_Return || event.key === Qt.Key_Enter ||
-                    event.key === Qt.Key_F4 || (event.key === Qt.Key_Down && (event.modifiers & Qt.AltModifier))) {
-                    showOptions()
+            popupType: Basic.Popup.Window
+            maximumPopupHeight: Screen.desktopAvailableHeight
+            Keys.onReleased: event => {
+                if (!popup.visible && !event.isAutoRepeat &&
+                    (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) {
+                    popup.open()
                     event.accepted = true
-                }
-            }
-            TapHandler { onTapped: denominator.showOptions() }
-            ChoiceNavigation {
-                id: navigation
-                popupVisible: denominatorMenu.visible
-                popupContent: denominatorMenu.contentItem
-                currentIndex: denominator.currentIndex
-                highlightedIndex: denominatorMenu.currentIndex
-            }
-            ThemedMenu {
-                id: denominatorMenu
-                objectName: "denominatorMenu"
-                width: denominator.width
-                padding: 4
-                font: denominator.font
-                palette.window: Theme.surfacePopup
-                Instantiator {
-                    model: denominator.model
-                    delegate: Basic.MenuItem {
-                        id: option
-                        required property int index
-                        required property var modelData
-                        readonly property bool selected: index === navigation.displayedIndex
-                        text: modelData
-                        checkable: true
-                        checked: index === denominator.currentIndex
-                        Keys.forwardTo: [navigation]
-                        palette.windowText: (selected ? Theme.accentDefault : Theme.textPrimary)
-                        background: Rectangle {
-                            implicitWidth: 200
-                            implicitHeight: 40
-                            x: 1; y: 1
-                            width: option.width - 2
-                            height: option.height - 2
-                            radius: 4
-                            color: option.selected ? Theme.selectionFill
-                                 : option.down ? Theme.controlFillPressed
-                                 : option.hovered ? Theme.controlFillHover
-                                 : "transparent"
-                            border.color: option.palette.dark
-                            border.width: Qt.styleHints.accessibility.contrastPreference === Qt.HighContrast && option.highlighted ? 1 : 0
-                        }
-                        onTriggered: form.editor.selectDenominator(index)
-                    }
-                    onObjectAdded: (index, item) => denominatorMenu.insertItem(index, item)
-                    onObjectRemoved: (index, item) => denominatorMenu.removeItem(item)
                 }
             }
             wheelEnabled: false

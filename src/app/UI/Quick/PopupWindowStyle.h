@@ -23,6 +23,7 @@ public:
     Q_ENUM(Profile)
 
     explicit PopupWindowStyle(QObject *parent = nullptr);
+    static bool consumeTouchMouse(QEvent *event);
     Q_INVOKABLE static bool usesNativeFrame(const QColor &surface);
     static void prepareSurface(QQuickWindow &window, const QColor &surface,
                                Profile profile = Standard);

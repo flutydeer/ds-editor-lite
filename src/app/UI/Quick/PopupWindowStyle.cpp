@@ -8,6 +8,7 @@
 #include <QPlatformSurfaceEvent>
 #include <QScreen>
 #include <private/qevent_p.h>
+#include <private/qguiapplication_p.h>
 #include <private/qpointingdevice_p.h>
 #include <algorithm>
 
@@ -35,6 +36,7 @@ namespace {
 PopupWindowStyle::PopupWindowStyle(QObject *parent)
     : QObject(parent), m_standardCorners(new PopupEffects(Corners::Round, this)),
       m_smallCorners(new PopupEffects(Corners::RoundSmall, this)) {
+    qGuiApp->installEventFilter(this);
 }
 
 bool PopupWindowStyle::usesNativeFrame(const QColor &surface) {
@@ -42,8 +44,55 @@ bool PopupWindowStyle::usesNativeFrame(const QColor &surface) {
            SystemUtils::isWindows11();
 }
 
-bool PopupWindowStyle::eventFilter(QObject *, QEvent *event) {
-    if (event->type() != QEvent::TouchCancel)
+bool PopupWindowStyle::consumeTouchMouse(QEvent *event) {
+    if (event->type() != QEvent::MouseMove && event->type() != QEvent::MouseButtonPress &&
+        event->type() != QEvent::MouseButtonDblClick && event->type() != QEvent::MouseButtonRelease)
+        return false;
+    // Windows promotes a finger to a mouse as well. Popup grabs run before
+    // Quick discards this duplicate, so a press could close its own popup.
+    const auto *mouse = static_cast<QMouseEvent *>(event);
+    if (mouse->deviceType() != QInputDevice::DeviceType::TouchScreen ||
+        mouse->button() == Qt::RightButton)
+        return false;
+    event->accept();
+    return true;
+}
+
+bool PopupWindowStyle::eventFilter(QObject *watched, QEvent *event) {
+    if (!watched->isWindowType())
+        return false;
+    const auto type = event->type();
+    if (type == QEvent::TabletPress || type == QEvent::TabletMove || type == QEvent::TabletRelease) {
+        // A popup can appear between pen down and pen up. Accepting a forwarded
+        // tablet event skips Qt's button-state update and mouse synthesis.
+        if (!qobject_cast<QQuickWindow *>(QGuiApplicationPrivate::activePopupWindow()))
+            return false;
+        event->ignore();
+        return true;
+    }
+
+    auto *window = static_cast<QWindow *>(watched);
+    if (window->type() != Qt::Popup || !qobject_cast<QQuickWindow *>(window))
+        return false;
+    if (consumeTouchMouse(event))
+        return true;
+    if (type == QEvent::TouchBegin) {
+        const auto *touch = static_cast<QTouchEvent *>(event);
+        if (touch->pointCount()) {
+            const auto global = touch->points().constFirst().globalPosition().toPoint();
+            // A cascading menu receives the parent's contact first. Decline
+            // the forwarded press so Qt delivers the whole tap to its owner.
+            for (auto *parent = window->transientParent(); parent && parent->type() == Qt::Popup;
+                 parent = parent->transientParent()) {
+                if (!window->geometry().contains(global) && parent->geometry().contains(global)) {
+                    window->close();
+                    event->ignore();
+                    return true;
+                }
+            }
+        }
+    }
+    if (type != QEvent::TouchCancel)
         return false;
     auto *cancel = static_cast<QTouchEvent *>(event);
     if (cancel->pointCount())
@@ -81,7 +130,8 @@ bool PopupWindowStyle::configureWindow(QQuickWindow *window, QQuickWindow *owner
                                        QVariant initialPosition, Profile profile) {
     if (!window || !owner || window == owner || window->type() != Qt::Popup)
         return false;
-    window->installEventFilter(this);
+    if (!window->handle() && owner->flags().testFlag(Qt::WindowDoesNotAcceptFocus))
+        window->setFlag(Qt::WindowDoesNotAcceptFocus);
     // Quick shows a Popup.Window before its positioner runs. Give the first native frame its anchor.
     if (!window->isVisible() && initialPosition.canConvert<QPointF>() &&
         !QGuiApplication::platformName().startsWith(QStringLiteral("wayland"))) {
