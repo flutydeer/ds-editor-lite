@@ -49,19 +49,21 @@ void GuiComponentTests::mixerSliderDragsCommitAndDoubleClickResets() {
         QCOMPARE(slider.value(), externalValue);
         QCOMPARE(changed.count(), changesBeforeReset);
     }
-    auto resetPoint = touch ? QPoint(window.width() / 2, window.height() / 2)
-                            : slider.property("thumbRect").toRectF().center().toPoint();
+    const auto center = slider.property("thumbRect").toRectF().center();
+    auto resetPoint = touch ? slider.boundingRect().center().toPoint() : center.toPoint();
     if (touch) {
         gesture.press(0, resetPoint).commit();
         gesture.release(0, resetPoint).commit();
     } else {
         const auto offCenter = resetPoint + (vertical ? QPoint(0, 9) : QPoint(36, 0));
         QTest::mousePress(&window, Qt::LeftButton, {}, offCenter, 1);
-        // Some window systems leave the pointer in place.
-        if (QCursor::pos() == window.mapToGlobal(resetPoint))
+        // Round after mapping, since the window origin can be fractional.
+        if (QCursor::pos() == slider.mapToGlobal(center).toPoint()) {
+            resetPoint = slider.mapFromGlobal(QCursor::pos()).toPoint();
             QTest::mouseMove(&window, resetPoint, 1);
-        else
+        } else {
             resetPoint = offCenter;
+        }
         QTest::mouseRelease(&window, Qt::LeftButton, {}, resetPoint, 1);
     }
     QCOMPARE(slider.value(), externalValue);
