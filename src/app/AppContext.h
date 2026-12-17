@@ -37,6 +37,7 @@ class AppController;
 class DocumentWorkflowController;
 class LevelMeterManager;
 class AudioContext;
+class AutoRecoverScheduler;
 
 namespace Automation {
     class CoreRuntime;
@@ -68,6 +69,8 @@ public:
 
     [[nodiscard]] AppHostMode hostMode() const;
     [[nodiscard]] bool hasGui() const;
+    // Periodic recovery backups exist for GUI documents only; the Headless host never edits.
+    [[nodiscard]] AutoRecoverScheduler *autoRecover() const;
     bool initializeDefaultDocument(QString *error = nullptr);
 
     // Commits the host exit. Arms the process-lifetime watchdog first, then freezes
@@ -128,6 +131,7 @@ private:
 
     AppHostMode m_hostMode;
     std::unique_ptr<GuiContext> m_guiContext;
+    std::unique_ptr<AutoRecoverScheduler> m_autoRecover;
     bool m_shutdownCommitted = false;
 };
 

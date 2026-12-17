@@ -14,19 +14,24 @@ namespace SVS {
     class ExpressionDoubleSpinBox;
 }
 
-class QComboBox;
-
 class SettingPageSynthHelper : public QObject, public talcs::NoteSynthesizerDetector {
     Q_OBJECT
 public:
     explicit SettingPageSynthHelper(QObject *parent = nullptr);
     ~SettingPageSynthHelper() override;
-    void initialize(QComboBox *generatorComboBox, SVS::SeekBar *amplitudeSlider,
-                    SVS::ExpressionDoubleSpinBox *amplitudeSpinBox, SVS::SeekBar *attackSlider,
-                    SVS::ExpressionSpinBox *attackSpinBox, SVS::SeekBar *decaySlider,
-                    SVS::ExpressionSpinBox *decaySpinBox, SVS::SeekBar *decayRatioSlider,
-                    SVS::ExpressionDoubleSpinBox *decayRatioSpinBox, SVS::SeekBar *releaseSlider,
-                    SVS::ExpressionSpinBox *releaseSpinBox, QWidget *previewButton = nullptr);
+    /// Wires the controls of a settings page to the live preview chain. The
+    /// decay ratio controls carry the ratio in whole percents while the
+    /// synthesizer takes it as a factor.
+    void initialize(SVS::SeekBar *amplitudeSlider, SVS::ExpressionDoubleSpinBox *amplitudeSpinBox,
+                    SVS::SeekBar *attackSlider, SVS::ExpressionSpinBox *attackSpinBox,
+                    SVS::SeekBar *decaySlider, SVS::ExpressionSpinBox *decaySpinBox,
+                    SVS::SeekBar *decayRatioSlider, SVS::ExpressionSpinBox *decayRatioSpinBox,
+                    SVS::SeekBar *releaseSlider, SVS::ExpressionSpinBox *releaseSpinBox,
+                    QWidget *previewButton = nullptr);
+
+    /// Switches the preview waveform. The page owns the selector, so the change
+    /// does not come from a combo box the helper could watch.
+    void setGenerator(int generator);
 
     void detectInterval(qint64 intervalLength) override;
     talcs::NoteSynthesizerDetectorMessage nextMessage() override;
@@ -63,10 +68,12 @@ public:
     int m_cachedDecayMsec;
     double m_cachedDecayRatio;
     int m_cachedReleaseMsec;
-    double m_cachedFrequencyOfA = 0.0;
 
 signals:
     void testFinished();
+    /// The cached preview values changed, so a hosting page can mirror them on
+    /// another live chain without waiting for the dialog to commit.
+    void previewConfigChanged();
 
 private:
     void syncPreviewConfig();

@@ -89,6 +89,7 @@ void GeneralOption::load(const QJsonObject &object) {
         speakerMixPresets = object[speakerMixPresetsKey];
 
     load_drawParamWithFinger(object);
+    load_autoRecoveryEnabled(object);
 
     // Normalize legacy analysis-category references before the next save.
     const auto analyzer = [&object](const QString &key) {
@@ -117,6 +118,7 @@ void GeneralOption::save(QJsonObject &object) {
         {recentProjectFilesKey,     QJsonArray::fromStringList(recentProjectFiles)},
         {speakerMixPresetsKey,      speakerMixPresets                             },
         serialize_drawParamWithFinger(),
+        serialize_autoRecoveryEnabled(),
         serialize_noteAnalyzer(),
         serialize_pitchAnalyzer(),
         serialize_libreSVIPPath()

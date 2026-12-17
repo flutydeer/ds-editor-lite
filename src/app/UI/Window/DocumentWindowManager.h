@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Controller/DocumentWorkflow/DocumentWorkflowController.h"
+#include "Modules/AutoRecover/AutoRecoverStore.h"
 
 #include <QPointer>
 #include <QStringList>
@@ -8,6 +9,8 @@
 #include <memory>
 
 class AppContext;
+class AutoRecoverScanTask;
+class DocumentRecoveryDialog;
 class MainWindow;
 class MainMenuView;
 class WindowPlacement;
@@ -54,6 +57,18 @@ public:
     void activateApplication();
     void activate(Document &document) const;
     void open(const QStringList &paths, Document *firstTarget = nullptr);
+    // Offers the recovery backups left behind by an abnormal exit. The scan waits until every
+    // document finished its startup load, so the dialog never covers the project the user asked
+    // for on the command line.
+    void offerRecoveredDocuments();
+    // Closes the recovery offer, e.g. when the settings page deletes the backups it lists.
+    void dismissRecoveryDialog();
+    // Drops the backup of every document, including publications still running in the background.
+    // Used before the settings page deletes the whole backup folder.
+    void discardRecoveryBackups();
+    // True while the window that hosts this document is being closed. Unlike find(), this also
+    // reports the document that is already leaving, which is when a recovery snapshot must stop.
+    [[nodiscard]] bool documentClosing(const AppContext *context) const;
     enum class CloseTarget { Project, MainWindow };
     bool close(Document &document, TerminationSavePolicy policy,
                CloseTarget target = CloseTarget::Project);
@@ -75,6 +90,10 @@ private:
     bool isLastProject(const Document &document) const;
     bool confirmClose(Document &document, TerminationSavePolicy policy,
                       const QString &progress = {});
+    void tryOfferRecovery();
+    void onRecoveryScanFinished(AutoRecoverScanTask *task);
+    void presentRecovery(const QList<AutoRecover::RecoveryCandidate> &candidates);
+    void restoreDocuments(const QList<AutoRecover::RecoveryCandidate> &candidates);
     void retire(Document &document);
     void releaseRetired(Document *document);
     void saveWindowGeometry(const QByteArray &main, const QByteArray &detached);
@@ -86,4 +105,7 @@ private:
     bool m_terminating = false;
     bool m_windowless = false;
     int m_nextWindowNumber = 1;
+    bool m_recoveryRequested = false;
+    bool m_recoveryScanStarted = false;
+    QPointer<DocumentRecoveryDialog> m_recoveryDialog;
 };

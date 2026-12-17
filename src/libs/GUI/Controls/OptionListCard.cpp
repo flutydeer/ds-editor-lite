@@ -17,15 +17,7 @@ OptionListCard::OptionListCard(QString title, QWidget *parent)
 }
 
 OptionsCardItem *OptionListCard::addItem(OptionsCardItem *item) {
-    DividerLine *divider = nullptr;
-    if (m_itemCount > 0) {
-        divider = new DividerLine(Qt::Horizontal);
-        divider->setLineMargin(0);
-        m_cardLayout->addWidget(divider);
-    }
-    m_cardLayout->addWidget(item);
-    m_itemDividers.insert(item, divider);
-    m_itemCount++;
+    appendToCard(item, true);
     return item;
 }
 
@@ -33,6 +25,14 @@ OptionsCardItem *OptionListCard::addItem(const QString &title, QWidget *control)
     const auto item = new OptionsCardItem;
     item->setTitle(title);
     item->addWidget(control);
+    return addItem(item);
+}
+
+OptionsCardItem *OptionListCard::addItem(const QString &title, QWidget *control,
+                                         const bool expand) {
+    const auto item = new OptionsCardItem;
+    item->setTitle(title);
+    item->addWidget(control, expand);
     return addItem(item);
 }
 
@@ -70,7 +70,7 @@ OptionsCardItem *OptionListCard::addItem(const QString &title, const QString &de
     return addItem(item);
 }
 
-void OptionListCard::setItemVisible(OptionsCardItem *item, bool visible) {
+void OptionListCard::setItemVisible(QWidget *item, bool visible) {
     const auto divider = m_itemDividers.constFind(item);
     if (divider == m_itemDividers.cend())
         return;
@@ -78,6 +78,23 @@ void OptionListCard::setItemVisible(OptionsCardItem *item, bool visible) {
     if (*divider)
         (*divider)->setVisible(visible);
     item->setVisible(visible);
+}
+
+QWidget *OptionListCard::addFullWidthItem(QWidget *widget, const bool separate) {
+    appendToCard(widget, separate);
+    return widget;
+}
+
+void OptionListCard::appendToCard(QWidget *widget, const bool separate) {
+    DividerLine *divider = nullptr;
+    if (m_itemCount > 0 && separate) {
+        divider = new DividerLine(Qt::Horizontal);
+        divider->setLineMargin(0);
+        m_cardLayout->addWidget(divider);
+    }
+    m_cardLayout->addWidget(widget);
+    m_itemDividers.insert(widget, divider);
+    m_itemCount++;
 }
 
 void OptionListCard::initUi() {

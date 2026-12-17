@@ -30,6 +30,7 @@ private slots:
     void audioClipTrimmingAndMovingPreserveRealtimeDurations();
     void clipboardPayloadWithoutSourceRouteKeepsTheCascadeOff();
     void customExportPresetPersistsAndProducesIntegerWave();
+    void audioExportRejectsMp3BitrateTheSampleRateCannotEncode();
 
     void initTestCase();
 

@@ -40,6 +40,9 @@ public:
     // the piano roll) scrolls the timeline instead, and the tool belongs to the
     // pen and the mouse. The speaker mix editor is not covered.
     LITE_OPTION_ITEM(bool, drawParamWithFinger, false)
+    // Periodic recovery backups for unsaved edits. On by default: protecting unsaved work is the
+    // expected behaviour, and the backups only exist while a document is off its save point.
+    LITE_OPTION_ITEM(bool, autoRecoveryEnabled, true)
     /// Selected analyzer reference: package:inference/contribution, empty until selected.
     /// Legacy analysis-category references are normalized on load; filesystem paths are not
     /// migrated.

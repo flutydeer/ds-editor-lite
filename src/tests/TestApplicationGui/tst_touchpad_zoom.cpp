@@ -157,9 +157,12 @@ void ApplicationGuiTests::pianoTouchpadPinchUsesTouchAxisLock() {
     sendNative(Qt::EndNativeGesture);
     if (!contactsFirst)
         lift();
+    // Zoom stops with the gesture. Panning is the only motion that coasts.
     const auto releasedX = view.scaleX();
     const auto releasedY = view.scaleY();
-    QTRY_VERIFY(view.scaleX() > releasedX || view.scaleY() > releasedY);
+    QTest::qWait(40);
+    QCOMPARE(view.scaleX(), releasedX);
+    QCOMPARE(view.scaleY(), releasedY);
     if (!axes.testFlag(Qt::Horizontal))
         QCOMPARE(view.scaleX(), initialX);
     if (!axes.testFlag(Qt::Vertical))

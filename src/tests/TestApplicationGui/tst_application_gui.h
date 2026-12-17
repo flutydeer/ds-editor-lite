@@ -114,6 +114,10 @@ private slots:
     void timelineContextSwitchKeepsCurrentInferenceFeedback();
     void exportFormatUpdatesFileNamePreview();
     void exportSourcesAndMixingUpdateFilePlan();
+    void exportDialogsShareOneConfiguration();
+    void exportAdvancedLinkOpensTheAdvancedDialog();
+    void exportEncoderParametersFollowTheSelectedFormat();
+    void exportWarningCardShowsTheActiveWarnings();
     void canceledExportConfigurationDoesNotPersist();
     void exportPresetDialogsSaveOverwriteAndDeleteTheSelectedPreset();
     void audioExportProgressFollowsTheTaskOutcome_data();
@@ -125,6 +129,8 @@ private slots:
     void generalSettingsKeepSeparateDefaultLyricsForEachLanguage();
     void switchingUiLanguagePreservesSettingsAndTheOpenDocument();
     void experimentalSettingsPersistWhenRestartIsDeferred();
+    void enablingRecoveryProtectsUnsavedWork();
+    void undoToSavePointKeepsTheSavedFileBaseline();
     void automationAccessInputsPersistAndRejectMissingFolders();
     void automationCustomToolsetInputsPersistAndExportPermissions();
     void automationServerReconfigurationUpdatesAccessAndConnectionDetails();
@@ -273,12 +279,16 @@ private slots:
     void trackContextMenuPastePreviewCancelsAndMatchesCommittedClip();
     void settingsSynthPreviewKeepsEnvelopeDurationsAcrossSampleRates();
     void previewKeyboardNotesReachTheSettingsMixer();
+    void previewKeyPressKeepsTheSoundingNoteUncut();
+    void midiPreviewConfigSurvivesSampleRateChange();
     void audioPageInputsPersistWithoutPlayback();
     void audioDeviceChoicesApplyThroughThePage_data();
     void audioDeviceChoicesApplyThroughThePage();
     void audioSettingsSaveFailureRestoresRuntimeAndAllowsRetry();
     void midiAutoPickFallsBackToAnotherPort();
     void midiPageSynthInputsPersistWithoutPlayback();
+    void midiEnvelopeCurveHandleDrags();
+    void midiEnvelopeCurvePlayheadFollowsTheCurve();
     void midiPollFailureKeepsTheKnownPorts();
     void midiPortIdentitySurvivesReenumeration();
     void midiSourceStopSilencesTheNotesOfThatSource();

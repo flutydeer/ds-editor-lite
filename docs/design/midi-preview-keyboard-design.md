@@ -2,7 +2,7 @@
 
 ## 一、背景与目标
 
-「选项 → MIDI」页里的合成器参数（生成器、音量、包络、A 频率）原本没有任何可弹奏的入口，没有 MIDI 键盘的用户要试听某个音高，只能关掉对话框回到歌声剪辑里用左侧键盘弹。目标是在该页底部放一条横向钢琴键盘，就地按键试听，听到的必须是当前界面上的值。
+「选项 → MIDI」页里的合成器参数（波形、音量、包络）原本没有任何可弹奏的入口，没有 MIDI 键盘的用户要试听某个音高，只能关掉对话框回到歌声剪辑里用左侧键盘弹。目标是在该页底部放一条横向钢琴键盘，就地按键试听，听到的必须是当前界面上的值。
 
 页面上原先的「预览」与「中断所有音符」两个按钮随键盘一起移除了：两者本来只是"放一段固定试听乐句"和"硬切合成器"，键盘提供真实弹奏后不再需要入口。
 
@@ -56,9 +56,9 @@ MidiMessageIntegrator m_previewMidiIntegrator  ->  MidiNoteSynthesizer m_preview
 ```
 
 - `initialize()` 里 `setStream(&m_previewMidiSynthesizer, false)` 后把 integrator 作为源加进 `m_testMixer`。这样它继承 `m_testMixer` 的音量增益与 premixer 挂接，试听音与页面控件调好的振幅走同一条增益与输出路径。
-- `noteOn(key)` 先把 `m_testSynthesizer.config()` 整份拷给实时合成器，再补齐 `frequencyOfA`（A 频率为 0 表示跟随工程 cent shift，此时按 440 处理，与试听乐句的取法一致），然后投一条 `MidiMessage::noteOn`，力度 0.8，与左栏竖排键盘一致。
+- `noteOn(key)` 先把 `m_testSynthesizer.config()` 整份拷给实时合成器，再补齐 `frequencyOfA`（页面不再暴露 A 频率，试听一律按 440Hz 的标准音高，见 `midi-synthesizer-settings-design.md` 第五节），然后投一条 `MidiMessage::noteOn`，力度 0.8，与左栏竖排键盘一致。
 - 之所以在按下时同步而不是给每个控件加一路同步：`NoteSynthesizer::config()` 已经由页面的控件（含采样率变化回调）维护好，拷一份就够，控件那边一行都不用改。
-- `flushPreviewNotes()` 清空队列并硬切正在响的音，供频率与 A 频率切换调用，避免按住的音留在旧调上。
+- `flushPreviewNotes()` 清空队列并硬切正在响的音，供测试与将来的调音入口使用。
 
 声明顺序上 `m_previewMidiSynthesizer` 在前、integrator 在后：integrator 持的是非拥有指针，析构时先死的是它。
 
@@ -74,7 +74,7 @@ MidiMessageIntegrator m_previewMidiIntegrator  ->  MidiNoteSynthesizer m_preview
 
 ### 外部 MIDI 输入
 
-接着一个真实 MIDI 键盘弹奏时，页面上的同一条键盘会把按下的键点亮，这样不用抬头看硬件也能确认映射。
+接着一个真实 MIDI 键盘弹奏时，页面上的同一条键盘会把按下的键点亮，这样不用抬头看硬件也能确认映射。声音走 MIDI 输入链，不与屏幕键盘共用试听链，因此页面打开期间会把当前控件的值镜像到那条链上，真键盘发出的音色才和页面显示的一致。
 
 - `MidiInputNoteMonitor`（`Modules/Audio/utils/`）作为过滤器挂到 `MidiSystem` 的 integrator 上。设备 listener 把消息转给 integrator，integrator 再转发给自己的过滤器，所以监听器拿到的是**外部设备**的消息。页面自己的琴键走的是页面私有的 `m_previewMidiIntegrator`，不会绕回来重复点亮。
 - 设备的回调跑在 MIDI 输入线程。监听器把 note on/off 转成信号，连接用默认的 `AutoConnection`：跨线程时排队投到 GUI 线程，同线程时直接调用。控件只在自己的线程改状态。
@@ -109,6 +109,6 @@ MidiMessageIntegrator m_previewMidiIntegrator  ->  MidiNoteSynthesizer m_preview
 ## 八、测试
 
 - `TestApplicationGui / tst_piano_keyboard`：横向键盘的固定尺寸、白键/黑键/黑键下方白键的命中、滑奏序列、按住时隐藏会补 note off、无接收者时滚轮不被消费、外框与黑键顶部裁剪、外部按住高亮的层级；`MidiInputNoteMonitor` 对 note on / note off / 力度 0 的 note on / all-notes-off / all-sound-off 的判定与解挂。
-- `TestApplicationGui / tst_audio_midi_settings`：MIDI 页里能找回键盘与滚动区，点键经页面接线投到实时链（用 `MidiMessageListener` 挂过滤器断言 note on/off），按下后实时合成器的包络与 A 频率等于页面控件的当前值，外部输入经 MIDI 系统 integrator 能让键盘进入按住态并在 all-notes-off 后清空，同时配置与文档不受影响。
+- `TestApplicationGui / tst_audio_midi_settings`：MIDI 页里能找回键盘与滚动区，点键经页面接线投到实时链（用 `MidiMessageListener` 挂过滤器断言 note on/off），按下后实时合成器的包络等于页面控件的当前值且音高固定在 440Hz，外部输入经 MIDI 系统 integrator 能让键盘进入按住态并在 all-notes-off 后清空，同时配置与文档不受影响。
 - `TestApplicationGui / tst_synth_preview`：打开 premixer 后 `noteOn` 能读到非零样本，`noteOff` 若干块后回到静音，证明实时链确实挂在 `m_testMixer` 上。
 - `TestGuiComponents / tst_theme_qss_contract`：新选择器的 `qproperty-*` 能沿继承链解析到基类。

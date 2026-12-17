@@ -81,6 +81,10 @@ void ApplicationWorkflowTests::customExportPresetPersistsAndProducesIntegerWave(
     updated.setFormatOption(2);
     updated.setFormatMono(true);
     updated.setFormatSampleRate(44100);
+    // Encoder parameters that only some formats use still round-trip.
+    updated.setFormatQuality(60);
+    updated.setFormatCompression(7);
+    updated.setFormatBitrate(192);
     QCOMPARE(draft.fileName(), QStringLiteral("draft.wav"));
     AudioExporter::addPreset(name, updated);
     QCOMPARE(AudioExporter::presets().count(name), 1);
@@ -164,4 +168,30 @@ void ApplicationWorkflowTests::customExportPresetPersistsAndProducesIntegerWave(
     QCOMPARE(runtime().documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
     QCOMPARE(HistoryManager::instance()->nextUndoEntry(), beforeUndo);
+}
+
+void ApplicationWorkflowTests::audioExportRejectsMp3BitrateTheSampleRateCannotEncode() {
+    auto *model = context->m_appModel;
+    QVERIFY(model);
+    const auto services = Automation::createAudioExportAutomationServices();
+    QVERIFY(services.createJob);
+    const auto config = [](const int bitrate, const double sampleRate) {
+        Automation::AudioExportConfigDto result;
+        result.fileName = QStringLiteral("mix.mp3");
+        result.fileType = 3;
+        result.formatBitrate = bitrate;
+        result.sampleRate = sampleRate;
+        return result;
+    };
+
+    // The sample rate selects the MPEG version whose table holds the bitrates.
+    QVERIFY(services.createJob(model, {}, config(320, 44100.0)));
+    QVERIFY(services.createJob(model, {}, config(64, 22050.0)));
+
+    // 100 kbps is not part of the MPEG-1 table, so accepting it would only leave the
+    // encoder to fail once the export starts.
+    const auto unlisted = services.createJob(model, {}, config(100, 44100.0));
+    QVERIFY(!unlisted);
+    QCOMPARE(unlisted.getError().code, Automation::AutomationErrorCode::InvalidArgument);
+    QCOMPARE(unlisted.getError().fieldPath, QStringLiteral("config.format_bitrate"));
 }

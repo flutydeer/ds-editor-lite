@@ -24,6 +24,10 @@ protected:
     QWidget *createContentWidget() override;
 
 private:
+    // Asks before deleting the backups left by earlier crashes, and returns false when the user
+    // cancels the switch-off.
+    bool confirmDisablingAutoRecovery();
+
     ComboBox *m_cbUiLanguage;
     ComboBox *m_cbProjectWindow;
     LanguageComboBox *m_cbDefaultSingingLanguage;
@@ -42,6 +46,7 @@ private:
     FileSelector *m_fsLibreSVIPPath;
 
     SwitchButton *m_swFingerDrawParam;
+    SwitchButton *m_swAutoRecovery;
 };
 
 #endif // GENERALPAGE_H

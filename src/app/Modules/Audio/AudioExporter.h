@@ -67,6 +67,24 @@ namespace Audio {
         int formatQuality() const;
         void setFormatQuality(int);
 
+        // FLAC compression level in [0, 8]. It trades file size against encoding
+        // time and does not affect the decoded signal.
+        int formatCompression() const;
+        void setFormatCompression(int);
+
+        // MPEG Layer III constant bitrate in kbps.
+        int formatBitrate() const;
+        void setFormatBitrate(int);
+
+        // Encoders behind SFC_SET_COMPRESSION_LEVEL map a level in [0, 1] onto
+        // the per-format parameter, and MPEG Layer III runs through LAME in
+        // constant bitrate mode. These helpers keep the dialog's choices and the
+        // exporter's level in agreement, including the MPEG-1/2/2.5 bitrate
+        // families that the sample rate selects.
+        [[nodiscard]] static QList<int> mp3BitratesForSampleRate(double sampleRate);
+        [[nodiscard]] static int mp3BitrateForSampleRate(int bitrate, double sampleRate);
+        [[nodiscard]] static double mp3CompressionLevel(int bitrate, double sampleRate);
+
         double formatSampleRate() const;
         void setFormatSampleRate(double);
 

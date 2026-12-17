@@ -3,6 +3,8 @@
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
 #include "Model/AppOptions/AppOptions.h"
+#include "Modules/AutoRecover/AutoRecoverStore.h"
+#include "UI/Window/DocumentWindowManager.h"
 #include <lite/GUI/Controls/CardView.h>
 #include <lite/GUI/Controls/ComboBox.h>
 #include <lite/GUI/Controls/DirSelector.h>
@@ -12,6 +14,7 @@
 #include <lite/GUI/Controls/PathEditor.h>
 #include <lite/GUI/Controls/SwitchButton.h>
 #include <lite/SynthrtEngine/SynthrtEngine.h>
+#include "UI/Dialogs/Base/MessageDialog.h"
 #include "UI/Views/Common/LanguageComboBox.h"
 #include "Global/AppOptionsGlobal.h"
 #include "Utils/UiLanguageManager.h"
@@ -42,6 +45,35 @@ GeneralPage::GeneralPage(QWidget *parent) : IOptionPage(parent) {
     initializePage();
 }
 
+bool GeneralPage::confirmDisablingAutoRecovery() {
+    // Counts what removeAll() is about to delete, including backups hidden because the parser
+    // could not read them: they are kept on purpose, so their loss needs the same confirmation.
+    const auto pending = AutoRecover::storedBackupCount();
+    if (pending > 0) {
+        // Turning the switch off is the only place that throws backups away on the user's behalf,
+        // so the confirmation names that consequence instead of asking a generic question.
+        MessageDialog dialog(
+            tr("Disable automatic recovery"),
+            tr("Disabling automatic recovery deletes the %1 existing backup(s). Their unsaved "
+               "content cannot be recovered.")
+                .arg(pending),
+            window());
+        dialog.setProjectModal();
+        dialog.addButton(tr("Cancel"), -1, QDialogButtonBox::RejectRole);
+        dialog.addButton(tr("Disable and Delete"), 1, QDialogButtonBox::DestructiveRole);
+        if (dialog.exec() != 1)
+            return false;
+    }
+    // The dialog can only offer what still exists on disk, and a publication that is still
+    // running must not put the deleted content back.
+    if (auto *manager = DocumentWindowManager::instance()) {
+        manager->dismissRecoveryDialog();
+        manager->discardRecoveryBackups();
+    }
+    AutoRecover::removeAll();
+    return true;
+}
+
 void GeneralPage::modifyOption() {
     auto *runtime = AppContext::instance<Automation::CoreRuntime>();
     if (!runtime)
@@ -69,6 +101,13 @@ void GeneralPage::modifyOption() {
     settings.pitchAnalyzer = m_cbPitchAnalyzer->currentData().toString();
     settings.libreSvipPath = m_fsLibreSVIPPath->path();
     settings.drawParamWithFinger = m_swFingerDrawParam->value();
+    settings.autoRecoveryEnabled = m_swAutoRecovery->value();
+    if (previous.autoRecoveryEnabled && !settings.autoRecoveryEnabled &&
+        !confirmDisablingAutoRecovery()) {
+        const QSignalBlocker blocker(m_swAutoRecovery);
+        m_swAutoRecovery->setValue(previous.autoRecoveryEnabled);
+        return;
+    }
     if (runtime->settings().updateGeneral({}, settings)) {
         m_pendingLyrics.clear();
         m_displayedLyric = m_leDefaultLyric->text();
@@ -85,6 +124,7 @@ void GeneralPage::modifyOption() {
     const QSignalBlocker pitchAnalyzer(m_cbPitchAnalyzer);
     const QSignalBlocker converterPath(m_fsLibreSVIPPath);
     const QSignalBlocker fingerDrawing(m_swFingerDrawParam);
+    const QSignalBlocker autoRecovery(m_swAutoRecovery);
     m_cbUiLanguage->setCurrentIndex(m_cbUiLanguage->findData(previous.uiLanguage));
     m_cbProjectWindow->setCurrentIndex(
         m_cbProjectWindow->findData(QVariant::fromValue(previous.projectWindowMode)));
@@ -97,6 +137,7 @@ void GeneralPage::modifyOption() {
     m_cbPitchAnalyzer->setCurrentIndex(m_cbPitchAnalyzer->findData(previous.pitchAnalyzer));
     m_fsLibreSVIPPath->setPath(previous.libreSvipPath);
     m_swFingerDrawParam->setValue(previous.drawParamWithFinger);
+    m_swAutoRecovery->setValue(previous.autoRecoveryEnabled);
 }
 
 QWidget *GeneralPage::createContentWidget() {
@@ -225,12 +266,23 @@ QWidget *GeneralPage::createContentWidget() {
     modelCard->addItem(tr("Pitch Analyzer"), m_cbPitchAnalyzer);
     modelCard->addItem(tr("LibreSVIP Path"), m_fsLibreSVIPPath);
 
+    m_swAutoRecovery = new SwitchButton(option->autoRecoveryEnabled);
+    connect(m_swAutoRecovery, &SwitchButton::toggled, this, &GeneralPage::modifyOption);
+
+    const auto recoveryCard = new OptionListCard(tr("Recovery"));
+    recoveryCard->addItem(
+        tr("Enable automatic recovery"),
+        tr("Unsaved changes are backed up periodically and can be restored after the application "
+           "closes unexpectedly."),
+        m_swAutoRecovery);
+
     const auto mainLayout = new QVBoxLayout;
     mainLayout->addWidget(applicationCard);
     mainLayout->addWidget(penTouchCard);
     mainLayout->addWidget(singingCard);
     mainLayout->addWidget(packagePathsCard);
     mainLayout->addWidget(modelCard);
+    mainLayout->addWidget(recoveryCard);
     mainLayout->addStretch();
     mainLayout->setContentsMargins({});
 

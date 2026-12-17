@@ -12,9 +12,25 @@ public:                                                                         
     static void writeName(int index, const valueType &);
 
 #include <QString>
+#include <QVariantMap>
 #include <QtGlobal>
 
 class AudioSettings {
+public:
+    // Defaults of the MIDI input synthesizer. The settings getters and the MIDI
+    // settings page share them so a restore cannot drift from a fresh install.
+    struct MidiSynthesizerDefaults {
+        static constexpr int Generator = 2; // talcs::NoteSynthesizer::Triangle
+        static constexpr double Amplitude = -9.0;
+        static constexpr int AttackMsec = 10;
+        static constexpr int DecayMsec = 1000;
+        static constexpr double DecayRatio = 0.5;
+        static constexpr int ReleaseMsec = 50;
+        // The A4 setting is no longer exposed in the UI, so the synthesizer
+        // always plays at concert pitch. Automation still sees the setting.
+        static constexpr double FrequencyOfA = 440.0;
+    };
+
     AUDIO_AUDIO_SETTINGS_OPTION_DECLARATION(adoptedBufferSize, setAdoptedBufferSize, qint64)
     AUDIO_AUDIO_SETTINGS_OPTION_DECLARATION(adoptedSampleRate, setAdoptedSampleRate, double)
     AUDIO_AUDIO_SETTINGS_OPTION_DECLARATION(deviceGain, setDeviceGain, double)
@@ -66,6 +82,9 @@ class AudioSettings {
                                             setAudioExporterClippingCheckEnabled, bool)
     AUDIO_AUDIO_SETTINGS_OPTION_DECLARATION(audioExporterIgnoredWarningFlag,
                                             setAudioExporterIgnoredWarningFlag, int)
+    // Configuration of the last successful export, reused as the next default.
+    AUDIO_AUDIO_SETTINGS_OPTION_DECLARATION(audioExporterLastConfig, setAudioExporterLastConfig,
+                                            QVariantMap)
 };
 
 #endif // AUDIOSETTINGS_H

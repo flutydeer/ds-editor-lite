@@ -165,12 +165,10 @@ void EditorInteractionTests::legacyViewportAnimationCanBeFinishedOrInterrupted()
                 1.0 / view.scaleY());
         const auto releasedScale = view.scaleX();
         QVERIFY(sendGesture(Qt::EndNativeGesture));
-        {
-            const SingletonRegistry::Scope other(foreground);
-            lastViewportContext.reset();
-            QTRY_VERIFY(view.scaleX() > releasedScale && lastViewportContext);
-            QCOMPARE(lastViewportContext, second.services());
-        }
+        // Zoom stops with the gesture. The pan branch below covers the glide a
+        // timer drives, including the context it runs under.
+        QTest::qWait(60);
+        QCOMPARE(view.scaleX(), releasedScale);
         QVERIFY(sendGesture(Qt::BeginNativeGesture));
         const auto caught = view.visibleRect();
         QTest::qWait(60);

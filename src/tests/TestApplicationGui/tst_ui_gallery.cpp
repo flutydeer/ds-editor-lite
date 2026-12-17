@@ -8,6 +8,7 @@
 #include "Controller/PlaybackController.h"
 #include "Model/Utils/ParamUtils.h"
 #include "Modules/Audio/AudioExporter.h"
+#include "Modules/Audio/AudioSettings.h"
 #include "Modules/ProjectConverters/MidiBatchImportDialog.h"
 #include "Modules/ProjectConverters/MidiConfigPage.h"
 #include "Modules/ProjectConverters/MidiConverterDialog.h"
@@ -1228,7 +1229,10 @@ void ApplicationGuiTests::captureUiGallery() try {
         gallery.take(packages, Module::Packages, QStringLiteral("Package details"));
     }
     show(Audio::Internal::AudioExportDialog(&window), Module::Audio,
-         QStringLiteral("Export audio - configuration"));
+         QStringLiteral("Export audio - simple"));
+    show(Audio::Internal::AudioExportDialog(Audio::Internal::AudioExportDialog::Variant::Advanced,
+                                            &window),
+         Module::Audio, QStringLiteral("Export audio - advanced"));
     Audio::AudioExporter exporter(nullptr);
     Audio::Internal::AudioExportProgressDialog exportProgress(&exporter, &window);
     emit exporter.progressChanged(0.45, -1);

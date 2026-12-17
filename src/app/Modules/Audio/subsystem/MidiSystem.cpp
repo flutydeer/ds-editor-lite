@@ -68,23 +68,14 @@ bool MidiSystem::initialize() {
     AudioSystem::outputSystem()->outputContext()->preMixer()->addSource(m_synthesizerMixer.get());
     connect(AudioSystem::outputSystem()->outputContext(), &talcs::OutputContext::sampleRateChanged,
             this, &MidiSystem::updateRateOnSampleRateChange);
-    m_synthesizer->noteSynthesizer()->setGenerator(
-        static_cast<talcs::NoteSynthesizer::Generator>(AudioSettings::midiSynthesizerGenerator()));
-
-    m_synthesizer->noteSynthesizer()->setAttackTime(
-        msecToSample(AudioSettings::midiSynthesizerAttackMsec()));
-    m_synthesizer->noteSynthesizer()->setDecayTime(
-        msecToSample(AudioSettings::midiSynthesizerDecayMsec()));
-    m_synthesizer->noteSynthesizer()->setDecayRatio(AudioSettings::midiSynthesizerDecayRatio());
-    m_synthesizer->noteSynthesizer()->setReleaseTime(
-        msecToSample(AudioSettings::midiSynthesizerReleaseMsec()));
-    m_synthesizerMixer->setGain(
-        talcs::Decibels::decibelsToGain(AudioSettings::midiSynthesizerAmplitude()));
-    if (qFuzzyIsNull(AudioSettings::midiSynthesizerFrequencyOfA())) {
-        // TODO
-    } else {
-        m_synthesizer->setFrequencyOfA(AudioSettings::midiSynthesizerFrequencyOfA());
-    }
+    m_config = {
+        AudioSettings::midiSynthesizerGenerator(),  AudioSettings::midiSynthesizerAmplitude(),
+        AudioSettings::midiSynthesizerAttackMsec(), AudioSettings::midiSynthesizerDecayMsec(),
+        AudioSettings::midiSynthesizerDecayRatio(), AudioSettings::midiSynthesizerReleaseMsec()};
+    pushConfig();
+    // The A4 frequency is not exposed in the UI anymore, so a value stored by an
+    // older build must not retune the synthesizer.
+    m_synthesizer->setFrequencyOfA(AudioSettings::MidiSynthesizerDefaults::FrequencyOfA);
 
     m_deviceId = AudioSettings::midiDeviceId();
     qDebug() << "Audio::MidiSystem: saved device id" << m_deviceId;
@@ -272,8 +263,8 @@ talcs::MidiNoteSynthesizer *MidiSystem::synthesizer() const {
 
 void MidiSystem::setGenerator(int g) const {
     AudioSettings::setMidiSynthesizerGenerator(g);
-    m_synthesizer->noteSynthesizer()->setGenerator(
-        static_cast<talcs::NoteSynthesizer::Generator>(g));
+    m_config.generator = g;
+    pushConfig();
 }
 
 int MidiSystem::generator() const {
@@ -283,7 +274,8 @@ int MidiSystem::generator() const {
 
 void MidiSystem::setAmplitudeDecibel(const double dB) const {
     AudioSettings::setMidiSynthesizerAmplitude(dB);
-    m_synthesizerMixer->setGain(talcs::Decibels::decibelsToGain(static_cast<float>(dB)));
+    m_config.amplitudeDecibel = dB;
+    pushConfig();
 }
 
 double MidiSystem::amplitudeDecibel() const {
@@ -293,7 +285,8 @@ double MidiSystem::amplitudeDecibel() const {
 
 void MidiSystem::setAttackMsec(const int msec) const {
     AudioSettings::setMidiSynthesizerAttackMsec(msec);
-    m_synthesizer->noteSynthesizer()->setAttackTime(msecToSample(msec));
+    m_config.attackMsec = msec;
+    pushConfig();
 }
 
 int MidiSystem::attackMsec() const {
@@ -303,7 +296,8 @@ int MidiSystem::attackMsec() const {
 
 void MidiSystem::setDecayMsec(const int msec) const {
     AudioSettings::setMidiSynthesizerDecayMsec(msec);
-    m_synthesizer->noteSynthesizer()->setDecayTime(msecToSample(msec));
+    m_config.decayMsec = msec;
+    pushConfig();
 }
 
 int MidiSystem::decayMsec() const {
@@ -313,7 +307,8 @@ int MidiSystem::decayMsec() const {
 
 void MidiSystem::setDecayRatio(const double ratio) const {
     AudioSettings::setMidiSynthesizerDecayRatio(ratio);
-    m_synthesizer->noteSynthesizer()->setDecayRatio(ratio);
+    m_config.decayRatio = ratio;
+    pushConfig();
 }
 
 double MidiSystem::decayRatio() const {
@@ -323,7 +318,8 @@ double MidiSystem::decayRatio() const {
 
 void MidiSystem::setReleaseMsec(const int msec) const {
     AudioSettings::setMidiSynthesizerReleaseMsec(msec);
-    m_synthesizer->noteSynthesizer()->setReleaseTime(msecToSample(msec));
+    m_config.releaseMsec = msec;
+    pushConfig();
 }
 
 int MidiSystem::releaseMsec() const {
@@ -340,6 +336,25 @@ void MidiSystem::setFrequencyOfA(const double frequency) const {
     }
 }
 
+void MidiSystem::applySynthesizerConfig(const int generator, const double amplitudeDecibel,
+                                        const int attackMsec, const int decayMsec,
+                                        const double decayRatio, const int releaseMsec) const {
+    m_config = {generator, amplitudeDecibel, attackMsec, decayMsec, decayRatio, releaseMsec};
+    pushConfig();
+}
+
+void MidiSystem::pushConfig(const double sampleRate) const {
+    auto *noteSynthesizer = m_synthesizer->noteSynthesizer();
+    noteSynthesizer->setGenerator(
+        static_cast<talcs::NoteSynthesizer::Generator>(m_config.generator));
+    noteSynthesizer->setAttackTime(msecToSample(m_config.attackMsec, sampleRate));
+    noteSynthesizer->setDecayTime(msecToSample(m_config.decayMsec, sampleRate));
+    noteSynthesizer->setDecayRatio(m_config.decayRatio);
+    noteSynthesizer->setReleaseTime(msecToSample(m_config.releaseMsec, sampleRate));
+    m_synthesizerMixer->setGain(
+        talcs::Decibels::decibelsToGain(static_cast<float>(m_config.amplitudeDecibel)));
+}
+
 double MidiSystem::frequencyOfA() const {
     Q_UNUSED(this)
     return AudioSettings::midiSynthesizerFrequencyOfA();
@@ -349,10 +364,7 @@ void MidiSystem::updateControl() {
 }
 
 void MidiSystem::updateRateOnSampleRateChange(const double sampleRate) const {
-    m_synthesizer->noteSynthesizer()->setAttackTime(
-        msecToSample(AudioSettings::midiSynthesizerAttackMsec(), sampleRate));
-    m_synthesizer->noteSynthesizer()->setDecayTime(
-        msecToSample(AudioSettings::midiSynthesizerDecayMsec(), sampleRate));
-    m_synthesizer->noteSynthesizer()->setReleaseTime(
-        msecToSample(AudioSettings::midiSynthesizerReleaseMsec(), sampleRate));
+    // Rebuild from the values the synthesizer is playing with, so an envelope
+    // previewed from an open settings page survives the change.
+    pushConfig(sampleRate);
 }

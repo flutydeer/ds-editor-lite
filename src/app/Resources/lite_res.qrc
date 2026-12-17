@@ -50,6 +50,8 @@
         <file>svg/icons/search_16_filled.svg</file>
         <file>svg/icons/search_16_regular.svg</file>
         <file>svg/icons/question_circle_16_filled.svg</file>
+        <file>svg/icons/question_circle_16_regular.svg</file>
+        <file>svg/icons/warning_16_filled.svg</file>
         <file>svg/icons/delete_16_filled.svg</file>
         <file>svg/icons/delete_16_regular.svg</file>
         <file>svg/icons/rename_16_filled.svg</file>
@@ -172,6 +174,12 @@
         <!-- ======== View Mode Icons (custom-designed) ======== -->
         <file>svg/icons/phoneme_view_24_filled.svg</file>
         <file>svg/icons/param_view_24_filled.svg</file>
+
+        <!-- ======== Synthesizer Waveforms (custom-designed) ======== -->
+        <file>svg/icons/wave_sine.svg</file>
+        <file>svg/icons/wave_square.svg</file>
+        <file>svg/icons/wave_triangle.svg</file>
+        <file>svg/icons/wave_sawtooth.svg</file>
 
         <!-- ======== Panel State Icons ======== -->
         <file>svg/icons/panel_maximize_24_filled.svg</file>
