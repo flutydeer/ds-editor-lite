@@ -1,6 +1,5 @@
 #include "TrackListView.h"
 
-#include "TrackSidebarGrip.h"
 #include "UI/Utils/AppColorPalette.h"
 #include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/PopupFocus.h"
@@ -16,7 +15,6 @@
 
 namespace {
     void registerTrackItems() {
-        qmlRegisterType<TrackSidebarGrip>("DsEditor.Tracks", 1, 0, "TrackSidebarGrip");
         qmlRegisterUncreatableType<TrackListModel>("DsEditor.Tracks", 1, 0, "TrackListModel",
                                                    "Provided by the active project");
         qmlRegisterUncreatableType<TrackControlView>("DsEditor.Tracks", 1, 0, "TrackControl",

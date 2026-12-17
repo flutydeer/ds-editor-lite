@@ -49,10 +49,10 @@ public:
     Q_INVOKABLE void editName(int index, QQuickItem *viewport, QQuickItem *label);
     Q_INVOKABLE void finishEditing();
     Q_INVOKABLE void cancelEditing();
-    void beginReorder(int index, QPointF position);
-    void moveReorder(QPointF position);
+    Q_INVOKABLE void beginReorder(int index, QPointF position);
+    Q_INVOKABLE void moveReorder(QPointF position);
     void leaveDropArea();
-    void endReorder(QPointF position);
+    Q_INVOKABLE void endReorder(QPointF position);
     Q_INVOKABLE void cancelReorder();
 signals:
     void countChanged();

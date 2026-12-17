@@ -18,7 +18,6 @@
 #include "../TestSupport/QuickTrackSidebar.h"
 #include "../TestSupport/SpeakerMixInput.h"
 #include "UI/Views/TrackEditor/TrackListView.h"
-#include "UI/Views/TrackEditor/TrackSidebarGrip.h"
 #include "UI/Dialogs/SpeakerMix/SpeakerMixDialog.h"
 #include "UI/Dialogs/SpeakerMix/SpeakerMixList.h"
 #include "UI/Dialogs/SpeakerMix/SpeakerMixBar.h"
@@ -37,7 +36,7 @@
 #include <QtTest/QTest>
 
 namespace {
-    enum class ReorderResult { Commit, Cancel, ReleaseModel };
+    enum class ReorderResult { Commit, Cancel, HideSidebar };
 
 }
 
@@ -390,11 +389,9 @@ void EditorInteractionTests::trackListDragReordersOrCancels() {
         verifyPreview();
         if (QTest::currentTestFailed())
             return;
-        auto *grip = list->rootObject()->findChild<TrackSidebarGrip *>();
         if (cancelGesture) {
-            if (gesture == ReorderResult::ReleaseModel) {
-                QVERIFY(grip);
-                grip->setTrackList(nullptr);
+            if (gesture == ReorderResult::HideSidebar) {
+                root->setVisible(false);
                 sequence.move(touchId, finish - QPoint(0, 2)).commit(false);
             } else {
                 QTouchEvent canceled(QEvent::TouchCancel, touchDevice);
@@ -406,8 +403,8 @@ void EditorInteractionTests::trackListDragReordersOrCancels() {
         }
         sequence.release(touchId, finish).commit(false);
         pressed = false;
-        if (gesture == ReorderResult::ReleaseModel)
-            grip->setTrackList(list->trackModel());
+        if (gesture == ReorderResult::HideSidebar)
+            root->setVisible(true);
     };
     drag(result);
     if (QTest::currentTestFailed())
@@ -449,7 +446,7 @@ void EditorInteractionTests::trackListDragReordersOrCancels() {
         if (!touch)
             return;
 
-        drag(ReorderResult::ReleaseModel);
+        drag(ReorderResult::HideSidebar);
         if (QTest::currentTestFailed())
             return;
         QVERIFY(!runtime.documentBusy(before.documentId));

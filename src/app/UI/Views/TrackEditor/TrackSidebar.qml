@@ -262,13 +262,49 @@ PixelAlignedRect {
             height: rows.rowHeightAt(sidebar.tracks.trackCount)
         }
     }
-    TrackSidebarGrip {
+    Item {
         id: grip
         objectName: "trackGrip"
-        trackList: sidebar.tracks
         width: 25
         height: Math.max(0, Math.min(parent.height, Math.round(sidebar.tracks.trackCount * sidebar.tracks.rowHeight) - sidebar.tracks.scrollOffset))
-        onMousePreviewChanged: (row, globalOrigin) => preview.updateMousePreview(row, globalOrigin)
+
+        HoverHandler { cursorShape: Qt.OpenHandCursor }
+        TapHandler {
+            gesturePolicy: TapHandler.WithinBounds
+            onPressedChanged: if (pressed) {
+                rows.cancelFlick()
+                sidebar.tracks.currentRow = sidebar.tracks.rowAt(point.position)
+            }
+        }
+        DragHandler {
+            id: drag
+            target: null
+            property point previewOffset
+            function updateDrop(position: point) {
+                const row = sidebar.tracks.dragRow
+                if (row < 0)
+                    return
+                if (centroid.device.type === PointerDevice.Mouse)
+                    preview.updateMousePreview(row, grip.mapToGlobal(
+                        position.x - previewOffset.x, position.y - previewOffset.y))
+                sidebar.tracks.moveReorder(position)
+            }
+            onGrabChanged: (transition, point) => {
+                if (transition === PointerDevice.GrabExclusive) {
+                    const start = grip.mapFromItem(null, point.scenePressPosition)
+                    const row = sidebar.tracks.rowAt(start)
+                    previewOffset = Qt.point(start.x, start.y - sidebar.tracks.rowRect(row).y)
+                    sidebar.tracks.beginReorder(row, start)
+                    updateDrop(grip.mapFromItem(null, point.scenePosition))
+                } else if (transition === PointerDevice.UngrabExclusive) {
+                    sidebar.tracks.endReorder(grip.mapFromItem(null, point.scenePosition))
+                } else if (transition === PointerDevice.CancelGrabExclusive) {
+                    sidebar.tracks.cancelReorder()
+                }
+            }
+            onTranslationChanged: if (active) updateDrop(centroid.position)
+            onActiveChanged: if (!active) preview.dragPreview = null
+        }
     }
     TrackDragPreview {
         id: preview

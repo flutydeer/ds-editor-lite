@@ -17,10 +17,6 @@ Item {
 
     function updateMousePreview(row, globalOrigin) {
         dragPreviewOrigin = globalOrigin
-        if (row < 0) {
-            dragPreview = null
-            return
-        }
         if (dragPreview?.row === row)
             return
         const delegate = rows.itemAtIndex(row)
