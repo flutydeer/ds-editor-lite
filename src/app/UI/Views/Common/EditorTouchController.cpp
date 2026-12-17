@@ -78,10 +78,6 @@ namespace {
         return "?";
     }
 
-    // A pointer that is not a finger is a precise pointer: the editing
-    // affordances the finger needed (drawn resize handles) give way to the
-    // cursor shape again. Hover events only ever come from such a pointer, so
-    // there is nothing to tell a real hover from a promoted contact here.
     void dropTouchAffordanceFor(const QPointerEvent *event) {
         const auto *device = event ? event->pointingDevice() : nullptr;
         if (device && device->type() == QInputDevice::DeviceType::TouchScreen)
@@ -142,13 +138,14 @@ bool EditorTouchController::handleEvent(QEvent *event) {
         case QEvent::MouseButtonDblClick:
         case QEvent::MouseMove:
             return swallowForeignMouseEvent(static_cast<QMouseEvent *>(event));
-        case QEvent::HoverEnter:
-        case QEvent::HoverMove:
-        case QEvent::HoverLeave:
-            // A hovering pointer takes over from touch. Forward the event so
-            // the canvas and the pen layer can update their hover state.
-            dropTouchAffordanceFor(static_cast<QHoverEvent *>(event));
+        case QEvent::HoverMove: {
+            // Touch release can generate leave/enter events and a stationary
+            // hover refresh. Only real pointer motion takes over from a finger.
+            const auto *hover = static_cast<QHoverEvent *>(event);
+            if (hover->position() != hover->oldPosF())
+                dropTouchAffordanceFor(hover);
             return false;
+        }
         case QEvent::ContextMenu:
             return filterContextMenuEvent(static_cast<QContextMenuEvent *>(event));
         default:

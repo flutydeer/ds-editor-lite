@@ -2,6 +2,7 @@
 
 #include "Controller/PlaybackController.h"
 #include "UI/Utils/ScreenTextImage.h"
+#include "UI/Views/Common/EditorPointerUtils.h"
 #include "UI/Views/Common/EditorSceneNodes.h"
 #include "Utils/FontManager.h"
 #include <lite/GUI/Theme/ThemeManager.h>
@@ -19,6 +20,7 @@
 #include <QPainter>
 #include <QPalette>
 #include <QQuickWindow>
+#include <QTouchEvent>
 #include <QWheelEvent>
 
 #include <algorithm>
@@ -91,6 +93,7 @@ InfoLaneItem::InfoLaneItem(Kind kind, QQuickItem *parent)
     const bool editable = kind == Kind::Tempo || kind == Kind::TimeSignature;
     if (editable) {
         setAcceptedMouseButtons(Qt::LeftButton);
+        setAcceptTouchEvents(true);
         setAcceptHoverEvents(true);
     }
     applyTheme();
@@ -274,13 +277,51 @@ void InfoLaneItem::mousePressEvent(QMouseEvent *event) {
 }
 
 void InfoLaneItem::mouseDoubleClickEvent(QMouseEvent *event) {
-    if (event->button() != Qt::LeftButton) {
+    if (event->button() != Qt::LeftButton || EditorPointer::isTouchDevice(event)) {
         event->ignore();
         return;
     }
     const SingletonRegistry::Scope scope(m_document);
     emit editRequested(editLocation(event->position().toPoint()));
     event->accept();
+}
+
+void InfoLaneItem::touchEvent(QTouchEvent *event) {
+    if (!EditorPointer::isTouchDevice(event)) {
+        event->ignore();
+        return;
+    }
+    event->accept();
+    if (event->type() == QEvent::TouchCancel || event->pointCount() != 1) {
+        m_touch.cancelled();
+        return;
+    }
+    const auto &point = event->point(0);
+    const auto now = qint64(event->timestamp());
+    if (point.state() == QEventPoint::Pressed) {
+        m_touch.pressed(point.id(), point.position(), now);
+        return;
+    }
+    m_touch.moved(point.id(), point.position(), now);
+    if (point.state() != QEventPoint::Released)
+        return;
+
+    // Resolve a hold on lift, after checking the entire path for movement.
+    const auto deadline = m_touch.longPressDeadline();
+    if (deadline && now >= deadline) {
+        for (const auto &hold : m_touch.longPressTimeout(now))
+            EditorPointer::postContextMenu(this, hold.position);
+    }
+    for (const auto &tap : m_touch.released(point.id(), point.position(), now)) {
+        if (tap.type == EditorTouchGesture::Event::Type::SingleBegin && tap.doubleTap) {
+            const SingletonRegistry::Scope scope(m_document);
+            emit editRequested(editLocation(tap.position));
+        }
+    }
+}
+
+void InfoLaneItem::touchUngrabEvent() {
+    m_touch.cancelled();
 }
 
 void InfoLaneItem::requestContextMenu(const QPointF &local, const QPoint &global) {

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "UI/Utils/ITimelinePainter.h"
+#include "UI/Views/Common/EditorTouchGesture.h"
 #include <lite/Core/SingletonRegistry.h>
 
 #include <QColor>
@@ -121,6 +122,8 @@ protected:
     bool event(QEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;
     void mouseDoubleClickEvent(QMouseEvent *event) override;
+    void touchEvent(QTouchEvent *event) override;
+    void touchUngrabEvent() override;
     void hoverEnterEvent(QHoverEvent *event) override;
     void hoverMoveEvent(QHoverEvent *event) override;
     void hoverLeaveEvent(QHoverEvent *event) override;
@@ -155,6 +158,7 @@ private:
     double m_startTick = 0, m_endTick = 0;
     double m_position = 0, m_lastPosition = 0;
     int m_hoveredChip = -1;
+    EditorTouchGesture m_touch;
     QList<Chip> m_chips;
     QString m_title;
     int m_titleLeft = 12, m_titleRight = 4;

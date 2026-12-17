@@ -720,8 +720,6 @@ public:
         return nullptr;
     }
 
-    // The frame's visibility contract shares one policy with Legacy
-    // (NoteHandleGeometry::frameVisible)
     bool noteHandleFrameVisible(bool touch = EditorPointer::touchAffordanceActive()) const {
         if (!clip)
             return false;
