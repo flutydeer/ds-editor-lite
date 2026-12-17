@@ -5,6 +5,7 @@
 #include "Modules/Inference/Utils/InferCacheUtils.h"
 #include "Modules/FillLyric/Utils/G2pService.h"
 #include "Modules/FillLyric/Utils/LyricLanguageContext.h"
+#include "Model/Utils/ParamUtils.h"
 #include "Automation/PackageAutomationAdapter.h"
 
 #include <lite/History/HistoryManager.h>
@@ -471,6 +472,65 @@ void ApplicationWorkflowTests::packageLanguageReadinessUsesTheCatalogSnapshot() 
     QCOMPARE(services.installedPackages(), before);
     QVERIFY(packageManager->refreshInstalledPackages({emptyRoot.path()}));
     QVERIFY(services.installedPackages().isEmpty());
+}
+
+void ApplicationWorkflowTests::singerCapabilitySummaryProjectsVocoderPitchControlAndPhonemes() {
+    QTRY_COMPARE_WITH_TIMEOUT(appStatus->packageModuleStatus.get(), AppStatus::ModuleStatus::Ready,
+                              10000);
+    QTRY_VERIFY(taskManager->tasks().isEmpty());
+    const auto originalPaths = context->m_appOptions->general()->packageSearchPaths;
+    const auto restore = qScopeGuard([&] {
+        const auto result = packageManager->refreshInstalledPackages(originalPaths);
+        QVERIFY2(result, qPrintable(result ? QString{} : result.getError().message));
+    });
+    const auto fixtureSinger = [&]() -> SingerInfo {
+        for (const auto &package : packageManager->installedPackages().successfulPackages) {
+            if (package.id() == QStringLiteral("ci-fixture") && !package.singers().isEmpty())
+                return package.singers().first();
+        }
+        return {};
+    };
+    const auto baseline = fixtureSinger();
+    QVERIFY(!baseline.isEmpty());
+    QVERIFY(baseline.capability());
+    QCOMPARE(baseline.capability()->vocoderPitchControllable, std::optional<bool>(true));
+    const QList<QString> expectedPhonemes{QStringLiteral("AP"), QStringLiteral("SP"),
+                                          QStringLiteral("a"), QStringLiteral("aa"),
+                                          QStringLiteral("l")};
+    QCOMPARE(baseline.capability()->effectivePhonemes, expectedPhonemes);
+    QVERIFY(paramUtils->isSupportedBySinger(ParamInfo::ToneShift, baseline));
+
+    QTemporaryDir staging;
+    QVERIFY(staging.isValid());
+    const auto doctored = staging.filePath(QStringLiteral("pitch-control-fixture@1.0.0"));
+    QVERIFY2(copyTree(TestSupport::voicebankRoot(), doctored),
+             qPrintable(
+                 QStringLiteral("The fixture voicebank must be copyable to %1").arg(doctored)));
+    auto description = readJsonObject(doctored + QStringLiteral("/desc.json"));
+    QVERIFY(!description.isEmpty());
+    description.insert(QStringLiteral("id"), QStringLiteral("pitch-control-fixture"));
+    QVERIFY(writeJsonObject(doctored + QStringLiteral("/desc.json"), description));
+    const auto vocoderPath = doctored + QStringLiteral("/inferences/vocoder/config.json");
+    auto vocoder = readJsonObject(vocoderPath);
+    QVERIFY(!vocoder.isEmpty());
+    auto configuration = vocoder.value(QStringLiteral("configuration")).toObject();
+    configuration.insert(QStringLiteral("pitchControllable"), false);
+    vocoder.insert(QStringLiteral("configuration"), configuration);
+    QVERIFY(writeJsonObject(vocoderPath, vocoder));
+
+    const auto refreshed = packageManager->refreshInstalledPackages(
+        {staging.path(), TestSupport::voicebankRoot()});
+    QVERIFY2(refreshed, qPrintable(refreshed ? QString{} : refreshed.getError().message));
+    SingerInfo declared;
+    for (const auto &package : packageManager->installedPackages().successfulPackages) {
+        if (package.id() == QStringLiteral("pitch-control-fixture") && !package.singers().isEmpty())
+            declared = package.singers().first();
+    }
+    QVERIFY2(!declared.isEmpty(), "The doctored package must be installed and contribute a singer");
+    QVERIFY(declared.capability());
+    QCOMPARE(declared.capability()->vocoderPitchControllable, std::optional<bool>(false));
+    QCOMPARE(declared.capability()->effectivePhonemes, expectedPhonemes);
+    QVERIFY(!paramUtils->isSupportedBySinger(ParamInfo::ToneShift, declared));
 }
 
 void ApplicationWorkflowTests::singerSpeakerCatalogPreservesOrderAndAvailability_data() {

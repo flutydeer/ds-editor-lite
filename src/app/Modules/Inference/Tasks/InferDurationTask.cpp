@@ -188,8 +188,10 @@ bool InferDurationTask::runInference(const GenericInferModel &model,
     }
 
     if (inferenceDuration->state() != srt::ITask::Succeeded) {
-        qCritical().noquote().nospace() << "inferDuration: the duration inference for " << identifier
-                                        << " did not finish";
+        error = tr("Duration inference for %1 %2")
+                    .arg(identifier.singerId,
+                         describeInferenceTaskState(inferenceDuration->state()));
+        qCritical().noquote() << "inferDuration:" << error;
         return false;
     }
 

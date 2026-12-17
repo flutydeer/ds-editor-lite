@@ -279,6 +279,12 @@ function(lite_deploy_application _target)
                 set(_lite_plugin_tree
                     "$<IF:$<CONFIG:Debug>,${_lite_plugin_debug},${_lite_plugin_release}>")
             endif()
+        elseif(_lite_debug_only)
+            message(FATAL_ERROR
+                "The ${_library} debug plugin tree is missing; a Debug-only build cannot "
+                "stage the release plugin tree. Check ${${_lite_plugin_key}_PLUGINS_DIR_DEBUG}, "
+                "${_lite_vcpkg_root}/debug/lib/plugins/${_library} and "
+                "${_lite_vcpkg_root}/debug/lib/synthrt-${_library}/plugins.")
         endif()
 
         # Check category directories against the engine's shared deployment layout.

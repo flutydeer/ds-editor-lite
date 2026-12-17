@@ -17,12 +17,15 @@ std::optional<InferStageModel> InferStageModel::acquire(ActiveInference &activeI
                                                         const char *taskName, QString &error) {
     if (!inferEngine->initialized()) {
         qCritical().noquote() << taskName << ": the inference engine is not initialized";
+        error = QStringLiteral("The inference engine is not initialized");
         return std::nullopt;
     }
     auto lease = inferEngine->acquireSingerSession(identifier);
     if (!lease || !lease->pipeline()) {
         qCritical().noquote() << taskName << ": failed to acquire the singer session for"
                               << identifier;
+        error = QStringLiteral("Failed to acquire the singer session for %1/%2")
+                    .arg(identifier.packageId, identifier.singerId);
         return std::nullopt;
     }
     return acquire(activeInference, std::move(lease), identifier, stage, taskName, error);
@@ -33,15 +36,18 @@ std::optional<InferStageModel>
                              std::shared_ptr<InferEngine::SingerPipelineLease> lease,
                              const SingerIdentifier &identifier, const InferStage stage,
                              const char *taskName, QString &error) {
-    if (!lease || !lease->pipeline())
+    if (!lease || !lease->pipeline()) {
+        error = QStringLiteral("The singer session pipeline is unavailable for %1/%2")
+                    .arg(identifier.packageId, identifier.singerId);
         return std::nullopt;
+    }
+    const auto role = lite::synthrt::roleOf(stage);
+    const auto roleName = QString::fromUtf8(role.data(), static_cast<qsizetype>(role.size()));
     auto opened = activeInference.acquire(*lease->pipeline(), stage);
     if (!opened) {
-        const auto role = lite::synthrt::roleOf(stage);
         qCritical().noquote().nospace()
-            << taskName << ": failed to load the model of "
-            << QString::fromUtf8(role.data(), static_cast<qsizetype>(role.size())) << " for "
-            << identifier << ": " << QString::fromUtf8(opened.error().message());
+            << taskName << ": failed to load the model of " << roleName << " for " << identifier
+            << ": " << QString::fromUtf8(opened.error().message());
         error = QString::fromUtf8(opened.error().toString());
         return std::nullopt;
     }
@@ -49,6 +55,8 @@ std::optional<InferStageModel>
     if (!handle.model().executive) {
         qCritical().noquote() << taskName << ": the opened stage has no executive for"
                               << identifier;
+        error = QStringLiteral("The opened %1 stage has no executive for %2/%3")
+                    .arg(roleName, identifier.packageId, identifier.singerId);
         return std::nullopt;
     }
     return InferStageModel(std::move(lease), std::move(handle));

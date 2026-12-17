@@ -71,6 +71,11 @@ namespace {
         parameters.sort();
         summary.acousticParameters = std::move(parameters);
         summary.pitchUsesExpressiveness = capabilities.allowsExpressiveness;
+        // Keep the pitch-control flag unknown when the singer declares no vocoder stage.
+        if (capabilities.vocoder)
+            summary.vocoderPitchControllable = capabilities.vocoderPitchControllable;
+        if (capabilities.singablePhonemes)
+            summary.effectivePhonemes = toQStringList(*capabilities.singablePhonemes);
         summary.effectiveLanguages = toQStringList(capabilities.languages);
         summary.reservedPhonemes = toQStringList(capabilities.reservedPhonemes);
         return summary;

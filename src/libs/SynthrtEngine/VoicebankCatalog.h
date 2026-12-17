@@ -77,6 +77,9 @@ namespace lite::synthrt {
         /// Vocoder output sample rate in Hz. Zero if absent.
         int vocoderSampleRate = 0;
 
+        /// Whether the vocoder accepts an independently modified pitch curve.
+        bool vocoderPitchControllable = false;
+
         std::vector<std::string> languages;
         std::map<std::string, srt::DisplayText> languageNames;
         std::string defaultLanguage;

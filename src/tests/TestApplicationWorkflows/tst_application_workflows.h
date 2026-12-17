@@ -44,12 +44,15 @@ private slots:
 
     void lyricRulesUseTheProductionRuntimeAndPersistence_data();
     void lyricRulesUseTheProductionRuntimeAndPersistence();
+    void cmnTaggerPinyinRuleMatchesTheRoutedSyllableTable();
+    void settingsLanguageCandidatesIncludeBuiltinDefaults();
 
     void projectBatchImportUsesRealLoaders_data();
 
     void projectBatchImportUsesRealLoaders();
     void packageRefreshPreservesCatalogAndReportsInvalidRoots();
     void packageReloadReadsUpdatesWhilePipelineIsLeased();
+    void singerCapabilitySummaryProjectsVocoderPitchControlAndPhonemes();
     void fillLyricPreservesSingerReservedMarkers();
     void fillLyricReportsWordConversionFailures();
     void disjointModelPhonemesDisableLanguageCoverage();

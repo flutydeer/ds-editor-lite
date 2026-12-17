@@ -41,6 +41,7 @@ private slots:
     void lyricRuleHostValidationFailure();
     void lyricRuleTestDelegatesWithoutMutation();
     void settingsPathProjection();
+    void publicSettingsLanguageCandidatesIncludeBuiltinDefaults();
     void sparseSettingsUpdatesPreserveOtherValues();
     void sparseSettingsPreviewAndFailure();
     void audioDeviceSettingsFollowAvailableCandidates_data();

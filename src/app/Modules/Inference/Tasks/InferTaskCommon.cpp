@@ -28,6 +28,22 @@ namespace {
     }
 }
 
+QString describeInferenceTaskState(const srt::ITask::State state) {
+    switch (state) {
+        case srt::ITask::Succeeded:
+            return QStringLiteral("succeeded");
+        case srt::ITask::Canceled:
+            return QStringLiteral("was canceled before it produced a complete result");
+        case srt::ITask::Failed:
+            return QStringLiteral("failed");
+        case srt::ITask::Idle:
+            return QStringLiteral("did not start");
+        case srt::ITask::Running:
+            return QStringLiteral("is still running");
+    }
+    return QStringLiteral("ended in an unknown state");
+}
+
 ActiveInference::Handle::Handle(ActiveInference &owner, Model model, std::uint64_t generation)
     : m_owner(&owner), m_model(std::move(model)), m_generation(generation) {
 }

@@ -252,8 +252,10 @@ bool InferAcousticTask::runInference(const GenericInferModel &model, const QStri
         }
 
         if (inferenceAcoustic->state() != srt::ITask::Succeeded) {
-            qCritical().noquote().nospace() << "inferAcoustic: the acoustic inference for "
-                                            << identifier << " did not finish";
+            error = tr("Acoustic inference for %1 %2")
+                        .arg(identifier.singerId,
+                             describeInferenceTaskState(inferenceAcoustic->state()));
+            qCritical().noquote() << "inferAcoustic:" << error;
             return false;
         }
         mel = result->mel;
@@ -330,8 +332,10 @@ bool InferAcousticTask::runInference(const GenericInferModel &model, const QStri
         }
 
         if (inferenceVocoder->state() != srt::ITask::Succeeded) {
-            qCritical().noquote().nospace() << "inferAcoustic: the vocoder inference for "
-                                            << identifier << " did not finish";
+            error = tr("Vocoder inference for %1 %2")
+                        .arg(identifier.singerId,
+                             describeInferenceTaskState(inferenceVocoder->state()));
+            qCritical().noquote() << "inferAcoustic:" << error;
             return false;
         }
         const auto &audioRawData = result->audioData;

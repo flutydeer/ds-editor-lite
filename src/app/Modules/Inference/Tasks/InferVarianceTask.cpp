@@ -169,8 +169,10 @@ bool InferVarianceTask::runInference(const GenericInferModel &model, QList<Infer
     }
 
     if (inferenceVariance->state() != srt::ITask::Succeeded) {
-        qCritical().noquote().nospace() << "inferVariance: the variance inference for " << identifier
-                                        << " did not finish";
+        error = tr("Variance inference for %1 %2")
+                    .arg(identifier.singerId,
+                         describeInferenceTaskState(inferenceVariance->state()));
+        qCritical().noquote() << "inferVariance:" << error;
         return false;
     }
     outParams.reserve(result->predictions.size());

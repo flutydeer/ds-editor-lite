@@ -2,6 +2,7 @@
 
 #include "Global/AppOptionsGlobal.h"
 #include "Model/AppOptions/AppOptions.h"
+#include "Model/AppOptions/Options/DefaultLyricRules.h"
 #include "Modules/Audio/AudioSettings.h"
 #include "Modules/Audio/AudioSystem.h"
 #include "Modules/Audio/subsystem/OutputSystem.h"
@@ -764,10 +765,17 @@ namespace Automation {
                                settingsCandidate(UiLanguageManager::SimplifiedChinese)},
             };
             QList<SettingsStringCandidateDto> languageCandidates;
-            auto languages = configured.general.defaultLyrics.keys();
-            if (!languages.contains(configured.general.defaultSingingLanguage))
-                languages.append(configured.general.defaultSingingLanguage);
-            for (const auto &language : std::as_const(languages))
+            QSet<QString> languages;
+            for (auto it = DefaultLyricRules::builtinDefaultLyrics().cbegin();
+                 it != DefaultLyricRules::builtinDefaultLyrics().cend(); ++it)
+                languages.insert(it.key());
+            for (auto it = configured.general.defaultLyrics.cbegin();
+                 it != configured.general.defaultLyrics.cend(); ++it)
+                languages.insert(it.key());
+            languages.insert(configured.general.defaultSingingLanguage);
+            QStringList sortedLanguages = languages.values();
+            std::sort(sortedLanguages.begin(), sortedLanguages.end());
+            for (const auto &language : std::as_const(sortedLanguages))
                 languageCandidates.append(settingsCandidate(language));
             result.singing = SingingPublicSettingsDto{
                 .configuredDefaultLanguage = configured.general.defaultSingingLanguage,

@@ -1,5 +1,6 @@
 #include "SettingsAutomationFacade.h"
 #include "OperationIds.h"
+#include "Model/AppOptions/Options/DefaultLyricRules.h"
 #include "Modules/FillLyric/Utils/LyricRuleAutomationUtils.h"
 #include "Modules/FillLyric/Utils/TaggerRuleOrder.h"
 
@@ -468,11 +469,17 @@ namespace Automation {
                                stringCandidate(QStringLiteral("zh_CN"))},
             };
             QList<SettingsStringCandidateDto> languageCandidates;
-            QStringList languages = settings.general.defaultLyrics.keys();
-            if (!languages.contains(settings.general.defaultSingingLanguage))
-                languages.append(settings.general.defaultSingingLanguage);
-            std::sort(languages.begin(), languages.end());
-            for (const auto &language : std::as_const(languages))
+            QSet<QString> languages;
+            for (auto it = DefaultLyricRules::builtinDefaultLyrics().cbegin();
+                 it != DefaultLyricRules::builtinDefaultLyrics().cend(); ++it)
+                languages.insert(it.key());
+            for (auto it = settings.general.defaultLyrics.cbegin();
+                 it != settings.general.defaultLyrics.cend(); ++it)
+                languages.insert(it.key());
+            languages.insert(settings.general.defaultSingingLanguage);
+            QStringList sortedLanguages = languages.values();
+            std::sort(sortedLanguages.begin(), sortedLanguages.end());
+            for (const auto &language : std::as_const(sortedLanguages))
                 languageCandidates.append(stringCandidate(language));
             result.singing = SingingPublicSettingsDto{
                 .configuredDefaultLanguage = settings.general.defaultSingingLanguage,

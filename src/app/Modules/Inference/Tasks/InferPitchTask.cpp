@@ -165,8 +165,9 @@ bool InferPitchTask::runInference(const GenericInferModel &model, InferParam &ou
     }
 
     if (inferencePitch->state() != srt::ITask::Succeeded) {
-        qCritical().noquote().nospace() << "inferPitch: the pitch inference for " << identifier
-                                        << " did not finish";
+        error = tr("Pitch inference for %1 %2")
+                    .arg(identifier.singerId, describeInferenceTaskState(inferencePitch->state()));
+        qCritical().noquote() << "inferPitch:" << error;
         return false;
     }
 

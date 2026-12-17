@@ -25,6 +25,9 @@ struct InferSpeakerMix;
 
 using InferStage = lite::synthrt::SingerStage;
 
+/// Describe a task state that did not produce a succeeded result.
+QString describeInferenceTaskState(srt::ITask::State state);
+
 /// Hold a stage for cancellation. A stopped start() can still return partial output;
 /// consume it only when state() is srt::ITask::Succeeded.
 class ActiveInference final {

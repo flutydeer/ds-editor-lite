@@ -1,5 +1,6 @@
 #include "SingerPipeline.h"
 
+#include <memory>
 #include <mutex>
 #include <utility>
 
@@ -42,14 +43,14 @@ namespace lite::synthrt {
                 why = created.error().toString();
                 return created.takeError();
             }
-            auto *executive = created.take();
+            auto executive = std::unique_ptr<Executive>(created.take());
             if (auto started = executive->initialize(InitArgs{}); !started) {
                 why = started.error().toString();
                 // Do not cache initialization failures; explicit retries may follow a model repair.
                 tried = false;
                 return started.takeError();
             }
-            slot = executive;
+            slot = executive.release();
             return slot;
         }
 

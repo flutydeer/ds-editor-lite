@@ -72,6 +72,23 @@ void ApplicationServicesTests::settingsPathProjection() {
             QStringLiteral("settings.query must reject domains outside the explicit allowlist")));
 }
 
+void ApplicationServicesTests::publicSettingsLanguageCandidatesIncludeBuiltinDefaults() {
+    ApplicationHarness harness;
+    harness.settings.general.defaultSingingLanguage = QStringLiteral("fra");
+    harness.settings.general.defaultLyrics =
+        QMap<QString, QString>{{QStringLiteral("kor"), QStringLiteral("la")}};
+    const auto result =
+        harness.core().settings().queryPublicSettings({QStringLiteral("singing")});
+    QVERIFY2(result, qPrintable(result ? QString{} : result.getError().message));
+    QVERIFY(result.get().singing);
+    QStringList ids;
+    for (const auto &candidate : result.get().singing->languageCandidates)
+        ids.append(candidate.id);
+    QCOMPARE(ids, (QStringList{QStringLiteral("cmn"), QStringLiteral("eng"),
+                               QStringLiteral("fra"), QStringLiteral("jpn"),
+                               QStringLiteral("kor"), QStringLiteral("yue")}));
+}
+
 void ApplicationServicesTests::sparseSettingsUpdatesPreserveOtherValues() {
     ApplicationHarness harness;
     auto &runtime = harness.core();

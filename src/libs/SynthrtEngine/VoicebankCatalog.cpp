@@ -35,6 +35,8 @@
 #include <wolf/Linguist/SingerLanguages.h>
 #include <wolf/Session/LinguistSession.h>
 
+#include <QDebug>
+
 namespace lite::synthrt {
 
     namespace {
@@ -363,6 +365,7 @@ namespace lite::synthrt {
         if (const auto *config =
                 configurationOf<Vo::Onnx::Configuration>(vocoder, Vo::Contract)) {
             result.vocoderSampleRate = config->sampleRate;
+            result.vocoderPitchControllable = config->pitchControllable;
         }
 
         std::vector<std::set<std::string>> tables;
@@ -404,6 +407,10 @@ namespace lite::synthrt {
                 }
             }
             result.defaultLanguage = value.defaultLanguage;
+        } else {
+            qWarning().noquote() << "VoicebankCatalog: failed to read the singer language exports of"
+                                 << QString::fromStdString(singer.locator().toString()) << ":"
+                                 << QString::fromUtf8(languages.error().toString());
         }
 
         return result;

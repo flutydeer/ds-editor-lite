@@ -267,7 +267,11 @@ private slots:
 
     void analyzerPackages() {
         qputenv("DSEL_TEST_PLUGIN_ROOT", QByteArray(TEST_PLUGIN_ROOT));
-        QCOMPARE(runAnalyzerPackages(), 0);
+        const auto result = runAnalyzerPackages();
+        if (result == 77)
+            QSKIP("Build DsEditorLite to deploy the ONNX Runtime and plugin tree required by the "
+                  "analyzer fixtures");
+        QCOMPARE(result, 0);
     }
     void otterExtraction() {
         qputenv("DSEL_TEST_PLUGIN_ROOT", QByteArray(TEST_PLUGIN_ROOT));
