@@ -43,6 +43,7 @@ protected:
     bool eventFilter(QObject *object, QEvent *event) override;
 
 private:
+    void cancelPendingOpen();
     void openPopup();
     void endEditing(const QString &draft, bool submit);
     QObject *const m_owner;
@@ -50,6 +51,7 @@ private:
     QPointer<TransportPopupWindow> m_popup;
     QPointer<QQuickItem> m_anchor;
     QPointer<QuickInlineTextEdit> m_editor;
+    QPointer<QWindow> m_pendingWindow;
     QTimer m_clickTimer;
     QString m_text;
     QString m_initialText;

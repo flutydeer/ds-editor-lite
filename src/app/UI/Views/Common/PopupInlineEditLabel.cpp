@@ -40,7 +40,7 @@ bool PopupInlineEditLabel::popupOpen() const {
 void PopupInlineEditLabel::press(QQuickItem *anchor, bool immediate) {
     if (!anchor || !m_popup)
         return;
-    m_clickTimer.stop();
+    cancelPendingOpen();
     m_anchor = anchor;
     if (popupOpen()) {
         const QScopedValueRollback closing(m_closingFromAnchor, true);
@@ -48,12 +48,25 @@ void PopupInlineEditLabel::press(QQuickItem *anchor, bool immediate) {
     } else if (immediate) {
         openPopup();
     } else {
+        m_pendingWindow = quickItemWindow(anchor);
+        if (m_pendingWindow)
+            m_pendingWindow->installEventFilter(this);
         m_clickTimer.start(QGuiApplication::styleHints()->mouseDoubleClickInterval());
     }
 }
 
+void PopupInlineEditLabel::cancelPendingOpen() {
+    m_clickTimer.stop();
+    if (m_pendingWindow) {
+        m_pendingWindow->removeEventFilter(this);
+        m_pendingWindow.clear();
+    }
+}
+
 void PopupInlineEditLabel::openPopup() {
-    if (std::exchange(m_ignoreNextOpen, false) || !m_anchor || popupOpen())
+    cancelPendingOpen();
+    if (std::exchange(m_ignoreNextOpen, false) || !m_popup || popupOpen() ||
+        !quickItemWindowVisible(m_anchor))
         return;
     const SingletonRegistry::Scope scope(m_context);
     m_popup->setPresentationAnchor(m_anchor);
@@ -71,7 +84,7 @@ void PopupInlineEditLabel::beginEditing(QQuickItem *anchor, const QFont &font, c
     if (!anchor || editing())
         return;
     m_anchor = anchor;
-    m_clickTimer.stop();
+    cancelPendingOpen();
     m_ignoreNextOpen = false;
     if (popupOpen()) {
         const QScopedValueRollback closing(m_closingFromAnchor, true);
@@ -117,7 +130,21 @@ void PopupInlineEditLabel::endEditing(const QString &draft, bool submit) {
 }
 
 bool PopupInlineEditLabel::eventFilter(QObject *object, QEvent *event) {
-    if (object == m_popup && event->type() == QEvent::Hide && m_anchor) {
+    const auto type = event->type();
+    if (object == m_pendingWindow) {
+        // A new target supersedes a single click waiting for the double-click interval.
+        if (type == QEvent::TouchBegin || type == QEvent::TabletPress ||
+            type == QEvent::MouseButtonPress) {
+            const auto &points = static_cast<QPointerEvent *>(event)->points();
+            if (!m_anchor || points.isEmpty() ||
+                !m_anchor->contains(m_anchor->mapFromGlobal(points.constFirst().globalPosition())))
+                cancelPendingOpen();
+        } else if (type == QEvent::KeyPress || type == QEvent::WindowDeactivate ||
+                   type == QEvent::Hide || type == QEvent::TouchCancel) {
+            cancelPendingOpen();
+        }
+    }
+    if (object == m_popup && type == QEvent::Hide && m_anchor) {
         const bool pressedAnchor = QGuiApplication::mouseButtons().testFlag(Qt::LeftButton) &&
                                    m_anchor->contains(m_anchor->mapFromGlobal(QCursor::pos()));
         if (pressedAnchor && !m_closingFromAnchor)
@@ -125,7 +152,6 @@ bool PopupInlineEditLabel::eventFilter(QObject *object, QEvent *event) {
         if (pressedAnchor || m_closingFromAnchor)
             m_popup->restoreOwnerFocus();
     }
-    const auto type = event->type();
     if (editing() && (type == QEvent::MouseButtonPress || type == QEvent::Wheel ||
                       type == QEvent::Hide) && !m_editor->menuVisible()) {
         auto *owner = quickItemWindow(m_anchor);

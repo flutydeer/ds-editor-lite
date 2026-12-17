@@ -54,13 +54,14 @@ FocusScope {
         font: readout.labelFont
         color: Theme.textPrimary
     }
-    MouseArea {
-        anchors.fill: parent
+    TapHandler {
         enabled: !readout.editing
         acceptedButtons: Qt.LeftButton | Qt.RightButton
-        onPressed: mouse => readout.controller.press(readout, mouse.button === Qt.RightButton)
-        onDoubleClicked: mouse => {
-            if (mouse.button === Qt.LeftButton) readout.edit()
+        gesturePolicy: TapHandler.WithinBounds
+        onPressedChanged: if (pressed)
+            readout.controller.press(readout, !!(point.pressedButtons & Qt.RightButton))
+        onDoubleTapped: (point, button) => {
+            if (button !== Qt.RightButton) readout.edit()
         }
     }
 }

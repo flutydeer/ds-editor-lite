@@ -168,8 +168,11 @@ void ApplicationGuiTests::playbackPopupsEditTheMarkerChosenWhenTheyOpen() {
     historyManager->reset();
     const auto before = runtime.documentVersion();
 
+    // Switching readouts before the double-click interval ends must open only the last one.
+    TransportInput::click(signature, Qt::LeftButton);
     TransportInput::click(tempo, Qt::LeftButton);
     QTRY_VERIFY(tempoPopup->isExposed());
+    QVERIFY(!signaturePopup->isVisible());
     auto *spin = tempoPopup->rootObject()->findChild<QQuickItem *>(QStringLiteral("spinTempo"));
     QVERIFY(spin);
     QCOMPARE(QLocale().toDouble(spin->property("text").toString()), 120.0);
