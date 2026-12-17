@@ -7,6 +7,9 @@
 #include <QDataStream>
 #include <QIODevice>
 #include <QWindow>
+#ifdef Q_OS_WIN
+#  include <qt_windows.h>
+#endif
 
 #include <algorithm>
 #include <utility>
@@ -17,6 +20,20 @@ namespace {
     // QWidget's saved geometry stream is part of the existing preferences format.
     constexpr quint32 geometryMagic = 0x01D9D0CB;
     constexpr quint16 geometryVersion = 3;
+
+    bool isNormalWindow(const QWindow &window) {
+        if (window.windowStates() != Qt::WindowNoState)
+            return false;
+#ifdef Q_OS_WIN
+        // A native maximize can deliver the expanded client rectangle before
+        // Qt receives WindowStateChange. Preserve the last normal rectangle.
+        if (window.handle() && QGuiApplication::platformName() == QStringLiteral("windows")) {
+            const auto handle = reinterpret_cast<HWND>(window.winId());
+            return !IsZoomed(handle) && !IsIconic(handle);
+        }
+#endif
+        return true;
+    }
 
     QRect availableGeometry(const QScreen *screen) {
         if (!screen)
@@ -143,7 +160,7 @@ QByteArray WindowPlacement::saveGeometry() const {
 bool WindowPlacement::eventFilter(QObject *watched, QEvent *event) {
     if (watched == &m_window) {
         if ((event->type() == QEvent::Move || event->type() == QEvent::Resize) &&
-            m_window.windowStates() == Qt::WindowNoState && m_window.geometry().isValid())
+            isNormalWindow(m_window) && m_window.geometry().isValid())
             m_normalGeometry = m_window.geometry();
         if (event->type() == QEvent::Show || event->type() == QEvent::WindowStateChange)
             scheduleCorrection();
@@ -255,8 +272,7 @@ void WindowPlacement::placeDefault(const QSize &preferredSize) {
 }
 
 QRect WindowPlacement::placementGeometry() const {
-    if (m_window.windowStates().testAnyFlags(Qt::WindowMaximized | Qt::WindowFullScreen | Qt::WindowMinimized)
-        && m_normalGeometry.isValid())
+    if (m_normalGeometry.isValid() && !isNormalWindow(m_window))
         return m_normalGeometry;
     return m_window.geometry();
 }
