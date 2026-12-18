@@ -42,6 +42,14 @@ namespace {
         }
         return QString::fromStdString(text.text());
     }
+
+    QStandardItem *appendStateRow(QStandardItem *parent, const QString &key,
+                                  const QString &value = {}) {
+        // TreeView needs a valid model index in both columns, including group rows.
+        auto *item = new QStandardItem(key);
+        parent->appendRow({item, new QStandardItem(value)});
+        return item;
+    }
 } // namespace
 
 DeveloperPage::DeveloperPage(AppOptionsDialog *host)
@@ -124,8 +132,9 @@ void DeveloperPage::refreshEngineState() {
     m_state->clear();
     m_state->setHorizontalHeaderLabels({tr("Key"), tr("Value")});
 
-    // Root node
-    auto rootItem = m_state->invisibleRootItem();
+    // Publish each complete subtree in one insertion, regardless of the singer count.
+    QStandardItem root;
+    auto *engineRoot = appendStateRow(&root, tr("engine"));
 
     if (inferEngine) {
         const auto fillEmpty = [](QString str_) {
@@ -160,69 +169,32 @@ void DeveloperPage::refreshEngineState() {
         const QString kStringYes = tr("Yes");
         const QString kStringNo = tr("No");
 
-        // Engine root node
-        auto engineRoot = new QStandardItem(tr("engine"));
-        rootItem->appendRow(engineRoot);
-
-        // Engine initialized
-        auto engineItem = new QStandardItem(tr("initialized"));
-        auto engineValue = new QStandardItem(engineInitialized ? kStringYes : kStringNo);
-        engineRoot->appendRow({engineItem, engineValue});
+        appendStateRow(engineRoot, tr("initialized"), engineInitialized ? kStringYes : kStringNo);
 
         if (!engineInitialized) {
-            auto diagnosticsItem = new QStandardItem(tr("diagnostics"));
-            auto diagnosticsValue =
-                new QStandardItem(tr("Engine is initializing. Runtime details are unavailable."));
-            engineRoot->appendRow({diagnosticsItem, diagnosticsValue});
+            appendStateRow(engineRoot, tr("diagnostics"),
+                           tr("Engine is initializing. Runtime details are unavailable."));
         }
 
-        auto enginePathRoot = new QStandardItem(tr("plugins"));
+        auto *enginePathRoot = appendStateRow(engineRoot, tr("plugins"));
+        appendStateRow(enginePathRoot, "inference driver", driverPath);
+        appendStateRow(enginePathRoot, "inference interpreter", interpreterPath);
+        appendStateRow(enginePathRoot, "inference runtime", runtimePath);
+        appendStateRow(enginePathRoot, "singer provider", singerProviderPath);
 
-        // Inference driver path
-        auto driverItem = new QStandardItem("inference driver");
-        auto driverValue = new QStandardItem(driverPath);
-        enginePathRoot->appendRow({driverItem, driverValue});
-
-        // Inference interpreter path
-        auto interpreterItem = new QStandardItem("inference interpreter");
-        auto interpreterValue = new QStandardItem(interpreterPath);
-        enginePathRoot->appendRow({interpreterItem, interpreterValue});
-
-        // Inference runtime path
-        auto runtimeItem = new QStandardItem("inference runtime");
-        auto runtimeValue = new QStandardItem(runtimePath);
-        enginePathRoot->appendRow({runtimeItem, runtimeValue});
-
-        // Singer provider path
-        auto singerItem = new QStandardItem("singer provider");
-        auto singerValue = new QStandardItem(singerProviderPath);
-        enginePathRoot->appendRow({singerItem, singerValue});
-
-        engineRoot->appendRow(enginePathRoot);
-
-        // Package root node
-        auto packageRoot = new QStandardItem(tr("package"));
-        rootItem->appendRow(packageRoot);
-
-        // Package path
-        auto packagePathRoot = new QStandardItem(tr("search paths"));
+        auto *packageRoot = appendStateRow(&root, tr("package"));
+        auto *packagePathRoot = appendStateRow(packageRoot, tr("search paths"));
         int packagePathIndex = 0;
         for (const auto &path : std::as_const(packagePaths)) {
-            auto itemKey = new QStandardItem('[' + QLocale().toString(packagePathIndex) + ']');
-            auto itemValue = new QStandardItem(path);
-            packagePathRoot->appendRow({itemKey, itemValue});
-            ++packagePathIndex;
+            const auto key = '[' + QLocale().toString(packagePathIndex++) + ']';
+            appendStateRow(packagePathRoot, key, path);
         }
-        packageRoot->appendRow(packagePathRoot);
 
-        // Loaded packages
-        auto packageLoadedRoot = new QStandardItem(tr("loaded packages"));
         // TODO(Task 7): Runtime no longer exposes packages(). Loaded package
         // info will come from SynthrtEngine::singers() snapshots.
-        packageRoot->appendRow(packageLoadedRoot);
+        appendStateRow(packageRoot, tr("loaded packages"));
 
-        // Loaded singers
-        auto singerLoadedRoot = new QStandardItem(tr("loaded singers"));
+        auto *singerLoadedRoot = appendStateRow(packageRoot, tr("loaded singers"));
         for (const auto singer : std::as_const(singers)) {
             if (!singer) {
                 continue;
@@ -235,28 +207,14 @@ void DeveloperPage::refreshEngineState() {
             const auto singerPath = StringUtils::path_to_qstr(singer->path());
             const auto singerImports = singer->imports();
 
-            auto currentSingerRoot = new QStandardItem(singerName + " (" + singerId + ')');
-            currentSingerRoot->appendRow({
-                new QStandardItem(tr("id")),
-                new QStandardItem(singerId),
-            });
-            currentSingerRoot->appendRow({
-                new QStandardItem(tr("name")),
-                new QStandardItem(singerName),
-            });
-            currentSingerRoot->appendRow({
-                new QStandardItem(tr("api level")),
-                new QStandardItem(singerLevel),
-            });
-            currentSingerRoot->appendRow({
-                new QStandardItem(tr("architecture")),
-                new QStandardItem(singerArch),
-            });
-            currentSingerRoot->appendRow({
-                new QStandardItem(tr("path")),
-                new QStandardItem(singerPath),
-            });
-            auto inferenceRoot = new QStandardItem(tr("inferences"));
+            auto *currentSingerRoot =
+                appendStateRow(singerLoadedRoot, singerName + " (" + singerId + ')');
+            appendStateRow(currentSingerRoot, tr("id"), singerId);
+            appendStateRow(currentSingerRoot, tr("name"), singerName);
+            appendStateRow(currentSingerRoot, tr("api level"), singerLevel);
+            appendStateRow(currentSingerRoot, tr("architecture"), singerArch);
+            appendStateRow(currentSingerRoot, tr("path"), singerPath);
+            auto *inferenceRoot = appendStateRow(currentSingerRoot, tr("inferences"));
             for (const auto &singerImport : std::as_const(singerImports)) {
                 const auto inference = singerImport.inference();
                 if (!inference) {
@@ -267,36 +225,17 @@ void DeveloperPage::refreshEngineState() {
                 // API levels are stable protocol identifiers, not localized quantities.
                 const auto inferenceLevel = QString::number(inference->apiLevel());
                 const auto inferencePath = StringUtils::path_to_qstr(inference->path());
-                auto currentInferenceRoot = new QStandardItem(inferenceName);
-                currentInferenceRoot->appendRow({
-                    new QStandardItem(tr("name")),
-                    new QStandardItem(inferenceName),
-                });
-                currentInferenceRoot->appendRow({
-                    new QStandardItem(tr("class name")),
-                    new QStandardItem(inferenceClassName),
-                });
-                currentInferenceRoot->appendRow({
-                    new QStandardItem(tr("api level")),
-                    new QStandardItem(inferenceLevel),
-                });
-                currentInferenceRoot->appendRow({
-                    new QStandardItem(tr("path")),
-                    new QStandardItem(inferencePath),
-                });
-                inferenceRoot->appendRow(currentInferenceRoot);
+                auto *currentInferenceRoot = appendStateRow(inferenceRoot, inferenceName);
+                appendStateRow(currentInferenceRoot, tr("name"), inferenceName);
+                appendStateRow(currentInferenceRoot, tr("class name"), inferenceClassName);
+                appendStateRow(currentInferenceRoot, tr("api level"), inferenceLevel);
+                appendStateRow(currentInferenceRoot, tr("path"), inferencePath);
             }
-            currentSingerRoot->appendRow(inferenceRoot);
-            singerLoadedRoot->appendRow(currentSingerRoot);
         }
-        packageRoot->appendRow(singerLoadedRoot);
     } else {
-        // Engine root node
-        auto engineRoot = new QStandardItem(tr("engine"));
-        rootItem->appendRow(engineRoot);
-        // Engine initialized
-        auto engineItem = new QStandardItem(tr("initialized"));
-        auto engineValue = new QStandardItem(tr("InferEngine is not created (null pointer)"));
-        engineRoot->appendRow({engineItem, engineValue});
+        appendStateRow(engineRoot, tr("initialized"),
+                       tr("InferEngine is not created (null pointer)"));
     }
+    while (root.rowCount() > 0)
+        m_state->appendRow(root.takeRow(0));
 }

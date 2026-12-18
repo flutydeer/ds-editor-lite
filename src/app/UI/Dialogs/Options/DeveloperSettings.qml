@@ -91,13 +91,26 @@ OptionsForm {
                 activeFocusOnTab: true
                 keyNavigationEnabled: true
                 selectionBehavior: TableView.SelectRows
-                selectionModel: ItemSelectionModel { model: tree.model }
+                selectionMode: TableView.SingleSelection
+                selectionModel: ItemSelectionModel {
+                    model: tree.model
+                    onCurrentChanged: current => {
+                        if (current.valid)
+                            select(current, ItemSelectionModel.ClearAndSelect | ItemSelectionModel.Rows)
+                    }
+                }
+                TapHandler {
+                    onTapped: point => {
+                        const pos = tree.contentItem.mapFromItem(null, point.scenePosition)
+                        if (tree.cellAtPosition(pos).y < 0)
+                            tree.selectionModel.clear()
+                    }
+                }
                 model: form.controller.engineState
                 editTriggers: TableView.NoEditTriggers
                 columnWidthProvider: column => column === 0 ? form.controller.keyColumnWidth : Math.max(60, tree.width - form.controller.keyColumnWidth)
                 delegate: Basic.TreeViewDelegate {
                     id: entry
-                    readonly property bool showHighlight: selected || (tree.activeFocus && highlighted)
                     text: entry.model.display || ""
                     indentation: 10
                     spacing: 2
@@ -113,13 +126,13 @@ OptionsForm {
                         tint: label.color
                     }
                     background: Rectangle {
-                        color: entry.showHighlight ? Theme.selectionFill : "transparent"
+                        color: entry.highlighted ? Theme.selectionFill : "transparent"
                     }
                     contentItem: Text {
                         id: label
                         text: entry.text
                         font: entry.font
-                        color: entry.showHighlight ? Theme.textAccent : Theme.textPrimary
+                        color: entry.highlighted ? Theme.textAccent : Theme.textPrimary
                         verticalAlignment: Text.AlignVCenter
                         elide: Text.ElideRight
                     }
