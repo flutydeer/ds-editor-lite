@@ -3,7 +3,7 @@
 vcpkg_from_git(
     OUT_SOURCE_PATH SOURCE_PATH
     URL https://github.com/diffscope/synthrt.git
-    REF dfeb142f12f2c9ea9495ddde6fb47b499616d160
+    REF 09253f1c624b892f1ae12f169832562b1ef37276
     HEAD_REF main
 )
 
