@@ -1,5 +1,8 @@
 # spec 2.4 迁移新增部分审计报告
 
+> 历史快照：本报告记录对 `origin/main`（`067bac6ad`）→ `synthrt/spec2.4-uptake`（`10d085b07`）
+> 的审计，条目是否已修复以当前代码与 CI 为准。当前接入状态见 [synthrt-main-migration.md](synthrt-main-migration.md)。
+
 审计对象：`origin/main`（`067bac6ad`）→ `synthrt/spec2.4-uptake`（`10d085b07`）的净新增内容，
 269 个文件、+12511/−3865 行。全部结论只读得出，未做任何修复。
 
@@ -137,7 +140,8 @@
       `docs/automation/.../spec24-connector-contract-changes.md:26-32` 对 `packages.refresh`
       终态给出相反定性。
     - `spec24-connector-contract-changes.md:55` 的 `language_id 47` 实测 39。
-20. `AGENTS.md:17` 要求 Qt 6.12.0+，`.github/workflows/tests.yml:43` 仍是 `QT_VERSION: '6.11.2'`。
+20. `AGENTS.md:17` 要求 Qt 6.12.0+，当时 `.github/workflows/tests.yml:43` 为
+    `QT_VERSION: '6.11.2'`（后续已在 `3534ff855` 更新为 `6.12.1`）。
 
 ### 测试门禁
 

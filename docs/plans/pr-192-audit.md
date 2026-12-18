@@ -1,5 +1,9 @@
 # PR 192 彻查与严谨测试报告
 
+> 历史快照：本报告记录 2026-12-17 的审计状态，提交号、测试计数与 PR 描述草稿均为当时值，
+> 不随分支更新。当前接入状态见 [synthrt-main-migration.md](synthrt-main-migration.md)，
+> 当前 PR 描述以 GitHub 上的 PR #192 为准。
+
 快照：本地 HEAD `fb926646c`（分支 `synthrt/spec2.4-uptake`），PR 已发布头 `efccfe8a4`（52 提交），
 上游 `origin/main` = `8a2d731f1`。行号引用前请按当前工作区复核。
 
@@ -184,6 +188,8 @@ src/libs/Language/EditorMarkers.h 的 TODO 已过时（编辑器现在会读取�
 - 三条失败路径各自有明确处理：`G2pService` 保留原歌词并告警，`GetPhonemeNameTask` 先用 `maxDepth` 判断发音-only 路由，
   `GetPronunciationTask` 记录逐音符错误。
 ## 十二、PR 描述更新草稿（待授权后替换）
+
+以下草稿已由当前 PR #192 正文取代，提交号与验证数字保留为审计时的历史记录。
 
 以下是按当前 HEAD `b77ed1c19` 重写的 PR 描述，数字均为本机实测。替换需要用 `gh pr edit 192`，属修改远端，未执行。
 

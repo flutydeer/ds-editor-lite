@@ -65,7 +65,8 @@ CI 使用 [voicebank-fixture.zip](../../src/tests/resources/voicebank-fixture.zi
 具体步骤见 [验证指南](../synthrt/developer-repro.md)。
 
 本地验收环境为 Visual Studio 2026 x64 加 Qt 6.12.1（`msvc2022_64`）。
-Debug preset 下 `ctest` 的 26 个测试项全部通过。
+Debug preset 下 `ctest` 的 26 个测试项全部通过。`TestNativeDesktop` 依赖真实窗口焦点，
+桌面焦点被其他程序占用时可能偶发 `qWaitForWindowFocused` 超时，单独复跑可通过。
 
 ## 5. 当前边界
 
@@ -80,8 +81,9 @@ Debug preset 下 `ctest` 的 26 个测试项全部通过。
 - “语言 role 指向非 linguist 模块时整包必须被拒”这条用例已从 lite 测试中移除：该路径会让
   synthrt 的回滚在关闭未激活（`Prepared`）的导入绑定时触发
   `assert(m_state == State::Active)`，Debug 构型下整个测试进程中止。synthrt 侧已在
-  `fix/abort-binding-state` 分支修复卸载编排，只关闭已激活的绑定。该修复尚未进入 lite
-  端口固定的远端 `main`，待上游合并并更新端口后恢复该用例。
+  [diffscope/synthrt#10](https://github.com/diffscope/synthrt/pull/10) 中修复卸载编排，
+  只关闭已激活的绑定，当前 lite 端口固定的提交已包含该修复。
+  该 PR 尚未合并到上游 `main`，被移除的用例也尚未恢复。
 
 ## 6. 与主线合并后的状态
 
@@ -106,4 +108,5 @@ dsinfer 架构，合并冲突按两条规则处理：同一职责被两侧各自
 `ctest` 按 `cmake/LiteBuildApi.cmake` 的约定给未标 `NATIVE_GUI` 的 GUI 用例设
 `QT_QPA_PLATFORM=offscreen`。离屏平台没有真实窗口系统，菜单项点选、内联编辑与歌词输入框
 焦点这类交互无法完成。依赖这些交互的四个用例在离屏下用 `QSKIP` 明确跳过，各自写明需要的
-窗口条件，改用真实窗口平台运行时照常执行。全量运行下不再出现失败。
+窗口条件，改用真实窗口平台运行时照常执行。`TestNativeDesktop` 不在离屏平台运行，依赖真实
+窗口焦点，桌面焦点被占用时可能偶发超时，单独复跑可通过。
