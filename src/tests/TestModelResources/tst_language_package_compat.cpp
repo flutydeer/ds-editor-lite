@@ -22,6 +22,8 @@
 #include <synthrt/Core/PackageHandle.h>
 #include <synthrt/Core/SynthUnit.h>
 
+#include <lite/Support/StringUtils.h>
+
 #include "SynthrtBootstrap.h"
 
 namespace fs = std::filesystem;
@@ -75,7 +77,7 @@ namespace {
     }
 
     fs::path nativePath(const QString &path) {
-        return fs::path(path.toStdWString());
+        return StringUtils::qstr_to_path(path);
     }
 
     stdc::VersionNumber versionNumber(const char *text) {
@@ -609,6 +611,7 @@ namespace {
             nativePath(QDir(root.path()).filePath(QStringLiteral("voicebanks")));
         const fs::path floorPackages = nativePath(QDir(root.path()).filePath(packages));
         const fs::path newerDirectory = floorPackages / "test-g2p-2";
+        const QString newerDirectoryPath = StringUtils::path_to_qstr(newerDirectory);
 
         // Rewrite the newer copy with the floor under test. Removing the directory first keeps a
         // stale descriptor from deciding the case.
@@ -616,10 +619,9 @@ namespace {
                                       const bool omitCompat) {
             std::error_code error;
             fs::remove_all(newerDirectory, error);
-            if (!QDir().mkpath(QString::fromStdWString(newerDirectory.native())))
+            if (!QDir().mkpath(newerDirectoryPath))
                 return false;
-            QFile file(QDir(QString::fromStdWString(newerDirectory.native()))
-                           .filePath(QStringLiteral("desc.json")));
+            QFile file(QDir(newerDirectoryPath).filePath(QStringLiteral("desc.json")));
             if (!file.open(QIODevice::WriteOnly))
                 return false;
             std::string text = R"({"$version": "1.0", "id": "wolf/test-g2p", "version": "2.0.0.0")";
