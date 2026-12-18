@@ -11,16 +11,15 @@
 
 #include <algorithm>
 #include <cmath>
-#include <utility>
 
 namespace {
     constexpr double minGain = VolumeUtils::minGain, maxGain = VolumeUtils::maxGain;
     constexpr double gainExponent = 0.4;
     constexpr qreal faderInset = 20, panInset = 5;
 
-    bool fromTouch(const QMouseEvent *event) {
-        return event->pointingDevice() &&
-               event->pointingDevice()->type() == QInputDevice::DeviceType::TouchScreen;
+    bool usesCursor(const QPointerEvent *event) {
+        return event->deviceType() == QInputDevice::DeviceType::Mouse ||
+               event->deviceType() == QInputDevice::DeviceType::TouchPad;
     }
 }
 
@@ -76,7 +75,7 @@ void MixerSliderItem::setValue(double value) {
     if (!m_pressed)
         setPositionValue(value);
     if (!qFuzzyCompare(value, m_value)) {
-        m_warpPressTime.reset();
+        m_tapDevice.clear();
         m_value = value;
         emit valueChanged(value);
     }
@@ -127,46 +126,86 @@ double MixerSliderItem::positionAt(QPointF point) const {
     return std::abs(gain) <= 0.3 ? 0 : gain;
 }
 
-bool MixerSliderItem::beginDrag(QPointF point, bool touch) {
-    if (m_kind == Gain && !thumbRect().contains(point))
+bool MixerSliderItem::beginDrag(const QPointerEvent *event) {
+    const auto point = event->points().constFirst().position();
+    const bool canDrag = m_kind == Pan || thumbRect().contains(point);
+    const bool sameDevice = m_tapDevice && m_tapDevice == event->pointingDevice();
+    m_tapDevice.clear();
+    if (!canDrag && event->deviceType() != QInputDevice::DeviceType::TouchScreen)
         return false;
+
+    const bool cursor = usesCursor(event);
+    const auto *hints = QGuiApplication::styleHints();
+    const auto withinTapDistance = [&](QPointF origin) {
+        const auto delta = point - origin;
+        if (cursor)
+            return std::max(qAbs(delta.x()), qAbs(delta.y())) <= hints->mouseDoubleClickDistance();
+        return delta.manhattanLength() <= hints->touchDoubleTapDistance();
+    };
+    const auto interval = quint64(hints->mouseDoubleClickInterval());
+    if (sameDevice && event->timestamp() - m_pressTime < interval &&
+        withinTapDistance(m_pressPoint)) {
+        resetValue();
+        return true;
+    }
+
+    m_pressPoint = point;
+    m_pressTime = event->timestamp();
+    if (!cursor)
+        m_tapDevice = event->pointingDevice();
+    if (!canDrag)
+        return true;
+
     forceActiveFocus(Qt::MouseFocusReason);
     m_pressed = true;
+    m_dragStarted = false;
     const auto center = thumbCenter(m_value);
     m_offset = center - point;
-    if (touch) {
-        setKeepTouchGrab(true);
-    } else {
+    if (event->type() == QEvent::MouseButtonPress)
         setKeepMouseGrab(true);
+    else
+        setKeepTouchGrab(true);
+
+    // A pen can arrive as a mouse event, but its next sample is still at the tip.
+    if (cursor) {
         const auto global = mapToGlobal(center).toPoint();
         QCursor::setPos(global);
         if (QCursor::pos() == global) {
-            m_warpPoint = mapFromGlobal(global);
-            m_warpPending = true;
+            m_pressPoint = mapFromGlobal(global);
             m_offset = {};
+            // A large warp breaks Qt's native double-click pair.
+            if (!withinTapDistance(m_pressPoint))
+                m_tapDevice = event->pointingDevice();
         }
     }
     emit pressedChanged();
     return true;
 }
 
+void MixerSliderItem::checkTapMovement(QPointF delta) {
+    if (m_tapDevice && delta.manhattanLength() > QGuiApplication::styleHints()->startDragDistance())
+        m_tapDevice.clear();
+}
+
 void MixerSliderItem::updateDrag(QPointF point) {
-    if (m_warpPending && (point - m_warpPoint).manhattanLength() <= 1)
+    const auto delta = point - m_pressPoint;
+    checkTapMovement(delta);
+    // Ignore cursor rounding and tip jitter until the slider moves along its axis.
+    if (!m_pressed || (!m_dragStarted && qAbs(m_kind == Gain ? delta.y() : delta.x()) <= 1))
         return;
-    m_warpPending = false;
+    m_dragStarted = true;
     const auto value = positionAt(point + m_offset);
     if (!qFuzzyCompare(m_position, value)) {
-        m_canTap = false;
-        m_warpPressTime.reset();
+        m_tapDevice.clear();
         setPositionValue(value);
         emit previewed(value);
     }
 }
 
-void MixerSliderItem::finishDrag() {
+void MixerSliderItem::finishDrag(QPointF point) {
+    checkTapMovement(point - m_pressPoint);
     if (!m_pressed)
         return;
-    m_warpPending = false;
     m_pressed = false;
     setKeepMouseGrab(false);
     setKeepTouchGrab(false);
@@ -175,30 +214,7 @@ void MixerSliderItem::finishDrag() {
 }
 
 void MixerSliderItem::mousePressEvent(QMouseEvent *event) {
-    const auto previous = std::exchange(m_warpPressTime, std::nullopt);
-    if (event->button() != Qt::LeftButton) {
-        event->ignore();
-        return;
-    }
-    const bool mouse = event->deviceType() == QInputDevice::DeviceType::Mouse;
-    const auto *hints = QGuiApplication::styleHints();
-    const auto atWarpPoint = [&](QPointF point) {
-        const auto delta = point - m_warpPoint;
-        return std::max(qAbs(delta.x()), qAbs(delta.y())) <= hints->mouseDoubleClickDistance();
-    };
-    // Warping the cursor beyond the system double-click distance cancels
-    // Qt's click pair. A second press at the warped thumb still counts.
-    if (mouse && previous &&
-        event->timestamp() - *previous < quint64(hints->mouseDoubleClickInterval()) &&
-        atWarpPoint(event->position()) && (m_kind == Pan || thumbRect().contains(event->position()))) {
-        resetValue();
-        event->accept();
-        return;
-    }
-    const bool accepted = beginDrag(event->position(), fromTouch(event));
-    if (accepted && mouse && m_warpPending && !atWarpPoint(event->position()))
-        m_warpPressTime = event->timestamp();
-    event->setAccepted(accepted);
+    event->setAccepted(event->button() == Qt::LeftButton && beginDrag(event));
 }
 
 void MixerSliderItem::mouseMoveEvent(QMouseEvent *event) {
@@ -209,7 +225,7 @@ void MixerSliderItem::mouseMoveEvent(QMouseEvent *event) {
 
 void MixerSliderItem::mouseReleaseEvent(QMouseEvent *event) {
     if (event->button() == Qt::LeftButton) {
-        finishDrag();
+        finishDrag(event->position());
         event->accept();
     }
 }
@@ -221,35 +237,14 @@ void MixerSliderItem::touchEvent(QTouchEvent *event) {
         return;
     }
     const auto &point = event->points().first();
-    const auto position = point.position();
-    const auto *hints = QGuiApplication::styleHints();
     if (point.state() == QEventPoint::Pressed) {
         m_touchId = point.id();
-        m_warpPressTime.reset();
-        m_touchStart = position;
-        m_touchPressTime.start();
-        const bool secondTap =
-            m_previousTap.isValid() &&
-            m_previousTap.elapsed() <= hints->mouseDoubleClickInterval() &&
-            (position - m_tapPosition).manhattanLength() <= hints->touchDoubleTapDistance();
-        m_previousTap.invalidate();
-        m_canTap = !secondTap;
-        if (secondTap)
-            resetValue();
-        else
-            beginDrag(position, true);
+        beginDrag(event);
     } else if (point.id() == m_touchId) {
-        if ((position - m_touchStart).manhattanLength() > hints->startDragDistance())
-            m_canTap = false;
-        if (point.state() == QEventPoint::Updated && m_pressed)
-            updateDrag(position);
+        if (point.state() == QEventPoint::Updated)
+            updateDrag(point.position());
         if (point.state() == QEventPoint::Released) {
-            finishDrag();
-            if (m_canTap && m_touchPressTime.elapsed() <= hints->mouseDoubleClickInterval()) {
-                m_tapPosition = position;
-                m_previousTap = m_touchPressTime;
-            }
-            m_canTap = false;
+            finishDrag(point.position());
             m_touchId = -1;
         }
     }
@@ -259,16 +254,16 @@ void MixerSliderItem::touchEvent(QTouchEvent *event) {
 void MixerSliderItem::touchUngrabEvent() {
     if (m_touchId < 0)
         return;
-    m_previousTap.invalidate();
     m_touchId = -1;
-    m_canTap = false;
     cancel();
 }
 
 void MixerSliderItem::mouseDoubleClickEvent(QMouseEvent *event) {
     if (event->button() == Qt::LeftButton &&
-        (m_kind == Pan || fromTouch(event) || thumbRect().contains(event->position()))) {
-        resetValue();
+        (m_kind == Pan || thumbRect().contains(event->position()))) {
+        // The second pen press was already handled with the other direct contacts.
+        if (usesCursor(event))
+            resetValue();
         event->accept();
     } else {
         event->ignore();
@@ -276,10 +271,9 @@ void MixerSliderItem::mouseDoubleClickEvent(QMouseEvent *event) {
 }
 
 void MixerSliderItem::cancel() {
+    m_tapDevice.clear();
     if (!m_pressed)
         return;
-    m_warpPressTime.reset();
-    m_warpPending = false;
     m_pressed = false;
     setKeepMouseGrab(false);
     setKeepTouchGrab(false);
@@ -291,7 +285,8 @@ void MixerSliderItem::cancel() {
 }
 
 void MixerSliderItem::mouseUngrabEvent() {
-    cancel();
+    if (m_pressed)
+        cancel();
 }
 
 void MixerSliderItem::itemChange(ItemChange change, const ItemChangeData &data) {

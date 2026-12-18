@@ -1,8 +1,7 @@
 #pragma once
 
-#include <QElapsedTimer>
 #include <QQuickItem>
-#include <optional>
+#include <QPointer>
 
 class MixerSliderItem : public QQuickItem {
     Q_OBJECT
@@ -66,9 +65,10 @@ private:
     QRectF thumbRect() const;
     void setPositionValue(double value);
     void commit(double value);
-    bool beginDrag(QPointF point, bool touch);
+    bool beginDrag(const QPointerEvent *event);
+    void checkTapMovement(QPointF delta);
     void updateDrag(QPointF point);
-    void finishDrag();
+    void finishDrag(QPointF point);
     qreal trackTop() const { return thumbCenter(maximumValue()).y(); }
     qreal trackBottom() const { return thumbCenter(minimumValue()).y(); }
     qreal zeroPosition() const { return thumbCenter(0).y(); }
@@ -83,11 +83,9 @@ private:
     void itemChange(ItemChange change, const ItemChangeData &data) override;
     Kind m_kind = Gain;
     double m_value = 0, m_position = 0;
-    bool m_pressed = false, m_warpPending = false;
-    QPointF m_offset, m_warpPoint;
-    std::optional<quint64> m_warpPressTime;
-    QElapsedTimer m_previousTap, m_touchPressTime;
-    QPointF m_touchStart, m_tapPosition;
+    bool m_pressed = false, m_dragStarted = false;
+    QPointF m_offset, m_pressPoint;
+    QPointer<const QPointingDevice> m_tapDevice;
+    quint64 m_pressTime = 0;
     int m_touchId = -1;
-    bool m_canTap = false;
 };

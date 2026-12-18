@@ -18,7 +18,8 @@ Basic.ItemDelegate {
     text: selector.textRole ? modelData[selector.textRole] : modelData
     enabled: index !== selector.excludedIndex && (!selector.enabledRole || modelData[selector.enabledRole])
     highlighted: selector.highlightedIndex === index
-    hoverEnabled: true
+    // ComboBox scrolls hovered delegates into view, which interrupts a drag or rebound.
+    hoverEnabled: !ListView.view?.moving
     font: selector.font
     rightPadding: leftPadding
     background: Rectangle { color: option.fill; radius: 4 }

@@ -5,6 +5,7 @@
 
 #include <QApplication>
 #include <QCursor>
+#include <QMouseEvent>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QTouchEvent>
@@ -154,5 +155,34 @@ void GuiComponentTests::mixerSliderDragsCommitAndDoubleClickResets() {
             gesture.release(0, to).commit();
             QVERIFY(slider.value() > previous);
         }
+    } else {
+        // Qt delivers unhandled tablet input as mouse events carrying the pen device.
+        const QPointingDevice pen(
+            QStringLiteral("Mixer pen"), 1, QInputDevice::DeviceType::Stylus,
+            QPointingDevice::PointerType::Pen, QInputDevice::Capability::Position, 1, 1);
+        const auto sendPen = [&](QEvent::Type type, QPointF point) {
+            QMouseEvent event(type, point, window.mapToGlobal(point),
+                              type == QEvent::MouseMove ? Qt::NoButton : Qt::LeftButton,
+                              type == QEvent::MouseButtonRelease ? Qt::NoButton : Qt::LeftButton,
+                              Qt::NoModifier, &pen);
+            QApplication::sendEvent(&window, &event);
+        };
+        const auto offset = vertical ? QPoint(0, 8) : QPoint(-36, 0);
+        const auto start = press + offset;
+        const auto end = start + (vertical ? QPoint(0, -5) : QPoint(21, 0));
+        sendPen(QEvent::MouseButtonPress, start);
+        sendPen(QEvent::MouseMove, start + QPointF(0.25, 0.25));
+        QCOMPARE(slider.sliderPosition(), initialValue);
+        sendPen(QEvent::MouseMove, end);
+        sendPen(QEvent::MouseButtonRelease, end);
+        const auto afterDrag = slider.value();
+        QVERIFY(afterDrag > initialValue);
+        const auto tap = slider.property("thumbRect").toRectF().center() + offset;
+        sendPen(QEvent::MouseButtonPress, tap);
+        sendPen(QEvent::MouseButtonRelease, tap);
+        QCOMPARE(slider.value(), afterDrag);
+        sendPen(QEvent::MouseButtonPress, tap + QPointF(1, 0));
+        sendPen(QEvent::MouseButtonRelease, tap + QPointF(1, 0));
+        QCOMPARE(slider.value(), 0.);
     }
 }
