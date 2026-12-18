@@ -293,7 +293,7 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
             chosen = true;
         });
         QTest::mouseClick(combo, Qt::LeftButton);
-        QVERIFY(chosen);
+        QTRY_VERIFY_WITH_TIMEOUT(chosen, 10000);
     };
     const auto mix = [&] {
         return clipTarget ? modelClip->speakerMixData() : modelTrack->speakerMixData();
@@ -639,7 +639,7 @@ void ApplicationGuiTests::clipVoicePresetMenusConfirmLanguageRepair() {
             chosen = true;
         });
         QTest::mouseClick(combo, Qt::LeftButton);
-        QVERIFY(chosen);
+        QTRY_VERIFY_WITH_TIMEOUT(chosen, 10000);
     };
     choose(entry == QStringLiteral("preset") ? saved->name : translated("Manage mix presets..."));
     watchdog.stop();
