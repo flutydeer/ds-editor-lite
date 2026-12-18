@@ -81,6 +81,11 @@ void ProjectPopupWindow::refreshRecentProjects() {
     emit recentProjectsChanged();
 }
 
+bool ProjectPopupWindow::prepareWarmUpContent() {
+    refreshRecentProjects();
+    return EditorPopupWindow::prepareWarmUpContent();
+}
+
 void ProjectPopupWindow::showAt(QQuickItem &anchor, bool keyboard) {
     auto *owner = anchor.window();
     auto *content = rootObject();
@@ -118,7 +123,7 @@ void ProjectPopupWindow::syncGeometry() {
 
 void ProjectPopupWindow::dismiss(bool restoreFocus) {
     m_restoreFocus = restoreFocus;
-    close();
+    hide();
 }
 
 bool ProjectPopupWindow::eventFilter(QObject *receiver, QEvent *event) {
@@ -145,9 +150,10 @@ bool ProjectPopupWindow::eventFilter(QObject *receiver, QEvent *event) {
 }
 
 void ProjectPopupWindow::hideEvent(QHideEvent *event) {
-    emit closingPopup();
+    if (!isWarmingUp())
+        emit closingPopup();
     EditorPopupWindow::hideEvent(event);
-    if (m_restoreFocus)
+    if (m_restoreFocus && !isWarmingUp())
         QMetaObject::invokeMethod(this, &ProjectPopupWindow::restoreEditorFocus,
                                   Qt::QueuedConnection);
 }

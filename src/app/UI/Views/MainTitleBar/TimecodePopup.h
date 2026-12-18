@@ -31,6 +31,9 @@ signals:
     void positionChanged();
     void formatIndexChanged();
 
+protected:
+    bool ensureForm() override;
+
 private:
     void retranslate();
     AppModel *const m_model;

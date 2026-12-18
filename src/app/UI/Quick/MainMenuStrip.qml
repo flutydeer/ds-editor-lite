@@ -63,13 +63,26 @@ Item {
             }
         }
     }
-    function finishedMenu(popup: QtObject) {
-        if (liveMenu === popup) {
-            liveMenu = null
-            for (const menu of sessionMenus)
-                menu.destroy()
-            sessionMenus = []
+    function prewarmMenu(index: int, source: QtObject) {
+        const anchor = buttons.itemAt(index)
+        if (!anchor || !source || !presenter)
+            return false
+        let popup = sessionMenus.find(menu => menu.sourceMenu === source)
+        if (!popup) {
+            popup = tree.createObject(strip, {
+                strip: strip, presenter: presenter, sourceMenu: source
+            })
+            if (!popup)
+                return false
+            sessionMenus.push(popup)
         }
+        popup.title = anchor.text
+        popup.anchorIndex = index
+        return popup.prewarm(anchor)
+    }
+    function finishedMenu(popup: QtObject) {
+        if (liveMenu === popup)
+            liveMenu = null
     }
     function dismissMenu() {
         if (liveMenu)

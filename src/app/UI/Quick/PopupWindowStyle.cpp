@@ -1,12 +1,16 @@
 #include "PopupWindowStyle.h"
 #include "ControlStyle.h"
+#include "QuickGraphicsSharing.h"
 
 #include <lite/GUI/Utils/WindowFrameUtils.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/Support/SystemUtils.h>
+#include <QEventLoop>
 #include <QGuiApplication>
+#include <QLoggingCategory>
 #include <QPlatformSurfaceEvent>
 #include <QScreen>
+#include <QTimer>
 #include <private/qevent_p.h>
 #include <private/qguiapplication_p.h>
 #include <private/qpointingdevice_p.h>
@@ -14,6 +18,8 @@
 
 namespace {
     using Corners = WindowFrameUtils::CornerPreference;
+    Q_LOGGING_CATEGORY(lcPopupWarmup, "dseditor.quick.popup");
+    int warmingPopups = 0;
 
     class PopupEffects final : public QObject {
     public:
@@ -42,6 +48,47 @@ PopupWindowStyle::PopupWindowStyle(QObject *parent)
 bool PopupWindowStyle::usesNativeFrame(const QColor &surface) {
     return surface.alpha() == 255 && QGuiApplication::platformName() == QStringLiteral("windows") &&
            SystemUtils::isWindows11();
+}
+
+bool PopupWindowStyle::adoptGraphics(QQuickWindow *window, QQuickWindow *owner) {
+    if (!window)
+        return false;
+    QuickGraphicsSharing::adopt(*window, owner);
+    return true;
+}
+
+bool PopupWindowStyle::warmUpPopup(QObject *popup, QQuickItem *anchor) {
+    if (!popup || !anchor)
+        return false;
+    const bool hasPrewarming = popup->property("prewarming").isValid();
+    if (hasPrewarming)
+        popup->setProperty("prewarming", true);
+    ++warmingPopups;
+    bool rendered = false;
+    QEventLoop frameLoop;
+    const bool opened = QMetaObject::invokeMethod(
+        popup, "openBelow", Q_ARG(QQuickItem *, anchor));
+    auto *content = popup->property("contentItem").value<QQuickItem *>();
+    auto *window = content ? content->window() : nullptr;
+    if (opened && window) {
+        connect(window, &QQuickWindow::frameSwapped, &frameLoop, [&] {
+            rendered = true;
+            frameLoop.quit();
+        });
+        connect(window, &QQuickWindow::sceneGraphError, &frameLoop,
+                [&] { frameLoop.quit(); });
+        QTimer::singleShot(3000, &frameLoop, &QEventLoop::quit);
+        frameLoop.exec();
+    }
+    QMetaObject::invokeMethod(popup, "close");
+    --warmingPopups;
+    if (hasPrewarming)
+        popup->setProperty("prewarming", false);
+    if (window)
+        window->setOpacity(1.0);
+    qCDebug(lcPopupWarmup) << (rendered ? "warmed popup" : "popup warm-up timed out")
+                           << popup->metaObject()->className() << "opened" << opened;
+    return rendered;
 }
 
 bool PopupWindowStyle::consumeTouchMouse(QEvent *event) {
@@ -130,6 +177,15 @@ bool PopupWindowStyle::configureWindow(QQuickWindow *window, QQuickWindow *owner
                                        QVariant initialPosition, Profile profile) {
     if (!window || !owner || window == owner || window->type() != Qt::Popup)
         return false;
+    QuickGraphicsSharing::adopt(*window, owner);
+    auto *effects = profile == ScrollMenu ? m_smallCorners : m_standardCorners;
+    if (warmingPopups > 0) {
+        window->removeEventFilter(effects);
+        window->setColor(Qt::transparent);
+        window->setOpacity(0.0);
+        return false;
+    }
+    window->setOpacity(1.0);
     if (!window->handle() && owner->flags().testFlag(Qt::WindowDoesNotAcceptFocus))
         window->setFlag(Qt::WindowDoesNotAcceptFocus);
     // Quick shows a Popup.Window before its positioner runs. Give the first native frame its anchor.
@@ -138,7 +194,6 @@ bool PopupWindowStyle::configureWindow(QQuickWindow *window, QQuickWindow *owner
         const auto point = initialPosition.toPointF();
         window->setPosition(int(point.x()), int(point.y()));
     }
-    auto *effects = profile == ScrollMenu ? m_smallCorners : m_standardCorners;
     if (!usesNativeFrame(surface)) {
         window->removeEventFilter(effects);
         window->setColor(Qt::transparent);

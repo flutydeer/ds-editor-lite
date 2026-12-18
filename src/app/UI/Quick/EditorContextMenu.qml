@@ -4,8 +4,8 @@ import QtQuick
 Item {
     id: host
     required property QtObject presenter
-    required property QtObject sourceMenu
     required property font menuFont
+    readonly property QtObject sourceMenu: presenter.sourceMenu
 
     Connections {
         target: host.presenter

@@ -1588,6 +1588,7 @@ void ApplicationGuiTests::titleFilePopupOpensProjectsAndRemovesOnlyRecentEntries
     auto *mainWindow = host.window.get();
     QVERIFY(mainWindow);
     const auto cleanupPopup = qScopeGuard([&] { popup->close(); });
+    WId projectPopupHandle = 0;
     const auto click = [](QWindow *window, QQuickItem *item) {
         QVERIFY(window && item && item->isVisible() && item->isEnabled());
         QCOMPARE(item->window(), window);
@@ -1605,6 +1606,12 @@ void ApplicationGuiTests::titleFilePopupOpensProjectsAndRemovesOnlyRecentEntries
         click(mainWindow, selector);
         QTRY_VERIFY(popup->isVisible() && popup->isExposed());
         QCOMPARE(popup->transientParent(), mainWindow);
+        QVERIFY(popup->isPersistentGraphics());
+        QVERIFY(popup->isPersistentSceneGraph());
+        if (projectPopupHandle == 0)
+            projectPopupHandle = popup->winId();
+        else
+            QCOMPARE(popup->winId(), projectPopupHandle);
     };
     auto *list = content->findChild<QQuickItem *>("filePopupRecentList");
     QVERIFY(list);

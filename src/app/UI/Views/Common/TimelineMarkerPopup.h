@@ -10,5 +10,6 @@ public:
     void showAt(const QPoint &globalPos);
 
 protected:
+    bool ensureForm() override;
     TimelineMarkerEditor *const m_editor;
 };

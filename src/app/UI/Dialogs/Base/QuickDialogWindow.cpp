@@ -1,6 +1,7 @@
 #include "QuickDialogWindow.h"
 #include "DialogCommand.h"
 #include "UI/Quick/DialogFocus.h"
+#include "UI/Quick/QuickGraphicsSharing.h"
 
 #include "Model/AppOptions/AppOptions.h"
 #include "UI/Quick/ControlStyle.h"
@@ -166,6 +167,7 @@ void QuickDialogWindow::dismissWindow() {
 }
 
 void QuickDialogWindow::showEvent(QShowEvent *event) {
+    QuickGraphicsSharing::adopt(*this, qobject_cast<QQuickWindow *>(transientParent()));
     QQuickView::showEvent(event);
     if (m_projectModal && !m_modalScope)
         m_modalScope = std::make_unique<WindowDialogs::ProjectModalScope>(*this, this);

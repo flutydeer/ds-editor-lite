@@ -172,6 +172,9 @@ void ApplicationGuiTests::playbackPopupsEditTheMarkerChosenWhenTheyOpen() {
     TransportInput::click(signature, Qt::LeftButton);
     TransportInput::click(tempo, Qt::LeftButton);
     QTRY_VERIFY(tempoPopup->isExposed());
+    const WId tempoHandle = tempoPopup->winId();
+    QVERIFY(tempoPopup->isPersistentGraphics());
+    QVERIFY(tempoPopup->isPersistentSceneGraph());
     QVERIFY(!signaturePopup->isVisible());
     auto *spin = tempoPopup->rootObject()->findChild<QQuickItem *>(QStringLiteral("spinTempo"));
     QVERIFY(spin);
@@ -202,6 +205,9 @@ void ApplicationGuiTests::playbackPopupsEditTheMarkerChosenWhenTheyOpen() {
     playbackController->setPosition(0);
     TransportInput::click(signature, Qt::RightButton);
     QTRY_VERIFY(signaturePopup->isExposed());
+    const WId signatureHandle = signaturePopup->winId();
+    QVERIFY(signaturePopup->isPersistentGraphics());
+    QVERIFY(signaturePopup->isPersistentSceneGraph());
     auto *denominator =
         signaturePopup->rootObject()->findChild<QQuickItem *>(QStringLiteral("cbDenominator"));
     QVERIFY(denominator);
@@ -247,6 +253,17 @@ void ApplicationGuiTests::playbackPopupsEditTheMarkerChosenWhenTheyOpen() {
     QVERIFY(runtime.history().undo(commandContext()));
     QCOMPARE(context->m_appModel->timeline().timeSignatureAt(0).numerator, 4);
     QVERIFY(!historyManager->canUndo());
+
+    TransportInput::click(tempo, Qt::LeftButton);
+    QTRY_VERIFY(tempoPopup->isExposed());
+    QCOMPARE(tempoPopup->winId(), tempoHandle);
+    QTest::keyClick(tempoPopup, Qt::Key_Escape);
+    QTRY_VERIFY(!tempoPopup->isVisible());
+    TransportInput::click(signature, Qt::LeftButton);
+    QTRY_VERIFY(signaturePopup->isExposed());
+    QCOMPARE(signaturePopup->winId(), signatureHandle);
+    QTest::keyClick(signaturePopup, Qt::Key_Escape);
+    QTRY_VERIFY(!signaturePopup->isVisible());
 
     playbackController->setPosition(0);
     TransportInput::click(tempo, Qt::LeftButton, true);
@@ -318,6 +335,9 @@ void ApplicationGuiTests::timePopupEditsPositionAndDisplayFormat() {
     // A single click opens the popup; both fields describe the same playhead.
     TransportInput::click(combo, Qt::LeftButton);
     QTRY_VERIFY(popup->isVisible() && popup->isExposed());
+    const WId timecodeHandle = popup->winId();
+    QVERIFY(popup->isPersistentGraphics());
+    QVERIFY(popup->isPersistentSceneGraph());
     auto *form = popup->rootObject();
     QVERIFY(form);
     auto *barBeatEditor = form->findChild<QQuickItem *>(QStringLiteral("edPosition"));
@@ -388,6 +408,13 @@ void ApplicationGuiTests::timePopupEditsPositionAndDisplayFormat() {
     QTest::keyClick(popup, Qt::Key_Escape);
     QTRY_VERIFY(!popup->isVisible());
     QVERIFY(qAbs(playbackController->position() - 1920) < 1.0);
+
+    TransportInput::click(combo, Qt::LeftButton);
+    QTRY_VERIFY(popup->isVisible() && popup->isExposed());
+    QCOMPARE(popup->winId(), timecodeHandle);
+    QTest::keyClick(popup, Qt::Key_Escape);
+    QTRY_VERIFY(!popup->isVisible());
+
     const auto typeInline = [&](const QString &text) {
         TransportInput::click(combo, Qt::LeftButton, true);
         auto *input = TransportInput::editor(combo);
@@ -408,6 +435,7 @@ void ApplicationGuiTests::timePopupEditsPositionAndDisplayFormat() {
         return;
     QTRY_VERIFY(qAbs(playbackController->position() - 3840.0) < 1.0);
     QCOMPARE(combo->text(), QStringLiteral("003:01:000 · 00:04.000"));
+
 }
 
 void ApplicationGuiTests::loopControlsCommitAndUndoTheSelectedRange_data() {

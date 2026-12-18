@@ -14,6 +14,7 @@ class QWindow;
 
 class EditorContextMenuPresenter final : public QObject {
     Q_OBJECT
+    Q_PROPERTY(QObject *sourceMenu READ sourceMenu NOTIFY sourceMenuChanged)
 public:
     static void popup(std::unique_ptr<QuickMenu> menu, QQuickItem *anchor, QPointF globalPosition);
 
@@ -26,21 +27,25 @@ public:
 signals:
     void openRequested(QPointF position);
     void closeRequested();
+    void sourceMenuChanged();
 
 private:
-    explicit EditorContextMenuPresenter(QQuickItem &anchor, std::unique_ptr<QuickMenu> menu);
+    explicit EditorContextMenuPresenter(QQuickItem &anchor);
     ~EditorContextMenuPresenter() override;
-    bool open(QPointF globalPosition);
+    QObject *sourceMenu() const;
+    bool ensureRoot();
+    bool open(std::unique_ptr<QuickMenu> menu, QPointF globalPosition);
     void close();
-    void finish();
+    void finish(quint64 session);
     bool eventFilter(QObject *watched, QEvent *event) override;
 
     const SingletonRegistry::Context m_context;
-    QPointer<QuickMenu> m_menu;
+    std::unique_ptr<QuickMenu> m_menu;
     QPointer<QQuickItem> m_anchor;
     QPointer<QQuickItem> m_root;
     QPointer<QQuickWindow> m_scene;
     QPointer<QQuickItem> m_previousQuickFocus;
     QPointer<QAction> m_triggered;
+    quint64 m_session = 0;
     bool m_finishing = false;
 };

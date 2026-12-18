@@ -20,8 +20,10 @@ signals:
     void languageChanged();
 
 protected:
-    void showFormAt(const QPoint &globalPosition, const QUrl &source,
-                    const QVariantMap &properties);
+    bool ensureFormLoaded(const QUrl &source, const QVariantMap &properties);
+    void showFormAt(const QPoint &globalPosition);
+    bool prepareWarmUpContent() override;
+    virtual bool ensureForm() = 0;
     bool eventFilter(QObject *object, QEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
     void mousePressEvent(QMouseEvent *event) override;

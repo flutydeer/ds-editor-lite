@@ -38,6 +38,7 @@
 #include "UI/Views/ClipEditor/ClipEditorView.h"
 #include <QQuickItem>
 #include "UI/Views/Common/QuickInlineTextEdit.h"
+#include "UI/Views/Common/EditorPopupWindow.h"
 #include "UI/Views/Common/TabPanelTitleBar.h"
 #include "UI/Views/MainTitleBar/TitleBarComboBox.h"
 #include "UI/Views/MainTitleBar/ProjectPopupWindow.h"
@@ -213,6 +214,18 @@ MainWindow::MainWindow() {
             setGraphicsDevice(device);
     }
 #endif
+
+    // The title bar popups are long-lived QQuickView children. Prepare their native
+    // windows and first frames off screen after the main scene is ready, so the first
+    // real open only moves and shows an already rendered popup.
+    connect(this, &QQuickWindow::frameSwapped, this, [this] {
+        QTimer::singleShot(0, this, [this] {
+            for (auto *popup : findChildren<EditorPopupWindow *>())
+                popup->warmUpOffscreen(this);
+            if (m_mainMenu)
+                m_mainMenu->prewarmQuickMenus();
+        });
+    }, Qt::SingleShotConnection);
 }
 
 MainWindow::~MainWindow() {

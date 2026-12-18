@@ -59,6 +59,7 @@ public:
     [[nodiscard]] QAction *actionSave();
     [[nodiscard]] QAction *actionSaveAs();
     void openRecentProject(const QString &filePath);
+    void prewarmQuickMenus();
 
     [[nodiscard]] QAction *overflowAction() const;
     [[nodiscard]] QuickMenu *overflowMenu() const;

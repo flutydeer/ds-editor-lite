@@ -425,6 +425,20 @@ void MainMenuView::updateQuickStrip() {
     }
 }
 
+void MainMenuView::prewarmQuickMenus() {
+    auto *strip = quickStrip();
+    if (!strip || !strip->isVisible() || !isInWindowMenu())
+        return;
+    for (int index = 0; index < m_quickActions.size(); ++index) {
+        auto *menu = QuickMenu::fromAction(m_quickActions.at(index));
+        if (!menu)
+            continue;
+        QVariant rendered;
+        QMetaObject::invokeMethod(strip, "prewarmMenu", Q_RETURN_ARG(QVariant, rendered),
+                                  Q_ARG(int, index), Q_ARG(QObject *, menu));
+    }
+}
+
 void MainMenuViewPrivate::retranslateOverflowUi() {
     if (m_overflowMenu) {
         m_overflowMenu->setTitle(MainMenuView::tr("&More Menus"));

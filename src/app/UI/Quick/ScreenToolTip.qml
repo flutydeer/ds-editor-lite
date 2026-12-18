@@ -37,6 +37,8 @@ Basic.ToolTip {
         color: Theme.tooltipText
     }
     background: Rectangle {
+        readonly property bool graphicsShared: PopupWindowStyle.adoptGraphics(
+            Window.window, Window.window ? Window.window.transientParent : null)
         color: Theme.tooltipBackground
         ControlSurface {
             anchors.fill: parent

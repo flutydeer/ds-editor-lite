@@ -49,6 +49,7 @@ signals:
     void recentProjectRequested(const QString &path);
 
 protected:
+    bool prepareWarmUpContent() override;
     bool eventFilter(QObject *receiver, QEvent *event) override;
     void hideEvent(QHideEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;

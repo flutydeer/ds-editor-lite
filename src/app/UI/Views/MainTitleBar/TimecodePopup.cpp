@@ -60,12 +60,17 @@ void TimecodePopup::selectFormat(int index) {
     emit formatChanged(m_format);
 }
 
+bool TimecodePopup::ensureForm() {
+    return ensureFormLoaded(QUrl(QStringLiteral("qrc:/ui/TransportTimecode.qml")),
+                            {
+                                {"controller", QVariant::fromValue(this)              },
+                                {"formats",    QVariant::fromValue(&m_formats)        },
+                                {"musicFont",  FontManager::instance().musicUIFont(13)}
+    });
+}
+
 void TimecodePopup::showAt(const QPoint &globalPos) {
     emit positionChanged();
-    showFormAt(globalPos, QUrl(QStringLiteral("qrc:/ui/TransportTimecode.qml")),
-               {
-                   {"controller", QVariant::fromValue(this)              },
-                   {"formats",    QVariant::fromValue(&m_formats)        },
-                   {"musicFont",  FontManager::instance().musicUIFont(13)}
-    });
+    if (ensureForm())
+        showFormAt(globalPos);
 }

@@ -31,7 +31,7 @@ void TransportPopupWindow::setPresentationAnchor(QQuickItem *anchor) {
     if (m_presentationAnchor == anchor)
         return;
     if (isVisible())
-        close();
+        hide();
     m_presentationAnchor = anchor;
 }
 
@@ -55,22 +55,31 @@ bool TransportPopupWindow::eventFilter(QObject *object, QEvent *event) {
     return EditorPopupWindow::eventFilter(object, event);
 }
 
-void TransportPopupWindow::showFormAt(const QPoint &globalPos, const QUrl &source,
-                                      const QVariantMap &properties) {
-    if (!rootObject()) {
-        auto initial = properties;
-        initial.insert("transport", QVariant::fromValue(this));
-        setInitialProperties(initial);
-        setSource(source);
-        if (auto *root = rootObject()) {
-            const auto grow = [this] {
-                if (isVisible())
-                    fitFormAtAnchor(size());
-            };
-            connect(root, &QQuickItem::implicitWidthChanged, this, grow, Qt::QueuedConnection);
-            connect(root, &QQuickItem::implicitHeightChanged, this, grow, Qt::QueuedConnection);
-        }
-    }
+bool TransportPopupWindow::ensureFormLoaded(const QUrl &source,
+                                            const QVariantMap &properties) {
+    if (rootObject())
+        return true;
+    auto initial = properties;
+    initial.insert("transport", QVariant::fromValue(this));
+    setInitialProperties(initial);
+    setSource(source);
+    auto *root = rootObject();
+    if (!root)
+        return false;
+    const auto grow = [this] {
+        if (isVisible())
+            fitFormAtAnchor(size());
+    };
+    connect(root, &QQuickItem::implicitWidthChanged, this, grow, Qt::QueuedConnection);
+    connect(root, &QQuickItem::implicitHeightChanged, this, grow, Qt::QueuedConnection);
+    return true;
+}
+
+bool TransportPopupWindow::prepareWarmUpContent() {
+    return ensureForm();
+}
+
+void TransportPopupWindow::showFormAt(const QPoint &globalPos) {
     if (!rootObject())
         return;
     auto *host = quickItemWindow(m_presentationAnchor);
@@ -110,7 +119,7 @@ void TransportPopupWindow::mousePressEvent(QMouseEvent *event) {
         const bool onAnchor = m_presentationAnchor &&
                               m_presentationAnchor->contains(
                                   m_presentationAnchor->mapFromGlobal(event->globalPosition()));
-        close();
+        hide();
         if (onAnchor)
             restoreOwnerFocus();
         event->accept();
@@ -120,7 +129,7 @@ void TransportPopupWindow::mousePressEvent(QMouseEvent *event) {
 }
 
 void TransportPopupWindow::cancelEditing() {
-    close();
+    hide();
     restoreOwnerFocus();
 }
 

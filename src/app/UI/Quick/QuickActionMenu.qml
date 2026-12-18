@@ -17,8 +17,39 @@ ThemedMenu {
     function rowWidth(textWidth: real, hasChildren: bool, indicatorWidth: real): real {
         return 12 + (hasChildren ? 36 : 6) + Math.max(96, indicatorWidth + textWidth)
     }
+    function entryKind(entry) {
+        return entry.separator ? 0 : entry.hasChildren ? 2 : 1
+    }
+    function itemKind(item) {
+        if ("command" in item)
+            return 1
+        return item.subMenu ? 2 : 0
+    }
+    function updateEntries(entries) {
+        if (menu.count !== entries.length)
+            return false
+        for (let i = 0; i < entries.length; ++i) {
+            if (entryKind(entries[i]) !== itemKind(menu.itemAt(i)))
+                return false
+        }
+        entries.forEach((entry, index) => {
+            if (entry.separator)
+                return
+            const item = menu.itemAt(index)
+            if (entry.hasChildren) {
+                const nested = item.subMenu
+                nested.title = entry.command.text
+                nested.accessibleTitle = entry.command.text
+                nested.setEntries(entry.children)
+            } else {
+                item.command = entry.command
+            }
+        })
+        return true
+    }
     function setEntries(entries) {
-        MenuContents.replace(menu, entries, createRow, createSubmenu)
+        if (!updateEntries(entries))
+            MenuContents.replace(menu, entries, createRow, createSubmenu)
         let widest = 0
         const hasChildren = entries.some(entry => entry.hasChildren)
         for (const entry of entries) {

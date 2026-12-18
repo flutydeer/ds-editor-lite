@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import "MenuContents.js" as MenuContents
 
 ThemedMenu {
@@ -10,6 +11,7 @@ ThemedMenu {
     property int anchorIndex: -1
     readonly property bool topLevel: anchorIndex >= 0
     property bool prepared: false
+    property bool prewarming: false
     property bool keyboardNavigation: false
     property var spec: ({})
     cascade: true
@@ -22,6 +24,26 @@ ThemedMenu {
     implicitHeight: Math.max(1, Math.min(Screen.desktopAvailableHeight, spec.height ?? 1))
     delegate: ApplicationMenuRow { menuOwner: menu }
 
+    function rowKind(row) {
+        return row.separator ? 0 : row.hasChildren ? 2 : 1
+    }
+    function itemKind(item) {
+        return "rowHeight" in item ? 0 : item.subMenu ? 2 : 1
+    }
+    function updateRow(item, row) {
+        if (row.separator) {
+            item.rowHeight = row.height
+            return
+        }
+        item.entry = row
+        if (item.subMenu)
+            item.subMenu.retarget(row)
+    }
+    function retarget(row) {
+        sourceMenu = row.children
+        title = row.command ? row.labelFor(row.command.text) : ""
+        prepared = false
+    }
     function rebuild() {
         spec = presenter.prepare(sourceMenu)
         const rows = spec.rows ?? []
@@ -29,13 +51,11 @@ ThemedMenu {
             const item = itemAt(index)
             return row.separator ? "rowHeight" in item : item.entry?.command === row.command
         })
-        if (sameActions) {
-            rows.forEach((row, index) => {
-                if (row.separator)
-                    itemAt(index).rowHeight = row.height
-                else
-                    itemAt(index).entry = row
-            })
+        const sameShape = rows.length === count && rows.every((row, index) => {
+            return rowKind(row) === itemKind(itemAt(index))
+        })
+        if (sameActions || sameShape) {
+            rows.forEach((row, index) => updateRow(itemAt(index), row))
         } else {
             MenuContents.replace(menu, rows, createRow, createSubmenu,
                                  (item, row) => { item.entry = row })
@@ -64,21 +84,33 @@ ThemedMenu {
             }
         }
     }
+    function prewarm(anchor: Item) {
+        if (!anchor || prewarming)
+            return false
+        rebuild()
+        return PopupWindowStyle.warmUpPopup(menu, anchor)
+    }
     onCurrentIndexChanged: {
         if (currentIndex >= 0)
             options.positionViewAtIndex(currentIndex, ListView.Contain)
-        if (presenter && typeof presenter.currentActionChanged === "function") {
+        if (!prewarming && presenter && typeof presenter.currentActionChanged === "function") {
             const entry = currentIndex >= 0 ? itemAt(currentIndex) : null
             presenter.currentActionChanged(sourceMenu, entry?.modelAction ?? null)
         }
     }
     onAboutToShow: if (!prepared) rebuild()
     onOpened: {
+        if (prewarming)
+            return
         presenter.presented(sourceMenu, contentItem)
         if (topLevel && keyboardNavigation)
             firstEnabled()
     }
     onClosed: {
+        if (prewarming) {
+            prepared = false
+            return
+        }
         if (topLevel)
             presenter.dismissed(sourceMenu, contentItem, strip.liveMenu === menu)
         else

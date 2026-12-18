@@ -1,4 +1,5 @@
 #include "DialogPrompt.h"
+#include "UI/Quick/QuickGraphicsSharing.h"
 #include "UI/Utils/EditorQmlEngine.h"
 #include <lite/GUI/Utils/WindowDialogs.h>
 #include <lite/Support/ObjectContext.h>
@@ -33,6 +34,7 @@ namespace DialogPrompt {
         session->setParent(window);
         window->setTransientParent(&owner);
         window->setScreen(owner.screen());
+        QuickGraphicsSharing::adopt(*window, &owner);
         QObject::connect(&owner, &QWindow::visibleChanged, window, [window](bool visible) {
             if (!visible)
                 window->close();

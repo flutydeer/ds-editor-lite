@@ -28,55 +28,92 @@ void EditorContextMenuPresenter::popup(std::unique_ptr<QuickMenu> menu, QQuickIt
                                        QPointF globalPosition) {
     if (!menu || menu->isEmpty() || !anchor || !quickItemWindowVisible(anchor))
         return;
-    for (auto *existing : anchor->findChildren<EditorContextMenuPresenter *>(
-             QString(), Qt::FindDirectChildrenOnly)) {
-        existing->close();
-    }
-    auto *presenter = new EditorContextMenuPresenter(*anchor, std::move(menu));
-    if (!presenter->open(globalPosition))
+    auto *presenter = anchor->findChild<EditorContextMenuPresenter *>(
+        QString(), Qt::FindDirectChildrenOnly);
+    if (!presenter)
+        presenter = new EditorContextMenuPresenter(*anchor);
+    const QPointer<EditorContextMenuPresenter> guard(presenter);
+    if (!presenter->open(std::move(menu), globalPosition) && guard && !presenter->m_root)
         delete presenter;
 }
 
-EditorContextMenuPresenter::EditorContextMenuPresenter(QQuickItem &anchor,
-                                                       std::unique_ptr<QuickMenu> menu)
-    : QObject(&anchor), m_context(SingletonRegistry::current()), m_menu(menu.release()),
-      m_anchor(&anchor), m_scene(anchor.window()),
-      m_previousQuickFocus(m_scene ? m_scene->activeFocusItem() : nullptr) {
-    m_menu->setParent(this);
+EditorContextMenuPresenter::EditorContextMenuPresenter(QQuickItem &anchor)
+    : QObject(&anchor), m_context(SingletonRegistry::current()), m_anchor(&anchor),
+      m_scene(anchor.window()) {
     connect(&anchor, &QQuickItem::windowChanged, this, &EditorContextMenuPresenter::close);
     connect(&anchor, &QQuickItem::visibleChanged, this, [this] {
         if (!m_anchor || !m_anchor->isVisible())
             close();
     });
-    connect(m_menu, &QObject::destroyed, this, &EditorContextMenuPresenter::close);
 }
 
 EditorContextMenuPresenter::~EditorContextMenuPresenter() {
-    if (m_menu)
-        disconnect(m_menu, nullptr, this, nullptr);
     delete m_root.data();
-    delete m_menu.data();
+    m_menu.reset();
 }
 
-bool EditorContextMenuPresenter::open(QPointF globalPosition) {
+QObject *EditorContextMenuPresenter::sourceMenu() const {
+    return m_menu.get();
+}
+
+bool EditorContextMenuPresenter::ensureRoot() {
+    if (m_root)
+        return true;
+    if (!m_anchor)
+        return false;
     auto &engine = engineFor(*m_anchor);
     installEditorQuickIcons(engine);
     QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/ui/EditorContextMenu.qml")));
     QVariantMap properties{
         {"presenter", QVariant::fromValue(this)},
-        {"sourceMenu", QVariant::fromValue(m_menu.data())},
         {"menuFont", QGuiApplication::font()},
     };
     auto *object = component.createWithInitialProperties(properties);
-    m_root = qobject_cast<QQuickItem *>(object);
-    if (!m_root) {
+    auto *root = qobject_cast<QQuickItem *>(object);
+    if (!root) {
         qWarning().noquote() << component.errorString();
         delete object;
         return false;
     }
-    m_root->setParent(this);
-    m_root->setParentItem(m_anchor);
-    emit openRequested(m_anchor->mapFromGlobal(globalPosition));
+    root->setParent(this);
+    root->setParentItem(m_anchor);
+    m_root = root;
+    return true;
+}
+
+bool EditorContextMenuPresenter::open(std::unique_ptr<QuickMenu> menu, QPointF globalPosition) {
+    if (!ensureRoot())
+        return false;
+    auto *anchor = m_anchor.data();
+    if (!anchor || !menu)
+        return false;
+
+    // Complete the previous session before replacing its menu model.
+    const QPointer<EditorContextMenuPresenter> guard(this);
+    if (m_finishing) {
+        finish(m_session);
+    } else if (m_root) {
+        emit closeRequested();
+        if (m_finishing)
+            finish(m_session);
+    }
+    if (!guard || !m_anchor || !m_anchor->window())
+        return false;
+    anchor = m_anchor.data();
+    if (m_finishing)
+        return false;
+
+    auto previous = std::move(m_menu);
+    m_menu = std::move(menu);
+    m_session += 1;
+    m_triggered.clear();
+    m_scene = anchor->window();
+    m_previousQuickFocus = m_scene ? m_scene->activeFocusItem() : nullptr;
+
+    emit sourceMenuChanged();
+    emit openRequested(anchor->mapFromGlobal(globalPosition));
+    // The rebuilt rows now reference the new menu, so the previous one can go.
+    previous.reset();
     return true;
 }
 
@@ -97,7 +134,7 @@ void EditorContextMenuPresenter::presented(QObject *source, QQuickItem *content)
     content->setObjectName(QStringLiteral("editorContextMenuContent"));
     if (auto *window = content->window(); window && window->type() == Qt::Popup) {
         ObjectContext::bind(window);
-        if (source == m_menu)
+        if (source == m_menu.get())
             window->installEventFilter(this);
     }
 }
@@ -106,11 +143,12 @@ void EditorContextMenuPresenter::dismissed(QObject *source, QQuickItem *) {
     const SingletonRegistry::Scope scope(m_context);
     if (auto *menu = qobject_cast<QuickMenu *>(source))
         emit menu->aboutToHide();
-    if (source == m_menu && !m_finishing) {
-        m_finishing = true;
-        // Commands may open a dialog or destroy the originating editor.
-        QMetaObject::invokeMethod(this, &EditorContextMenuPresenter::finish, Qt::QueuedConnection);
-    }
+    if (source != m_menu.get() || m_finishing)
+        return;
+    m_finishing = true;
+    const auto session = m_session;
+    QMetaObject::invokeMethod(
+        this, [this, session] { finish(session); }, Qt::QueuedConnection);
 }
 
 void EditorContextMenuPresenter::currentActionChanged(QObject *source, QObject *object) {
@@ -128,7 +166,7 @@ void EditorContextMenuPresenter::trigger(QObject *action) {
 
 bool EditorContextMenuPresenter::eventFilter(QObject *watched, QEvent *event) {
     if (event->type() == QEvent::Leave && m_menu)
-        currentActionChanged(m_menu, nullptr);
+        currentActionChanged(m_menu.get(), nullptr);
     return QObject::eventFilter(watched, event);
 }
 
@@ -137,13 +175,17 @@ void EditorContextMenuPresenter::close() {
         return;
     if (m_root)
         emit closeRequested();
-    if (!m_finishing) {
-        m_finishing = true;
-        QMetaObject::invokeMethod(this, &EditorContextMenuPresenter::finish, Qt::QueuedConnection);
-    }
+    if (m_finishing)
+        return;
+    m_finishing = true;
+    const auto session = m_session;
+    QMetaObject::invokeMethod(
+        this, [this, session] { finish(session); }, Qt::QueuedConnection);
 }
 
-void EditorContextMenuPresenter::finish() {
+void EditorContextMenuPresenter::finish(quint64 session) {
+    if (session != m_session)
+        return;
     const SingletonRegistry::Scope scope(m_context);
     const QPointer<EditorContextMenuPresenter> alive(this);
     if (m_anchor && m_anchor->window() == m_scene && quickItemWindowVisible(m_anchor)) {
@@ -152,6 +194,8 @@ void EditorContextMenuPresenter::finish() {
         if (alive && m_triggered && m_triggered->isEnabled() && m_triggered->isVisible())
             m_triggered->trigger();
     }
-    if (alive)
-        deleteLater();
+    if (alive) {
+        m_finishing = false;
+        m_triggered.clear();
+    }
 }
