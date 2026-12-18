@@ -84,6 +84,13 @@ is_exception() {
 }
 
 # Apply patchelf to each matching file
+# patchelf gained --add-rpath in 0.12; older distributions (for example the 0.10
+# shipped with Ubuntu 20.04) only offer --set-rpath, so detect the flag once and
+# fall back to rewriting the search path when it is missing.
+ADD_RPATH_SUPPORTED=0
+if patchelf --help 2>&1 | grep -q -- '--add-rpath'; then
+    ADD_RPATH_SUPPORTED=1
+fi
 for pat in "${PATTERNS[@]}"; do
     find "$TARGET_DIR" -type f -name "$pat" -print0 | while IFS= read -r -d '' f; do
         if is_exception "$f"; then
@@ -91,7 +98,18 @@ for pat in "${PATTERNS[@]}"; do
             continue
         fi
         log 1 "Adding rpath of $f to $RPATH_DIR"
-        log 2 "Command: patchelf --add-rpath \"$RPATH_DIR\" \"$f\""
-        patchelf --add-rpath "$RPATH_DIR" "$f"
+        if [[ $ADD_RPATH_SUPPORTED -eq 1 ]]; then
+            log 2 "Command: patchelf --add-rpath \"$RPATH_DIR\" \"$f\""
+            patchelf --add-rpath "$RPATH_DIR" "$f"
+        else
+            existing_rpath="$(patchelf --print-rpath "$f" 2>/dev/null || true)"
+            if [[ -n "$existing_rpath" ]]; then
+                merged_rpath="$RPATH_DIR:$existing_rpath"
+            else
+                merged_rpath="$RPATH_DIR"
+            fi
+            log 2 "Command: patchelf --set-rpath \"$merged_rpath\" \"$f\""
+            patchelf --set-rpath "$merged_rpath" "$f"
+        fi
     done
 done

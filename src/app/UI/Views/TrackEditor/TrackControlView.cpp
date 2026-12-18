@@ -4,6 +4,7 @@
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
 #include "Controller/TrackController.h"
+#include "Global/AppGlobal.h"
 #include <lite/ProjectModel/AppModel/Track.h>
 #include "Model/AppOptions/AppOptions.h"
 #include "Model/SpeakerMixPreset/SpeakerMixPresetStore.h"
@@ -14,9 +15,11 @@
 #include <lite/GUI/Controls/Menu.h>
 #include <lite/GUI/Controls/Toast.h>
 #include "UI/Controls/TrackColorSwatchWidget.h"
+#include "UI/Controls/SingerMenuUnavailablePackages.h"
 #include <lite/GUI/Controls/SvsSeekbar.h>
 #include "UI/Dialogs/Base/Dialog.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
+#include "UI/Dialogs/PackageManager/PackageManagerDialog.h"
 #include "Utils/LanguageDisplayUtils.h"
 #include <lite/ProjectModel/AppModel/SingingClip.h>
 #include <lite/ProjectModel/Voice/LanguageCompatibility.h>
@@ -103,6 +106,15 @@ TrackControlView::TrackControlView(QListWidgetItem *item, Track *track, QWidget 
     cbSinger->setObjectName("cbSinger");
     cbSinger->setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
     cbSinger->setWheelEventPolicy(WheelEventPolicy::Pass);
+    // Connect before the initial setItems so unavailable-package rows appear on the first
+    // population.
+    connect(cbSinger, &TwoLevelComboBox::itemsPopulated, this, [this] {
+        SingerMenuUnavailablePackages::append(
+            cbSinger->mainMenu(), packageManager->installedPackages().failedPackages, [] {
+                PackageManagerDialog dialog;
+                dialog.exec();
+            });
+    });
     if (appStatus->packageModuleStatus == AppStatus::ModuleStatus::Ready) {
         cbSinger->setItems(packageManager->installedPackages().successfulPackages);
     } else {
@@ -374,7 +386,6 @@ void TrackControlView::refreshSingerComboPresentation() const {
     cbSinger->setToolTip(cbSinger->currentText());
     populatePresetMenus();
 }
-
 
 void TrackControlView::populatePresetMenus() const {
     if (!cbSinger)

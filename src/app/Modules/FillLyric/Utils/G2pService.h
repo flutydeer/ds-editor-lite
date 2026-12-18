@@ -11,13 +11,10 @@
 #include "Modules/FillLyric/Utils/LyricLanguageContext.h"
 #include <lite/ProjectModel/AppModel/SingerIdentifier.h>
 
-namespace srt::g2p {
-    class LanguageService;
-}
-
 namespace FillLyric {
     struct G2pResult {
         QString language;
+        /// Deprecated G2P identifier, always empty.
         QString g2pId;
         QString pronunciation;
         QStringList candidates;
@@ -25,10 +22,9 @@ namespace FillLyric {
 
     class G2pService {
     public:
-        /// The shared engine supplies the voicebank's language service for conversion.
-        G2pService(SingerIdentifier singer, const srt::g2p::LanguageService &languageService);
+        explicit G2pService(SingerIdentifier singer);
 
-        /// Each language uses its singer-specific route and preserves the lyric on failure.
+        /// Failed conversions preserve the original lyrics.
         QList<G2pResult> convert(const QList<LangNote> &notes,
                                  const LyricLanguageContext &context) const;
 

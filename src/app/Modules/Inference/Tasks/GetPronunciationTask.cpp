@@ -1,5 +1,8 @@
 #include "GetPronunciationTask.h"
 
+#include "Modules/Inference/Utils/PronunciationText.h"
+#include "Modules/Inference/Utils/ReservedPhonemes.h"
+
 #include "Model/AppStatus/AppStatus.h"
 
 #include <QDebug>
@@ -11,7 +14,7 @@
 #include <utility>
 #include <vector>
 
-#include <synthrt/G2P/Base/LangCommon.h>
+#include <lite/SynthrtEngine/LanguageBridge.h>
 
 #include <lite/ProjectModel/AppModel/Note.h>
 #include <lite/SynthrtEngine/SynthrtEngine.h>
@@ -19,60 +22,8 @@
 Q_LOGGING_CATEGORY(logInferPron, "infer.pronunciation")
 
 namespace {
-    std::string toUtf8(const QString &value) {
-        const auto bytes = value.toUtf8();
-        return {bytes.constData(), static_cast<size_t>(bytes.size())};
-    }
-
-    QString fromUtf8(const std::string &value) {
-        return QString::fromUtf8(value.data(), static_cast<qsizetype>(value.size()));
-    }
-
-    /// Candidates from the g2p engine may be the split phoneme tokens of the
-    /// pronunciation itself (dict step) rather than true alternative
-    /// pronunciations. In that case collapse them to the whole pronunciation
-    /// so the UI never offers single phonemes as switchable candidates.
-    QStringList normalizePronunciationCandidates(const QString &pronunciation,
-                                                 QStringList candidates) {
-        if (pronunciation.isEmpty())
-            return candidates;
-        const auto pronTokens = pronunciation.split(u' ', Qt::SkipEmptyParts);
-        if (pronTokens.isEmpty())
-            return candidates;
-        for (auto &c : candidates)
-            c = c.trimmed();
-        candidates.removeAll(QString());
-        const bool allArePronTokens =
-            !candidates.isEmpty() &&
-            std::all_of(candidates.cbegin(), candidates.cend(), [&](const QString &c) {
-                return c.contains(u' ') ? c == pronunciation : pronTokens.contains(c);
-            });
-        if (allArePronTokens)
-            return {pronunciation};
-        return candidates;
-    }
-
-    /// Convert G2pErrorType to a readable string for log diagnostics.
-    QString g2pErrorTypeName(srt::g2p::G2pErrorType type) {
-        switch (type) {
-            case srt::g2p::NoError:
-                return QStringLiteral("NoError");
-            case srt::g2p::InvalidLyric:
-                return QStringLiteral("InvalidLyric");
-            case srt::g2p::ModelInferenceFailed:
-                return QStringLiteral("ModelInferenceFailed");
-            case srt::g2p::PhonemeGenerationFailed:
-                return QStringLiteral("PhonemeGenerationFailed");
-            case srt::g2p::DriverUnavailable:
-                return QStringLiteral("DriverUnavailable");
-            case srt::g2p::NotInitialized:
-                return QStringLiteral("NotInitialized");
-            case srt::g2p::UnknownError:
-                return QStringLiteral("UnknownError");
-            default:
-                return QStringLiteral("Unknown(%1)").arg(type);
-        }
-    }
+    using PronunciationText::fromUtf8;
+    using PronunciationText::toUtf8;
 }
 
 GetPronunciationTask::GetPronunciationTask(Automation::DocumentVersion documentVersion,
@@ -126,9 +77,7 @@ void GetPronunciationTask::runTask() {
 
 QList<PronunciationFetchResult>
     GetPronunciationTask::getPronunciationResults(const QList<NoteInferenceSnapshot> &notes) const {
-    // Pre-fill with original lyric: when the language module is not ready or
-    // G2P fails later, the original lyric is kept as the pronunciation
-    // (ds-session.md §206: G2P failure preserves lyric; no G2P fallback).
+    // Preserve original lyrics when the language module is unavailable or conversion fails.
     QList<PronunciationFetchResult> pronResult;
     pronResult.resize(notes.count());
     for (int i = 0; i < notes.count(); i++) {
@@ -150,17 +99,15 @@ QList<PronunciationFetchResult>
         return pronResult;
     }
 
-    auto isSkippedNote = [](const NoteInferenceSnapshot &note) {
+    const auto reservedPhonemes = ReservedPhonemes::of(m_singerInfo.identifier());
+    auto isSkippedNote = [&reservedPhonemes](const NoteInferenceSnapshot &note) {
         const auto lyric = note.lyric.trimmed();
-        if (lyric == "SP" || lyric == "AP" || Note::isSlurLyric(lyric))
+        if (reservedPhonemes.contains(lyric) || Note::isSlurLyric(lyric))
             return true;
         return lyric.isEmpty() || Note::isSyllabificationLyric(lyric);
     };
 
-    // Group non-skipped notes by language and convert the lyrics together using the singer's route.
-    // The inference chain never falls back to official; on route/convert
-    // failure that language keeps the original lyric (ds-session.md §206).
-    // language -> [(noteIndex, lyricUtf8), ...]
+    // Batch notes by language in first-seen order. Preserve lyrics on conversion failure.
     std::map<QString, std::vector<std::pair<int, std::string>>> langGroups;
 
     for (int i = 0; i < notes.count(); i++) {
@@ -181,39 +128,32 @@ QList<PronunciationFetchResult>
     if (langGroups.empty())
         return pronResult;
 
-    auto &engine = SynthrtEngine::instance();
     const auto identifier = m_singerInfo.identifier();
 
     for (const auto &[language, entries] : langGroups) {
-        std::vector<srt::g2p::G2pInput> inputs;
-        inputs.reserve(entries.size());
+        std::vector<lite::synthrt::LanguageBridge::Word> words;
+        words.reserve(entries.size());
         for (const auto &entry : entries) {
-            srt::g2p::G2pInput input;
-            input.lyric = entry.second;
-            inputs.push_back(std::move(input));
+            words.push_back({entry.second, {}, {}, {}});
         }
 
-        auto exp = engine.convertG2p(identifier, language, inputs);
-        if (!exp) {
-            // The inference chain never silently falls back to official;
-            // original lyric is kept so users can manually adjust later in
-            // PronunciationView (ds-session.md §206).
+        auto converted = SynthrtEngine::instance().convert(
+            identifier, language, words, lite::synthrt::LanguageBridge::Depth::Pronunciation);
+        if (!converted) {
             qCWarning(logInferPron).nospace()
                 << "G2P conversion failed for lang='" << language
-                << "': " << fromUtf8(exp.error().message()) << ". Keeping original lyric.";
+                << "': " << fromUtf8(converted.error().toString()) << ". Keeping original lyric.";
             for (const auto &entry : entries)
                 pronResult[entry.first].candidates = {fromUtf8(entry.second)};
             continue;
         }
 
-        const auto &outcomes = *exp;
-        // Caller is responsible for result count validation; on mismatch the
-        // original lyric is kept (no Q_ASSERT: Debug-build abort conflicts
-        // with D11 precise error reporting).
+        const auto outcomes = converted.take();
+        // Preserve original lyrics if the result count does not match the request.
         if (outcomes.size() != entries.size()) {
             qCWarning(logInferPron).nospace()
-                << "convertG2p returned " << outcomes.size() << " outcomes for " << entries.size()
-                << " requests; keeping original lyric for all convert notes";
+                << "the conversion returned " << outcomes.size() << " outcomes for "
+                << entries.size() << " requests; keeping original lyric for all convert notes";
             for (const auto &entry : entries) {
                 auto &res = pronResult[entry.first];
                 res.pronunciation = fromUtf8(entry.second);
@@ -225,30 +165,30 @@ QList<PronunciationFetchResult>
         for (size_t i = 0; i < outcomes.size(); i++) {
             const auto noteIdx = entries[i].first;
             auto &res = pronResult[noteIdx];
+
+            // A per-word error must not replace the original lyric with empty pronunciation data.
+            if (!outcomes[i].error.empty()) {
+                qCWarning(logInferPron).nospace()
+                    << "G2P conversion error note[" << noteIdx << "] lyric='"
+                    << qPrintable(fromUtf8(entries[i].second)) << "' reason='"
+                    << qPrintable(fromUtf8(outcomes[i].error)) << "'";
+                continue;
+            }
+
             res.pronunciation = fromUtf8(outcomes[i].pronunciation);
+            res.stage = outcomes[i].stage;
             QStringList rawCandidates;
             rawCandidates.reserve(static_cast<qsizetype>(outcomes[i].candidates.size()));
             for (const auto &candidate : outcomes[i].candidates)
                 rawCandidates.append(fromUtf8(candidate));
-            res.candidates = normalizePronunciationCandidates(res.pronunciation, rawCandidates);
+            res.candidates = PronunciationText::normalizeCandidates(res.pronunciation, rawCandidates);
 
-            // Failure diagnostics (non-blocking): on per-lyric failure LangCore
-            // already sets pronunciation=lyric (the only allowed behavior per
-            // ds-session.md §196 — no G2P fallback).
-            // Note: qPrintable() avoids Qt6 QDebug auto-quoting QString
-            // (otherwise empty strings display as "", causing context='""'
-            // which misleads debugging).
-            if (outcomes[i].errorType != srt::g2p::NoError) {
+            // Report fallback readings because they may not match the intended pronunciation.
+            if (outcomes[i].stage == lite::synthrt::PronunciationStage::Fallback) {
                 qCWarning(logInferPron).nospace()
-                    << "G2P conversion error note[" << noteIdx << "] g2pId='"
-                    << qPrintable(fromUtf8(outcomes[i].g2pId)) << "' context='"
-                    << qPrintable(fromUtf8(outcomes[i].g2pContext))
-                    << "' source=" << qPrintable(fromUtf8(outcomes[i].g2pSource))
-                    << " errorType=" << outcomes[i].errorType << " ("
-                    << qPrintable(g2pErrorTypeName(outcomes[i].errorType)) << ") lyric='"
-                    << qPrintable(fromUtf8(inputs[i].lyric)) << "' pronunciation='"
-                    << qPrintable(fromUtf8(outcomes[i].pronunciation))
-                    << "' candidateCount=" << outcomes[i].candidates.size();
+                    << "G2P used the fallback for note[" << noteIdx << "] lyric='"
+                    << qPrintable(fromUtf8(entries[i].second)) << "' pronunciation='"
+                    << qPrintable(res.pronunciation) << "'";
             }
         }
     }

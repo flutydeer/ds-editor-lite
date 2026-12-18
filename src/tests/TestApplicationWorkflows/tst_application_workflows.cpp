@@ -21,6 +21,7 @@
 #include "Modules/Inference/States/UpdateVarianceState.h"
 #include "Modules/Inference/States/PlaybackReadyState.h"
 #include "Modules/Inference/Utils/InferenceApplyGate.h"
+#include "Modules/FillLyric/Utils/TextTagger.h"
 
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/Note.h>
@@ -53,6 +54,7 @@
 #include <QPointer>
 #include <QTimer>
 #include <QJsonArray>
+#include <QTimeZone>
 
 #include <algorithm>
 #include <memory>
@@ -168,6 +170,34 @@ void ApplicationWorkflowTests::init() {
 
 void ApplicationWorkflowTests::changedTargetInputDropsResult_data() {
     addInferenceStages();
+}
+
+void ApplicationWorkflowTests::presetTimestampsWithoutOffsetsUseUtc() {
+    auto *general = context->m_appOptions->general();
+    const auto original = general->speakerMixPresets;
+    const auto restore = qScopeGuard([&] { general->speakerMixPresets = original; });
+    const auto services =
+        Automation::createAppOptionsPresetAutomationServices(context->m_appOptions);
+    for (const auto &suffix : {QString(), QStringLiteral("Z"), QStringLiteral("+08:00")}) {
+        const auto timestamp = QStringLiteral("2026-10-11T12:00:00.000") + suffix;
+        general->speakerMixPresets = QJsonObject{
+            {"schemaVersion", 1},
+            {"presets", QJsonArray{QJsonObject{
+                {"id", "timestamp-fixture"}, {"name", "UTC fallback"},
+                {"packageId", "ci-fixture"}, {"singerId", "fixture"},
+                {"packageVersion", "1.0.0"}, {"createdAt", timestamp},
+                {"updatedAt", timestamp}}}}
+        };
+        const auto presets = services.speakerMixPresets();
+        QCOMPARE(presets.size(), 1);
+        const auto expected = QDateTime(QDate(2026, 10, 11),
+                                       QTime(suffix == QStringLiteral("+08:00") ? 4 : 12, 0),
+                                       QTimeZone::UTC);
+        QCOMPARE(presets.first().createdAt.toUTC(), expected);
+        QCOMPARE(presets.first().updatedAt.toUTC(), expected);
+        if (suffix.isEmpty())
+            QCOMPARE(presets.first().createdAt.timeSpec(), Qt::UTC);
+    }
 }
 
 void ApplicationWorkflowTests::speakerMixPresetPersistsThroughTheProductionStore() {
@@ -603,6 +633,79 @@ void ApplicationWorkflowTests::lyricRulesUseTheProductionRuntimeAndPersistence()
                          [&](const auto &rule) { return rule.ruleId == id; }));
     QCOMPARE(runtime().documentVersion(), before);
     QCOMPARE(historyManager->nextUndoEntry(), undo);
+}
+
+void ApplicationWorkflowTests::cmnTaggerPinyinRuleMatchesTheRoutedSyllableTable() {
+    // Mirrors the first column of wolf-lang-cmn's ds-zh-pinyin-lite.txt syllable table.
+    const QString syllableTable = QStringLiteral(R"(a ai an ang ao ba bai ban bang bao be bei ben beng ber bi bia bian biang biao bie bin bing biong biu bo bong bou bu bua buai buan buang bui bun bv bve ca cai can cang cao ce cei cen ceng cer cha chai chan chang chao che chei chen cheng cher chi cho chong chou chu chua chuai chuan chuang chui chun chuo chv chyi ci co cong cou cu cua cuai cuan cuang cui cun cuo cv cyi da dai dan dang dao de dei den deng der di dia dian diang diao die din ding diong diu do dong dou du dua duai duan duang dui dun duo dv dve e ei en eng er fa fai fan fang fao fe fei fen feng fer fi fia fian fiang fiao fie fin fing fiong fiu fo fong fou fu fua fuai fuan fuang fui fun fv fve ga gai gan gang gao ge gei gen geng ger gi gia gian giang giao gie gin ging giong giu go gong gou gu gua guai guan guang gui gun guo gv gve ha hai han hang hao he hei hen heng her hi hia hian hiang hiao hie hin hing hiong hiu ho hong hou hu hua huai huan huang hui hun huo hv hve ji jia jian jiang jiao jie jin jing jiong jiu ju juan jue jun ka kai kan kang kao ke kei ken keng ker ki kia kian kiang kiao kie kin king kiong kiu ko kong kou ku kua kuai kuan kuang kui kun kuo kv kve la lai lan lang lao le lei len leng ler li lia lian liang liao lie lin ling liong liu lo long lou lu lua luai luan luang lui lun luo lv lve ma mai man mang mao me mei men meng mer mi mia mian miang miao mie min ming miong miu mo mong mou mu mua muai muan muang mui mun mv mve na nai nan nang nao ne nei nen neng ner ni nia nian niang niao nie nin ning niong niu no nong nou nu nua nuai nuan nuang nui nun nuo nv nve o ong ou pa pai pan pang pao pe pei pen peng per pi pia pian piang piao pie pin ping piong piu po pong pou pu pua puai puan puang pui pun pv pve qi qia qian qiang qiao qie qin qing qiong qiu qu quan que qun ra rai ran rang rao re rei ren reng rer ri ro rong rou ru rua ruai ruan ruang rui run ruo rv ryi sa sai san sang sao se sei sen seng ser sha shai shan shang shao she shei shen sheng sher shi sho shong shou shu shua shuai shuan shuang shui shun shuo shv shyi si so song sou su sua suai suan suang sui sun suo sv syi ta tai tan tang tao te tei ten teng ter ti tia tian tiang tiao tie tin ting tiong to tong tou tu tua tuai tuan tuang tui tun tuo tv tve wa wai wan wang wao we wei wen weng wer wi wo wong wou wu wyu xi xia xian xiang xiao xie xin xing xiong xiu xu xuan xue xun ya yai yan yang yao ye yei yi yin ying yo yong you yu yuan yue yun ywu za zai zan zang zao ze zei zen zeng zer zha zhai zhan zhang zhao zhe zhei zhen zheng zher zhi zho zhong zhou zhu zhua zhuai zhuan zhuang zhui zhun zhuo zhv zhyi zi zo zong zou zu zua zuai zuan zuang zui zun zuo zv zyi)");
+    const QStringList syllables = syllableTable.split(QLatin1Char(' '), Qt::SkipEmptyParts);
+    QCOMPARE(syllables.size(), 615);
+
+    std::vector<std::string> inputs;
+    inputs.reserve(static_cast<size_t>(syllables.size()));
+    for (const auto &syllable : syllables)
+        inputs.push_back(syllable.toStdString());
+    const auto tagged = FillLyric::TextTagger::tag(inputs);
+    QCOMPARE(tagged.size(), inputs.size());
+    for (size_t index = 0; index < tagged.size(); ++index) {
+        const auto language = QString::fromStdString(tagged[index].language);
+        const auto tag = QString::fromStdString(tagged[index].tag);
+        QVERIFY2(language == QStringLiteral("cmn") && tag == QStringLiteral("pinyin"),
+                 qPrintable(QStringLiteral("%1 was tagged %2/%3")
+                                .arg(syllables.value(static_cast<qsizetype>(index)), language, tag)));
+    }
+
+    struct TagCase {
+        const char *lyric;
+        const char *language;
+        const char *tag;
+    };
+    const TagCase cases[] = {
+        {"xue", "cmn", "pinyin"},      {"yue", "cmn", "pinyin"},
+        {"jue", "cmn", "pinyin"},      {"que", "cmn", "pinyin"},
+        {"lv", "cmn", "pinyin"},       {"lve", "cmn", "pinyin"},
+        {"xue3", "cmn", "pinyin"},     {"Xue", "cmn", "pinyin"},
+        {"XUE5", "cmn", "pinyin"},     {"chyi", "cmn", "pinyin"},
+        {"wyu", "cmn", "pinyin"},      {"zhiang", "eng", "latin"},
+        {"v", "eng", "latin"},         {"xue6", "unknown", "unknown"},
+        {"xue0", "unknown", "unknown"},
+    };
+    std::vector<std::string> variantInputs;
+    for (const auto &item : cases)
+        variantInputs.emplace_back(item.lyric);
+    const auto variants = FillLyric::TextTagger::tag(variantInputs);
+    QCOMPARE(variants.size(), std::size(cases));
+    for (size_t index = 0; index < std::size(cases); ++index) {
+        QCOMPARE(QString::fromStdString(variants[index].language),
+                 QString::fromLatin1(cases[index].language));
+        QCOMPARE(QString::fromStdString(variants[index].tag),
+                 QString::fromLatin1(cases[index].tag));
+    }
+    // U+00FC (u-umlaut) is outside the routed table and must stay unknown.
+    const auto umlaut = FillLyric::TextTagger::tag({std::string("\xC3\xBC")});
+    QCOMPARE(umlaut.size(), size_t{1});
+    QCOMPARE(QString::fromStdString(umlaut.front().language), QStringLiteral("unknown"));
+}
+
+void ApplicationWorkflowTests::settingsLanguageCandidatesIncludeBuiltinDefaults() {
+    auto *general = context->m_appOptions->general();
+    const auto originalLyrics = general->defaultLyrics;
+    const auto originalLanguage = general->defaultSingingLanguage;
+    const auto restore = qScopeGuard([&] {
+        general->defaultLyrics = originalLyrics;
+        general->defaultSingingLanguage = originalLanguage;
+    });
+    general->defaultLyrics = QMap<QString, QString>{{QStringLiteral("kor"), QStringLiteral("la")}};
+    general->defaultSingingLanguage = QStringLiteral("fra");
+    const auto result = runtime().settings().queryPublicSettings({QStringLiteral("singing")});
+    QVERIFY2(result, qPrintable(result ? QString{} : result.getError().message));
+    QVERIFY(result.get().singing);
+    QStringList ids;
+    for (const auto &candidate : result.get().singing->languageCandidates)
+        ids.append(candidate.id);
+    QCOMPARE(ids, (QStringList{QStringLiteral("cmn"), QStringLiteral("eng"),
+                               QStringLiteral("fra"), QStringLiteral("jpn"),
+                               QStringLiteral("kor"), QStringLiteral("yue")}));
 }
 
 void ApplicationWorkflowTests::unavailableInferenceProviderFallsBackAndExits() {

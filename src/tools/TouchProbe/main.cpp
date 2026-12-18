@@ -1085,7 +1085,6 @@ namespace {
                 m_touchpadButton->setText(QStringLiteral("Touchpad: registration refused (T)"));
         }
 
-#if defined(Q_OS_WIN)
         // Raymond Chen's answer to "how do I disable the press-and-hold gesture
         // for my window": block every gesture on the window's HWND. The window
         // has to be registered for touch for the call to be meaningful (Qt
@@ -1093,6 +1092,7 @@ namespace {
         // be repeated whenever the native window is recreated, which is why both
         // facts are logged rather than assumed.
         void applyGestureConfig(const bool block) {
+#if defined(Q_OS_WIN)
             const HWND hwnd = reinterpret_cast<HWND>(winId());
             ULONG touchFlags = 0;
             const bool touchWindow = IsTouchWindow(hwnd, &touchFlags) != FALSE;
@@ -1115,8 +1115,16 @@ namespace {
                     .arg(ok ? QString() : QStringLiteral(" err=%1").arg(error)));
             logGestureConfig(hwnd);
             m_canvas->setFocus();
+#else
+            // SetGestureConfig has no non-Windows equivalent, so toggling the
+            // switch only records that it was tried.
+            Q_UNUSED(block)
+            m_canvas->logRaw(QStringLiteral("api      SetGestureConfig is only available on "
+                                            "Windows; the gesture switch has no effect here"));
+#endif
         }
 
+#if defined(Q_OS_WIN)
         // Reading the configuration back separates "the call was accepted" from
         // "the call did nothing", which is the difference between a mechanism
         // that is wrong and one that is merely ignored.
@@ -1134,6 +1142,7 @@ namespace {
             m_canvas->logRaw(
                 QStringLiteral("api      GetGestureConfig failed err=%1").arg(GetLastError()));
         }
+#endif
 
         // RegisterTouchpadCapableWindow is documented for Windows 11 and absent
         // from older SDK headers, so it is resolved at runtime and a missing
@@ -1141,6 +1150,7 @@ namespace {
         // the pad's pan and zoom arrive as WM_POINTER: unregistered windows get
         // nothing but the wheel stream the system synthesizes for them.
         void applyTouchpadCapable(const bool enable) {
+#if defined(Q_OS_WIN)
             const HWND hwnd = reinterpret_cast<HWND>(winId());
             static const auto registerWindow = [] {
                 using Proc = BOOL(WINAPI *)(HWND, BOOL);
@@ -1167,8 +1177,16 @@ namespace {
                     .arg(ok ? QString() : QStringLiteral(" err=%1").arg(error)));
             m_canvas->setTouchpadCapable(enable && ok != FALSE);
             m_canvas->setFocus();
-        }
+#else
+            // RegisterTouchpadCapableWindow has no non-Windows equivalent, so
+            // toggling the switch only records that it was tried.
+            Q_UNUSED(enable)
+            m_canvas->logRaw(QStringLiteral("api      RegisterTouchpadCapableWindow is only "
+                                            "available on Windows; the touchpad switch has no "
+                                            "effect here"));
+            m_canvas->setTouchpadCapable(false);
 #endif
+        }
 
         ProbeCanvas *m_canvas = nullptr;
         QPushButton *m_swallowButton = nullptr;

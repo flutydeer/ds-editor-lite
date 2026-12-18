@@ -14,7 +14,6 @@
 #include "Modules/FillLyric/Utils/SplitLyric.h"
 
 namespace FillLyric {
-    // R16: UI 层统一 QStringList，调用 G2pService/LyricSplitter 时转 std::vector<std::string>
     static std::vector<std::string> toStdVector(const QStringList &qsl) {
         std::vector<std::string> v;
         v.reserve(static_cast<size_t>(qsl.size()));
@@ -26,10 +25,9 @@ namespace FillLyric {
     }
 
     LyricTab::LyricTab(const QList<LangNote> &langNotes, SingerIdentifier singer,
-                       const srt::g2p::LanguageService &languageService,
                        LyricLanguageContextPtr languageContext, const LyricTabConfig &config,
                        QWidget *parent)
-        : QWidget(parent), m_g2pService(std::move(singer), languageService) {
+        : QWidget(parent), m_g2pService(std::move(singer)) {
         m_languageContext = std::move(languageContext);
         for (const auto &langNote : langNotes) {
             m_langNotes.append(new LangNote(langNote));

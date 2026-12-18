@@ -6,6 +6,7 @@ class ApplicationServicesTests final : public QObject {
     Q_OBJECT
 
 private slots:
+    void audioExportSerializesPerDocument();
     void applicationInfoSnapshot();
     void terminationPreviewAndPolicies();
     void terminationHostErrors();
@@ -40,12 +41,14 @@ private slots:
     void lyricRuleHostValidationFailure();
     void lyricRuleTestDelegatesWithoutMutation();
     void settingsPathProjection();
+    void publicSettingsLanguageCandidatesIncludeBuiltinDefaults();
     void sparseSettingsUpdatesPreserveOtherValues();
     void sparseSettingsPreviewAndFailure();
     void audioDeviceSettingsFollowAvailableCandidates_data();
     void audioDeviceSettingsFollowAvailableCandidates();
     void computeDeviceSettingsMatchAvailableGpuIdentity_data();
     void computeDeviceSettingsMatchAvailableGpuIdentity();
+    void computeDeviceSwitchValidatesTheTargetProvider();
     void packageVersionAndPathProjection();
     void packageRefreshPreviewAndResultProjection();
     void editorViewCommands_data();

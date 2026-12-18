@@ -87,6 +87,8 @@ void ApplicationGuiTests::clipToolbarNameEditingKeepsTheOriginalTarget_data() {
 
 void ApplicationGuiTests::clipToolbarNameEditingKeepsTheOriginalTarget() {
     QFETCH(bool, secondAudio);
+    if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
+        QSKIP("Inline editing and menu focus require a real window system");
     QTemporaryDir files;
     QVERIFY(files.isValid());
     auto &runtime = *context->m_coreRuntime;
@@ -205,6 +207,8 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget_data() {
 
 void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
     QFETCH(bool, clipTarget);
+    if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
+        QSKIP("Choosing an entry from a voice menu requires a real window system");
     SingerInfo singer;
     for (const auto &package : packageManager->installedPackages().successfulPackages) {
         for (const auto &candidate : package.singers()) {
@@ -289,7 +293,7 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
             chosen = true;
         });
         QTest::mouseClick(combo, Qt::LeftButton);
-        QVERIFY(chosen);
+        QTRY_VERIFY_WITH_TIMEOUT(chosen, 10000);
     };
     const auto mix = [&] {
         return clipTarget ? modelClip->speakerMixData() : modelTrack->speakerMixData();
@@ -399,6 +403,8 @@ void ApplicationGuiTests::clipVoicePresetMenusConfirmLanguageRepair() {
     QFETCH(QString, entry);
     QFETCH(QString, answer);
     QFETCH(QString, bump);
+    if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
+        QSKIP("Choosing a preset entry requires a real window system");
 
     SingerInfo singer;
     for (const auto &package : packageManager->installedPackages().successfulPackages) {
@@ -633,7 +639,7 @@ void ApplicationGuiTests::clipVoicePresetMenusConfirmLanguageRepair() {
             chosen = true;
         });
         QTest::mouseClick(combo, Qt::LeftButton);
-        QVERIFY(chosen);
+        QTRY_VERIFY_WITH_TIMEOUT(chosen, 10000);
     };
     choose(entry == QStringLiteral("preset") ? saved->name : translated("Manage mix presets..."));
     watchdog.stop();

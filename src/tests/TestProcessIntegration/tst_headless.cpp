@@ -30,7 +30,6 @@
 #include <QScopeGuard>
 #include <QSet>
 #include <QTcpServer>
-#include <QTcpSocket>
 #include <QTemporaryDir>
 #include <QTextStream>
 #include <QThread>
@@ -108,12 +107,14 @@ namespace {
         return response->result;
     }
 
-    bool tcpListenerAvailable(const quint16 port, const int timeoutMilliseconds = 250) {
-        QTcpSocket socket;
-        socket.connectToHost(QHostAddress(QStringLiteral("127.0.0.1")), port);
-        const auto connected = socket.waitForConnected(timeoutMilliseconds);
-        socket.abort();
-        return connected;
+    bool tcpListenerAvailable(const quint16 port) {
+        // Probe local listener ownership by binding instead of connecting, so
+        // outbound connection behavior cannot report a listener that is absent.
+        QTcpServer probe;
+        if (!probe.listen(QHostAddress(QStringLiteral("127.0.0.1")), port))
+            return true;
+        probe.close();
+        return false;
     }
 
     bool localServiceAvailable(const QString &serviceName, const int timeoutMilliseconds = 250) {
@@ -122,6 +123,18 @@ namespace {
         const auto connected = socket.waitForConnected(timeoutMilliseconds);
         socket.abort();
         return connected;
+    }
+
+    bool waitForListenerCleanup(const quint16 port, const QString &serviceName, QString &error) {
+        if (!waitUntil([&] { return !tcpListenerAvailable(port); }, 5000)) {
+            error = QStringLiteral("TCP port %1 is still listening").arg(port);
+            return false;
+        }
+        if (!waitUntil([&] { return !localServiceAvailable(serviceName); }, 5000)) {
+            error = QStringLiteral("Primary service %1 is still available").arg(serviceName);
+            return false;
+        }
+        return true;
     }
 
 #ifdef Q_OS_WIN
@@ -968,10 +981,11 @@ namespace {
                                  processDiagnostics(editor, appDataRoot, controlPort)));
         }
         watcher.stop();
-        if (!waitUntil([&] { return !tcpListenerAvailable(controlPort); }, 5000) ||
-            !waitUntil([&] { return !localServiceAvailable(serviceName); }, 5000)) {
+        QString cleanupError;
+        if (!waitForListenerCleanup(controlPort, serviceName, cleanupError)) {
             return fail(
-                QStringLiteral("Graceful headless exit left a listener or Primary service"));
+                QStringLiteral("Graceful headless exit left a listener or Primary service: %1")
+                    .arg(cleanupError));
         }
 
         QTcpServer mcpPortProbe;
@@ -1527,10 +1541,10 @@ namespace {
             return fail(QStringLiteral("%1 graceful-exit log was not observed: %2")
                             .arg(terminationSignal.name, signalOutput));
         }
-        if (!waitUntil([&] { return !tcpListenerAvailable(signalPort); }, 5000) ||
-            !waitUntil([&] { return !localServiceAvailable(serviceName); }, 5000)) {
-            return fail(QStringLiteral("%1 exit left a listener or Primary service")
-                            .arg(terminationSignal.name));
+        QString cleanupError;
+        if (!waitForListenerCleanup(signalPort, serviceName, cleanupError)) {
+            return fail(QStringLiteral("%1 exit left a listener or Primary service: %2")
+                            .arg(terminationSignal.name, cleanupError));
         }
         return true;
     }
@@ -1748,10 +1762,11 @@ namespace {
         }
         restartedProcessId = 0;
         mcpWatcher.stop();
-        if (!waitUntil([&] { return !tcpListenerAvailable(mcpPort); }, 5000) ||
-            !waitUntil([&] { return !localServiceAvailable(serviceName); }, 5000)) {
+        QString cleanupError;
+        if (!waitForListenerCleanup(mcpPort, serviceName, cleanupError)) {
             return fail(
-                QStringLiteral("Restarted Native/MCP host left a listener or Primary service"));
+                QStringLiteral("Restarted Native/MCP host left a listener or Primary service: %1")
+                    .arg(cleanupError));
         }
         return true;
     }
@@ -1868,9 +1883,10 @@ namespace {
                             .arg(competitionExit ? compactJson(*competitionExit) : exchangeError));
         }
         competitionWatcher.stop();
-        if (!waitUntil([&] { return !tcpListenerAvailable(competitionPort); }, 5000) ||
-            !waitUntil([&] { return !localServiceAvailable(serviceName); }, 5000)) {
-            return fail(QStringLiteral("Primary competition left listener or QLocal state"));
+        QString cleanupError;
+        if (!waitForListenerCleanup(competitionPort, serviceName, cleanupError)) {
+            return fail(QStringLiteral("Primary competition left listener or QLocal state: %1")
+                            .arg(cleanupError));
         }
         return true;
     }
