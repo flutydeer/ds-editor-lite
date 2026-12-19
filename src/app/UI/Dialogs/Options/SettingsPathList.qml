@@ -14,9 +14,8 @@ Item {
     implicitWidth: setting.width || 366
     implicitHeight: 192
     readonly property var paths: form.settingValues.get(setting.key) || []
-    FontMetrics { id: metrics; font: control.form.panel.controlFont }
-    readonly property real widestPath: paths.reduce((width, path) =>
-        Math.max(width, Math.ceil(metrics.advanceWidth(path)) + UiMetrics.gripWidth + 50), 0)
+    readonly property real widestPath: paths.length
+        ? ControlStyle.widestText(paths, form.panel.controlFont) + UiMetrics.gripWidth + 50 : 0
     SettingsPathEditor {
         id: session
         page: control.form.controller

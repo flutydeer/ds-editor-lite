@@ -50,6 +50,14 @@ QFont ControlStyle::controlFont() const {
     return QGuiApplication::font();
 }
 
+int ControlStyle::widestText(const QStringList &labels, const QFont &font) {
+    const QFontMetricsF metrics(font);
+    qreal widest = 0;
+    for (const auto &label : labels)
+        widest = qMax(widest, metrics.horizontalAdvance(label));
+    return qCeil(widest);
+}
+
 int ControlStyle::listItemHeight(const QFont &font, int iconSize) {
     constexpr int verticalPadding = 4;
     // Desktop Windows leaves an extra pixel above and below the row contents.

@@ -86,7 +86,7 @@ namespace {
         int row = -1;
         QVERIFY(QMetaObject::invokeMethod(list, "indexAt", qReturnArg(row), position.x(),
                                           position.y()));
-        const auto tags = window.rootObject()->property("tagNames").toStringList();
+        const auto tags = window.tagNames();
         QVERIFY(row > initial && row < tags.size());
         const auto selectedTag = tags.at(row);
         const auto tap = center(*list);
@@ -176,8 +176,8 @@ void ApplicationGuiTests::logWindowFiltersLiveMessagesAndCopiesDisplayedOrder() 
     auto *clear = view->findChild<QQuickItem *>("logClear");
     auto *level = view->findChild<QQuickItem *>("logLevel");
     auto *tag = view->findChild<QQuickItem *>("logTag");
-    auto *model = view->property("messages").value<QAbstractItemModel *>();
-    auto *selection = view->property("selection").value<QItemSelectionModel *>();
+    auto *model = window.messages();
+    auto *selection = window.selection();
     QVERIFY(search && table && follow && clear && level && tag && model && selection);
     QTRY_COMPARE(table->property("bottomRow").toInt(), model->rowCount() - 1);
     exerciseTagPicker(window, *tag);
@@ -214,7 +214,7 @@ void ApplicationGuiTests::logWindowFiltersLiveMessagesAndCopiesDisplayedOrder() 
     QCOMPARE(model->rowCount(), 81);
 
     const auto tagIndex = [&](const QString &name) {
-        return view->property("tagNames").toStringList().indexOf(name);
+        return window.tagNames().indexOf(name);
     };
     searchText(window, *search, "fixturelog-");
     QCOMPARE(model->rowCount(), 3);
@@ -280,6 +280,10 @@ void ApplicationGuiTests::logWindowFiltersLiveMessagesAndCopiesDisplayedOrder() 
             .arg(table->property("contentY").toReal());
     };
     QTRY_VERIFY2(visible(0) && visible(1), qPrintable(viewPosition()));
+    const auto originalWidth = table->width();
+    window.resize(window.width() - 100, window.height() + 80);
+    QTRY_VERIFY(table->width() < originalWidth);
+    QTRY_VERIFY2(visible(0) && visible(1), qPrintable(viewPosition()));
     QTest::wheelEvent(&window, center(*table), {0, -120});
     QVERIFY(visible(0) && visible(1));
     QTest::mouseClick(&window, Qt::LeftButton, {}, center(*cell(1)));
@@ -308,6 +312,9 @@ void ApplicationGuiTests::logWindowFiltersLiveMessagesAndCopiesDisplayedOrder() 
     QTest::keyClick(&window, Qt::Key_Home);
     QCOMPARE(selection->selectedRows().size(), 1);
     QTest::keyClick(&window, Qt::Key_Down, Qt::ShiftModifier);
+    QCOMPARE(selection->selectedRows().size(), 2);
+    QTest::keyClick(&window, Qt::Key_Home, Qt::ControlModifier);
+    QCOMPARE(selection->currentIndex().row(), 0);
     QCOMPARE(selection->selectedRows().size(), 2);
     QTest::keyClick(&window, Qt::Key_Home);
     QTest::keySequence(&window, QKeySequence::SelectAll);

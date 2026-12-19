@@ -2,13 +2,13 @@
 #include <algorithm>
 #include "SpeakerMixBar.h"
 
+#include "UI/Quick/ControlStyle.h"
 #include "UI/Utils/SpeakerMixColorResolver.h"
 #include "UI/Utils/SpeakerMixUtils.h"
 #include "Utils/UiLanguageManager.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 
 #include <QLocale>
-#include <QFontMetricsF>
 
 #include <cmath>
 #include <numeric>
@@ -166,11 +166,11 @@ void SpeakerMixList::removeSpeaker(const QString &id) {
 }
 
 int SpeakerMixList::speakerNameWidth(const QFont &font) const {
-    const QFontMetricsF metrics(font);
-    qreal widest = 0;
+    QStringList names;
+    names.reserve(m_speakers.size());
     for (const auto &speaker : m_speakers)
-        widest = std::max(widest, metrics.horizontalAdvance(speaker.name));
-    return qCeil(widest);
+        names.append(speaker.name);
+    return ControlStyle::widestText(names, font);
 }
 
 bool SpeakerMixList::navigateSource(int row, int key) {

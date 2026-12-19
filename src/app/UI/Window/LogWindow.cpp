@@ -1,4 +1,5 @@
 #include "LogWindow.h"
+#include "LogViewport.h"
 #include <lite/GUI/Utils/WindowDialogs.h>
 
 #include "AppContext.h"
@@ -208,16 +209,16 @@ LogWindow::LogWindow(QWindow *owner)
     lineMetrics.beginLayout();
     lineMetrics.createLine().setLineWidth(100);
     lineMetrics.endLayout();
+    m_viewport = new LogViewport(rowHeight, this);
+    connect(m_model, &LogWindowModel::knownTagsChanged, this, &LogWindow::updateTags);
+    updateTags();
     installEditorQuickIcons(*engine());
     setResizeMode(SizeRootObjectToView);
     setInitialProperties({
         {"controller", QVariant::fromValue(this)},
-        {"messages", QVariant::fromValue(m_proxyModel)},
-        {"selection", QVariant::fromValue(m_selection)},
+        {"viewport", QVariant::fromValue(m_viewport)},
         {"logFont", logFont},
         {"windowMargin", 11},
-        {"spacing", 6},
-        {"rowExtent", rowHeight},
         {"rowTextTop", (rowHeight - lineMetrics.boundingRect().size().toSize().height()) / 2}
     });
     setSource(QUrl(QStringLiteral("qrc:/ui/LogViewer.qml")));
@@ -241,7 +242,7 @@ bool LogWindow::event(QEvent *event) {
 void LogWindow::showEvent(QShowEvent *event) {
     QQuickView::showEvent(event);
     WindowFrameUtils::applyFrameEffects(*this);
-    emit scrollRestoreRequested();
+    m_viewport->requestRestore();
 }
 
 void LogWindow::closeEvent(QCloseEvent *event) {
@@ -276,7 +277,36 @@ void LogWindow::updateTheme() {
 void LogWindow::retranslateUi() {
     setTitle(tr("Log - %1").arg(QGuiApplication::applicationDisplayName()));
     engine()->retranslate();
+    emit labelsChanged();
+    updateTags();
     m_model->refreshAppearance();
+}
+
+QStringList LogWindow::levelNames() const {
+    return {tr("Debug"), tr("Info"), tr("Warning"), tr("Error"), tr("Fatal")};
+}
+
+void LogWindow::updateTags() {
+    auto tags = m_model->knownTags();
+    tags.prepend(tr("All tags"));
+    if (m_tags == tags)
+        return;
+    m_tags = std::move(tags);
+    emit tagsChanged();
+    // An earlier alphabetical insertion moves the selected tag without changing the filter.
+    emit tagIndexChanged();
+}
+
+int LogWindow::tagIndex() const {
+    const auto &filter = m_proxyModel->tagFilter();
+    return filter.isEmpty() ? 0 : std::max(0, int(m_tags.indexOf(filter, 1)));
+}
+
+void LogWindow::selectTag(int index) {
+    if (index < 0 || index >= m_tags.size())
+        return;
+    m_proxyModel->setTagFilter(index > 0 ? m_tags.at(index) : QString{});
+    emit tagIndexChanged();
 }
 
 void LogWindow::selectLevel(int index) {
@@ -300,6 +330,14 @@ void LogWindow::selectRow(int row, int modifiers) {
                         add ? (extend ? QItemSelectionModel::Select : QItemSelectionModel::Toggle)
                             : QItemSelectionModel::ClearAndSelect);
     m_selection->setCurrentIndex(index, QItemSelectionModel::NoUpdate);
+}
+
+void LogWindow::navigateToRow(int row, int modifiers, qreal offset) {
+    if ((modifiers & Qt::ControlModifier) && !(modifiers & Qt::ShiftModifier))
+        m_selection->setCurrentIndex(m_proxyModel->index(row, 0), QItemSelectionModel::NoUpdate);
+    else
+        selectRow(row, modifiers);
+    m_viewport->reveal(row, offset);
 }
 
 void LogWindow::selectAllRows() {

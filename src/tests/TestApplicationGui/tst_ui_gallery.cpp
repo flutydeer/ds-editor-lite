@@ -1380,7 +1380,7 @@ void ApplicationGuiTests::captureUiGallery() try {
     log.requestActivate();
     QVERIFY(QTest::qWaitForWindowExposed(&log));
     auto *logTable = log.rootObject()->findChild<QQuickItem *>(QStringLiteral("logTableView"));
-    auto *messages = log.rootObject()->property("messages").value<QAbstractItemModel *>();
+    auto *messages = log.messages();
     QVERIFY(logTable && messages);
     QTRY_VERIFY(messages->rowCount() > 0 &&
                 logTable->property("bottomRow").toInt() == messages->rowCount() - 1);
