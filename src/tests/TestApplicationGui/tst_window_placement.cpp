@@ -2,6 +2,7 @@
 #include "Bootstrap/WindowPlacement.h"
 
 #include <QGuiApplication>
+#include <QDebug>
 #include <QScreen>
 #include <QSignalSpy>
 #include <QWindow>
@@ -18,6 +19,13 @@ namespace {
             showNormal();
         }
 
+        void waitForFrame() {
+            QVERIFY(QTest::qWaitForWindowExposed(this));
+            updated = false;
+            requestUpdate();
+            QTRY_VERIFY(updated);
+        }
+
         void minimizeAndRestore() {
             // windowState() reflects the request before an asynchronous platform has
             // finished minimizing. Wait for the window system to report both transitions.
@@ -25,25 +33,47 @@ namespace {
             QTRY_COMPARE(reportedState, Qt::WindowMinimized);
             showNormal();
             QTRY_COMPARE(reportedState, Qt::WindowNoState);
-            QCoreApplication::processEvents();
+        }
+
+        void verifyRestored(const QRect &before) {
+            minimizeAndRestore();
+            if (QTest::currentTestFailed())
+                return;
+            // A platform can expose the window before deferred positioning has run.
+            waitForFrame();
+            if (QTest::currentTestFailed())
+                return;
+            QTRY_VERIFY2(geometry() == before,
+                         qPrintable(QStringLiteral("Expected %1, got %2. %3")
+                                        .arg(QDebug::toString(before), QDebug::toString(geometry()),
+                                             transitions)));
         }
 
     private:
         bool event(QEvent *event) override {
+            if (event->type() == QEvent::UpdateRequest)
+                updated = true;
             if (event->type() == QEvent::WindowStateChange)
                 reportedState = windowState();
+            if (event->type() == QEvent::WindowStateChange || event->type() == QEvent::Move ||
+                event->type() == QEvent::Expose || event->type() == QEvent::UpdateRequest) {
+                QDebug(&transitions) << event->type() << windowStates() << geometry();
+            }
             return QWindow::event(event);
         }
 
         WindowPlacement placement{*this};
         Qt::WindowState reportedState = Qt::WindowNoState;
+        QString transitions;
+        bool updated = false;
     };
 }
 
 void ApplicationGuiTests::minimizingPreservesPartiallyVisibleWindowPlacement() {
     PlacementWindow window;
-    QVERIFY(QTest::qWaitForWindowExposed(&window));
-    QCoreApplication::processEvents();
+    window.waitForFrame();
+    if (QTest::currentTestFailed())
+        return;
 
     const auto screen = window.screen()->availableGeometry();
     QSignalSpy moved(&window, &QWindow::xChanged);
@@ -52,11 +82,9 @@ void ApplicationGuiTests::minimizingPreservesPartiallyVisibleWindowPlacement() {
     QTRY_VERIFY(!moved.isEmpty());
     QVERIFY(window.x() < screen.left() && screen.intersects(window.geometry()));
     const QRect before = window.geometry();
-    window.minimizeAndRestore();
+    window.verifyRestored(before);
     if (QTest::currentTestFailed())
         return;
-    QVERIFY(QTest::qWaitForWindowExposed(&window));
-    QCOMPARE(window.geometry(), before);
 
     // Some window managers move the client back inside the work area while restoring.
     connect(&window, &QWindow::windowStateChanged, &window,
@@ -64,16 +92,14 @@ void ApplicationGuiTests::minimizingPreservesPartiallyVisibleWindowPlacement() {
                 if (state == Qt::WindowNoState)
                     window.setPosition(screen.left(), before.y());
             });
-    window.minimizeAndRestore();
-    if (QTest::currentTestFailed())
-        return;
-    QCOMPARE(window.geometry(), before);
+    window.verifyRestored(before);
 }
 
 void ApplicationGuiTests::restoringRecoversAWindowOutsideAllScreens() {
     PlacementWindow window;
-    QVERIFY(QTest::qWaitForWindowExposed(&window));
-    QCoreApplication::processEvents();
+    window.waitForFrame();
+    if (QTest::currentTestFailed())
+        return;
 
     QRect desktop;
     for (const auto *screen : QGuiApplication::screens())
