@@ -153,7 +153,7 @@ DiffScope 的 `AudioPathInfo` 另有 `formatEntryClassName` / `userData`（talcs
 
 ### 3.4 音频 clip 右键菜单：重新定位文件
 
-除对话框外，音频 clip 的右键菜单（`TracksGraphicsView` 中已有音频 clip 专属菜单项，如 Extract MIDI Score）新增「**重新定位文件…**」（Relink File…）：
+在 `TrackEditorContextMenuController` 构建的音频剪辑右键菜单中，将「**重新定位文件…**」（Relink File…）放在提取 MIDI 乐谱等音频专属操作旁。
 
 - **常驻显示**，不只在缺失时出现——同一个入口覆盖两种场景：文件缺失时的修复（对应 DiffScope 的 replaceAudioClip），以及文件正常时用户主动换源（如换成新一版的伴奏导出）；
 - 选择新文件后：更新路径信息（含重算 sha512，见 §2.1）、重新解码波形，作为**一次可撤销的工程编辑**落盘；

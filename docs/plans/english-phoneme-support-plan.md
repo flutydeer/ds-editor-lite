@@ -93,7 +93,7 @@ lyric → G2P → pronunciation → (按语言分支) → 音素名列表 → On
 - `GetPhonemeNameTask.cpp` — 在音素名生成后保留 word 根音符上的完整音素序列
 - `GetPronunciationTask.cpp` — G2P 输入剥掉歌词尾部 `+`；纯 `+` 和 `-` 音符跳过不送入 G2P
 - `InferControllerHelper.cpp` — `updatePhoneName` 中 names 数量变化时清空 offsets
-- `PhonemeView.cpp` — 防御性边界检查：offsets 索引不超过 offsets 长度
+- `PhonemeItem::rebuildPhonemes()` 只为具有对应偏移量的音素计算时间位置。
 
 ## 设计原则
 
@@ -109,7 +109,7 @@ lyric → G2P → pronunciation → (按语言分支) → 音素名列表 → On
 **改动**：
 - `GeneralOption.h/.cpp` — `QString defaultLyric` → `QMap<QString, QString> defaultLyrics`（cmn→啦, eng→la, jpn→ら, yue→啦）；新增 `defaultLyricForLanguage()`；JSON key 改为 `"defaultLyrics"`（对象类型）
 - `GeneralPage.h/.cpp` — 切换语言时动态保存/加载对应语言的默认歌词文本框内容
-- `PianoRollGraphicsViewHelper.cpp`、`DrawNoteHandler.cpp`、`MidiExtractController.cpp`、`MidiConverter.cpp` — 所有 `defaultLyric` 调用改为 `defaultLyricForLanguage(language)`
+- 新建音符时由 `NewNoteDefaults` 根据语种选择默认歌词。MIDI 导入、提取和钢琴卷帘的歌词编辑同样通过 `defaultLyricForLanguage(language)` 读取对应语种的默认值。
 
 ## 待做
 

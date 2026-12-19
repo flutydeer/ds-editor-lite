@@ -69,7 +69,7 @@
 
 **第二层，latch 回写。** 为了让工具栏的语种下拉显示解析结果，[ClipEditorToolBarView::refreshLanguageComboPresentation](../../src/app/UI/Views/ClipEditor/ToolBar/ClipEditorToolBarView.cpp#L639) 在歌手已解析时把歌手默认语种写回片段字段。轨道侧还有一份更激进的版本，[TrackControlView::refreshLanguageComboPresentation](../../src/app/UI/Views/TrackEditor/TrackControlView.cpp#L379) 连解析状态都不检查，直接写。于是「跟随歌手」这个状态在用户什么都没做的情况下被固化成了具体值。之后换歌手，片段字段不再是空的，音符不会跟随新歌手，而是继续按旧歌手钉住的语种解析。这就是工单 A 的时间炸弹，写入发生在很久以前，爆发发生在换语种或换歌手的那一刻。
 
-**第三层，导入固化。** MIDI 转换会将传入的导入语种写给音符，交互入口传入应用默认语种（[MidiConverter.cpp#L24](../../src/libs/ProjectConverters/MidiConverter.cpp#L24)、[MidiConverterUi.cpp#L36](../../src/app/Modules/ProjectConverters/MidiConverterUi.cpp#L36)）。DSPX 转换则保留文件里的音符语种，不应混同为应用默认值覆盖。两条路径都可能带来一批已有明确语种的音符。用户希望工具栏能批量修改它们，而「只影响新音符」的规则无法满足，于是有了工单 B。
+**第三层，导入固化。** [MidiLoadSession](../../src/app/Controller/DocumentWorkflow/MidiLoadSession.cpp) 读取导入语种和对应的默认歌词，[MidiConverter](../../src/libs/ProjectConverters/MidiConverter.cpp) 将导入语种写入音符。DSPX 转换保留文件里的音符语种。两条路径都可能带来一批已有明确语种的音符，工具栏需要支持批量修改这些音符。
 
 **第四层，没有推理钩子。** 片段语种变化只 bump 了 revision，没有订阅者触发重新推理（[SingingClip::setDefaultLanguage](../../src/libs/ProjectModel/AppModel/SingingClip.cpp#L212)）。所以前两层造成的错误不会当场暴露，要等到导出或重新打开工程才变成「音符不发声」。这解释了为什么这个 bug 的内测反馈来得这么晚。
 
@@ -356,7 +356,7 @@ newNoteDefaults(singer, preference, defaultLyrics):
 
 ### 7.1 现状
 
-[ClipController::onFillLyric](../../src/app/Controller/ClipController.cpp#L613) 构造 `LyricDialog`，经 `LyricTab`、`LyricBaseWidget`、`LyricSplitter`、`G2pService::convert`，最后回写音符。
+[ClipController::onFillLyric](../../src/app/Controller/ClipController.cpp) 为选中的音符构造 `LyricDialog`，传入语种上下文。`LyricInputForm.qml` 将语种选择交给 `LyricInputItem`，由 `LyricTab` 协调歌词拆分和预览，确认后回写音符。
 
 关键事实：
 
@@ -395,7 +395,7 @@ for each token in tagged:
 ### 7.3 代码触点
 
 - `ClipController::onFillLyric`：构建转换路由上下文，用 `dominantLanguage` 从选中音符推导初值。
-- `LyricDialog`、`LyricTab`、`LyricWrapView` 与 `LyricBaseWidget`：传递同一份选择、优先级与可用转换语种，在选择变化后重新拆分。
+- `LyricDialog`、`LyricTab`、`LyricWrapView` 与 `LyricInputItem` 共用语种选择、优先级与可用转换语种，在选择变化后重新拆分。
 - `G2pService::convert`：接收同一份填词上下文，统一 tagger 优先级与兜底，不另建一套规则。
 - 回写处：未知结果映射为未指定，其他结果显式存储。
 - `FillLyricOption::exportLanguage`：确认无消费者后删除。它是持久化字段，但只有写没有读。
@@ -568,7 +568,7 @@ UI 按目标 voice context 预检两种提交选项，显示冲突集合与实�
 - [ClipEditorToolBarView.cpp](../../src/app/UI/Views/ClipEditor/ToolBar/ClipEditorToolBarView.cpp)：删除语种下拉与 latch。指定歌手与使用轨道歌手共用预检及确认逻辑。
 - `TrackControlView`：删除语种下拉与 latch。
 - [PianoRollUtils.cpp](../../src/app/UI/Views/ClipEditor/PianoRoll/PianoRollUtils.cpp)：使用共享创建策略同时填充 draft 的语种与默认歌词，不无条件读取歌手默认语种。音符诊断展示转换冲突与独立的音素错误。
-- `PhonemeView`：`noteLanguage` 改用 `resolvedLanguage()`。
+- `PhonemeItem` 按 `resolvedLanguage()` 判断音素标签是否需要语种前缀。
 - `PhonemeEditorDialog`：`original` 为空时禁用重置。
 - `PianoRollContextMenuController`：语种子菜单增加两个批量动作。
 - `GeneralPage`、[GeneralOption.cpp](../../src/app/Model/AppOptions/Options/GeneralOption.cpp)：调整偏好语义，复用已有默认歌词表与 `defaultLyricForLanguage`。
@@ -594,11 +594,11 @@ UI 按目标 voice context 预检两种提交选项，显示冲突集合与实�
 ### 转换器
 
 - [DspxProjectConverter.cpp](../../src/libs/ProjectConverters/DspxProjectConverter.cpp)：音符语种空值处理，片段 workspace 不写语种，删除轨道语种与 `defaultG2pId` 的读写，保留源文件的显式音符语种。
-- [MidiConverter.cpp](../../src/libs/ProjectConverters/MidiConverter.cpp)、[MidiConverterUi.cpp](../../src/app/Modules/ProjectConverters/MidiConverterUi.cpp)、[DocumentImportController.cpp](../../src/app/Modules/Import/DocumentImportController.cpp)：需要补默认值的入口对齐创建策略，不在工程装载后用应用偏好覆盖已有音符。
+- [MidiLoadSession](../../src/app/Controller/DocumentWorkflow/MidiLoadSession.cpp) 和 [DocumentImportController](../../src/app/Modules/Import/DocumentImportController.cpp) 在创建音符时提供默认值。工程装载后保留已有音符的语种。
 
 ### 填词
 
-- `LyricBaseWidget`：新增语种下拉与重新拆分，沿用预览覆盖确认。
+- [LyricInputForm.qml](../../src/app/Modules/FillLyric/Views/LyricInputForm.qml) 绑定语种下拉框。[LyricInputItem](../../src/app/Modules/FillLyric/Views/LyricInputItem.cpp) 记录上次选择，用户取消覆盖预览时可以恢复。
 - [LyricDialog.cpp](../../src/app/UI/Dialogs/FillLyric/LyricDialog.cpp)、[LyricTab.cpp](../../src/app/Modules/FillLyric/LyricTab.cpp)、[LyricWrapView.cpp](../../src/app/Modules/FillLyric/Controls/LyricWrapView.cpp)：传递选择、优先级与可用路由，避免中途重新构造不同优先级。只能选到可用路由，不需要不可用选择的分支。
 - [G2pService.cpp](../../src/app/Modules/FillLyric/Utils/G2pService.cpp)：接收共享填词上下文，统一二次 tag 和兜底规则。
 - `FillLyricOption`：确认后删除 `exportLanguage`。

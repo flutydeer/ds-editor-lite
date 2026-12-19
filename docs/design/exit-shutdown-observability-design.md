@@ -75,7 +75,7 @@ header-only 的进程内监视器，宿主与 `TestBootstrap` 的退出子进程
 | `close-requested` | 请求终止后台任务，准备等待任务池 |
 | `waiting-for-background-tasks` | 任务池 `waitForDone()` |
 | `background-tasks-done` | `allDone` 回到主线程，准备关窗 |
-| `closing-window` | `QMainWindow::closeEvent` 接受关闭 |
+| `closing-window` | 后台任务结束，`MainWindow::closeEvent` 将关闭事件交给 `QQuickView` |
 | `automation-stopping` / `automation-stopped` | 自动化 HTTP 服务的停机握手与线程 join |
 | `context-teardown` | `AppContext` 析构各层子系统 |
 | `context-tasks-drained` | 析构期间的任务池排空 |

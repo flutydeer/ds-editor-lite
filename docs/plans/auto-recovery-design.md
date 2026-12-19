@@ -1,6 +1,6 @@
 # 工程自动恢复（AutoRecover）方案
 
-> 状态：⬜ 未实施（方案定稿，待实现）
+> 本文记录自动恢复的设计约定。恢复窗口的实现见 [DocumentRecoveryDialog](../../src/app/UI/Dialogs/Recovery/DocumentRecoveryDialog.cpp)。
 > 已定的六条：
 > 1. 备份只在文档不干净时存在，保存成功或放弃保存即删除。
 > 2. 正文完整的备份即使解析失败也保留，只从界面隐藏并交给保留时长回收。
@@ -232,14 +232,14 @@ AutoRecoverScheduler ──编码──▶ QByteArray
 
 ### 6.2 对话框
 
-继承 `Dialog` 基类（[Dialog.h](../../src/app/UI/Dialogs/Base/Dialog.h#L50)），单页列表，不使用多页骨架。
+`DocumentRecoveryDialog` 继承 [QuickFormDialog](../../src/app/UI/Dialogs/Base/QuickFormDialog.h)，用 `QStandardItemModel` 提供恢复条目和勾选状态。
 
 - 窗口标题 `Document Recovery`
 - 头标题 `Found %1 unsaved document(s)`
 - 头说明 `These documents were not closed normally. You can restore them from the last automatic backup.` 加一句 `Backups you keep here are offered again the next time the application starts.`
 - 头说明最后一句只在存在「文件已变更」条目时追加：`Entries whose file was modified after the backup are restored without that file, so saving asks for a new location.`
-- 列表：`QTreeWidget`，每行三段信息，工程名、位置（「文件已变更」条目显示 `The file changed after this backup`，未命名工程显示 `Not saved to a file`，其余显示原文件路径）、备份时间（显示为 `14:32 (37 min ago)`）
-- 底部三个按钮：`Recover`（AccentButton，主按钮）、`Ignore and Delete`、`Remind Me Later`（RejectRole）。没有勾选时主按钮灰显
+- [RecoveryTable.qml](../../src/app/UI/Dialogs/Recovery/RecoveryTable.qml) 使用 `TableView` 显示工程名、位置和备份时间（如 `14:32 (37 min ago)`）。位置列在源文件已变更时显示 `The file changed after this backup`，未命名工程显示 `Not saved to a file`，其余显示原文件路径。
+- `Recover` 是默认命令，没有勾选条目时禁用。`Ignore and Delete` 用于删除备份，`Remind Me Later` 保留备份。
 - 关闭窗口（X 或 Esc）与 `Remind Me Later` 等价，都不改变任何数据
 
 三个按钮把用户的三种意图摆明：现在恢复、现在不要并保留、现在不要并且删掉。「下次再说」原本只能靠关窗口表达，界面上看不出来，所以给它一个正式按钮。

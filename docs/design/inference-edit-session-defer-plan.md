@@ -153,4 +153,4 @@ pending 让 task result 在 task 清理后继续存活，因此以下入口都�
 - `src/app/Modules/Inference/States/AwaitingEditSessionApplyState.cpp/.h`
 - `src/app/Modules/Inference/InferPipeline.cpp/.h`（`resolveApplyContext()`）
 - `src/app/Modules/Inference/InferController.cpp`（pending store / flush）
-- UI 入口：`PianoRoll/DrawNoteHandler.cpp`、`EditPitchAnchorHandler.cpp`、`EraseNoteHandler.cpp`、`PhonemeView.cpp`、`ParamEditor/ParamEditorCanvas.cpp`
+- [编辑器职责](app-architecture.md#从输入到画布)说明了如何将输入分发给当前编辑目标。音符和音高会话由 `PianoRollNoteEditor` 和 `PianoRollPitchEditor` 协调，音素和参数曲线分别由 `PhonemeItem` 和 `ParamCurveEditor` 处理。

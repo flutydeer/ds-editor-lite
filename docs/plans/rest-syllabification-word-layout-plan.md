@@ -138,7 +138,7 @@ public:
 
 - `GetPhonemeNameTask` 的音节分配逻辑可以逐步迁移到 word layout。
 - `InferTaskHelper::buildWords()` 可以消费更明确的 word layout，减少内部临时推断。
-- PhonemeView / Normalizer 后续可共享同一套 effective note / word 边界。
+- 音素区与归一化器后续可共享同一套有效音符和词边界。
 
 ### Phase 4：推理输入和 UI 逐步消费统一 layout
 
@@ -146,14 +146,14 @@ public:
 
 实施方向：
 
-- `PhonemeView` 用 layout 提供的 effective note / word boundary 计算可拖动范围。
+- `PhonemeItem` 用布局提供的有效音符和词边界计算可拖动范围。
 - `SingingClipPhonemeNormalizer` 用 layout 判断 edited offset 是否仍合法。
 - `InferTaskHelper` 用 layout 生成 words，并保留 hard validation。
 - hard validation 继续遵循 let it crash：问题数据直接 `qFatal()`。
 
 验收点：
 
-- PhonemeView、Normalizer、InferTaskHelper 对同一 note 序列得到一致边界。
+- `PhonemeItem`、归一化器和 `InferTaskHelper` 对同一音符序列得到一致边界。
 - 手动 edited phoneme offset 不影响 slicer 分片。
 - 导入、粘贴、移动、resize、split 后的行为稳定。
 
