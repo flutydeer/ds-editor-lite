@@ -42,6 +42,7 @@ private:
     QRect m_normalGeometry;
     QSet<QScreen *> m_connectedScreens;
     QTimer m_correctionTimer;
+    bool m_fitPending = true;
 };
 
 #endif // WINDOWPLACEMENT_H

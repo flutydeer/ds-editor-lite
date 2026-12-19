@@ -78,8 +78,8 @@ void WindowPlacement::restoreOrPlace(const QByteArray &geometry, const QSize &pr
         placeDefault(preferredSize);
         m_normalGeometry = m_window.geometry();
     }
-    ensureVisible();
     scheduleCorrection();
+    ensureVisible();
 }
 
 bool WindowPlacement::restoreGeometry(const QByteArray &geometry) {
@@ -163,7 +163,7 @@ bool WindowPlacement::eventFilter(QObject *watched, QEvent *event) {
             isNormalWindow(m_window) && m_window.geometry().isValid())
             m_normalGeometry = m_window.geometry();
         if (event->type() == QEvent::Show || event->type() == QEvent::WindowStateChange)
-            scheduleCorrection();
+            m_correctionTimer.start(0);
     }
     return QObject::eventFilter(watched, event);
 }
@@ -197,6 +197,7 @@ void WindowPlacement::syncScreens() {
 }
 
 void WindowPlacement::scheduleCorrection() {
+    m_fitPending = true;
     m_correctionTimer.start(0);
 }
 
@@ -210,13 +211,20 @@ void WindowPlacement::ensureVisible() {
     if (!geometry.isValid())
         return;
 
-    const bool expanded = m_window.windowStates().testAnyFlags(Qt::WindowMaximized | Qt::WindowFullScreen);
+    // Fit the window on first display and after work area changes. A normal restore
+    // must respect a user's placement across screen edges, including between monitors.
+    const bool fit = m_fitPending;
+    if (m_window.isVisible())
+        m_fitPending = false;
+    const bool expanded =
+        m_window.windowStates().testAnyFlags(Qt::WindowMaximized | Qt::WindowFullScreen);
     // A newly created native window may only report its frame margins after show.
     const int caption = expanded ? 0 : qMax(0, m_window.frameMargins().top());
     for (auto *screen : QGuiApplication::screens()) {
         // An expanded window is positioned by the window manager. Its restore rectangle can
         // exceed the available area when the screen is smaller than its minimum size.
-        if (availableGeometry(screen).adjusted(0, caption, 0, 0).contains(geometry) ||
+        const auto area = availableGeometry(screen).adjusted(0, caption, 0, 0);
+        if ((fit ? area.contains(geometry) : area.intersects(geometry)) ||
             (expanded && m_window.isVisible() &&
              screen->geometry().intersects(m_window.frameGeometry())))
             return;

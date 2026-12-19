@@ -28,6 +28,7 @@ lite_add_test(${PROJECT_NAME} SOURCES
     tst_dialog_button_layout.cpp
     tst_resources.cpp
     tst_main_window.cpp
+    tst_window_placement.cpp
     tst_log_window.cpp
     tst_document_workflow.cpp
     tst_tagger_settings.cpp
