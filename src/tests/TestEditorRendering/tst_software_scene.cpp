@@ -136,6 +136,27 @@ void EditorRenderingTests::presentsGeometryTextAndPlaybackInDrawOrder() {
     QCOMPARE(pixel(91, 28), QColor(Qt::yellow));
 }
 
+void EditorRenderingTests::roundedOutlinesRespectNarrowBoundsAndTranslucency() {
+    EditorCanvasFrame frame;
+    frame.clearColor = Qt::black;
+    const QColor fill(0, 0, 255), border(255, 0, 0, 128);
+    EditorGeometry::appendOutlinedRectQuad(frame.roundedRects, {8, 6, 28, 16}, 6, 4, fill, border);
+    EditorGeometry::appendOutlinedRectQuad(frame.roundedRects, {44, 6, 2, 16}, 6, 0, fill, border);
+    frame.drawList.appendRoundedRect(0, frame.roundedRects.size(), 0);
+    const auto image = rasterizeEditorCanvas(frame, {52, 30});
+
+    // The pen covers both sides of the edge and blends over the body on the inside.
+    const auto outside = image.pixelColor(20, 5);
+    const auto inside = image.pixelColor(20, 7);
+    QVERIFY(outside.red() > 110 && outside.blue() < 10);
+    QVERIFY(inside.red() > 110 && inside.blue() > 110);
+    QVERIFY(image.pixelColor(20, 14).blue() > 240);
+    QVERIFY(image.pixelColor(8, 6).blue() < 30);
+    QVERIFY(image.pixelColor(44, 14).blue() > 240);
+    QVERIFY(image.pixelColor(43, 14).red() < 10);
+    QVERIFY(image.pixelColor(46, 14).blue() < 10);
+}
+
 void EditorRenderingTests::largeCanvasRetainsLayerCoverageAcrossAllRows() {
     auto *pool = QThreadPool::globalInstance();
     const auto savedLimit = pool->maxThreadCount();

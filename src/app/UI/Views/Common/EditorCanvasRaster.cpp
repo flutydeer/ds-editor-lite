@@ -1,4 +1,5 @@
 #include "EditorCanvasRaster.h"
+#include "UI/Views/Common/EditorRoundedRect.h"
 #include "EditorCanvasFrame.h"
 #include "EditorRasterRanges.h"
 
@@ -189,14 +190,8 @@ namespace {
             }
             const QRectF rect((v.x - camera.x()) - v.localX - v.halfWidth,
                               top, 2.0 * v.halfWidth, 2.0 * v.halfHeight);
-            painter.setPen(Qt::NoPen);
-            painter.setBrush(unpremultiplied(v.fill));
-            painter.drawRoundedRect(rect, v.radius, v.radius);
-            if (v.halfPenWidth > 0.0f && v.border[3] > 0.0f) {
-                painter.setBrush(Qt::NoBrush);
-                painter.setPen(QPen(unpremultiplied(v.border), 2.0 * v.halfPenWidth));
-                painter.drawRoundedRect(rect, v.radius, v.radius);
-            }
+            EditorRoundedRect(rect, v.radius, 2 * v.halfPenWidth)
+                .paint(painter, unpremultiplied(v.fill), unpremultiplied(v.border));
         }
     }
 

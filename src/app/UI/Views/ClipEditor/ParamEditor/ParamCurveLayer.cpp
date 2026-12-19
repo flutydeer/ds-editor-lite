@@ -1,4 +1,5 @@
 #include "ParamCurveLayer.h"
+#include "UI/Views/Common/EditorRoundedRect.h"
 
 #include "UI/Views/ClipEditor/CurveRenderUtils.h"
 #include "UI/Views/Common/EditorStrokeRasterizer.h"
@@ -805,10 +806,9 @@ void ParamCurveLayer::drawCurveTransformOverlay(QPainter *painter, TransformLabe
     if (m_curveTransform.phase() == CurveTransform::Phase::Adjusting ||
         m_curveTransform.phase() == CurveTransform::Phase::Transforming) {
         const auto handle = overlay.factorHandle();
-        painter->setBrush(theme->semanticColor(ThemeToken::EditorTransformHandleFill));
-        painter->setPen(QPen(theme->semanticColor(ThemeToken::EditorTransformHandleBorder), boundaryPenWidth));
-        const auto radius = CurveTransform::Overlay::handleRadius;
-        painter->drawRoundedRect(handle, radius, radius);
+        EditorRoundedRect(handle, CurveTransform::Overlay::handleRadius, boundaryPenWidth)
+            .paint(*painter, theme->semanticColor(ThemeToken::EditorTransformHandleFill),
+                   theme->semanticColor(ThemeToken::EditorTransformHandleBorder));
         const auto color = theme->semanticColor(ThemeToken::EditorTransformHandleText);
         const auto text = QString::number(qRound(m_curveTransform.factor() * 100.0)) + "%";
         if (label) {

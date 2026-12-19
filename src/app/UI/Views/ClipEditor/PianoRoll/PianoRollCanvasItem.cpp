@@ -1,4 +1,5 @@
 #include "PianoRollCanvasItem.h"
+#include "UI/Views/Common/EditorRoundedRect.h"
 #include "PianoRollNoteRenderer.h"
 #include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Views/Common/EditorScrollBars.h"
@@ -2239,15 +2240,6 @@ private:
         return viewport.unitToSceneY(128.0);
     }
 
-    void appendVertex(const double x, const double y, const QColor &color,
-                      const float coverage = 1.0f) {
-        const auto alpha = static_cast<float>(color.alphaF());
-        vertices.append({static_cast<float>(x), static_cast<float>(y),
-                         static_cast<float>(color.redF()) * alpha,
-                         static_cast<float>(color.greenF()) * alpha,
-                         static_cast<float>(color.blueF()) * alpha, alpha, coverage});
-    }
-
     void appendLogicalRect(const QRectF &rect, const QColor &color) {
         EditorGeometry::appendRect(vertices, EditorItemGeometry::scaledRect(rect, dpr), color);
     }
@@ -2263,29 +2255,6 @@ private:
         EditorGeometry::appendAntialiasedHorizontalLine(vertices, y * dpr, (left - 0.5) * dpr,
                                                         (right + 0.5) * dpr, dpr, color,
                                                         rasterCamera.y());
-    }
-
-    void appendLine(const QPointF &from, const QPointF &to, const double logicalWidth,
-                    const QColor &color) {
-        const QPointF p1 = from * dpr;
-        const QPointF p2 = to * dpr;
-        const auto dx = p2.x() - p1.x();
-        const auto dy = p2.y() - p1.y();
-        const auto length = std::hypot(dx, dy);
-        if (length <= 0.0001)
-            return;
-        const auto halfWidth = logicalWidth * dpr * 0.5;
-        const QPointF normal(-dy / length * halfWidth, dx / length * halfWidth);
-        const auto a = p1 + normal;
-        const auto b = p2 + normal;
-        const auto c = p2 - normal;
-        const auto d = p1 - normal;
-        appendVertex(a.x(), a.y(), color);
-        appendVertex(b.x(), b.y(), color);
-        appendVertex(c.x(), c.y(), color);
-        appendVertex(a.x(), a.y(), color);
-        appendVertex(c.x(), c.y(), color);
-        appendVertex(d.x(), d.y(), color);
     }
 
     void appendBackground(const double localStart, const double localEnd, const double sceneTop,
@@ -2557,12 +2526,12 @@ private:
 
         const auto sceneHandle = overlay.factorHandle();
         const QRectF physicalHandle(sceneHandle.topLeft() * dpr, sceneHandle.size() * dpr);
-        EditorGeometry::appendRoundedRect(
-            vertices, physicalHandle, CurveTransform::Overlay::handleRadius * dpr,
-            theme->semanticColor(ThemeToken::EditorTransformHandleFill));
-        EditorGeometry::appendRoundedRectStroke(
-            vertices, physicalHandle, CurveTransform::Overlay::handleRadius * dpr,
-            boundaryLineWidth * dpr, theme->semanticColor(ThemeToken::EditorTransformHandleBorder));
+        const auto offset = roundedRects.size();
+        EditorGeometry::appendOutlinedRectQuad(
+            roundedRects, physicalHandle, CurveTransform::Overlay::handleRadius * dpr,
+            boundaryLineWidth * dpr, theme->semanticColor(ThemeToken::EditorTransformHandleFill),
+            theme->semanticColor(ThemeToken::EditorTransformHandleBorder));
+        drawList.appendRoundedRect(offset, roundedRects.size() - offset, vertices.size());
 
         const auto text = QString::number(qRound(pitchTransform.factor() * 100.0)) + "%";
         const auto font = q->canvasFont();
@@ -2907,10 +2876,10 @@ private:
 
     void appendSelectionBox(const QRectF &sceneRect, const QColor &fill, const QColor &border) {
         const auto physical = EditorItemGeometry::scaledRect(sceneRect, dpr);
-        const auto radius = EditorItemGeometry::adaptiveCornerRadius(physical, 6.0 * dpr);
         const auto offset = roundedRects.size();
-        EditorGeometry::appendOutlinedRectQuad(roundedRects, physical, radius, 1.5 * dpr, fill,
-                                               border);
+        EditorGeometry::appendOutlinedRectQuad(
+            roundedRects, physical, EditorRoundedRect::selectionRadius * dpr,
+            EditorRoundedRect::selectionWidth * dpr, fill, border);
         drawList.appendRoundedRect(offset, roundedRects.size() - offset, vertices.size());
     }
 
@@ -2922,10 +2891,9 @@ private:
             sceneRect.setTop(0.0);
             sceneRect.setBottom(sceneHeight());
             appendLogicalRect(sceneRect, rubberBandFillColor);
-            appendLine(sceneRect.topLeft(), sceneRect.bottomLeft(), 1.5,
-                       rubberBandBorderColor);
-            appendLine(sceneRect.topRight(), sceneRect.bottomRight(), 1.5,
-                       rubberBandBorderColor);
+            for (auto x : {sceneRect.left(), sceneRect.right()})
+                appendPixelAlignedVerticalLine(x, sceneRect.top(), sceneRect.bottom(),
+                                               rubberBandBorderColor, EditorRoundedRect::selectionWidth);
         } else {
             appendSelectionBox(sceneRect, rubberBandFillColor, rubberBandBorderColor);
         }

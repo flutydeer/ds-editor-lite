@@ -1,4 +1,5 @@
 #include "TrackCanvasItem.h"
+#include "UI/Views/Common/EditorRoundedRect.h"
 #include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include "UI/Views/Common/EditorScrollBars.h"
 #include <lite/Support/ObjectContext.h>
@@ -1130,11 +1131,11 @@ void TrackCanvasItem::rebuildSnapshot(EditorCanvasFrame &frame) {
     appendSplitPreviewOverlay(frame, dpr);
     if (m_dragMode == DragMode::RectSelect) {
         const auto rect = rubberBandPhysicalRect(dpr).translated(-m_viewport.offset() * dpr);
-        const auto radius = EditorItemGeometry::adaptiveCornerRadius(rect, 6.0 * dpr);
         m_clipPaint.append(frame.solidVertices, rect, m_pixels.rasterCamera,
                            QRectF(QPointF(), physicalViewportSize()).adjusted(-1, -1, 1, 1),
-                           {m_rubberBandFillColor, {}, m_rubberBandBorderColor, radius, 0.0,
-                            1.5 * dpr});
+                           {m_rubberBandFillColor, {}, m_rubberBandBorderColor,
+                            EditorRoundedRect::selectionRadius * dpr, 0.0,
+                            EditorRoundedRect::selectionWidth * dpr});
     }
     frame.drawList.finish(frame.solidVertices.size());
     m_glyphAtlas.populateTextureBatches(frame.textureBatches);
@@ -1290,10 +1291,9 @@ void TrackCanvasItem::rebuildSceneOverlay(QVector<EditorSolidVertex> &vertices) 
     };
     const QRectF overlay(QPointF(physicalViewportX(start, dpr), y(rect.bottom())),
                          QPointF(physicalViewportX(end, dpr), y(rect.top())));
-    const auto radius = EditorItemGeometry::adaptiveCornerRadius(
-        overlay, EditorItemGeometry::clipCornerRadius * dpr);
     m_clipPaint.append(vertices, overlay, m_pixels.rasterCamera, clip.bounds,
-                       {Qt::transparent, {}, clip.border, radius, 0.0, 1.2 * dpr});
+                       {Qt::transparent, {}, clip.border, EditorItemGeometry::clipCornerRadius * dpr,
+                        0.0, EditorItemGeometry::clipBorderWidth * dpr});
 }
 
 void TrackCanvasItem::appendPlaybackOverlay(QVector<EditorOverlayRect> &rects) const {

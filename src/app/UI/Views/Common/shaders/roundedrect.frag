@@ -36,22 +36,27 @@ float coverage(vec2 point, vec2 halfSize, float radius) {
     return area * strip;
 }
 
-void main() {
-    vec2 relative = abs(local) - (parameters.xy - parameters.z);
-    float fillCoverage, strokeCoverage;
-    if (ubuf.corner.z > 0.0 && all(lessThan(abs(parameters.zw - ubuf.corner.xy), vec2(0.0001)))
-            && all(greaterThan(parameters.xy - parameters.z, vec2(0.5)))
+// EditorRoundedRect supplies the clamped radius and half of the centered pen.
+// The lookup table and the integral both return (fill, border) coverage.
+vec2 outlineCoverage(vec2 halfSize, float radius, float halfPen) {
+    vec2 center = halfSize - radius;
+    vec2 relative = abs(local) - center;
+    if (ubuf.corner.z > 0.0 && all(lessThan(abs(vec2(radius, halfPen) - ubuf.corner.xy), vec2(0.0001)))
+            && all(greaterThan(center, vec2(0.5)))
             && all(greaterThan(relative, vec2(-0.5)))) {
         vec2 uv = ((relative + vec2(1.0)) * ubuf.corner.z + vec2(0.5)) * ubuf.corner.w;
-        vec2 mask = texture(cornerCoverage, uv).rg;
-        fillCoverage = mask.r;
-        strokeCoverage = mask.g;
-    } else {
-        fillCoverage = coverage(local, parameters.xy, parameters.z);
-        float outer = coverage(local, parameters.xy + parameters.w, parameters.z + parameters.w);
-        float inner = coverage(local, parameters.xy - parameters.w, max(parameters.z - parameters.w, 0.0));
-        strokeCoverage = clamp(outer - inner, 0.0, 1.0);
+        return texture(cornerCoverage, uv).rg;
     }
-    vec4 stroke = pen * strokeCoverage;
-    fragColor = (stroke + fill * fillCoverage * (1.0 - stroke.a)) * ubuf.qt_Opacity;
+    float body = coverage(local, halfSize, radius);
+    if (halfPen <= 0.0)
+        return vec2(body, 0.0);
+    float outer = coverage(local, halfSize + halfPen, radius + halfPen);
+    float inner = coverage(local, halfSize - halfPen, max(radius - halfPen, 0.0));
+    return vec2(body, clamp(outer - inner, 0.0, 1.0));
+}
+
+void main() {
+    vec2 mask = outlineCoverage(parameters.xy, parameters.z, parameters.w);
+    vec4 stroke = pen * mask.g;
+    fragColor = (stroke + fill * mask.r * (1.0 - stroke.a)) * ubuf.qt_Opacity;
 }
