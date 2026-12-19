@@ -22,6 +22,8 @@ class QKeyEvent;
 class QMouseEvent;
 class QWheelEvent;
 class SingingClip;
+class PianoRollController;
+class PianoRollRenderer;
 
 class PianoRollCanvasItem final : public EditorCanvasItem,
                                   public IPianoRollPreviewHost,
@@ -135,9 +137,10 @@ protected:
     [[nodiscard]] EditorPenEraser penEraserAction() const override;
 
 private:
-    class Private;
+    friend class PianoRollController;
+    friend class PianoRollRenderer;
     const SingletonRegistry::Context m_context;
-    std::unique_ptr<Private> d;
+    std::unique_ptr<PianoRollController> d;
     QPointer<QObject> m_accessibility;
     void accessibilityActiveChanged(bool active) override;
     QPointer<QQuickWindow> m_watchedWindow;
@@ -150,7 +153,6 @@ private:
     void notifyViewportChanged();
     void watchWindow(QQuickWindow *window);
     bool presented() const;
-    void applyTheme();
 };
 
 #endif // PIANOROLLCANVASITEM_H
