@@ -26,7 +26,9 @@ lite_add_test(${PROJECT_NAME} SOURCES
     tst_recovery_settings.cpp
     tst_public_settings.cpp
     tst_project_import.cpp
+    LyricInput.h LyricInput.cpp
     tst_fill_lyric.cpp
+    tst_lyric_language.cpp
     tst_note_dialogs.cpp
     tst_phoneme_lane.cpp
     tst_note_feedback.cpp
