@@ -59,8 +59,6 @@ namespace {
             result.append(preset.toJson());
         return result;
     }
-
-
 }
 
 void ApplicationGuiTests::clipToolbarNameEditingKeepsTheOriginalTarget_data() {
@@ -979,11 +977,13 @@ void ApplicationGuiTests::speakerMixPresetsFollowSaveSelectAndDeleteInputs() {
     QVERIFY(QTest::qWaitForWindowExposed(&otherProject));
     reopened.requestActivate();
     const auto confirmAction = [&](const QString &action, bool accepted) {
+        QTRY_COMPARE(QGuiApplication::focusWindow(), &reopened);
         SpeakerMixInput::click(reopened, QStringLiteral("mixMore"));
         SpeakerMixInput::click(reopened, action);
         QPointer<QQuickWindow> prompt;
-        QTRY_VERIFY((prompt = SpeakerMixInput::prompt(reopened)) &&
-                    QGuiApplication::focusWindow() == prompt && prompt->activeFocusItem() &&
+        QTRY_VERIFY((prompt = SpeakerMixInput::prompt(reopened)));
+        QTRY_COMPARE(QGuiApplication::focusWindow(), prompt.data());
+        QTRY_VERIFY(prompt && prompt->activeFocusItem() &&
                     prompt->activeFocusItem()->objectName() == QStringLiteral("mixPromptAccept"));
         QCOMPARE(WindowDialogs::blockingWindow(reopened), prompt.data());
         QVERIFY(!WindowDialogs::blocks(otherProject));
@@ -1011,9 +1011,13 @@ void ApplicationGuiTests::speakerMixPresetsFollowSaveSelectAndDeleteInputs() {
     QCOMPARE(list->getLabels().size(), 1);
     const auto beforeReset = list->getLabels();
     confirmAction(QStringLiteral("mixInitialize"), false);
+    if (QTest::currentTestFailed())
+        return;
     QCOMPARE(list->getLabels(), beforeReset);
     QCOMPARE(presets->property("displayText").toString(), saved->name);
     confirmAction(QStringLiteral("mixInitialize"), true);
+    if (QTest::currentTestFailed())
+        return;
     QCOMPARE(reopened.presetIndex(), 0);
     QCOMPARE(list->getLabels(), QVector<QString>({QStringLiteral("bright"), QStringLiteral("warm"),
                                                   QStringLiteral("air")}));
@@ -1024,9 +1028,13 @@ void ApplicationGuiTests::speakerMixPresetsFollowSaveSelectAndDeleteInputs() {
         return;
     QCOMPARE(presets->property("displayText").toString(), saved->name);
     confirmAction(QStringLiteral("mixDelete"), false);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(SpeakerMixPresetStore::findPreset(savedId));
     QCOMPARE(presets->property("displayText").toString(), saved->name);
     confirmAction(QStringLiteral("mixDelete"), true);
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(!SpeakerMixPresetStore::findPreset(savedId));
     QCOMPARE(reopened.presetIndex(), 0);
     QCOMPARE(savedPresets(), originalPresets);

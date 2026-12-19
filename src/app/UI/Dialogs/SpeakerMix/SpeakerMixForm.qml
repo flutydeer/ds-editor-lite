@@ -60,10 +60,15 @@ FocusScope {
             id: more
             objectName: "mixMore"
             text: qsTranslate("SpeakerMixDialog", "More...")
-            onClicked: menu.openBelow(more)
+            onClicked: menu.open()
             Ui.ThemedMenu {
                 id: menu
                 objectName: "mixMenu"
+                // Keep the grab in the dialog when a menu action opens a modal prompt.
+                popupType: Basic.Popup.Item
+                x: more.width - width
+                y: more.height
+                margins: UiMetrics.tightSpacing
                 Ui.QuickMenuChoice {
                     menuFont: menu.font
                     objectName: "mixInitialize"

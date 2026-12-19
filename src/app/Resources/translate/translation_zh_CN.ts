@@ -6534,12 +6534,12 @@ Only continue if you have confirmed that no work needs to be saved.</source>
         <translation>预设</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/SpeakerMix/SpeakerMixForm.qml" line="102"/>
+        <location filename="../../UI/Dialogs/SpeakerMix/SpeakerMixForm.qml" line="107"/>
         <source>All</source>
         <translation>全部</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/SpeakerMix/SpeakerMixForm.qml" line="107"/>
+        <location filename="../../UI/Dialogs/SpeakerMix/SpeakerMixForm.qml" line="112"/>
         <source>Invert</source>
         <translation>反选</translation>
     </message>
@@ -6554,12 +6554,12 @@ Only continue if you have confirmed that no work needs to be saved.</source>
         <translation>更多...</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/SpeakerMix/SpeakerMixForm.qml" line="70"/>
+        <location filename="../../UI/Dialogs/SpeakerMix/SpeakerMixForm.qml" line="75"/>
         <source>Initialize</source>
         <translation>初始化</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/SpeakerMix/SpeakerMixForm.qml" line="76"/>
+        <location filename="../../UI/Dialogs/SpeakerMix/SpeakerMixForm.qml" line="81"/>
         <source>Delete</source>
         <translation>删除</translation>
     </message>
