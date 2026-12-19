@@ -4,7 +4,7 @@
 #include <QByteArray>
 #include <QObject>
 #include <QRect>
-#include <QSet>
+#include <QHash>
 #include <QSize>
 #include <QTimer>
 
@@ -41,7 +41,7 @@ private:
     QWindow &m_window;
     QRect m_normalGeometry;
     QRect m_beforeMinimize;
-    QSet<QScreen *> m_connectedScreens;
+    QHash<QScreen *, QRect> m_workAreas;
     QTimer m_correctionTimer;
     bool m_fitPending = true;
 };

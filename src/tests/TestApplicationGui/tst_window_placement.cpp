@@ -9,6 +9,9 @@
 #include <QtEndian>
 #include <QtTest/QTest>
 #include <optional>
+#include <QScopeGuard>
+#include <qpa/qplatformscreen.h>
+#include <qpa/qwindowsysteminterface.h>
 
 namespace {
     class PlacementWindow final : public QWindow {
@@ -29,18 +32,35 @@ namespace {
             QTRY_VERIFY(updated);
         }
 
-        void minimizeAndRestore(std::optional<QPoint> latePosition = {}) {
+        void placeAcrossLeftEdge() {
+            waitForFrame();
+            if (QTest::currentTestFailed())
+                return;
+            const auto area = screen()->availableGeometry();
+            QSignalSpy moved(this, &QWindow::xChanged);
+            setPosition(area.left() - width() / 3, area.center().y() - height() / 2);
+            QTRY_VERIFY(!moved.isEmpty());
+            QVERIFY(x() < area.left() && area.intersects(geometry()));
+        }
+
+        void minimize() {
             // windowState() reflects the request before an asynchronous platform has
             // finished minimizing. Wait for the window system to report both transitions.
             showMinimized();
             QTRY_COMPARE(reportedState, Qt::WindowMinimized);
+        }
+
+        void restore(std::optional<QPoint> latePosition = {}) {
             moveOnUpdate = latePosition;
             showNormal();
             QTRY_COMPARE(reportedState, Qt::WindowNoState);
         }
 
         void verifyRestored(const QRect &before, std::optional<QPoint> latePosition = {}) {
-            minimizeAndRestore(latePosition);
+            minimize();
+            if (QTest::currentTestFailed())
+                return;
+            restore(latePosition);
             if (QTest::currentTestFailed())
                 return;
             // A platform can expose the window before deferred positioning has run.
@@ -83,16 +103,11 @@ namespace {
 
 void ApplicationGuiTests::minimizingPreservesPartiallyVisibleWindowPlacement() {
     PlacementWindow window;
-    window.waitForFrame();
+    window.placeAcrossLeftEdge();
     if (QTest::currentTestFailed())
         return;
 
     const auto screen = window.screen()->availableGeometry();
-    QSignalSpy moved(&window, &QWindow::xChanged);
-    window.setPosition(screen.left() - window.width() / 3,
-                       screen.center().y() - window.height() / 2);
-    QTRY_VERIFY(!moved.isEmpty());
-    QVERIFY(window.x() < screen.left() && screen.intersects(window.geometry()));
     const QRect before = window.geometry();
     window.verifyRestored(before);
     if (QTest::currentTestFailed())
@@ -113,6 +128,46 @@ void ApplicationGuiTests::minimizingPreservesPartiallyVisibleWindowPlacement() {
     window.verifyRestored(before, QPoint(screen.left(), before.y()));
 }
 
+void ApplicationGuiTests::restoringDistinguishesTemporaryWorkAreaChanges() {
+    PlacementWindow window;
+    window.placeAcrossLeftEdge();
+    if (QTest::currentTestFailed())
+        return;
+    auto *screen = window.screen();
+    const auto area = screen->availableGeometry();
+    const auto nativeArea = screen->handle()->availableGeometry();
+    const auto reportArea = [screen](const QRect &available) {
+        QWindowSystemInterface::handleScreenGeometryChange(screen, screen->handle()->geometry(),
+                                                           available);
+        QWindowSystemInterface::flushWindowSystemEvents();
+    };
+    const auto cleanup = qScopeGuard([&] { reportArea(screen->handle()->availableGeometry()); });
+
+    const auto before = window.geometry();
+    window.minimize();
+    if (QTest::currentTestFailed())
+        return;
+
+    // A dock can change its size for the minimized window, then return to its old size.
+    const auto reduced = nativeArea.adjusted(0, 0, 0, -48);
+    reportArea(reduced);
+    QTRY_VERIFY(screen->availableGeometry().height() < area.height());
+    reportArea(nativeArea);
+    QTRY_COMPARE(screen->availableGeometry(), area);
+    window.restore();
+    if (QTest::currentTestFailed())
+        return;
+    window.waitForFrame();
+    if (QTest::currentTestFailed())
+        return;
+    QTRY_COMPARE(window.geometry(), before);
+
+    // A lasting work area change must still fit the window to the new bounds.
+    reportArea(reduced);
+    QTRY_VERIFY(screen->availableGeometry().height() < area.height());
+    QTRY_VERIFY(screen->availableGeometry().contains(window.geometry()));
+}
+
 void ApplicationGuiTests::restoringRecoversAWindowOutsideAllScreens() {
     PlacementWindow window;
     window.waitForFrame();
@@ -124,7 +179,10 @@ void ApplicationGuiTests::restoringRecoversAWindowOutsideAllScreens() {
         desktop |= screen->geometry();
     window.setPosition(desktop.right() + 100, desktop.center().y());
     const auto before = window.geometry();
-    window.minimizeAndRestore();
+    window.minimize();
+    if (QTest::currentTestFailed())
+        return;
+    window.restore();
     if (QTest::currentTestFailed())
         return;
     const auto available = [&] {
@@ -141,12 +199,12 @@ void ApplicationGuiTests::savedWindowPlacementFitsTheCurrentScreen() {
     QVERIFY(screen);
     const auto available = screen->availableGeometry();
     // Existing preferences contain Qt 6.6.3 geometry records for a 1100 x 400 client.
-    const auto normal = QByteArray::fromHex(
-        "01d9d0cb000300000000002a0000003600000479000001c90000002c00000038"
-        "00000477000001c7000000000000000003200000002c0000003800000477000001c7");
-    const auto maximized = QByteArray::fromHex(
-        "01d9d0cb0003000000000000000000000000031f0000031f0000002c00000038"
-        "00000477000001c70000000002000000032000000002000000020000031d0000031d");
+    const auto normal =
+        QByteArray::fromHex("01d9d0cb000300000000002a0000003600000479000001c90000002c00000038"
+                            "00000477000001c7000000000000000003200000002c0000003800000477000001c7");
+    const auto maximized =
+        QByteArray::fromHex("01d9d0cb0003000000000000000000000000031f0000031f0000002c00000038"
+                            "00000477000001c70000000002000000032000000002000000020000031d0000031d");
     const auto screenWidth = screen->geometry().width();
     const auto forScreenWidth = [](QByteArray record, int width) {
         // The big-endian display width follows the screen index and two state bytes.
@@ -154,14 +212,15 @@ void ApplicationGuiTests::savedWindowPlacementFitsTheCurrentScreen() {
         qToBigEndian(qint32(width), record.data() + savedScreenWidthOffset);
         return record;
     };
+
     const struct {
         QByteArray geometry;
         Qt::WindowState state;
         bool restoresSize;
     } records[] = {
-        {forScreenWidth(normal, screenWidth), Qt::WindowNoState, true},
-        {forScreenWidth(maximized, screenWidth), Qt::WindowMaximized, true},
-        {forScreenWidth(maximized, screenWidth / 2), Qt::WindowNoState, false},
+        {forScreenWidth(normal,    screenWidth),     Qt::WindowNoState,   true },
+        {forScreenWidth(maximized, screenWidth),     Qt::WindowMaximized, true },
+        {forScreenWidth(maximized, screenWidth / 2), Qt::WindowNoState,   false},
     };
 
     for (const auto &record : records) {

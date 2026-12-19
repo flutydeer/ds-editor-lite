@@ -75,7 +75,7 @@ WindowPlacement::WindowPlacement(QWindow &window) : m_window(window) {
     });
     connect(qApp, &QGuiApplication::screenRemoved, this, [this](QScreen *screen) {
         QObject::disconnect(screen, nullptr, this, nullptr);
-        m_connectedScreens.remove(screen);
+        m_workAreas.remove(screen);
         syncScreens();
         scheduleCorrection();
     });
@@ -208,28 +208,30 @@ bool WindowPlacement::eventFilter(QObject *watched, QEvent *event) {
 }
 
 void WindowPlacement::connectScreen(QScreen *screen) {
-    if (!screen || m_connectedScreens.contains(screen))
+    if (!screen || m_workAreas.contains(screen))
         return;
 
-    m_connectedScreens.insert(screen);
+    m_workAreas.insert(screen, availableGeometry(screen));
     connect(screen, &QScreen::geometryChanged, this, [this] { scheduleCorrection(); });
-    connect(screen, &QScreen::availableGeometryChanged, this, [this] { scheduleCorrection(); });
+    connect(screen, &QScreen::availableGeometryChanged, this, [this] {
+        // The Dock can resize while a window is minimized. A pending restore
+        // compares the final work areas after the window has been exposed.
+        if (!m_beforeMinimize.isValid())
+            m_correctionTimer.start(0);
+    });
     connect(screen, &QObject::destroyed, this, [this, screen] {
-        m_connectedScreens.remove(screen);
+        m_workAreas.remove(screen);
         scheduleCorrection();
     });
 }
 
 void WindowPlacement::syncScreens() {
     const auto screens = QGuiApplication::screens();
-    const QSet<QScreen *> currentScreens(screens.cbegin(), screens.cend());
-    const auto connectedScreens = m_connectedScreens;
-
-    for (auto *screen : connectedScreens) {
-        if (currentScreens.contains(screen))
+    for (auto *screen : m_workAreas.keys()) {
+        if (screens.contains(screen))
             continue;
         QObject::disconnect(screen, nullptr, this, nullptr);
-        m_connectedScreens.remove(screen);
+        m_workAreas.remove(screen);
     }
     for (auto *screen : screens)
         connectScreen(screen);
@@ -242,9 +244,8 @@ void WindowPlacement::scheduleCorrection() {
 
 void WindowPlacement::ensureVisible() {
     syncScreens();
-    if (m_window.windowStates().testFlag(Qt::WindowMinimized)) {
+    if (m_window.windowStates().testFlag(Qt::WindowMinimized))
         return;
-    }
 
     const auto geometry = placementGeometry();
     if (!geometry.isValid())
@@ -252,7 +253,14 @@ void WindowPlacement::ensureVisible() {
 
     // Fit the window on first display and after work area changes. A normal restore
     // must respect a user's placement across screen edges, including between monitors.
-    const bool fit = m_fitPending;
+    bool fit = m_fitPending;
+    for (auto [screen, previous] : m_workAreas.asKeyValueRange()) {
+        const auto current = availableGeometry(screen);
+        if (previous != current) {
+            previous = current;
+            fit = true;
+        }
+    }
     if (m_window.isVisible())
         m_fitPending = false;
     const bool expanded =

@@ -1,4 +1,5 @@
 project(TestApplicationGui)
+find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
 
 lite_add_test(${PROJECT_NAME} SOURCES
     test_main.cpp
@@ -71,7 +72,7 @@ lite_add_test(${PROJECT_NAME} SOURCES
     tst_track_menus.cpp
     tst_audio_view.cpp
 )
-target_link_libraries(${PROJECT_NAME} PRIVATE EditorRuntime AutomationTestSupport)
+target_link_libraries(${PROJECT_NAME} PRIVATE EditorRuntime AutomationTestSupport Qt6::GuiPrivate)
 if(WIN32)
     target_link_libraries(${PROJECT_NAME} PRIVATE ole32 psapi dwmapi)
 endif()

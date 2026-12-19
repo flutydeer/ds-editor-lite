@@ -245,6 +245,7 @@ private slots:
     void detachedPanelRestoresSavedGeometry();
     void savedWindowPlacementFitsTheCurrentScreen();
     void minimizingPreservesPartiallyVisibleWindowPlacement();
+    void restoringDistinguishesTemporaryWorkAreaChanges();
     void restoringRecoversAWindowOutsideAllScreens();
     void detachedPanelWindowIsRegisteredForFrameEffects();
     void detachButtonUsesRegularFluentIcon();
