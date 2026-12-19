@@ -21,6 +21,7 @@
         <file alias="ui/TaggerRuleConfig.qml">../Modules/FillLyric/Views/TaggerRuleConfig.qml</file>
         <file alias="ui/RuleSection.qml">../Modules/FillLyric/Views/RuleSection.qml</file>
         <file alias="ui/RuleTextArea.qml">../Modules/FillLyric/Views/RuleTextArea.qml</file>
+        <file alias="ui/RuleHint.qml">../Modules/FillLyric/Views/RuleHint.qml</file>
         <file alias="ui/LyricPreview.qml">../Modules/FillLyric/Views/LyricPreview.qml</file>
         <file alias="ui/SpeakerMixForm.qml">../UI/Dialogs/SpeakerMix/SpeakerMixForm.qml</file>
         <file alias="ui/SpeakerMixRow.qml">../UI/Dialogs/SpeakerMix/SpeakerMixRow.qml</file>

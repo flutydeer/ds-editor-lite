@@ -2850,22 +2850,22 @@ errors: %1</source>
 <context>
     <name>FillLyric::SplitterConfigTab</name>
     <message>
-        <location filename="../../Modules/FillLyric/Views/SplitterRuleConfig.qml" line="10"/>
+        <location filename="../../Modules/FillLyric/Views/SplitterRuleConfig.qml" line="11"/>
         <source>Splitter rules only affect Auto split mode. Regexes are applied in list order from top to bottom.</source>
         <translation>分割器规则仅影响自动分割模式。正则表达式按列表顺序从上到下应用。</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Views/SplitterRuleConfig.qml" line="12"/>
+        <location filename="../../Modules/FillLyric/Views/SplitterRuleConfig.qml" line="13"/>
         <source>Apply</source>
         <translation>应用</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Views/SplitterRuleConfig.qml" line="13"/>
+        <location filename="../../Modules/FillLyric/Views/SplitterRuleConfig.qml" line="14"/>
         <source>Test &gt;&gt;</source>
         <translation>测试 &gt;&gt;</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Views/SplitterRuleConfig.qml" line="14"/>
+        <location filename="../../Modules/FillLyric/Views/SplitterRuleConfig.qml" line="15"/>
         <source>Jump to Test tab to preview split/tag results</source>
         <translation>跳转到测试选项卡以预览分割/标注结果</translation>
     </message>
@@ -2899,34 +2899,34 @@ errors: %1</source>
 <context>
     <name>FillLyric::SplitterDetailPanel</name>
     <message>
-        <location filename="../../Modules/FillLyric/Views/LyricRuleConfig.qml" line="60"/>
+        <location filename="../../Modules/FillLyric/Views/LyricRuleConfig.qml" line="57"/>
         <source>Select a rule from the list to view or edit details.</source>
         <translation>从列表中选择一个规则来查看或编辑详情。</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Views/SplitterRuleConfig.qml" line="51"/>
+        <location filename="../../Modules/FillLyric/Views/SplitterRuleConfig.qml" line="52"/>
         <source>Regexes:</source>
         <translation>正则表达式：</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Views/SplitterRuleConfig.qml" line="71"/>
+        <location filename="../../Modules/FillLyric/Views/SplitterRuleConfig.qml" line="70"/>
         <source>Built-in rules cannot be edited.
 Create a custom rule and reorder via drag-and-drop if needed.</source>
         <translation>内置规则无法编辑。
 如需调整，可创建自定义规则并通过拖放重新排序。</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Views/SplitterRuleConfig.qml" line="35"/>
+        <location filename="../../Modules/FillLyric/Views/SplitterRuleConfig.qml" line="36"/>
         <source>Name:</source>
         <translation>名称：</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Views/SplitterRuleConfig.qml" line="50"/>
+        <location filename="../../Modules/FillLyric/Views/SplitterRuleConfig.qml" line="51"/>
         <source>Regexes (one RE2 pattern per line):</source>
         <translation>正则表达式（每行一个 RE2 模式）：</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Views/SplitterRuleConfig.qml" line="69"/>
+        <location filename="../../Modules/FillLyric/Views/SplitterRuleConfig.qml" line="68"/>
         <source>Each regex must contain one capture group ().
 Matched and unmatched parts are kept as separate tokens.
 Uses RE2 syntax (no backreferences or lookahead).</source>
@@ -2938,22 +2938,22 @@ Uses RE2 syntax (no backreferences or lookahead).</source>
 <context>
     <name>FillLyric::TaggerConfigTab</name>
     <message>
-        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="11"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="12"/>
         <source>Tagger rules affect all split modes. Rules only match tokens with language=&quot;unknown&quot;; first match wins.</source>
         <translation>标注器规则影响所有分割模式。规则仅匹配 language=&quot;unknown&quot; 的标记，首个匹配优先。</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="13"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="14"/>
         <source>Apply</source>
         <translation>应用</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="14"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="15"/>
         <source>Test &gt;&gt;</source>
         <translation>测试 &gt;&gt;</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="15"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="16"/>
         <source>Jump to Test tab to preview split/tag results</source>
         <translation>跳转到测试选项卡以预览分割/标注结果</translation>
     </message>
@@ -2988,35 +2988,35 @@ Uses RE2 syntax (no backreferences or lookahead).</source>
 <context>
     <name>FillLyric::TaggerDetailPanel</name>
     <message>
-        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="56"/>
-        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="104"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="55"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="103"/>
         <source>Entries:</source>
         <translation>条目：</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="67"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="66"/>
         <source>Built-in rules cannot be edited.</source>
         <translation>内置规则无法编辑。</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="77"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="76"/>
         <source>Language:</source>
         <translation>语种：</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="108"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="107"/>
         <source>+ Add Entry</source>
         <translation>+ 添加条目</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="231"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="230"/>
         <source>Language must be a G2p-registered code (e.g. cmn, eng, jpn, yue).
 Regex values are merged with | for FullMatch. Array values are exact match.</source>
         <translation>语种必须是 G2p 注册的代码（例如 cmn, eng, jpn, yue）。
 正则值使用 | 合并进行 FullMatch。数组值为精确匹配。</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="50"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="49"/>
         <source>%1  (built-in)</source>
         <translation>%1  （内置）</translation>
     </message>
@@ -3026,27 +3026,27 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
         <translation>（丢弃）</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="180"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="179"/>
         <source>Type:</source>
         <translation>类型：</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="193"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="192"/>
         <source>Tag:</source>
         <translation>标签：</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="222"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="221"/>
         <source>Values</source>
         <translation>匹配值</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="205"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="204"/>
         <source>Discard</source>
         <translation>放弃</translation>
     </message>
     <message>
-        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="212"/>
+        <location filename="../../Modules/FillLyric/Views/TaggerRuleConfig.qml" line="211"/>
         <source>Remove</source>
         <translation>移除</translation>
     </message>
@@ -4393,155 +4393,155 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
 <context>
     <name>MainWindow</name>
     <message>
-        <location filename="../../UI/Window/MainWindow.cpp" line="302"/>
+        <location filename="../../UI/Window/MainWindow.cpp" line="327"/>
         <source>New Project</source>
         <translation>新建工程</translation>
     </message>
     <message>
-        <location filename="../../UI/Window/MainWindow.cpp" line="302"/>
+        <location filename="../../UI/Window/MainWindow.cpp" line="327"/>
         <source>Open Project</source>
         <translation>打开工程</translation>
     </message>
     <message>
-        <location filename="../../UI/Window/MainWindow.cpp" line="295"/>
+        <location filename="../../UI/Window/MainWindow.cpp" line="320"/>
         <source>Where would you like to create the new project?</source>
         <translation>要在哪个窗口新建工程？</translation>
     </message>
     <message>
-        <location filename="../../UI/Window/MainWindow.cpp" line="301"/>
+        <location filename="../../UI/Window/MainWindow.cpp" line="326"/>
         <source>Where would you like to open %1?</source>
         <translation>要在哪个窗口打开“%1”？</translation>
     </message>
     <message>
-        <location filename="../../UI/Window/MainWindow.cpp" line="298"/>
+        <location filename="../../UI/Window/MainWindow.cpp" line="323"/>
         <source>Where would you like to open %1? Additional projects open in separate windows.</source>
         <translation>要在哪个窗口打开“%1”？其余工程各自使用独立窗口。</translation>
     </message>
     <message>
-        <location filename="../../UI/Window/MainWindow.cpp" line="305"/>
+        <location filename="../../UI/Window/MainWindow.cpp" line="330"/>
         <source>Remember my choice</source>
         <translation>记住我的选择</translation>
     </message>
     <message>
-        <location filename="../../UI/Window/MainWindow.cpp" line="306"/>
+        <location filename="../../UI/Window/MainWindow.cpp" line="331"/>
         <source>New Window</source>
         <translation>新窗口</translation>
     </message>
     <message>
-        <location filename="../../UI/Window/MainWindow.cpp" line="308"/>
+        <location filename="../../UI/Window/MainWindow.cpp" line="333"/>
         <source>Current Window</source>
         <translation>当前窗口</translation>
     </message>
     <message>
-        <location filename="../../UI/Window/MainWindow.cpp" line="328"/>
+        <location filename="../../UI/Window/MainWindow.cpp" line="353"/>
         <source>Could not save the project window preference.</source>
         <translation>无法保存工程窗口偏好。</translation>
     </message>
     <message>
-        <location filename="../../UI/Window/MainWindow.cpp" line="391"/>
+        <location filename="../../UI/Window/MainWindow.cpp" line="416"/>
         <source>Save changes to %1?</source>
         <translation>要保存对“%1”的更改吗？</translation>
     </message>
     <message>
-        <location filename="../../UI/Window/MainWindow.cpp" line="406"/>
+        <location filename="../../UI/Window/MainWindow.cpp" line="431"/>
         <source>DiffScope Project File (*.dspx)</source>
         <translation>DiffScope 工程文件 (*.dspx)</translation>
     </message>
     <message>
-        <location filename="../../UI/Window/MainWindow.cpp" line="389"/>
+        <location filename="../../UI/Window/MainWindow.cpp" line="414"/>
         <source>Warning</source>
         <translation>警告</translation>
     </message>
     <message>
-        <location filename="../../UI/Window/MainWindow.cpp" line="92"/>
+        <location filename="../../UI/Window/MainWindow.cpp" line="94"/>
         <source>Failed to reload theme</source>
         <translation>重新加载主题失败</translation>
     </message>
     <message>
-        <location filename="../../UI/Window/MainWindow.cpp" line="94"/>
+        <location filename="../../UI/Window/MainWindow.cpp" line="96"/>
         <source>Theme reloaded</source>
         <translation>主题已重新加载</translation>
     </message>
     <message>
-        <location filename="../../UI/Window/MainWindow.cpp" line="107"/>
+        <location filename="../../UI/Window/MainWindow.cpp" line="109"/>
         <source>Execution provider %1 is unavailable and was reset to CPU.</source>
         <translation>执行提供程序 %1 不可用，已重置为 CPU。</translation>
     </message>
     <message>
-        <location filename="../../UI/Window/MainWindow.cpp" line="188"/>
+        <location filename="../../UI/Window/MainWindow.cpp" line="190"/>
         <source>Press Undo again to apply</source>
         <translation>再次按下撤销以应用</translation>
     </message>
     <message>
-        <location filename="../../UI/Window/MainWindow.cpp" line="189"/>
+        <location filename="../../UI/Window/MainWindow.cpp" line="191"/>
         <source>Press Redo again to apply</source>
         <translation>再次按下重做以应用</translation>
     </message>
     <message>
-        <location filename="../../UI/Window/MainWindow.cpp" line="395"/>
+        <location filename="../../UI/Window/MainWindow.cpp" line="420"/>
         <source>Save</source>
         <translation>保存</translation>
     </message>
     <message>
-        <location filename="../../UI/Window/MainWindow.cpp" line="396"/>
+        <location filename="../../UI/Window/MainWindow.cpp" line="421"/>
         <source>Don&apos;t save</source>
         <translation>不保存</translation>
     </message>
     <message>
-        <location filename="../../UI/Window/MainWindow.cpp" line="310"/>
-        <location filename="../../UI/Window/MainWindow.cpp" line="397"/>
-        <location filename="../../UI/Window/MainWindow.cpp" line="417"/>
+        <location filename="../../UI/Window/MainWindow.cpp" line="335"/>
+        <location filename="../../UI/Window/MainWindow.cpp" line="422"/>
+        <location filename="../../UI/Window/MainWindow.cpp" line="442"/>
         <source>Cancel</source>
         <translation>取消</translation>
     </message>
     <message>
-        <location filename="../../UI/Window/MainWindow.cpp" line="424"/>
+        <location filename="../../UI/Window/MainWindow.cpp" line="449"/>
         <source>Error</source>
         <translation>错误</translation>
     </message>
     <message>
-        <location filename="../../UI/Window/MainWindow.cpp" line="427"/>
+        <location filename="../../UI/Window/MainWindow.cpp" line="452"/>
         <source>OK</source>
         <translation>确定</translation>
     </message>
     <message>
-        <location filename="../../UI/Window/MainWindow.cpp" line="888"/>
+        <location filename="../../UI/Window/MainWindow.cpp" line="913"/>
         <source>You have unsaved changes, please save first</source>
         <translation>你有未保存的更改，请先保存</translation>
     </message>
     <message>
-        <location filename="../../UI/Window/MainWindow.cpp" line="405"/>
+        <location filename="../../UI/Window/MainWindow.cpp" line="430"/>
         <source>Save project</source>
         <translation>保存工程</translation>
     </message>
     <message>
-        <location filename="../../UI/Window/MainWindow.cpp" line="411"/>
-        <location filename="../../UI/Window/MainWindow.cpp" line="415"/>
+        <location filename="../../UI/Window/MainWindow.cpp" line="436"/>
+        <location filename="../../UI/Window/MainWindow.cpp" line="440"/>
         <source>Package scan failed</source>
         <translation>包扫描失败</translation>
     </message>
     <message>
-        <location filename="../../UI/Window/MainWindow.cpp" line="412"/>
+        <location filename="../../UI/Window/MainWindow.cpp" line="437"/>
         <source>Singer package metadata is not available. Open the project anyway?</source>
         <translation>歌手包元数据不可用。是否仍然打开工程？</translation>
     </message>
     <message>
-        <location filename="../../UI/Window/MainWindow.cpp" line="416"/>
+        <location filename="../../UI/Window/MainWindow.cpp" line="441"/>
         <source>Open Anyway</source>
         <translation>仍然打开</translation>
     </message>
     <message>
-        <location filename="../../UI/Window/MainWindow.cpp" line="432"/>
+        <location filename="../../UI/Window/MainWindow.cpp" line="457"/>
         <source>Another document operation is already in progress</source>
         <translation>另一个文档操作正在进行中</translation>
     </message>
     <message>
-        <location filename="../../UI/Window/MainWindow.cpp" line="862"/>
+        <location filename="../../UI/Window/MainWindow.cpp" line="887"/>
         <source>%1 is exiting...</source>
         <translation>%1 正在退出...</translation>
     </message>
     <message>
-        <location filename="../../UI/Window/MainWindow.cpp" line="863"/>
+        <location filename="../../UI/Window/MainWindow.cpp" line="888"/>
         <source>Terminating background tasks...</source>
         <translation>正在停止后台任务...</translation>
     </message>
@@ -5963,7 +5963,7 @@ type: %L1</source>
         <translation>MIDI 文件中没有音符</translation>
     </message>
     <message>
-        <location filename="../../main.cpp" line="144"/>
+        <location filename="../../main.cpp" line="149"/>
         <source>The request was taken over by a background instance. No window will be opened.</source>
         <translation>请求已由后台实例接管，不会打开新窗口。</translation>
     </message>
@@ -6638,12 +6638,12 @@ All current mix settings will be lost.</source>
 <context>
     <name>SpeakerMixToolBarView</name>
     <message>
-        <location filename="../../UI/Views/ClipEditor/ParamEditor/ParameterToolbar.qml" line="261"/>
+        <location filename="../../UI/Views/ClipEditor/ParamEditor/ParameterToolbar.qml" line="259"/>
         <source>Previous keyframe</source>
         <translation>上一个关键帧</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/ClipEditor/ParamEditor/ParameterToolbar.qml" line="270"/>
+        <location filename="../../UI/Views/ClipEditor/ParamEditor/ParameterToolbar.qml" line="266"/>
         <source>Next keyframe</source>
         <translation>下一个关键帧</translation>
     </message>

@@ -13,7 +13,7 @@ ColumnLayout {
     property int dragRow: -1
     property int dropRow: -1
     property point dragPoint
-    spacing: 4
+    spacing: UiMetrics.tightSpacing
 
     function select(row) {
         editor.selectRule(row)
@@ -41,17 +41,17 @@ ColumnLayout {
     component ToolButton: Ui.ThemedTextButton {
         id: tool
         required property string hint
-        Layout.preferredWidth: 28
-        Layout.preferredHeight: 28
+        Layout.preferredWidth: UiMetrics.controlHeight
+        Layout.preferredHeight: UiMetrics.controlHeight
         font.family: panel.form.controlFont.family
-        font.pixelSize: 16
+        font.pixelSize: UiMetrics.symbolPixels
         font.bold: true
         Accessible.name: hint
         Ui.HoverToolTip { text: tool.hint; pressed: tool.down }
     }
 
     RowLayout {
-        spacing: 4
+        spacing: UiMetrics.tightSpacing
         ToolButton {
             objectName: "addLyricRule"
             text: "+"
@@ -71,7 +71,7 @@ ColumnLayout {
     Ui.ControlSurface {
         Layout.fillWidth: true
         Layout.fillHeight: true
-        radius: 4
+        radius: UiMetrics.fieldRadius
         fill: Theme.surfaceSunken
         stroke: list.activeFocus ? Theme.controlBorderFocus : Theme.borderDefault
 
@@ -164,7 +164,7 @@ ColumnLayout {
 
                 Ui.ControlSurface {
                     anchors.fill: parent
-                    radius: 4
+                    radius: UiMetrics.fieldRadius
                     alignFill: true
                     fill: row.surface
                     PixelAlignedRect {
@@ -191,8 +191,8 @@ ColumnLayout {
                     Ui.EditorIcon {
                         anchors.centerIn: parent
                         anchors.verticalCenterOffset: -1
-                        width: 16
-                        height: 16
+                        width: UiMetrics.iconSize
+                        height: UiMetrics.iconSize
                         glyph: "re_order_dots_vertical_16_regular"
                         tint: Theme.iconPrimary
                     }
@@ -253,7 +253,7 @@ ColumnLayout {
                     anchors.verticalCenter: parent.verticalCenter
                     anchors.verticalCenterOffset: -1
                     width: 18
-                    height: 16
+                    height: UiMetrics.iconSize
                     visible: row.builtinRule
                     glyph: "lock_closed_16_regular"
                     tint: Theme.iconPrimary

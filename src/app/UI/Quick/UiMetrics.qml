@@ -23,11 +23,13 @@ QtObject {
     readonly property int labelPixels: 13
     readonly property int emphasisPixels: 14
     readonly property int headingPixels: 15
+    readonly property int symbolPixels: 16
     readonly property int readoutPixels: 18
     readonly property int titlePixels: 24
 
     readonly property real segmentNamePoints: 9
     readonly property real segmentValuePoints: 8.5
+    readonly property real ruleTextPoints: 9
 
     function labelFont(base: font, pixels: int): font {
         return Qt.font({family: base.family, pixelSize: pixels, weight: base.weight,
