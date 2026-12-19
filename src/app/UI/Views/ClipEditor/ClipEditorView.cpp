@@ -83,8 +83,8 @@ ClipEditorView::ClipEditorView(QObject *parent) : TabPanelPage(parent) {
         qFatal("Missing clip editor pane");
     connect(m_quickContent, &QQuickItem::parentChanged, this, &ClipEditorView::refreshPresentation);
 
-    connect(m_toolbarView, &ClipEditorToolBarView::editModeChanged,
-            m_pianoRollEditorView->pianoRollView(), &PianoRollView::onEditModeChanged);
+    connect(m_toolbarView, &ClipEditorToolBarView::editModeChanged, pianoRollView(),
+            &PianoRollView::onEditModeChanged);
     connect(m_toolbarView, &ClipEditorToolBarView::sizeHintsChanged, this,
             &ClipEditorView::toolBarChanged);
 
@@ -124,13 +124,13 @@ void ClipEditorView::refreshPresentation() {
 PianoRollViewState ClipEditorView::viewState() const {
     if (m_editorMode == EditorMode::Audio)
         return m_audioView->viewState();
-    auto state = m_pianoRollEditorView->pianoRollView()->viewState();
+    auto state = pianoRollView()->viewState();
     state.editMode = m_toolbarView->editMode();
     return state;
 }
 
 ParameterEditorViewState ClipEditorView::parameterViewState() const {
-    return m_pianoRollEditorView->paramEditorView()->viewState();
+    return paramEditorView()->viewState();
 }
 
 EditorViewGlobal::Region ClipEditorView::focusedRegion() const {
@@ -138,9 +138,9 @@ EditorViewGlobal::Region ClipEditorView::focusedRegion() const {
     // own an edit command
     if (m_editorMode == EditorMode::Audio)
         return EditorViewGlobal::Region::None;
-    if (m_pianoRollEditorView->pianoRollView()->hasEditorFocus())
+    if (pianoRollView()->hasEditorFocus())
         return EditorViewGlobal::Region::PianoRoll;
-    if (m_pianoRollEditorView->paramEditorView()->hasEditorFocus())
+    if (paramEditorView()->hasEditorFocus())
         return EditorViewGlobal::Region::Parameters;
     return EditorViewGlobal::Region::None;
 }
@@ -162,7 +162,7 @@ bool ClipEditorView::centerAt(const double tick, const double keyIndex) const {
         return false;
     if (m_editorMode == EditorMode::Audio)
         return m_audioView->centerAt(tick);
-    return m_pianoRollEditorView->pianoRollView()->centerAt(tick, keyIndex);
+    return pianoRollView()->centerAt(tick, keyIndex);
 }
 
 bool ClipEditorView::setViewScale(const double horizontalScale, const double verticalScale) const {
@@ -172,7 +172,7 @@ bool ClipEditorView::setViewScale(const double horizontalScale, const double ver
         // constant, so only the time viewport moves
         return m_audioView->setTimeViewport(previousState.centerTick, horizontalScale);
     }
-    if (!m_pianoRollEditorView->pianoRollView()->setViewScale(horizontalScale, verticalScale))
+    if (!pianoRollView()->setViewScale(horizontalScale, verticalScale))
         return false;
     return centerAt(previousState.centerTick, previousState.centerKeyIndex);
 }
@@ -180,14 +180,14 @@ bool ClipEditorView::setViewScale(const double horizontalScale, const double ver
 bool ClipEditorView::setTimeViewport(const double centerTick, const double horizontalScale) const {
     if (m_editorMode == EditorMode::Audio)
         return m_audioView->setTimeViewport(centerTick, horizontalScale);
-    return m_pianoRollEditorView->pianoRollView()->setTimeViewport(centerTick, horizontalScale);
+    return pianoRollView()->setTimeViewport(centerTick, horizontalScale);
 }
 
 bool ClipEditorView::setPitchViewport(const double centerKeyIndex,
                                       const double verticalScale) const {
     if (m_editorMode == EditorMode::Audio)
         return false;
-    return m_pianoRollEditorView->pianoRollView()->setPitchViewport(centerKeyIndex, verticalScale);
+    return pianoRollView()->setPitchViewport(centerKeyIndex, verticalScale);
 }
 
 bool ClipEditorView::setEditMode(const EditorViewGlobal::PianoRollEditMode mode) {
@@ -210,32 +210,29 @@ bool ClipEditorView::focusRegion(const EditorViewGlobal::Region region) const {
 }
 
 bool ClipEditorView::setParameterForeground(const ParamInfo::Name name) const {
-    return hasActiveSingingClip() &&
-           m_pianoRollEditorView->paramEditorView()->setForegroundParameter(name);
+    return hasActiveSingingClip() && paramEditorView()->setForegroundParameter(name);
 }
 
 bool ClipEditorView::setParameterBackground(const ParamInfo::Name name) const {
-    return hasActiveSingingClip() &&
-           m_pianoRollEditorView->paramEditorView()->setBackgroundParameter(name);
+    return hasActiveSingingClip() && paramEditorView()->setBackgroundParameter(name);
 }
 
 bool ClipEditorView::swapParameters() const {
-    return hasActiveSingingClip() && m_pianoRollEditorView->paramEditorView()->swapParameters();
+    return hasActiveSingingClip() && paramEditorView()->swapParameters();
 }
 
 bool ClipEditorView::setParameterEditMode(const EditorViewGlobal::ParameterEditMode mode) const {
-    return hasActiveSingingClip() &&
-           m_pianoRollEditorView->paramEditorView()->setParameterEditMode(mode);
+    return hasActiveSingingClip() && paramEditorView()->setParameterEditMode(mode);
 }
 
 bool ClipEditorView::setParameterValueViewport(const double centerRatio,
                                                const double verticalScale) const {
     return hasActiveSingingClip() &&
-           m_pianoRollEditorView->paramEditorView()->setValueViewport(centerRatio, verticalScale);
+           paramEditorView()->setValueViewport(centerRatio, verticalScale);
 }
 
 HistoryFocusVisibility ClipEditorView::focusVisibility(const HistoryFocus &focus) const {
-    return m_pianoRollEditorView->pianoRollView()->focusVisibility(focus);
+    return pianoRollView()->focusVisibility(focus);
 }
 
 bool ClipEditorView::revealFocus(const HistoryFocus &focus) const {
@@ -243,7 +240,7 @@ bool ClipEditorView::revealFocus(const HistoryFocus &focus) const {
 }
 
 bool ClipEditorView::revealFocus(const HistoryFocus &focus, const bool animated) const {
-    return m_pianoRollEditorView->pianoRollView()->revealFocus(focus, animated);
+    return pianoRollView()->revealFocus(focus, animated);
 }
 
 void ClipEditorView::refreshTrackPresentation() {
@@ -303,7 +300,7 @@ void ClipEditorView::moveToSingingClipState(SingingClip *clip) {
     editorViewController->setClipEditorReadOnly(false);
     m_audioView->setDataContext(nullptr);
     m_pianoRollEditorView->setDataContext(clip);
-    m_pianoRollEditorView->pianoRollView()->onEditModeChanged(m_toolbarView->editMode());
+    pianoRollView()->onEditModeChanged(m_toolbarView->editMode());
 }
 
 void ClipEditorView::moveToAudioClipState(AudioClip *clip) {
@@ -340,15 +337,15 @@ void ClipEditorView::reset() {
 }
 
 void ClipEditorView::resetDocumentScopedViewState() {
-    m_pianoRollEditorView->pianoRollView()->setViewScale(1.0, 1.0);
-    m_pianoRollEditorView->paramEditorView()->resetDocumentScopedToolState();
+    pianoRollView()->setViewScale(1.0, 1.0);
+    paramEditorView()->resetDocumentScopedToolState();
     // The toolbar owns the edit mode and propagates it to the piano roll
     setEditMode(EditorViewGlobal::PianoRollEditMode::Select);
 }
 
 void ClipEditorView::applyTrackColor(const int colorIndex) const {
-    m_pianoRollEditorView->pianoRollView()->setTrackColorIndex(colorIndex);
-    m_pianoRollEditorView->paramEditorView()->setTrackColorIndex(colorIndex);
+    pianoRollView()->setTrackColorIndex(colorIndex);
+    paramEditorView()->setTrackColorIndex(colorIndex);
     // The audio view colours its waveforms from the same track palette
     m_audioView->setTrackColorIndex(colorIndex);
 }

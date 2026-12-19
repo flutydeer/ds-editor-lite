@@ -114,7 +114,7 @@ void ApplicationGuiTests::noteLanguageMenuChangesOnlyTheSelectedWords() {
     QVERIFY(piano.setViewScale(1.0, 1.0));
     QVERIFY(piano.centerAt(1920, 60));
     piano.onEditModeChanged(ClipEditorGlobal::Select);
-    auto *canvas = piano.findChild<PianoRollCanvasItem *>();
+    auto *canvas = piano.canvas();
     QVERIFY(canvas);
     QVERIFY(canvas->isVisible());
     const auto pointAt = [&](int tick) {
@@ -227,7 +227,7 @@ void ApplicationGuiTests::phonemeDurationResetConfirmsAdjacentChanges() {
     QVERIFY(piano.setViewScale(1.0, 1.0));
     QVERIFY(piano.centerAt(1920, 62));
     piano.onEditModeChanged(ClipEditorGlobal::Select);
-    auto *canvas = piano.findChild<PianoRollCanvasItem *>();
+    auto *canvas = piano.canvas();
     QVERIFY(canvas);
     QVERIFY(canvas->isVisible());
     const auto pointAt = [&](int tick, int key) {
@@ -317,7 +317,7 @@ void ApplicationGuiTests::phonemeDialogValidatesCommitsAndResetsThroughTheNoteMe
     TestSupport::showQuickEditorWindow(pianoWindow, {900, 600});
     QVERIFY(pianoRoll.setViewScale(1.0, 1.0));
     QVERIFY(pianoRoll.centerAt(1920, 60));
-    auto *canvas = pianoRoll.findChild<PianoRollCanvasItem *>();
+    auto *canvas = pianoRoll.canvas();
     QVERIFY(canvas);
     QVERIFY(canvas->isVisible());
     historyManager->reset();
@@ -581,12 +581,12 @@ void ApplicationGuiTests::lyricSearchNavigatesTheActualEditorAndHandlesNoMatches
     }
     QCOMPARE(expected.size(), 2);
     QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
-    auto *editor = window.findChild<ClipEditorView *>();
+    auto *editor = window.editor()->clipEditorView();
     QVERIFY(editor);
     editor->onActiveClipChanged(singingClip->id());
     QVERIFY(editor->hasActiveSingingClip());
     QVERIFY(window.setPianoRollScale(2.0, 1.0));
-    auto *pianoRoll = window.findChild<PianoRollCanvasItem *>();
+    auto *pianoRoll = editor->pianoRollView()->canvas();
     QVERIFY(pianoRoll);
     QTRY_VERIFY(pianoRoll->isVisible() && pianoRoll->width() > 0);
     historyManager->reset();
@@ -1108,7 +1108,7 @@ void ApplicationGuiTests::movingLyricsBackwardUsesTheSelectedWordRange() {
     TestSupport::showQuickEditorWindow(pianoWindow, {960, 600});
     QVERIFY(pianoRoll.setViewScale(1.0, 1.0));
     QVERIFY(pianoRoll.centerAt(1920, 60));
-    auto *canvas = pianoRoll.findChild<PianoRollCanvasItem *>();
+    auto *canvas = pianoRoll.canvas();
     QVERIFY(canvas);
     appStatus->selectedNotes = QList<int>{notes.at(contiguous ? 2 : 3)->id(), notes.at(1)->id()};
     historyManager->reset();

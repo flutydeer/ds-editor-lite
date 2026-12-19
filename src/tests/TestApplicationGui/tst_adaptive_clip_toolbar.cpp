@@ -283,13 +283,13 @@ void ApplicationGuiTests::adaptiveClipToolbarKeepsSizesInTitleBarAndDetachedPane
     if (QTest::currentTestFailed())
         return;
     auto &window = *host.window;
-    const QPointer<BottomPanelView> bottom = window.findChild<BottomPanelView *>();
+    const QPointer<BottomPanelView> bottom = window.editor();
     QVERIFY(bottom);
     auto *attachedParent = bottom->quickContent()->parentItem();
     QVERIFY(attachedParent);
     bottom->clipEditorView()->onActiveClipChanged(singingClip->id());
     settleToolbar();
-    const QPointer<ClipEditorToolBarView> toolbar = bottom->findChild<ClipEditorToolBarView *>();
+    const QPointer<ClipEditorToolBarView> toolbar = bottom->clipEditorView()->toolbarView();
     QVERIFY(toolbar);
     QList<QQuickItem *> items;
     for (const auto &name : priorityOrder) {
@@ -304,7 +304,7 @@ void ApplicationGuiTests::adaptiveClipToolbarKeepsSizesInTitleBarAndDetachedPane
     const auto beforeModel = TestSupport::projectSnapshot(*context->m_appModel);
     const auto verifyGeometry = [&] {
         QVERIFY(bottom && toolbar);
-        QCOMPARE(bottom->findChild<ClipEditorToolBarView *>(), toolbar.data());
+        QCOMPARE(bottom->clipEditorView()->toolbarView(), toolbar.data());
         QVERIFY(bottom->clipEditorView()->hasActiveSingingClip());
         auto *strip = toolbar->quickContent();
         QVERIFY(strip->isVisible() && strip->window());

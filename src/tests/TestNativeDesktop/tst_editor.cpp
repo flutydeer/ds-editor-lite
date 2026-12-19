@@ -451,8 +451,8 @@ void NativeDesktopTests::themeAndDockingPreserveBothEditorsAndTheirDocument() {
         Toast::setPresentationWindow(nullptr);
     });
     auto *tracks = window.tracks()->canvas();
-    auto *piano = window.findChild<PianoRollCanvasItem *>();
-    auto *editor = window.findChild<ClipEditorView *>();
+    auto *editor = window.editor()->clipEditorView();
+    auto *piano = editor->pianoRollView()->canvas();
     auto *pianoTimeline = window.findChild<TimelineItem *>("pianoRollTimelineView");
     auto *tracksTimeline = window.findChild<TimelineItem *>("tracksTimelineView");
     QVERIFY(tracks && piano && editor && pianoTimeline && tracksTimeline);
@@ -504,7 +504,7 @@ void NativeDesktopTests::themeAndDockingPreserveBothEditorsAndTheirDocument() {
         QVERIFY(window.setParameterForeground(ParamInfo::MouthOpening));
         QVERIFY(window.setPianoRollScale(2, 1));
         QVERIFY(window.centerPianoRollAt(1920, 60));
-        auto *panel = window.findChild<ParamEditorView *>();
+        auto *panel = editor->paramEditorView();
         QVERIFY(panel);
         auto *parameterCanvas = panel->canvasItem();
         QVERIFY(parameterCanvas);
@@ -705,7 +705,7 @@ void NativeDesktopTests::themeAndDockingPreserveBothEditorsAndTheirDocument() {
     if (QTest::currentTestFailed())
         return;
 
-    auto *bottom = window.findChild<BottomPanelView *>();
+    auto *bottom = window.editor();
     QVERIFY(bottom);
     const auto reattach = qScopeGuard([&] {
         if (auto *detached = window.detachedPanelWindow();
@@ -932,7 +932,7 @@ void NativeDesktopTests::pianoNavigationInputsReachTheActiveViewport() {
     appOptions->appearance()->showTimeLane = true;
     TestSupport::PianoRollWindow surface;
     auto &editor = surface.view();
-    auto *canvas = editor.findChild<PianoRollCanvasItem *>();
+    auto *canvas = editor.canvas();
     auto *keyboard = editor.findChild<PianoKeyboardItem *>("pianoRollKeyView");
     auto *timeline = editor.findChild<TimelineItem *>();
     QVERIFY(canvas && keyboard && timeline);
@@ -3272,7 +3272,7 @@ void NativeDesktopTests::pianoMenuPasteAndVisibilityUseTheFullEditor() {
     appStatus->activeClipId = clip->id();
     TestSupport::PianoRollWindow surface;
     auto &editor = surface.view();
-    auto *canvas = editor.findChild<PianoRollCanvasItem *>();
+    auto *canvas = editor.canvas();
     QVERIFY(canvas);
     editor.setDataContext(clip);
     const auto clearContext = qScopeGuard([&] {
@@ -3457,7 +3457,7 @@ void NativeDesktopTests::pianoMenuPasteAndVisibilityUseTheFullEditor() {
     QCOMPARE(failures.size(), 0);
     QTRY_COMPARE(failures.size(), 1);
     QCOMPARE(failures.first().first().toString(), reason);
-    QCOMPARE(editor.findChild<PianoRollCanvasItem *>(), canvas);
+    QCOMPARE(editor.canvas(), canvas);
     QTRY_COMPARE(editor.viewState().horizontalScale, viewport.horizontalScale);
     QCOMPARE(editor.viewState().verticalScale, viewport.verticalScale);
     QCOMPARE(editor.viewState().editMode, viewport.editMode);

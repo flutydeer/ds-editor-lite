@@ -32,6 +32,12 @@ public:
     [[nodiscard]] QSize toolBarSizeHint() const override;
     [[nodiscard]] QSize toolBarMinimumSizeHint() const override;
     [[nodiscard]] ClipEditorToolBarView *toolbarView() const;
+    [[nodiscard]] PianoRollView *pianoRollView() const {
+        return m_pianoRollEditorView->pianoRollView();
+    }
+    [[nodiscard]] ParamEditorView *paramEditorView() const {
+        return m_pianoRollEditorView->paramEditorView();
+    }
     [[nodiscard]] QQuickItem *quickContent() const;
     void attachQuickContent(QQuickItem *slot) override;
     Q_INVOKABLE void attachEditor(QQuickItem *slot) { m_editorSlot = slot; }

@@ -126,7 +126,7 @@ void ApplicationGuiTests::nativeClipEditorKeepsParameterEditsAcrossWindows() {
     QVERIFY(editor.hasActiveSingingClip());
     QVERIFY(!empty->isVisible());
     QVERIFY(editor.setRegionVisibility(true, true));
-    auto *parameterPanel = editor.findChild<ParamEditorView *>();
+    auto *parameterPanel = editor.paramEditorView();
     auto *foreground = ParameterInputs::find(&dockedSlot, "cbForegroundParam");
     QVERIFY(parameterPanel && foreground);
     ParameterInputs::choose(*parameterPanel, *foreground,

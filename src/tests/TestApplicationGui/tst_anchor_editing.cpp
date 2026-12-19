@@ -42,7 +42,7 @@ namespace {
         void initialize(SingingClip *clip) {
             piano.setDataContext(clip);
             TestSupport::showQuickEditorWindow(window, {1000, 600});
-            canvas = piano.findChild<PianoRollCanvasItem *>();
+            canvas = piano.canvas();
             QVERIFY(canvas);
             QVERIFY(piano.setViewScale(1.0, 1.0));
             QVERIFY(piano.centerAt(clip->start() + 1920, 62));

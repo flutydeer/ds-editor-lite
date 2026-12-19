@@ -3,6 +3,7 @@
 #include "../TestSupport/MainWindowFixture.h"
 #include "../TestSupport/QuickItems.h"
 #include "../TestSupport/QuickPianoCoordinates.h"
+#include "UI/Views/ClipEditor/ClipEditorView.h"
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
@@ -42,7 +43,7 @@ void ApplicationGuiTests::ghostReferenceSwitchUpdatesTheCanvasAndKeepsInputOnThe
     QVERIFY(window.setEditorPanelVisibility(false, true));
     QVERIFY(window.setPianoRollEditMode(EditorViewGlobal::DrawNote));
     QVERIFY(window.centerPianoRollAt(2040, 60));
-    auto *canvas = TestSupport::pianoCanvas(window);
+    auto *canvas = window.editor()->clipEditorView()->pianoRollView()->canvas();
     QVERIFY(canvas && canvas->window() == &window);
     QTRY_VERIFY(canvas->isVisible() && canvas->width() > 0 && canvas->height() > 0);
     // Compare the same pitch and beat phase inside and beyond the reference note in one frame.

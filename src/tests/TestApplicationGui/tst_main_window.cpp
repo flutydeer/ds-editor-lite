@@ -144,7 +144,7 @@ void ApplicationGuiTests::openingZeroLengthSingingClipPreservesTheNextProjectVie
         return;
     auto *arrangement = main.window->tracks()->canvas();
     QVERIFY(arrangement && arrangement->startTick() < 0 && arrangement->endTick() > 0);
-    auto *piano = TestSupport::pianoCanvas(*main.window);
+    auto *piano = main.window->editor()->clipEditorView()->pianoRollView()->canvas();
     QVERIFY(piano);
     const auto dockedHeight = piano->height();
     QVERIFY(main.window->setEditorPanelVisibility(false, true));
@@ -169,7 +169,7 @@ void ApplicationGuiTests::openingZeroLengthSingingClipPreservesTheNextProjectVie
     QTRY_VERIFY_WITH_TIMEOUT(!documentWorkflowController->busy() &&
                                  runtime.documentVersion().documentId != emptyDocument,
                              10000);
-    QCOMPARE(TestSupport::pianoCanvas(*main.window), piano);
+    QCOMPARE(main.window->editor()->clipEditorView()->pianoRollView()->canvas(), piano);
     auto *loaded = dynamic_cast<SingingClip *>(clipController->clip());
     QVERIFY(loaded);
     QCOMPARE(loaded->notes().count(), 1);
@@ -414,10 +414,10 @@ void ApplicationGuiTests::mainMenuQuantizationUsesTheChosenScopeAndOptions() {
     QCOMPARE(notes.size(), 2);
     auto &window = *host.window;
     QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
-    auto *editor = window.findChild<ClipEditorView *>();
+    auto *editor = window.editor()->clipEditorView();
     QVERIFY(editor);
     editor->onActiveClipChanged(singingClip->id());
-    auto *canvas = TestSupport::pianoCanvas(*editor);
+    auto *canvas = editor->pianoRollView()->canvas();
     QVERIFY(canvas && canvas->isVisible());
     QVERIFY(window.setPianoRollScale(1.0, 1.0));
     QVERIFY(window.centerPianoRollAt(1920, 62));
@@ -573,12 +573,11 @@ void ApplicationGuiTests::pianoEditControlsFollowTheVisibleSelectionAndUndo() {
     QCOMPARE(notes.size(), 2);
     auto &window = *host.window;
     QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
-    auto *editor = window.findChild<ClipEditorView *>();
+    auto *editor = window.editor()->clipEditorView();
     QVERIFY(editor);
     editor->onActiveClipChanged(singingClip->id());
-    auto *pianoView = editor->findChild<PianoRollCanvasItem *>();
-    QVERIFY(pianoView);
-    auto *piano = pianoView;
+    auto *piano = editor->pianoRollView()->canvas();
+    QVERIFY(piano);
     QTRY_VERIFY(editor->hasActiveSingingClip() && piano && piano->isVisible());
     QVERIFY(window.focusEditorRegion(EditorViewGlobal::Region::PianoRoll));
     QCoreApplication::processEvents();
@@ -835,9 +834,10 @@ void ApplicationGuiTests::editorAutomationConfiguresTheVisibleWorkspaceWithoutEd
     QCOMPARE(state.get().view->parameters, window.captureEditorViewState().parameters);
     QCOMPARE(state.get().selection.activeClipId,
              std::optional(Automation::ClipId(singingClip->id())));
-    auto *canvas = TestSupport::pianoCanvas(window);
+    auto *clipPage = window.editor()->clipEditorView();
+    auto *canvas = clipPage->pianoRollView()->canvas();
     QVERIFY(canvas && canvas->isVisible());
-    auto *parameterPanel = window.findChild<ParamEditorView *>();
+    auto *parameterPanel = clipPage->paramEditorView();
     QVERIFY(parameterPanel);
     auto *parameterCanvas = parameterPanel->canvasItem();
     QVERIFY(parameterCanvas && parameterCanvas->isVisible());
@@ -1120,7 +1120,7 @@ void ApplicationGuiTests::parameterDeleteMenuFollowsTheFocusedPanelAndUndo() {
     QVERIFY(editor.setParameterEditMode(document, EditorViewGlobal::ParameterEditMode::Draw));
     QVERIFY(editor.setParameterValueViewport(document, {.centerRatio = 0.5, .verticalScale = 1}));
     QVERIFY(editor.setClipEditorTimeViewport(gui, {.centerTick = 1440, .horizontalScale = 1}));
-    auto *panel = window.findChild<ParamEditorView *>();
+    auto *panel = window.editor()->clipEditorView()->paramEditorView();
     QVERIFY(panel);
     auto *parameterCanvas = panel->canvasItem();
     QVERIFY(parameterCanvas && parameterCanvas->isVisible());
@@ -1240,13 +1240,13 @@ void ApplicationGuiTests::undoShortcutRevealsTheTrackEditBeforeChangingIt() {
     if (QTest::currentTestFailed())
         return;
     auto &window = *host.window;
-    auto *tracks = window.findChild<TrackEditorView *>();
+    auto *tracks = window.tracks();
     auto *canvas = window.tracks()->canvas();
-    auto *editor = window.findChild<ClipEditorView *>();
+    auto *editor = window.editor()->clipEditorView();
     QVERIFY(tracks && canvas && editor);
     editor->onActiveClipChanged(singingClip->id());
     QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
-    auto *piano = TestSupport::pianoCanvas(*editor);
+    auto *piano = editor->pianoRollView()->canvas();
     QTRY_VERIFY(editor->hasActiveSingingClip() && piano && piano->isVisible());
     QVERIFY(window.setTrackPanelScale(1.0, 1.0));
     QVERIFY(window.centerTrackPanelAt(1920, 0));
@@ -1383,13 +1383,12 @@ void ApplicationGuiTests::undoShortcutRevealsThePianoEditBeforeChangingIt() {
         editedIds.append(Automation::NoteId(inserted.get().affectedObjects.first().value));
     }
     auto &window = *host.window;
-    auto *editor = window.findChild<ClipEditorView *>();
+    auto *editor = window.editor()->clipEditorView();
     QVERIFY(editor);
     editor->onActiveClipChanged(singingClip->id());
     QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
-    auto *pianoView = editor->findChild<PianoRollCanvasItem *>();
-    QVERIFY(pianoView);
-    auto *piano = pianoView;
+    auto *piano = editor->pianoRollView()->canvas();
+    QVERIFY(piano);
     QTRY_VERIFY(editor->hasActiveSingingClip() && piano && piano->isVisible());
     QVERIFY(window.setPianoRollScale(1.0, 1.0));
     QVERIFY(window.centerPianoRollAt(1920, 60));
@@ -1976,7 +1975,7 @@ void ApplicationGuiTests::panelButtonsAndClipDoubleClickRestoreTheEditorView() {
     if (QTest::currentTestFailed())
         return;
     auto &window = *host.window;
-    auto *bottom = window.findChild<BottomPanelView *>();
+    auto *bottom = window.editor();
     auto *tracks = window.tracks()->canvas();
     QVERIFY(bottom);
     QVERIFY(tracks);
@@ -2038,7 +2037,7 @@ void ApplicationGuiTests::panelButtonsAndClipDoubleClickRestoreTheEditorView() {
     QCOMPARE(restored.parameters, saved.parameters);
     QCOMPARE(restored.pianoRoll.horizontalScale, saved.pianoRoll.horizontalScale);
     QCOMPARE(restored.pianoRoll.verticalScale, saved.pianoRoll.verticalScale);
-    auto *piano = bottom->findChild<PianoRollCanvasItem *>();
+    auto *piano = bottom->clipEditorView()->pianoRollView()->canvas();
     QVERIFY(piano);
     const auto tickPerPixel = (piano->endTick() - piano->startTick()) / piano->width();
     QVERIFY(qAbs(restored.pianoRoll.centerTick - saved.pianoRoll.centerTick) <= tickPerPixel);
@@ -2059,7 +2058,7 @@ void ApplicationGuiTests::clipDoubleClickRestoresAndActivatesTheDetachedEditor()
     if (QTest::currentTestFailed())
         return;
     auto &window = *host.window;
-    auto *bottom = window.findChild<BottomPanelView *>();
+    auto *bottom = window.editor();
     auto *tracks = window.tracks()->canvas();
     QVERIFY(bottom && tracks);
     bottom->clipEditorView()->onActiveClipChanged(singingClip->id());
@@ -2296,7 +2295,7 @@ void ApplicationGuiTests::detachedBottomPanelReattachesWithItsEditingContext() {
     if (QTest::currentTestFailed())
         return;
     auto &window = *host->window;
-    auto *bottom = window.findChild<BottomPanelView *>();
+    auto *bottom = window.editor();
     QVERIFY(bottom);
     auto *editTab = TestSupport::panelTab(*bottom->titleBar(), bottom->currentPageName());
     QVERIFY(editTab && QAccessible::queryAccessibleInterface(editTab)->state().selected);
@@ -2304,9 +2303,8 @@ void ApplicationGuiTests::detachedBottomPanelReattachesWithItsEditingContext() {
     QVERIFY(window.setPianoRollEditMode(EditorViewGlobal::DrawPitch));
     const auto before = context->m_coreRuntime->documentVersion();
     const auto sizes = workspace->panelSizes();
-    auto *pianoEditor = bottom->findChild<PianoRollCanvasItem *>();
-    QVERIFY(pianoEditor);
-    QPointer<PianoRollCanvasItem> canvas = pianoEditor;
+    QPointer<PianoRollCanvasItem> canvas = bottom->clipEditorView()->pianoRollView()->canvas();
+    QVERIFY(canvas);
     QVERIFY(canvas && canvas->isVisible());
     QCOMPARE(canvas->window(), workspace);
     clickPanelButton(*bottom, "btnPanelDetach");
@@ -2464,7 +2462,7 @@ void ApplicationGuiTests::detachedPanelUsesReducedMainTitleBar() {
     if (QTest::currentTestFailed())
         return;
     auto &window = *host.window;
-    auto *bottom = window.findChild<BottomPanelView *>();
+    auto *bottom = window.editor();
     QVERIFY(bottom);
     auto *mainChrome = window.titleBar();
     QVERIFY(mainChrome);
@@ -2587,7 +2585,7 @@ void ApplicationGuiTests::detachedPanelIsAnIndependentTopLevelWindow() {
     if (QTest::currentTestFailed())
         return;
     auto &window = *host.window;
-    auto *bottom = window.findChild<BottomPanelView *>();
+    auto *bottom = window.editor();
     QVERIFY(bottom);
     clickPanelButton(*bottom, "btnPanelDetach");
     if (QTest::currentTestFailed())
@@ -2635,7 +2633,7 @@ void ApplicationGuiTests::detachedPanelRestoresSavedGeometry() {
         first.show();
         if (QTest::currentTestFailed())
             return;
-        auto *bottom = first.window->findChild<BottomPanelView *>();
+        auto *bottom = first.window->editor();
         QVERIFY(bottom);
         clickPanelButton(*bottom, "btnPanelDetach");
         if (QTest::currentTestFailed())
@@ -2662,7 +2660,7 @@ void ApplicationGuiTests::detachedPanelRestoresSavedGeometry() {
         second.show();
         if (QTest::currentTestFailed())
             return;
-        auto *bottom = second.window->findChild<BottomPanelView *>();
+        auto *bottom = second.window->editor();
         QVERIFY(bottom);
         clickPanelButton(*bottom, "btnPanelDetach");
         if (QTest::currentTestFailed())
@@ -2681,7 +2679,7 @@ void ApplicationGuiTests::detachedPanelWindowIsRegisteredForFrameEffects() {
     if (QTest::currentTestFailed())
         return;
     auto &window = *host.window;
-    auto *bottom = window.findChild<BottomPanelView *>();
+    auto *bottom = window.editor();
     QVERIFY(bottom);
     clickPanelButton(*bottom, "btnPanelDetach");
     if (QTest::currentTestFailed())
@@ -2716,7 +2714,7 @@ void ApplicationGuiTests::detachButtonUsesRegularFluentIcon() {
     host.show();
     if (QTest::currentTestFailed())
         return;
-    auto *bottom = host.window->findChild<BottomPanelView *>();
+    auto *bottom = host.window->editor();
     QVERIFY(bottom);
     auto *detach = TestSupport::panelButton(*bottom, "btnPanelDetach");
     QVERIFY(detach && detach->isVisible());
@@ -2737,7 +2735,7 @@ void ApplicationGuiTests::detachedMenuSaveActionsReachDocumentWorkflow() {
     // Only the primary menu exists before the panel is detached.
     auto *primaryMenu = window.menuView();
     QVERIFY(primaryMenu);
-    auto *bottom = window.findChild<BottomPanelView *>();
+    auto *bottom = window.editor();
     QVERIFY(bottom);
     clickPanelButton(*bottom, "btnPanelDetach");
     if (QTest::currentTestFailed())
@@ -2776,7 +2774,7 @@ void ApplicationGuiTests::detachedMenuGlobalDialogsBlockAllProjects() {
     window.requestActivate();
     QTRY_COMPARE(QGuiApplication::focusWindow(), &window);
     QVERIFY(window.setEditorPanelVisibility(true, true));
-    auto *bottom = window.findChild<BottomPanelView *>();
+    auto *bottom = window.editor();
     QVERIFY(bottom);
     clickPanelButton(*bottom, "btnPanelDetach");
     if (QTest::currentTestFailed())
@@ -2840,9 +2838,9 @@ void ApplicationGuiTests::standaloneOptionsDialogBlocksBackgroundInteraction() {
     const auto noteId = insertSelectedNote();
     QVERIFY(noteId >= 0);
     auto &window = *host.window;
-    auto *bottom = window.findChild<BottomPanelView *>();
+    auto *bottom = window.editor();
     auto *workspace = &window;
-    auto *piano = bottom ? bottom->findChild<PianoRollCanvasItem *>() : nullptr;
+    auto *piano = bottom ? bottom->clipEditorView()->pianoRollView()->canvas() : nullptr;
     QVERIFY(bottom && workspace && piano);
     bottom->clipEditorView()->onActiveClipChanged(singingClip->id());
     QVERIFY(window.focusEditorRegion(EditorViewGlobal::Region::PianoRoll));

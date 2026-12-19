@@ -919,9 +919,9 @@ void ApplicationGuiTests::captureUiGallery() try {
         return;
     auto &window = *host.window;
     QTRY_COMPARE(window.rootObject()->size(), QSizeF(window.size()));
-    auto *trackEditor = window.findChild<TrackEditorView *>();
+    auto *trackEditor = window.tracks();
     QVERIFY(trackEditor);
-    auto *bottom = window.findChild<BottomPanelView *>();
+    auto *bottom = window.editor();
     QVERIFY(bottom);
     auto *editor = bottom->clipEditorView();
 
@@ -1182,7 +1182,7 @@ void ApplicationGuiTests::captureUiGallery() try {
     QVERIFY(editor->setRegionVisibility(true, true));
     QVERIFY(editor->setParameterForeground(ParamInfo::Breathiness));
     QVERIFY(editor->setParameterBackground(ParamInfo::Tension));
-    auto *pianoCanvas = editor->findChild<PianoRollCanvasItem *>();
+    auto *pianoCanvas = editor->pianoRollView()->canvas();
     QVERIFY(pianoCanvas);
     auto *pianoTimeItem = editor->findChild<InfoLaneItem *>(QStringLiteral("pianoRollTimeLane"));
     QTRY_VERIFY(pianoTimeItem && pianoTimeItem->isVisible());
@@ -1241,7 +1241,7 @@ void ApplicationGuiTests::captureUiGallery() try {
     QVERIFY(window.setEditorPanelVisibility(false, true));
     QVERIFY(window.focusEditorRegion(EditorViewGlobal::Region::PianoRoll));
     QVERIFY(framePitchCurves());
-    auto *parameters = editor->findChild<ParamEditorView *>();
+    auto *parameters = editor->paramEditorView();
     QVERIFY(parameters);
     auto *parameterCanvas = parameters->canvasItem();
     QVERIFY(parameterCanvas);
