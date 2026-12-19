@@ -356,6 +356,24 @@ namespace {
             QVERIFY(!popup->property("visible").toBool());
         }
 
+        void verifySparseSelectionAndRetry() const {
+            TestSupport::revealSetting(panel, list);
+            auto *up = control(QStringLiteral("Up"));
+            auto *down = control(QStringLiteral("Down"));
+            QVERIFY(up && down);
+            clickRow(0);
+            clickRow(2, Qt::ControlModifier);
+            TestSupport::FileWriteBlocker failure(appOptions->configPath());
+            QVERIFY(failure.block());
+            TestSupport::clickSetting(panel, down);
+            QCOMPARE(storedPaths(), initial);
+            QVERIFY(failure.restore());
+            TestSupport::clickSetting(panel, down);
+            QCOMPARE(storedPaths(), (QStringList{b, a, d, c}));
+            TestSupport::clickSetting(panel, up);
+            QCOMPARE(storedPaths(), initial);
+        }
+
         void verifySelection() const {
             auto *up = control(QStringLiteral("Up"));
             auto *down = control(QStringLiteral("Down"));
@@ -555,6 +573,9 @@ void ApplicationGuiTests::generalPathInputsCanBeEditedReorderedAndDropped() {
     QVERIFY(list);
     const PackagePathInputs inputs{panel, viewport, paths, list, initial};
     inputs.verifyWheelScroll();
+    if (QTest::currentTestFailed())
+        return;
+    inputs.verifySparseSelectionAndRetry();
     if (QTest::currentTestFailed())
         return;
     inputs.verifySelection();

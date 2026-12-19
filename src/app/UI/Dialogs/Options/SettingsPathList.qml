@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import DsEditor.Controls
+import DsEditor.Options
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import "qrc:/ui" as Ui
@@ -17,117 +18,69 @@ Item {
     // The path delegate includes its 28px grip allowance and 50px of styled text insets.
     readonly property real widestPath: paths.reduce((width, path) =>
         Math.max(width, Math.ceil(metrics.advanceWidth(path)) + 78), 0)
-    property var selected: []
-    property int anchor: -1
-    property int editing: -1
-    property int dragRow: -1
-    property int dropRow: -1
-    property string draft: ""
-
-    function select(row, modifiers) {
-        if ((modifiers & Qt.ShiftModifier) && anchor >= 0) {
-            let range = []
-            for (let i = Math.min(row, anchor); i <= Math.max(row, anchor); ++i)
-                range.push(i)
-            selected = range
-        } else if (modifiers & (Qt.ControlModifier | Qt.MetaModifier)) {
-            let rows = selected.slice()
-            const at = rows.indexOf(row)
-            if (at < 0) rows.push(row)
-            else rows.splice(at, 1)
-            selected = rows
-            anchor = row
-        } else {
-            selected = [row]
-            anchor = row
+    SettingsPathEditor {
+        id: session
+        page: control.form.controller
+        key: control.setting.key
+        paths: control.paths
+        onCommitting: control.form.errorText = ""
+        onSessionChanged: {
+            if (editing >= 0 || dragRow >= 0)
+                control.form.activePathList = control
+            else if (control.form.activePathList === control)
+                control.form.activePathList = null
+            if (editing >= 0 && editing < list.count) {
+                list.currentIndex = editing
+                list.positionViewAtIndex(editing, ListView.Contain)
+            }
         }
-        list.currentIndex = row
     }
-    function save(values, selection) {
-        form.errorText = ""
-        if (!form.controller.commit(setting.key, values))
+
+    function dismissTransient(): bool {
+        const editor = session.editing === list.count ? list.footerItem?.item
+                                                     : list.itemAtIndex(session.editing)?.editor
+        if (editor?.editContext?.close())
+            return true
+        if (session.editing < 0 && session.dragRow < 0)
             return false
-        selected = selection
-        anchor = selection.length ? selection[0] : -1
+        const restoreFocus = session.editing >= 0
+        session.cancel()
+        if (restoreFocus)
+            list.forceActiveFocus()
         return true
     }
-    function removeSelection() {
-        if (selected.length)
-            save(paths.filter((path, index) => !selected.includes(index)), [])
-    }
-    function moveBy(step) {
-        if (!selected.length)
-            return
-        const ordered = paths.map((path, index) => ({path, index}))
-        const selectedOrder = selected.slice().sort((a,b) => step < 0 ? a-b : b-a)
-        for (const row of selectedOrder) {
-            const at = ordered.findIndex(item => item.index === row)
-            const next = at + step
-            if (next >= 0 && next < ordered.length && !selected.includes(ordered[next].index))
-                [ordered[at], ordered[next]] = [ordered[next], ordered[at]]
+
+    component PathInput: Loader {
+        id: input
+        required property int rowIndex
+        active: session.editing === rowIndex
+        onLoaded: {
+            if (rowIndex === list.count)
+                list.positionViewAtEnd()
+            item.forceActiveFocus()
+            item.selectAll()
         }
-        if (ordered.every((item, index) => item.index === index))
-            return
-        save(ordered.map(item => item.path), ordered.map((item,i) => selected.includes(item.index) ? i : -1).filter(i => i >= 0))
-    }
-    function updateDrop(scenePosition) {
-        if (dragRow < 0)
-            return
-        const position = list.contentItem.mapFromItem(null, scenePosition)
-        const index = list.indexAt(position.x, position.y)
-        dropRow = index >= 0 ? index : (position.y < 0 ? 0 : list.count - 1)
-    }
-    function finishDrag(confirm) {
-        const row = dragRow
-        const target = dropRow
-        dragRow = -1
-        dropRow = -1
-        if (form.activePathList === control && editing < 0)
-            form.activePathList = null
-        if (!confirm || row < 0 || target < 0 || target === row)
-            return
-        let values = paths.slice()
-        values.splice(target, 0, values.splice(row, 1)[0])
-        save(values, [target])
-    }
-    function edit(row) {
-        draft = row < paths.length ? paths[row] : ""
-        form.activePathList = control
-        editing = row
-        list.currentIndex = row
-        list.positionViewAtIndex(row, ListView.Contain)
-    }
-    function finishEdit(confirm, returnToList) {
-        const row = editing
-        const value = draft
-        if (row < 0)
-            return
-        editing = -1
-        if (form.activePathList === control)
-            form.activePathList = null
-        if (returnToList)
-            list.forceActiveFocus()
-        if (confirm && (row < paths.length || value)) {
-            let values = paths.slice()
-            if (value)
-                values[row] = value
-            else
-                values.splice(row, 1)
-            save(values, value ? [row] : [])
+        sourceComponent: SettingsLineEdit {
+            id: pathEdit
+            focus: true
+            objectName: control.setting.name + "Edit"
+            text: control.paths[input.rowIndex] || ""
+            form: control.form
+            onAccepted: {
+                session.finishEdit(pathEdit.text)
+                list.forceActiveFocus()
+            }
+            Keys.onEscapePressed: control.dismissTransient()
+            function commitOnFocusLoss() {
+                if (session.editing === input.rowIndex)
+                    session.finishEdit(pathEdit.text)
+            }
+            onActiveFocusChanged: if (!activeFocus && !editContext.ownsFocus()) commitOnFocusLoss()
+            Connections {
+                target: pathEdit.editContext
+                function onFocusLost() { pathEdit.commitOnFocusLoss() }
+            }
         }
-    }
-    function dismissTransient(): bool {
-        if (editing >= 0) {
-            const editor = list.itemAtIndex(editing)?.editor
-            if (!editor?.editContext?.close())
-                finishEdit(false, true)
-            return true
-        }
-        if (dragRow >= 0) {
-            finishDrag(false)
-            return true
-        }
-        return false
     }
 
     Rectangle {
@@ -148,7 +101,13 @@ Item {
             activeFocusOnTab: true
             boundsBehavior: Flickable.StopAtBounds
             flickableDirection: Flickable.AutoFlickIfNeeded
-            model: control.paths.length + (control.editing === control.paths.length ? 1 : 0)
+            model: control.paths.length
+            footer: PathInput {
+                rowIndex: list.count
+                x: 28
+                width: list.contentWidth - x
+                height: active ? implicitHeight : 0
+            }
             Accessible.role: Accessible.List
             Accessible.name: control.setting.label
             Basic.ScrollBar.vertical: Ui.ScrollAreaBar {
@@ -162,15 +121,19 @@ Item {
                 viewport: list
                 needed: control.widestPath > list.width
             }
-            Keys.onDeletePressed: control.removeSelection()
+            function select(row: int, modifiers: int) {
+                currentIndex = row
+                session.select(row, modifiers)
+            }
+            Keys.onDeletePressed: session.removeSelection()
             Keys.onPressed: function(event) {
                 if (event.key === Qt.Key_F2 && currentIndex >= 0) {
-                    control.edit(currentIndex)
+                    session.edit(currentIndex)
                     event.accepted = true
                 } else if (event.key === Qt.Key_Up || event.key === Qt.Key_Down) {
                     const row = Math.max(0, Math.min(count - 1, currentIndex + (event.key === Qt.Key_Down ? 1 : -1)))
                     if (row >= 0 && row < count)
-                        control.select(row, event.modifiers)
+                        list.select(row, event.modifiers)
                     event.accepted = true
                 }
             }
@@ -182,15 +145,14 @@ Item {
                     return list.indexAt(position.x, position.y) < 0
                 }
                 onTapped: point => {
-                    if (control.editing < 0 && isEmptyAt(point) &&
+                    if (session.editing < 0 && isEmptyAt(point) &&
                         !(blankTap.point.modifiers & (Qt.ShiftModifier | Qt.ControlModifier | Qt.MetaModifier))) {
-                        control.selected = []
-                        control.anchor = -1
+                        session.clearSelection()
                     }
                 }
                 onDoubleTapped: function(point) {
                     if (isEmptyAt(point))
-                        control.edit(control.paths.length)
+                        session.edit(control.paths.length)
                 }
             }
             delegate: Rectangle {
@@ -198,8 +160,8 @@ Item {
                 required property int index
                 objectName: control.setting.name + "Row" + index
                 width: list.contentWidth
-                height: Math.max(28, text.implicitHeight + 8)
-                readonly property bool selected: control.selected.includes(index)
+                height: Math.max(28, pathLabel.implicitHeight + 8)
+                readonly property bool selected: session.selection.includes(index)
                 readonly property alias editor: editorLoader.item
                 color: "transparent"
                 Rectangle {
@@ -214,8 +176,8 @@ Item {
                 Accessible.name: control.paths[index] || ""
                 Accessible.selected: selected
                 Text {
-                    id: text
-                    visible: control.editing !== row.index
+                    id: pathLabel
+                    visible: session.editing !== row.index
                     x: grip.width + 11
                     anchors.verticalCenter: parent.verticalCenter
                     width: parent.width - x - 6
@@ -226,18 +188,18 @@ Item {
                 }
                 Ui.RowDropIndicator {
                     objectName: control.setting.name + "DropIndicator" + row.index
-                    visible: control.dragRow >= 0 && control.dropRow === row.index
-                    boundaryY: control.dragRow < row.index ? row.height : 0
+                    visible: session.dragRow >= 0 && session.dropRow === row.index
+                    boundaryY: session.dragRow < row.index ? row.height : 0
                     color: Theme.accentDefault
                 }
                 TapHandler {
                     id: tap
-                    enabled: control.editing !== row.index
+                    enabled: session.editing !== row.index
                     onTapped: {
                         list.forceActiveFocus(Qt.MouseFocusReason)
-                        control.select(row.index, tap.point.modifiers)
+                        list.select(row.index, tap.point.modifiers)
                     }
-                    onDoubleTapped: control.edit(row.index)
+                    onDoubleTapped: session.edit(row.index)
                 }
                 Item {
                     id: grip
@@ -252,55 +214,35 @@ Item {
                     }
                     DragHandler {
                         id: drag
-                        enabled: control.editing < 0
+                        enabled: session.editing < 0
                         target: null
                         grabPermissions: PointerHandler.CanTakeOverFromItems
+                        function updateDrop(scenePosition: point) {
+                            const position = list.contentItem.mapFromItem(null, scenePosition)
+                            const index = list.indexAt(position.x, position.y)
+                            session.updateDrop(index >= 0 ? index : position.y < 0 ? 0 : list.count - 1)
+                        }
                         onGrabChanged: (transition, point) => {
                             if (transition === PointerDevice.GrabExclusive) {
                                 list.cancelFlick()
-                                control.form.activePathList = control
-                                control.dragRow = row.index
-                                control.updateDrop(point.scenePosition)
+                                session.beginDrag(row.index)
+                                updateDrop(point.scenePosition)
                             } else if (transition === PointerDevice.UngrabExclusive) {
-                                control.updateDrop(point.scenePosition)
-                                control.finishDrag(true)
+                                updateDrop(point.scenePosition)
+                                session.finishDrag()
                             } else if (transition === PointerDevice.CancelGrabExclusive) {
-                                control.finishDrag(false)
+                                session.cancel()
                             }
                         }
-                        onTranslationChanged: if (active) control.updateDrop(centroid.scenePosition)
+                        onTranslationChanged: if (active) updateDrop(centroid.scenePosition)
                     }
                 }
-                Loader {
+                PathInput {
                     id: editorLoader
+                    rowIndex: row.index
                     anchors.left: grip.right
                     anchors.right: parent.right
                     anchors.verticalCenter: parent.verticalCenter
-                    active: control.editing === row.index
-                    sourceComponent: SettingsLineEdit {
-                        id: pathEdit
-                        objectName: control.setting.name + "Edit"
-                        text: control.draft
-                        form: control.form
-                        onTextEdited: control.draft = pathEdit.text
-                        onAccepted: control.finishEdit(true, true)
-                        Keys.onEscapePressed: control.finishEdit(false, true)
-                        function commitOnFocusLoss() {
-                            if (control.editing === row.index)
-                                control.finishEdit(true, false)
-                        }
-                        onActiveFocusChanged: if (!activeFocus && !editContext.ownsFocus()) commitOnFocusLoss()
-                        Connections {
-                            target: pathEdit.editContext
-                            function onFocusLost() { pathEdit.commitOnFocusLoss() }
-                        }
-                        Component.onCompleted: Qt.callLater(function() {
-                            if (control.editing === row.index) {
-                                pathEdit.forceActiveFocus()
-                                pathEdit.selectAll()
-                            }
-                        })
-                    }
                 }
             }
         }
@@ -310,7 +252,7 @@ Item {
             onDropped: function(drop) {
                 const paths = control.form.controller.droppedPaths(control.setting.key, drop.urls)
                 if ((drop.supportedActions & Qt.CopyAction) && paths.length) {
-                    control.save(control.paths.concat(paths), [])
+                    session.append(paths)
                     drop.accept(Qt.CopyAction)
                 }
             }
@@ -322,8 +264,8 @@ Item {
         width: 100
         spacing: 10
         SettingsButton { objectName: control.setting.name + "Add"; width: parent.width; form: control.form; text: qsTr("&Add"); onClicked: control.form.controller.browse(control.setting.key) }
-        SettingsButton { objectName: control.setting.name + "Remove"; width: parent.width; form: control.form; text: qsTr("&Delete"); onClicked: control.removeSelection() }
-        SettingsButton { objectName: control.setting.name + "Up"; width: parent.width; form: control.form; text: qsTr("Move &Up"); onClicked: control.moveBy(-1) }
-        SettingsButton { objectName: control.setting.name + "Down"; width: parent.width; form: control.form; text: qsTr("Move D&own"); onClicked: control.moveBy(1) }
+        SettingsButton { objectName: control.setting.name + "Remove"; width: parent.width; form: control.form; text: qsTr("&Delete"); onClicked: session.removeSelection() }
+        SettingsButton { objectName: control.setting.name + "Up"; width: parent.width; form: control.form; text: qsTr("Move &Up"); onClicked: session.moveBy(-1) }
+        SettingsButton { objectName: control.setting.name + "Down"; width: parent.width; form: control.form; text: qsTr("Move D&own"); onClicked: session.moveBy(1) }
     }
 }
