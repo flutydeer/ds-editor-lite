@@ -24,11 +24,7 @@ Window {
     readonly property int naturalWidth: asksForText ? Math.max(200, margin * 2 + buttons.width,
                                                          margin * 2 + Math.ceil(lineWidth)) :
         Math.max(margin * 2 + buttons.width, labelLeft + margin + Math.ceil(lineWidth))
-    readonly property real lineWidth: {
-        let widest = 0
-        for (const line of message.split("\n")) widest = Math.max(widest, fm.advanceWidth(line))
-        return widest
-    }
+    readonly property real lineWidth: ControlStyle.widestText(message.split("\n"), controlFont)
     FontMetrics { id: fm; font: prompt.controlFont }
     flags: (macQuestion ? Qt.Sheet : Qt.Dialog) | Qt.WindowTitleHint | Qt.WindowSystemMenuHint | Qt.WindowCloseButtonHint
     modality: Qt.WindowModal
@@ -59,12 +55,9 @@ Window {
     function focusInitialControl() {
         if (!active || !initialFocusPending) return
         initialFocusPending = false
-        if (asksForText) {
-            input.forceActiveFocus(Qt.PopupFocusReason)
-            input.selectAll()
-        } else {
-            affirmative.forceActiveFocus(Qt.PopupFocusReason)
-        }
+        const initial = asksForText ? input : affirmative
+        initial.forceActiveFocus(Qt.PopupFocusReason)
+        if (asksForText) input.selectAll()
     }
     Shortcut {
         sequences: ["Return", "Enter"]

@@ -37,14 +37,12 @@ Item {
     function dismissTransient(): bool {
         const editor = session.editing === list.count ? list.footerItem?.item
                                                      : list.itemAtIndex(session.editing)?.editor
-        if (editor?.editContext?.close())
-            return true
         if (session.editing < 0 && session.dragRow < 0)
             return false
-        const restoreFocus = session.editing >= 0
-        session.cancel()
-        if (restoreFocus)
-            list.forceActiveFocus()
+        if (editor)
+            editor.dismiss()
+        else
+            session.cancel()
         return true
     }
 
@@ -55,29 +53,17 @@ Item {
         onLoaded: {
             if (rowIndex === list.count)
                 list.positionViewAtEnd()
-            item.forceActiveFocus()
-            item.selectAll()
+            item.begin(control.paths[rowIndex] || "")
         }
-        sourceComponent: SettingsLineEdit {
-            id: pathEdit
-            focus: true
+        sourceComponent: Ui.InlineEntry {
             objectName: control.setting.name + "Edit"
-            text: control.paths[input.rowIndex] || ""
-            form: control.form
-            onAccepted: {
-                session.finishEdit(pathEdit.text)
-                list.forceActiveFocus()
-            }
-            Keys.onEscapePressed: control.dismissTransient()
-            function commitOnFocusLoss() {
+            font: control.form.panel.controlFont
+            focusOwner: list
+            onSubmitted: value => {
                 if (session.editing === input.rowIndex)
-                    session.finishEdit(pathEdit.text)
+                    session.finishEdit(value)
             }
-            onActiveFocusChanged: if (!activeFocus && !editContext.ownsFocus()) commitOnFocusLoss()
-            Connections {
-                target: pathEdit.editContext
-                function onFocusLost() { pathEdit.commitOnFocusLoss() }
-            }
+            onDiscarded: session.cancel()
         }
     }
 

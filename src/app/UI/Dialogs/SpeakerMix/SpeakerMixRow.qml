@@ -92,12 +92,8 @@ Item {
             Accessible.onIncreaseAction: row.editorForm.sources.setBoundary(row.index, row.positionPercent + 1)
             Accessible.onDecreaseAction: row.editorForm.sources.setBoundary(row.index, row.positionPercent - 1)
             function edit() {
-                if (!row.index) return
-                number.visible = true
-                number.text = row.positionPercent.toLocaleString(Qt.locale(), 'g', 12)
-                number.edited = false
-                number.forceActiveFocus()
-                number.selectAll()
+                if (row.index > 0)
+                    number.begin(row.positionPercent.toLocaleString(Qt.locale(), 'g', 12))
             }
             Keys.onReturnPressed: edit()
             Keys.onEnterPressed: edit()
@@ -115,36 +111,18 @@ Item {
                 color: Theme.speakerMixPositionText
             }
             TapHandler { onDoubleTapped: boundary.edit() }
-            Ui.ThemedTextField {
+            Ui.InlineEntry {
                 id: number
                 objectName: "mixBoundaryInput-" + row.speakerId
                 anchors.fill: parent
-                visible: false
+                focusOwner: boundary
                 horizontalAlignment: TextInput.AlignHCenter
                 font: row.editorForm.controlFont
                 Accessible.name: qsTranslate("SpeakerMixList", "Position: ")
-                property bool edited: false
-                onTextEdited: edited = true
-                function finish() {
-                    if (!visible) return
-                    visible = false
-                    if (edited) row.editorForm.sources.submitBoundary(row.index, text)
+                onSubmitted: (value, changed) => {
+                    if (changed)
+                        row.editorForm.sources.submitBoundary(row.index, value)
                 }
-                function acceptKey(event) {
-                    if (inputMethodComposing) return
-                    finish()
-                    boundary.forceActiveFocus()
-                    event.accepted = true
-                }
-                Keys.onReturnPressed: event => acceptKey(event)
-                Keys.onEnterPressed: event => acceptKey(event)
-                onAccepted: { finish(); boundary.forceActiveFocus() }
-                onActiveFocusChanged: if (!activeFocus && !editContext.ownsFocus()) finish()
-                Connections {
-                    target: number.editContext
-                    function onFocusLost() { number.finish() }
-                }
-                Keys.onEscapePressed: event => { visible = false; boundary.forceActiveFocus(); event.accepted = true }
             }
         }
     }
