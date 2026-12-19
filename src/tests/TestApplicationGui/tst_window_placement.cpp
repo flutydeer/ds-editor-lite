@@ -7,36 +7,57 @@
 #include <QtEndian>
 #include <QtTest/QTest>
 
+namespace {
+    class PlacementWindow final : public QWindow {
+    public:
+        PlacementWindow() {
+            // Compare client geometry without platform-specific frame offsets.
+            setFlag(Qt::FramelessWindowHint);
+            placement.restoreOrPlace({}, {400, 240});
+            showNormal();
+        }
+
+        void minimizeAndRestore() {
+            // windowState() reflects the request before an asynchronous platform has
+            // finished minimizing. Wait for the window system to report both transitions.
+            showMinimized();
+            QTRY_COMPARE(reportedState, Qt::WindowMinimized);
+            showNormal();
+            QTRY_COMPARE(reportedState, Qt::WindowNoState);
+            QCoreApplication::processEvents();
+        }
+
+    private:
+        bool event(QEvent *event) override {
+            if (event->type() == QEvent::WindowStateChange)
+                reportedState = windowState();
+            return QWindow::event(event);
+        }
+
+        WindowPlacement placement{*this};
+        Qt::WindowState reportedState = Qt::WindowNoState;
+    };
+}
+
 void ApplicationGuiTests::minimizingPreservesPartiallyVisibleWindowPlacement() {
-    QWindow window;
-    // Compare client geometry without platform-specific frame offsets.
-    window.setFlag(Qt::FramelessWindowHint);
-    WindowPlacement placement(window);
-    placement.restoreOrPlace({}, {400, 240});
-    window.showNormal();
+    PlacementWindow window;
     QVERIFY(QTest::qWaitForWindowExposed(&window));
     QCoreApplication::processEvents();
 
     const auto screen = window.screen()->availableGeometry();
-    window.setPosition(screen.left() - window.width() / 3, screen.center().y() - window.height() / 2);
+    window.setPosition(screen.left() - window.width() / 3,
+                       screen.center().y() - window.height() / 2);
     QTRY_VERIFY(window.x() < screen.left() && screen.intersects(window.geometry()));
     const QRect before = window.geometry();
-    window.showMinimized();
-    QTRY_COMPARE(window.windowState(), Qt::WindowMinimized);
-    window.showNormal();
-    QTRY_COMPARE(window.windowState(), Qt::WindowNoState);
+    window.minimizeAndRestore();
+    if (QTest::currentTestFailed())
+        return;
     QVERIFY(QTest::qWaitForWindowExposed(&window));
-    // Include deferred geometry corrections in the observed result.
-    QCoreApplication::processEvents();
     QCOMPARE(window.geometry(), before);
 }
 
 void ApplicationGuiTests::restoringRecoversAWindowOutsideAllScreens() {
-    QWindow window;
-    window.setFlag(Qt::FramelessWindowHint);
-    WindowPlacement placement(window);
-    placement.restoreOrPlace({}, {400, 240});
-    window.showNormal();
+    PlacementWindow window;
     QVERIFY(QTest::qWaitForWindowExposed(&window));
     QCoreApplication::processEvents();
 
@@ -44,11 +65,17 @@ void ApplicationGuiTests::restoringRecoversAWindowOutsideAllScreens() {
     for (const auto *screen : QGuiApplication::screens())
         desktop |= screen->geometry();
     window.setPosition(desktop.right() + 100, desktop.center().y());
-    window.showMinimized();
-    QTRY_COMPARE(window.windowState(), Qt::WindowMinimized);
-    window.showNormal();
-    QTRY_COMPARE(window.windowState(), Qt::WindowNoState);
-    QTRY_VERIFY(window.screen() && window.screen()->availableGeometry().contains(window.geometry()));
+    const auto before = window.geometry();
+    window.minimizeAndRestore();
+    if (QTest::currentTestFailed())
+        return;
+    const auto available = [&] {
+        return window.screen() ? window.screen()->availableGeometry() : QRect{};
+    };
+    QTRY_VERIFY2(available().contains(window.geometry()),
+                 qPrintable(QStringLiteral("Before %1, restored %2, available %3")
+                                .arg(QDebug::toString(before), QDebug::toString(window.geometry()),
+                                     QDebug::toString(available()))));
 }
 
 void ApplicationGuiTests::savedWindowPlacementFitsTheCurrentScreen() {
