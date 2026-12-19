@@ -76,6 +76,7 @@ public:
         options->inference()->cacheDirectory = directory.filePath(QStringLiteral("cache"));
         options->appearance()->animationEnabled = false;
         context = std::make_unique<AppContext>(std::move(options), AppHostMode::Gui);
+        context->initializeAudioSystem();
         if (closeOutput) {
             if (auto *device = AudioSystem::outputSystem()->context()->device()) {
                 device->stop();

@@ -5,6 +5,7 @@
 #include "Bootstrap/AppEnvironment.h"
 #include "Bootstrap/EditorApplication.h"
 #include "Bootstrap/CrashHandler.h"
+#include "Bootstrap/D3D11Prewarm.h"
 #include "Bootstrap/ExternalOpenRequestQueue.h"
 #include "Bootstrap/HeadlessOpenRequestQueue.h"
 #include "Bootstrap/HeadlessTerminationHandler.h"
@@ -34,10 +35,12 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QEventLoop>
+#include <QQuickWindow>
 #include <QTextStream>
 #include <QTimer>
 #include <QUuid>
 
+#include <atomic>
 #include <cstdlib>
 #include <memory>
 
@@ -46,6 +49,8 @@ int main(int argc, char *argv[]) {
     mstimer.start();
 
     const auto hostMode = StartupArguments::preparseHostMode(argc, argv);
+    if (hostMode == AppHostMode::Gui)
+        D3D11Prewarm::start();
     AppEnvironment::preInit(hostMode);
     std::unique_ptr<QCoreApplication> application;
     if (hostMode == AppHostMode::Gui)
@@ -315,28 +320,52 @@ int main(int argc, char *argv[]) {
                                   << GraphicsBackends::id(AppEnvironment::graphicsBackend(w));
             });
             windows.configureAutomation(hostServices);
-            if (!startupPaths.isEmpty())
+            if (!startupPaths.isEmpty()) {
+                // Opening files can query the output format before the first frame.
+                appContext.initializeAudioSystem();
                 windows.open(startupPaths, &first);
+            }
             logStage(QStringLiteral("window_constructed"));
-            Automation::EditorMcpController mcpController(
-                *appContext.m_coreRuntime, *appContext.m_appOptions, coordinator, hostMode,
-                parsedArguments.automation, hostServices);
             ExternalOpenRequestQueue requestQueue(windows);
             coordinator.setAdmissionHandler(
                 [&requestQueue](const SingleInstanceRequest &request) {
                     return requestQueue.take(request);
                 });
+            // Building the automation registry and HTTP server is not needed to
+            // paint the first frame. Create the controller after the first swap
+            // (or from the fallback timer), then open single-instance admission
+            // only after that so a secondary request never sees a partial host.
+            std::unique_ptr<Automation::EditorMcpController> mcpController;
+            const auto initializeMcpController = [&appContext, &coordinator, &hostServices,
+                                                  &mcpController, &logStage, hostMode,
+                                                  automationOverrides =
+                                                      parsedArguments.automation] {
+                if (mcpController)
+                    return;
+                mcpController = std::make_unique<Automation::EditorMcpController>(
+                    *appContext.m_coreRuntime, *appContext.m_appOptions, coordinator, hostMode,
+                    automationOverrides, hostServices);
+                coordinator.enableAdmission();
+                logStage(QStringLiteral("event_loop_ready"));
+            };
+            QObject::connect(
+                &w, &QQuickWindow::frameSwapped, &w,
+                [initializeMcpController] { initializeMcpController(); }, Qt::QueuedConnection);
+            QTimer::singleShot(300, &w, initializeMcpController);
+            const auto audioInitialized = std::make_shared<std::atomic_bool>(false);
+            QObject::connect(
+                &w, &QQuickWindow::frameSwapped, &w,
+                [&appContext, audioInitialized] {
+                    bool expected = false;
+                    if (audioInitialized->compare_exchange_strong(expected, true))
+                        appContext.initializeAudioSystem();
+                },
+                Qt::QueuedConnection);
             w.setVisible(true);
+            QTimer::singleShot(300, &w, [&appContext] { appContext.initializeAudioSystem(); });
             coordinator.setPrimaryStage(PrimaryStartupStage::WindowShown);
             coordinator.noteMainThreadHeartbeat();
             logStage(QStringLiteral("window_shown"));
-            // Open takeover only after the event loop has actually spun. An
-            // instance stuck before this point owns the lock and answers IPC,
-            // but never admits a request, so a secondary cannot silently exit.
-            QTimer::singleShot(0, &coordinator, [&coordinator, &logStage] {
-                coordinator.enableAdmission();
-                logStage(QStringLiteral("event_loop_ready"));
-            });
             windows.offerRecoveredDocuments();
             WindowChromeCapture::armIfRequested(w, windows);
 
@@ -403,6 +432,7 @@ int main(int argc, char *argv[]) {
         activeContext = nullptr;
     }
     coordinator.shutdown();
+    D3D11Prewarm::release();
     // The watchdog is not stopped here: Restarter, the outer application object and
     // static teardown all run after this point, and C++ static teardown is one of the
     // phases that can hang. The process-lifetime thread ends with the process.
