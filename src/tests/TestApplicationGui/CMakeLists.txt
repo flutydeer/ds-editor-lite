@@ -40,6 +40,8 @@ lite_add_test(${PROJECT_NAME} SOURCES
     tst_adaptive_clip_toolbar.cpp
     tst_main_menu_overflow.cpp
     tst_title_bar_layout.cpp
+    UiGallery.h UiGallery.cpp
+    tst_gallery_layout.cpp
     tst_ui_gallery.cpp
     EditorFrameProfile.cpp
     tst_dialog_button_layout.cpp
