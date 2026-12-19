@@ -508,7 +508,7 @@ void ApplicationGuiTests::trackHeaderAndInfoLaneWheelsKeepTheCanvasAligned() {
         documentDraft.tracks.append(draft);
     }
     QVERIFY(runtime.documents().commitNewDocument(commandContext(), documentDraft));
-    auto *canvas = editor.findChild<TrackCanvasItem *>();
+    auto *canvas = editor.editor().canvas();
     auto *headers = editor.findChild<TrackListView *>();
     QVERIFY(canvas && headers);
 

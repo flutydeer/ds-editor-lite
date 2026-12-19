@@ -42,52 +42,48 @@ namespace TestSupport {
         TrackEditorView m_editor;
     };
 
-    inline TrackCanvasItem *trackItem(TrackCanvasItem *item) { return item; }
-
     template<class Canvas>
     QPoint trackScenePoint(Canvas *host, const QPointF &scenePoint) {
-        return (scenePoint - trackItem(host)->scrollOffset()).toPoint();
+        return (scenePoint - host->scrollOffset()).toPoint();
     }
 
     template<class Canvas>
     qreal trackSceneX(Canvas *host, double tick) {
-        return trackItem(host)->scrollOffset().x() +
-               (tick - host->startTick()) * trackItem(host)->width() /
+        return host->scrollOffset().x() +
+               (tick - host->startTick()) * host->width() /
                    (host->endTick() - host->startTick());
     }
 
     template<class Canvas>
     void setTrackStart(Canvas *host, double tick) {
-        auto *item = trackItem(host);
-        item->setScrollOffset({trackSceneX(host, tick), item->scrollOffset().y()});
+        host->setScrollOffset({trackSceneX(host, tick), host->scrollOffset().y()});
     }
 
     template<class Canvas>
     void setTrackHorizontalOffset(Canvas *host, double x) {
-        auto *item = trackItem(host);
-        item->setScrollOffset({x, item->scrollOffset().y()});
+        host->setScrollOffset({x, host->scrollOffset().y()});
     }
 
     template<class Canvas>
     void cancelTrackGesture(Canvas *host) {
         QKeyEvent escape(QEvent::KeyPress, Qt::Key_Escape, Qt::NoModifier);
-        if (auto *input = trackItem(host)->window())
+        if (auto *input = host->window())
             QCoreApplication::sendEvent(input, &escape);
     }
 
-    // Re-read visible geometry after every edit; the clip can move between
+    // Re-read visible geometry after every edit. The clip can move between
     // tracks, disappear on undo, or be recreated with the same model id.
     struct TrackClipReference {
         TrackCanvasItem *host;
         int id;
         TrackCanvasItem::ClipPresentation presentation() const {
-            if (const auto shown = trackItem(host)->clipPresentation(id))
+            if (const auto shown = host->clipPresentation(id))
                 return *shown;
             QTest::qFail("The clip is outside the presented track viewport", __FILE__, __LINE__);
             return {};
         }
         QRectF bounds() const { return presentation().viewportRect; }
-        QRectF sceneBounds() const { return bounds().translated(trackItem(host)->scrollOffset()); }
+        QRectF sceneBounds() const { return bounds().translated(host->scrollOffset()); }
         QRectF titleBounds() const { return presentation().titleViewportRect; }
         int start() const { return presentation().contentStartTick; }
         int length() const { return presentation().contentLength; }
@@ -118,7 +114,7 @@ namespace TestSupport {
 
     template<class Canvas>
     QQuickItem *trackTitleField(Canvas *host) {
-        return trackItem(host)->template findChild<QQuickItem *>(QStringLiteral("inlineEditTextField"));
+        return host->template findChild<QQuickItem *>(QStringLiteral("inlineEditTextField"));
     }
 
     inline void trackMouseClick(QQuickItem *item, Qt::MouseButton button,

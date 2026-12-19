@@ -208,7 +208,7 @@ void NativeDesktopTests::trackNavigationKeepsTheCanvasAndTrackListAligned() {
     }
     QVERIFY(runtime.documents().commitNewDocument({.expected = runtime.documentVersion()}, document));
     historyManager->reset();
-    auto *canvas = window.findChild<TrackCanvasItem *>();
+    auto *canvas = window.tracks()->canvas();
     auto *timeline = window.findChild<TimelineItem *>(QStringLiteral("tracksTimelineView"));
     auto *tracks = window.findChild<TrackListView *>();
     auto *workspace = &window;

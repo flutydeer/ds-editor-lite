@@ -647,7 +647,7 @@ void NativeDesktopTests::themeAndDockingPreserveBothEditorsAndTheirDocument() {
     QCOMPARE(appStatus->activeClipId.get(), -1);
     QVERIFY(window.setEditorPanelVisibility(true, false));
     QCoreApplication::processEvents();
-    auto *trackItem = TestSupport::trackItem(tracks);
+    auto *trackItem = tracks;
     auto *trackInput = tracks->window();
     QVERIFY(trackItem && trackInput && trackItem->isVisible());
     const QPoint openPosition(qRound((2880 - tracks->startTick()) * trackItem->width() /

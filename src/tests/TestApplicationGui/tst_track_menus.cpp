@@ -135,7 +135,7 @@ void ApplicationGuiTests::trackMenusCreateCutAndDeleteWithUndo() {
     draft.name = QStringLiteral("Existing track");
     QVERIFY(runtime.project().insertTrack(commandContext(), 0, draft));
     const auto existingId = context->m_appModel->tracks().first()->id();
-    auto *canvas = editor.findChild<TrackCanvasItem *>();
+    auto *canvas = editor.editor().canvas();
     showTrackEditor(editor, canvas);
     if (QTest::currentTestFailed())
         return;
@@ -230,7 +230,7 @@ void ApplicationGuiTests::trackAudioMenuPreparesClipOrCancels() {
     draft.name = QStringLiteral("Audio target");
     QVERIFY(runtime.project().insertTrack(commandContext(), 0, draft));
     auto *track = context->m_appModel->tracks().first();
-    auto *canvas = editor.findChild<TrackCanvasItem *>();
+    auto *canvas = editor.editor().canvas();
     showTrackEditor(editor, canvas);
     if (QTest::currentTestFailed())
         return;
@@ -357,7 +357,7 @@ void ApplicationGuiTests::trackAudioRelinkKeepsClipIdentityAndCanBeCanceled() {
     const auto id = audio->id();
     QTRY_COMPARE(audio->audioInfo().frames, 1600);
     QTRY_VERIFY(taskManager->tasks().isEmpty());
-    auto *canvas = editor.findChild<TrackCanvasItem *>();
+    auto *canvas = editor.editor().canvas();
     showTrackEditor(editor, canvas);
     if (QTest::currentTestFailed())
         return;

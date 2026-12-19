@@ -142,7 +142,7 @@ void ApplicationGuiTests::openingZeroLengthSingingClipPreservesTheNextProjectVie
     main.show();
     if (QTest::currentTestFailed())
         return;
-    auto *arrangement = main.window->findChild<TrackCanvasItem *>();
+    auto *arrangement = main.window->tracks()->canvas();
     QVERIFY(arrangement && arrangement->startTick() < 0 && arrangement->endTick() > 0);
     auto *piano = TestSupport::pianoCanvas(*main.window);
     QVERIFY(piano);
@@ -993,7 +993,7 @@ void ApplicationGuiTests::trackEditInputsFollowTheFocusedPanelAndUndo() {
     const auto originalId = singingClip->id();
     const auto originalLength = singingClip->length();
     if (useMenu) {
-        auto *canvas = window.findChild<TrackCanvasItem *>();
+        auto *canvas = window.tracks()->canvas();
         QVERIFY(canvas);
         const auto clip = canvas->clipPresentation(originalId);
         QVERIFY(clip);
@@ -1241,7 +1241,7 @@ void ApplicationGuiTests::undoShortcutRevealsTheTrackEditBeforeChangingIt() {
         return;
     auto &window = *host.window;
     auto *tracks = window.findChild<TrackEditorView *>();
-    auto *canvas = window.findChild<TrackCanvasItem *>();
+    auto *canvas = window.tracks()->canvas();
     auto *editor = window.findChild<ClipEditorView *>();
     QVERIFY(tracks && canvas && editor);
     editor->onActiveClipChanged(singingClip->id());
@@ -1977,7 +1977,7 @@ void ApplicationGuiTests::panelButtonsAndClipDoubleClickRestoreTheEditorView() {
         return;
     auto &window = *host.window;
     auto *bottom = window.findChild<BottomPanelView *>();
-    auto *tracks = window.findChild<TrackCanvasItem *>();
+    auto *tracks = window.tracks()->canvas();
     QVERIFY(bottom);
     QVERIFY(tracks);
     auto *workspace = &window;
@@ -2060,7 +2060,7 @@ void ApplicationGuiTests::clipDoubleClickRestoresAndActivatesTheDetachedEditor()
         return;
     auto &window = *host.window;
     auto *bottom = window.findChild<BottomPanelView *>();
-    auto *tracks = window.findChild<TrackCanvasItem *>();
+    auto *tracks = window.tracks()->canvas();
     QVERIFY(bottom && tracks);
     bottom->clipEditorView()->onActiveClipChanged(singingClip->id());
     QTRY_VERIFY(bottom->clipEditorView()->hasActiveSingingClip());
@@ -2142,7 +2142,7 @@ void ApplicationGuiTests::projectDropCanCancelThenOpenTheDocument() {
         QWindow *receiver = detached;
         QPoint dropPosition(20, 20);
         if (discard) {
-            auto *tracks = host.window->findChild<TrackCanvasItem *>();
+            auto *tracks = host.window->tracks()->canvas();
             QVERIFY(tracks);
             auto *item = tracks;
             receiver = tracks->window();

@@ -68,6 +68,7 @@ private slots:
     void trackClipDragCommitsOrCancels();
     void activeClipMoveRebindsThePianoTrackColor_data();
     void activeClipMoveRebindsThePianoTrackColor();
+    void trackHitTestingFollowsEditsBeforeTheNextFrame();
     void trackClipDragContinuesDuringEdgeScrollingAndStopsOnFinish_data();
     void trackClipDragContinuesDuringEdgeScrollingAndStopsOnFinish();
     void trackClipGroupDragCommitsAtomically_data();

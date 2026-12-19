@@ -63,7 +63,7 @@ void ApplicationGuiTests::trackContextMenuPastePreviewCancelsAndMatchesCommitted
     });
     TestSupport::TrackEditorWindow editor;
     const auto clearParent = qScopeGuard([] { trackController->setPresentationWindow(nullptr); });
-    auto *canvas = editor.findChild<TrackCanvasItem *>();
+    auto *canvas = editor.editor().canvas();
     QVERIFY(canvas);
     const auto clearInteraction = qScopeGuard([&] {
         TestSupport::cancelTrackGesture(canvas);
