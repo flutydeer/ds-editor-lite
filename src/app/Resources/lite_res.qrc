@@ -141,6 +141,7 @@
         <file alias="ui/ChoiceOption.qml">../UI/Quick/ChoiceOption.qml</file>
         <file alias="ui/RowNavigation.qml">../UI/Quick/RowNavigation.qml</file>
         <file alias="ui/ReorderGrip.qml">../UI/Quick/ReorderGrip.qml</file>
+        <file alias="ui/RowTapHandler.qml">../UI/Quick/RowTapHandler.qml</file>
         <file alias="ui/RowDropIndicator.qml">../UI/Quick/RowDropIndicator.qml</file>
         <file alias="ui/RowSearch.qml">../UI/Quick/RowSearch.qml</file>
         <file alias="ui/ParameterTextButton.qml">../UI/Views/ClipEditor/ParamEditor/ParameterTextButton.qml</file>

@@ -326,11 +326,9 @@ ScreenRoot {
                     verticalAlignment: Qt.AlignTop
                     elide: Qt.ElideRight
                 }
-                TapHandler {
-                    onTapped: {
-                        table.forceActiveFocus(Qt.MouseFocusReason)
-                        viewer.controller.selectRow(cell.row, point.modifiers)
-                    }
+                RowTapHandler {
+                    view: table
+                    onActivated: modifiers => viewer.controller.selectRow(cell.row, modifiers)
                 }
             }
             Basic.ScrollBar.horizontal: ScrollAreaBar {

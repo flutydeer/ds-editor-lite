@@ -79,7 +79,7 @@ ScreenRoot {
             height: parent.height
             closeControl: true
             motionScale: shell.animationScale
-            onClicked: Qt.callLater(shell.frame.close)
+            onInvoked: shell.frame.close()
         }
         PixelAlignedRect {
             edge: Qt.BottomEdge

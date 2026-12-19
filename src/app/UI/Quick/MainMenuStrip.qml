@@ -46,7 +46,7 @@ Item {
             })
             sessionMenus.push(popup)
         }
-        popup.title = anchor.text
+        popup.anchorTitle = anchor.text
         popup.anchorIndex = index
         popup.rebuild()
         liveMenu = popup

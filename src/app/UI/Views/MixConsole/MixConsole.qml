@@ -34,8 +34,8 @@ Item {
             syncBar()
             root.channels.repositionEditor()
         }
-        onContentWidthChanged: Qt.callLater(syncBar)
-        onWidthChanged: Qt.callLater(syncBar)
+        onContentWidthChanged: syncBar()
+        onWidthChanged: syncBar()
         function syncBar() {
             scrollbar.setMetrics(Math.max(0, Math.round(contentWidth - width)),
                                  Math.max(1, Math.round(width)), root.channelWidth, Math.round(contentX))
@@ -68,10 +68,10 @@ Item {
         handleHover: Theme.scrollbarHandleHover
         handlePressed: Theme.scrollbarHandlePressed
         x: 0; y: strips.height
-        width: strips.width; height: 16
+        width: strips.width; height: UiMetrics.scrollbarExtent
         enabled: maximumValue > 0
         onInteractionStarted: root.stopScrolling()
         onValueChanged: { if (Math.abs(strips.contentX - value) > 0.5) strips.contentX = value }
     }
-    Component.onCompleted: Qt.callLater(strips.syncBar)
+    Component.onCompleted: strips.syncBar()
 }

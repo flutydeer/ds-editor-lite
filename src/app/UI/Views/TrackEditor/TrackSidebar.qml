@@ -109,9 +109,9 @@ PixelAlignedRect {
             Accessible.selected: sidebar.tracks.currentRow === index
             Rectangle { anchors.fill: parent; color: row.overlay }
             HoverHandler { id: rowHover }
-            TapHandler {
-                gesturePolicy: TapHandler.DragThreshold
-                onTapped: { sidebar.tracks.currentRow = row.index; sidebar.forceActiveFocus(Qt.MouseFocusReason) }
+            RowTapHandler {
+                view: sidebar
+                onActivated: sidebar.tracks.currentRow = row.index
             }
             ControlSurface {
                 id: badge

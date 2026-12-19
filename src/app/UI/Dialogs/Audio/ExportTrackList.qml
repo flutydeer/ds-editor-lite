@@ -85,12 +85,10 @@ ListView {
             color: Theme.textPrimary
         }
         HoverHandler { id: hover; enabled: list.enabled }
-        MouseArea {
-            anchors.fill: parent
-            onClicked: mouse => {
-                list.forceActiveFocus(Qt.MouseFocusReason)
-                list.selectRow(row.index, mouse.modifiers, mouse.x < check.x + check.width)
-            }
+        RowTapHandler {
+            view: list
+            onActivated: (modifiers, position) =>
+                list.selectRow(row.index, modifiers, position.x < check.x + check.width)
         }
     }
     ViewportOverlayBar {

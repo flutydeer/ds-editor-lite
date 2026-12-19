@@ -21,8 +21,12 @@ FocusScope {
 
     SystemPalette { id: systemColors }
     SystemPalette { id: disabledColors; colorGroup: SystemPalette.Disabled }
-    Component.onCompleted: controller.color = Qt.binding(
-        () => form.handoff ? systemColors.window : systemColors.base)
+    Binding {
+        target: form.controller
+        property: "color"
+        value: form.handoff ? systemColors.window : systemColors.base
+        restoreMode: Binding.RestoreNone
+    }
     ScreenRoot { anchors.fill: parent }
 
     component ActionButton: Basic.Button {

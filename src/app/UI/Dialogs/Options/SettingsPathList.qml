@@ -191,13 +191,10 @@ Item {
                     boundaryY: session.dragRow < row.index ? row.height : 0
                     color: Theme.accentDefault
                 }
-                TapHandler {
-                    id: tap
+                Ui.RowTapHandler {
+                    view: list
                     enabled: session.editing !== row.index
-                    onTapped: {
-                        list.forceActiveFocus(Qt.MouseFocusReason)
-                        list.select(row.index, tap.point.modifiers)
-                    }
+                    onActivated: modifiers => list.select(row.index, modifiers)
                     onDoubleTapped: session.edit(row.index)
                 }
                 Item {

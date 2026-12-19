@@ -130,12 +130,7 @@ FocusScope {
             Accessible.name: packageId
             Accessible.description: packageVendor + " " + packageVersion
             Accessible.selected: selected
-            Accessible.onPressAction: select()
-
-            function select() {
-                list.forceActiveFocus(Qt.MouseFocusReason)
-                pane.controller.selectPackage(index)
-            }
+            Accessible.onPressAction: tap.activate(Qt.NoModifier, Qt.point(0, 0))
 
             Ui.ControlSurface {
                 anchors.fill: parent
@@ -179,7 +174,11 @@ FocusScope {
             }
 
             HoverHandler { id: hover }
-            TapHandler { onTapped: row.select() }
+            Ui.RowTapHandler {
+                id: tap
+                view: list
+                onActivated: pane.controller.selectPackage(row.index)
+            }
         }
     }
 
