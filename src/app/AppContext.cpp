@@ -66,14 +66,20 @@
 
 // AudioSystemContext — moved verbatim from old main.cpp
 struct AudioSystemContext {
-    AudioSystemContext() {
+    AudioSystem audioSystem;
+    bool initialized = false;
+
+    void initialize() {
+        if (initialized)
+            return;
+        initialized = true;
+        // Opening the output device and polling MIDI inputs is not needed for
+        // the first frame, so GUI sessions run this after frameSwapped.
         AudioSystem::outputSystem()->initialize();
         AudioSystem::midiSystem()->initialize();
         // Managed by Qt Object System. No need for manual memory management.
         new DeviceTester(&audioSystem);
     }
-
-    AudioSystem audioSystem;
 };
 
 struct AppContext::GuiContext {
@@ -485,8 +491,11 @@ AppContext::AppContext(std::unique_ptr<AppOptions> options, AppHostMode hostMode
     m_inferController = ObjectContext::create<InferController>();
 
     // Audio system (replaces old AudioSystemContext)
-    if (!process)
+    if (!process) {
         m_audio = std::make_unique<AudioSystemContext>();
+        if (m_hostMode != AppHostMode::Gui)
+            m_audio->initialize();
+    }
     m_projectAudio = std::make_unique<AudioContext>();
 
     initializeCommonWiring();
@@ -530,6 +539,12 @@ bool AppContext::hasGui() const {
 
 AutoRecoverScheduler *AppContext::autoRecover() const {
     return m_autoRecover.get();
+}
+
+void AppContext::initializeAudioSystem() {
+    // Runs once after the first frame or from the delayed fallback timer.
+    if (m_audio)
+        m_audio->initialize();
 }
 
 bool AppContext::initializeDefaultDocument(QString *error) {

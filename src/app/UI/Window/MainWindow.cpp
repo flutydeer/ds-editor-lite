@@ -1,5 +1,7 @@
 #include "MainWindow.h"
 #include "AppContext.h"
+#include "Bootstrap/AppEnvironment.h"
+#include "Bootstrap/D3D11Prewarm.h"
 #include "DocumentWindowManager.h"
 #include "Automation/CoreRuntime.h"
 #include <lite/GUI/Utils/WindowDialogs.h>
@@ -188,6 +190,26 @@ MainWindow::MainWindow() {
                 Toast::show(undo ? tr("Press Undo again to apply")
                                  : tr("Press Redo again to apply"));
             });
+#ifdef Q_OS_WIN
+    // Reuse the D3D11 device that was created on a worker thread while the UI
+    // was still being assembled. Skip it when the user selected another backend
+    // or forced one through the environment.
+    const auto backendOverrides = AppEnvironment::GraphicsBackendOverrides::current();
+    const bool backendIsD3D11 =
+        !qEnvironmentVariableIsSet("QSG_RHI_BACKEND") &&
+        qEnvironmentVariable("QT_QUICK_BACKEND").isEmpty() &&
+        qEnvironmentVariable("QMLSCENE_DEVICE").isEmpty() &&
+        (backendOverrides.commandLine
+             ? *backendOverrides.commandLine == AppOptionsGlobal::GraphicsBackend::Direct3D11
+             : appOptions->appearance()->graphicsBackend ==
+                       AppOptionsGlobal::GraphicsBackend::Automatic ||
+                   appOptions->appearance()->graphicsBackend ==
+                       AppOptionsGlobal::GraphicsBackend::Direct3D11);
+    if (backendIsD3D11) {
+        if (const auto device = D3D11Prewarm::takeDevice(); !device.isNull())
+            setGraphicsDevice(device);
+    }
+#endif
 }
 
 MainWindow::~MainWindow() {
