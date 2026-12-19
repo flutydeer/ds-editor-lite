@@ -767,10 +767,8 @@ void ApplicationGuiTests::trackHitTestingFollowsEditsBeforeTheNextFrame() {
     const auto *track = context->m_appModel->tracks().first();
     const auto id = (*track->clips().begin())->id();
 
-    TestSupport::TrackCanvasWindow window;
-    window.resize(960, 240);
-    window.create();
-    auto &canvas = window.canvas();
+    TrackCanvasItem canvas;
+    canvas.setSize({960, 240});
     canvas.setSceneLength(9600);
     QVERIFY(canvas.setViewScale(1, 1));
     TestSupport::setTrackStart(&canvas, 0);
@@ -780,6 +778,7 @@ void ApplicationGuiTests::trackHitTestingFollowsEditsBeforeTheNextFrame() {
     };
     const auto before = point(720);
     const auto after = point(2160);
+    QVERIFY(canvas.boundingRect().contains(before) && canvas.boundingRect().contains(after));
     QCOMPARE(canvas.clipIdAt(before), id);
     QCOMPARE(canvas.clipIdAt(after), -1);
 

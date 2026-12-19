@@ -9,6 +9,8 @@
 
 void ApplicationGuiTests::minimizingPreservesPartiallyVisibleWindowPlacement() {
     QWindow window;
+    // Compare client geometry without platform-specific frame offsets.
+    window.setFlag(Qt::FramelessWindowHint);
     WindowPlacement placement(window);
     placement.restoreOrPlace({}, {400, 240});
     window.showNormal();
