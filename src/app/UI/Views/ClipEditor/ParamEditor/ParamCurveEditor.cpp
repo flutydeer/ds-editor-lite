@@ -77,10 +77,7 @@ void ParamCurveEditor::refreshTheme(const ThemeManager &theme) {
                                               ThemeManager::ThemeColorType::Light);
         layer->setBackgroundLayerColor(theme.semanticColor(ThemeToken::EditorCanvasAlternate));
     }
-    setAnchorColor(theme.semanticColor(ThemeToken::CurveAnchor));
-    setAnchorSelectedColor(theme.semanticColor(ThemeToken::CurveAnchorSelected));
-    setAnchorCurveColor(theme.semanticColor(ThemeToken::CurveAnchor));
-    setAnchorPreviewColor(theme.semanticColor(ThemeToken::CurveAnchorSelected));
+    applyAnchorTheme(theme);
 }
 
 void ParamCurveEditor::setTrackColorIndex(int index) {

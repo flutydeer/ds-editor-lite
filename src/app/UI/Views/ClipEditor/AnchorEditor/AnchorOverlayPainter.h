@@ -2,10 +2,9 @@
 #define ANCHOROVERLAYPAINTER_H
 
 #include "AnchorEditController.h"
+#include "AnchorStyle.h"
 #include "UI/Views/ClipEditor/PianoRoll/PitchDisplayStrategy.h"
 #include <QRectF>
-
-#include <QColor>
 
 #include <functional>
 
@@ -25,23 +24,15 @@ public:
     void drawAnchors(QPainter *painter, double dpr) const;
     void setOverlayState(const AnchorEditor::AnchorOverlayState *state);
     void setDisplayMode(PitchDisplayMode mode);
-    void setValueMappers(ValueMapper valueToSceneY, ValueMapper sceneYToValue);
-    [[nodiscard]] double valueToSceneY(double value) const;
-    [[nodiscard]] double sceneYToValue(double y) const;
-
-    [[nodiscard]] QColor anchorColor() const;
-    void setAnchorColor(const QColor &color);
-    [[nodiscard]] QColor anchorSelectedColor() const;
-    void setAnchorSelectedColor(const QColor &color);
-    [[nodiscard]] QColor anchorCurveColor() const;
-    void setAnchorCurveColor(const QColor &color);
-    [[nodiscard]] QColor anchorPreviewColor() const;
-    void setAnchorPreviewColor(const QColor &color);
 
 protected:
+    void applyAnchorTheme(const ThemeManager &theme);
     virtual void invalidateAnchors() = 0;
 
 private:
+    [[nodiscard]] double valueToSceneY(double value) const;
+    [[nodiscard]] double sceneYToValue(double y) const;
+
     double localX(double tick) const {
         return tick * m_pixelsPerTick - m_viewport.left();
     }
@@ -71,11 +62,7 @@ private:
     ValueMapper m_valueToSceneY;
     ValueMapper m_sceneYToValue;
 
-    // Base colors; state-dependent alphas (active/preview tiers) are applied in draw methods
-    QColor m_anchorColor = {220, 220, 220};
-    QColor m_anchorSelectedColor = {155, 186, 255};
-    QColor m_anchorCurveColor = {220, 220, 220};
-    QColor m_anchorPreviewColor = {155, 186, 255};
+    AnchorStyle m_style;
 };
 
 #endif // ANCHOROVERLAYPAINTER_H

@@ -5300,17 +5300,17 @@ type: %L1</source>
 <context>
     <name>ParamEditorItem</name>
     <message>
-        <location filename="../../UI/Views/ClipEditor/ParamEditor/ParamCurveEditor.cpp" line="469"/>
+        <location filename="../../UI/Views/ClipEditor/ParamEditor/ParamCurveEditor.cpp" line="466"/>
         <source>Linear</source>
         <translation>线性</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/ClipEditor/ParamEditor/ParamCurveEditor.cpp" line="476"/>
+        <location filename="../../UI/Views/ClipEditor/ParamEditor/ParamCurveEditor.cpp" line="473"/>
         <source>Hermite</source>
         <translation>Hermite</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/ClipEditor/ParamEditor/ParamCurveEditor.cpp" line="489"/>
+        <location filename="../../UI/Views/ClipEditor/ParamEditor/ParamCurveEditor.cpp" line="486"/>
         <source>&amp;Delete</source>
         <translation>删除(&amp;D)</translation>
     </message>

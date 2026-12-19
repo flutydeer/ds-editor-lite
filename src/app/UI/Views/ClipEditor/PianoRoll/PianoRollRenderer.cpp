@@ -124,10 +124,7 @@ void PianoRollRenderer::applyTheme() {
     theme->applyColor(lastPlayPosIndicatorColor, ThemeToken::EditorLastPlayhead);
     theme->applyColor(rubberBandBorderColor, ThemeToken::EditorSelectionBorder);
     theme->applyColor(rubberBandFillColor, ThemeToken::EditorSelectionFill);
-    theme->applyColor(anchorColor, ThemeToken::CurveAnchor);
-    theme->applyColor(anchorSelectedColor, ThemeToken::CurveAnchorSelected);
-    theme->applyColor(anchorCurveColor, ThemeToken::CurveAnchor);
-    theme->applyColor(anchorPreviewColor, ThemeToken::CurveAnchorSelected);
+    anchorStyle.applyTheme(*theme);
     ghostLayer.markDirty();
     m_scene.scheduleSnapshot();
 }
@@ -627,14 +624,15 @@ void PianoRollRenderer::appendAnchorStroke(const QList<AnchorNode *> &nodes,
 
     if (points.size() < 2)
         return;
-    appendCurveMask(points, color,
-                    QPen(Qt::white, kPitchLineWidth, dashed ? Qt::DashLine : Qt::SolidLine));
+    appendCurveMask(
+        points, color,
+        QPen(Qt::white, AnchorStyle::strokeWidth, dashed ? Qt::DashLine : Qt::SolidLine));
 }
 
 void PianoRollRenderer::appendAnchorNode(const AnchorNode *node, const QColor &color,
                                          const bool emphasized) {
     const auto center = anchorNodeScenePosition(node) * dpr - rasterCamera;
-    const auto extent = qCeil((emphasized ? 6.75 : 2.0) * dpr + 1);
+    const auto extent = qCeil(AnchorStyle::nodeExtent(emphasized) * dpr + 1);
     if (center.x() < -extent || center.y() < -extent ||
         center.x() > m_scene.canvas->width() * dpr + extent ||
         center.y() > m_scene.canvas->height() * dpr + extent)
@@ -657,14 +655,7 @@ void PianoRollRenderer::appendAnchorNode(const AnchorNode *node, const QColor &c
             for (int x = 0; x < phases; ++x) {
                 const QPointF origin(x * side + extent + qreal(x) / phases,
                                      y * side + extent + qreal(y) / phases);
-                painter.setPen(Qt::NoPen);
-                painter.setBrush(Qt::white);
-                painter.drawEllipse(origin / dpr, 2, 2);
-                if (emphasized) {
-                    painter.setPen(QPen(Qt::white, 1.5));
-                    painter.setBrush(Qt::NoBrush);
-                    painter.drawEllipse(origin / dpr, 6, 6);
-                }
+                AnchorStyle::paintNode(painter, origin / dpr, Qt::white, emphasized);
             }
         }
     }
@@ -690,7 +681,7 @@ void PianoRollRenderer::appendAnchorCurve(AnchorCurve *curve, const double local
     for (auto *node : nodes) {
         const auto selected = active && state.selectedNodes.contains(node);
         const auto hovered = active && node == state.hoveredNode;
-        appendAnchorNode(node, selected ? anchorSelectedColor : nodeColor, selected || hovered);
+        appendAnchorNode(node, selected ? anchorStyle.selected : nodeColor, selected || hovered);
     }
 }
 
@@ -700,8 +691,7 @@ void PianoRollRenderer::appendAnchorPreview(const double localStart, const doubl
         return;
 
     if (state.showMergePreview && state.currentCurve && state.mergeCandidateCurve) {
-        auto previewColor = anchorPreviewColor;
-        previewColor.setAlpha(PitchDisplayStrategy::anchorInteractionPreviewAlpha());
+        const auto &previewColor = anchorStyle.interactionPreview;
         auto nodes = state.currentCurve->nodes().toList();
         nodes.append(state.mergeCandidateCurve->nodes().toList());
         std::sort(nodes.begin(), nodes.end(), [](const AnchorNode *left, const AnchorNode *right) {
@@ -713,8 +703,7 @@ void PianoRollRenderer::appendAnchorPreview(const double localStart, const doubl
     if (!state.showPreview || !state.previewCurve)
         return;
 
-    auto previewColor = anchorPreviewColor;
-    previewColor.setAlpha(PitchDisplayStrategy::anchorPreviewAlpha());
+    const auto &previewColor = anchorStyle.preview;
     auto nodes = state.previewCurve->nodes().toList();
     AnchorNode virtualNode(state.previewTick,
                            m_pitch.anchorValueAtSceneY(state.previewScenePos.y()));
@@ -744,8 +733,7 @@ void PianoRollRenderer::appendAnchorDragPreview(const double localStart, const d
         if (info.targetCurve)
             targets.insert(info.targetCurve);
     }
-    auto previewColor = anchorPreviewColor;
-    previewColor.setAlpha(PitchDisplayStrategy::anchorInteractionPreviewAlpha());
+    const auto &previewColor = anchorStyle.interactionPreview;
     for (auto *target : targets) {
         auto nodes = target->nodes().toList();
         QList<AnchorNode *> dragged;
@@ -769,28 +757,20 @@ void PianoRollRenderer::appendAnchorSelectionRect(const AnchorEditor::AnchorOver
     if (!state.selecting)
         return;
     const auto sceneRect = state.selectionSceneRect.normalized();
-    auto fill = anchorPreviewColor;
-    fill.setAlpha(PitchDisplayStrategy::anchorSelectionFillAlpha());
-    auto border = anchorPreviewColor;
-    border.setAlpha(PitchDisplayStrategy::anchorSelectionBorderAlpha());
-    appendSelectionBox(sceneRect, fill, border);
+    appendSelectionBox(sceneRect, anchorStyle.selectionFill, anchorStyle.selectionBorder);
 }
 
 void PianoRollRenderer::appendAnchors(const double localStart, const double localEnd) {
     const auto mode = PitchDisplayStrategy::displayModeForEditMode(m_scene.editMode);
     const auto active = mode == PitchDisplayMode::Anchor;
-    auto nodeColor = anchorColor;
-    auto curveColor = anchorCurveColor;
-    const auto opacity = PitchDisplayStrategy::anchorOpacity(mode);
-    nodeColor.setAlpha(std::min(nodeColor.alpha(), opacity.nodeMaximumAlpha));
-    curveColor.setAlpha(std::min(curveColor.alpha(), opacity.curveMaximumAlpha));
+    const auto colors = anchorStyle.colors(mode);
     const auto &state = anchorOverlayState();
     if (active) {
         appendAnchorPreview(localStart, localEnd, state);
         appendAnchorDragPreview(localStart, localEnd, state);
     }
     for (auto *curve : state.visibleCurves)
-        appendAnchorCurve(curve, localStart, localEnd, curveColor, nodeColor, active, state);
+        appendAnchorCurve(curve, localStart, localEnd, colors.curve, colors.node, active, state);
     if (active)
         appendAnchorSelectionRect(state);
 }

@@ -5,6 +5,7 @@
 #include "PitchDisplayStrategy.h"
 #include "UI/Views/Common/TimelineLineEmitter.h"
 #include "UI/Views/ClipEditor/AnchorEditor/AnchorEditSession.h"
+#include "UI/Views/ClipEditor/AnchorEditor/AnchorStyle.h"
 #include "UI/Views/Common/EditorGlyphAtlas.h"
 #include "UI/Views/Common/EditorStrokeRasterizer.h"
 #include "UI/Views/Common/EditorCanvasFrame.h"
@@ -117,10 +118,7 @@ private:
     QColor clipRangeOverlayColor{0, 0, 0, 90};
     QColor paramOriginalCurveColor{120, 170, 210, 180};
     QColor paramEditedCurveColor{90, 205, 180, 210};
-    QColor anchorColor{220, 220, 220};
-    QColor anchorSelectedColor{255, 205, 80};
-    QColor anchorCurveColor{220, 220, 220};
-    QColor anchorPreviewColor{120, 180, 255};
+    AnchorStyle anchorStyle;
     QColor barLineColor{86, 90, 98};
     QColor beatLineColor{62, 66, 73};
     QColor commonLineColor{47, 50, 56};
