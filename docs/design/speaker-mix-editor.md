@@ -103,20 +103,16 @@ struct SpeakerMixKeyframe {
 
 - 第一个关键帧之前：由初始关键帧覆盖（位于 clip 开头，不可移动）。
 - 最后一个关键帧之后：保持最后一帧值，填充到视口右边缘。
-- Hover：分割点放大圆点 + 外圈（参考 `AnchorOverlayView` hover ring）；选中分割点高亮 `(155, 186, 255)`。
-- 区间选择框：蓝色半透明圆角矩形 `(155, 186, 255, 64)` 填充 + `(155, 186, 255, 200)` 描边。
+- 悬停时放大分割点并绘制外圈，选中点使用 `speakerMix.plot.selectedDot`。
+- 区间选择框使用 `speakerMix.plot.selectionFill` 和 `speakerMix.plot.selectionBorder`。
 
 ### 关键帧导航
 
-工具栏"上一个/下一个关键帧"：`TimeGraphicsView::centerAt(tick)` 居中 + 播放头移动。
+`ParamEditorView` 按当前剪辑内位置查询上一个或下一个关键帧，换算成工程 tick 后调用 `setViewportCenterAtTick()` 并移动播放头。
 
 ## 工具栏
 
-两个工具栏按前景参数类型互斥显示：前景为普通参数 → `ParamEditorToolBarView`；前景为 speaker mix → `SpeakerMixToolBarView`。
-
-`SpeakerMixToolBarView` 包含：Active 状态（Bypass、停止使用动态混合、关键帧导航、Speaker 列表）/ Bypassed 状态（恢复、停止使用动态混合、关键帧导航、Speaker 列表）/ 未启用状态（仅 Speaker 列表，启用入口在参数页空状态）。
-
-Bypass 只切 `mode = FixedMix` 保留 keyframes；Resume 切回 `mode = DynamicMix`；Stop Dynamic 清空 keyframes 回 FixedMix。
+`ParamEditorToolBarView` 和 `ParameterToolbar.qml` 根据前景参数及混合状态显示可用操作。旁路切换到 `FixedMix` 并保留关键帧，恢复时切回 `DynamicMix`。停止动态混合会清空关键帧并切回 `FixedMix`。
 
 ---
 
@@ -124,13 +120,11 @@ Bypass 只切 `mode = FixedMix` 保留 keyframes；Resume 切回 `mode = Dynamic
 
 ### 布局
 
-1. **Preset bar** — 预设 ComboBox + 新建 / 保存 / 另存为 / 删除 / 重置
-2. **Tag 选择区** — `FlowLayout + TagButton`，每个 speaker 一个 tag；checked = 参与混合
-3. **SpeakerMixList** — 仅显示已勾选的 speaker（`QListWidget`，拖拽排序、ComboBox、位置标签；内部仍使用 speaker id）
-4. **SpeakerMixBar** — 自绘比例条，拖拽分割点调比例、彩色 segment、标签
-5. **OK / Cancel** — OK 写出 FixedMix 数据，Cancel 不修改模型
+`SpeakerMixForm.qml` 呈现预设选择、来源标签、来源列表和比例条。预设由 `SpeakerMixDialog` 管理。保存、初始化和删除时，提示窗口归属于当前混合对话框。
 
-样式注意：对话框用 `Dialog::globalParent()` 作为 parent 打开（避免沿用工具栏父级丢失全局对话框样式）；顶部 tag 与 OK/Cancel 依赖全局 dialog / controls QSS。
+- 标签按说话人 ID 选择来源。`SpeakerMixList` 是列表模型，维护顺序和权重，`SpeakerMixRow.qml` 显示每一行。
+- `ReorderGrip` 和 `RowReorder` 处理抓取、预览、插入位置与滚动。提交时来源与对应权重一起移动，取消时保留原顺序。
+- `SpeakerMixBar` 允许拖动分割点修改比例。确认时输出固定混合数据，取消时保留原工程设置。
 
 ### 数据流
 

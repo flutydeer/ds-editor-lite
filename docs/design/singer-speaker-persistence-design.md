@@ -104,58 +104,13 @@ Track 在 opendspx 中没有官方 singer 字段，所有信息保存在 `<track
 | 旧 DS Lite 文件（无 sources、无 workspace） | `true` | 继承轨道，与旧行为一致 |
 | 第三方 opendspx（有 sources，无 workspace） | `false` | 使用 sources 中的独立歌手 |
 
-## UI Design
+## 界面中的歌手选择
 
-### TwoLevelComboBox
+`SingerMenuActions` 组织歌手、声线及混合预设菜单。`TrackSidebar.qml` 和 `ClipEditorToolbar.qml` 分别展示轨道和剪辑的选择。多声线歌手可以展开子菜单，单声线歌手可以直接选择。
 
-通用的两级下拉控件，用于同时展示和选择歌手+声线。菜单结构：
-
-```
-[Follow Track]          ← 仅在剪辑编辑器上显示，选中后按钮显示实际有效歌手名
-─────────────
-(No singer)             ← 清空选择
-─────────────
-Singer A /
-  Speaker A1
-  Speaker A2
-Singer B                ← 单声线歌手，不分子菜单
-```
-
-`ComboBoxItemData` 结构：
-
-```cpp
-struct ComboBoxItemData {
-    QString text;              // 菜单项显示文字
-    SingerInfo singer;         // 完整歌手信息
-    SpeakerInfo speaker;       // 完整声线信息
-    QAction *action = nullptr;
-    bool isInheritItem = false; // 是否为 "Follow Track" 条目
-};
-```
-
-**"Follow Track" 条目**：`isInheritItem = true`，`text = "Follow Track"`。被选中后，singer/speaker 字段通过 `setCurrentData(singer, speaker, preferInherit=true)` 动态更新为轨道的实际歌手/声线，使按钮显示 `Follow Track (Singer / Speaker)`。`currentText()` 会保留 Follow Track 状态提示，同时展示当前有效 singer/speaker；工具栏 tooltip 同步为同一文本，避免按钮宽度不足时看不到完整信息。
-
-**包刷新时保留选中**：`setItems()` 重新构建菜单前保存当前状态（是否选中"Follow Track"、之前的 singer/speaker），构建后用对应逻辑恢复。
-
-### TrackControlView
-
-轨道的 `cbSinger`（`TwoLevelComboBox`）不需要 `setShowInheritItem(true)`——轨道无父级，没有继承概念。
-
-选中 singer/speaker 后直接调用 `Track::setSingerAndSpeakerInfo()`，Track 发出 `singerOrSpeakerChanged` 信号，所有继承该轨道的剪辑自动更新 `m_trackSingerInfo` / `m_trackSpeakerInfo`。
-
-### ClipEditorToolBarView
-
-剪辑编辑器的 `cbSinger` 启用 `setShowInheritItem(true)`。
-
-**选中逻辑**（`onSingerEdited()`）：
-
-- **"Follow Track"** → `m_singingClip->useTrackSingerAndSpeaker()`：同时设两个 flag = true，getter 返回轨道缓存 pair
-- **具体歌手/声线** → `m_singingClip->setOwnSingerAndSpeaker(singer, speaker)`：原子设置本地 pair，同时设两个 flag = false
-
-**状态恢复**（`onClipSingerChanged()` / `setPianoRollToolsEnabled()`）：
-
-- `useTrackSingerInfo == true` → `setCurrentData(singer, speaker, preferInherit=true)`：选中 "Follow Track" 条目并更新其显示数据
-- `useTrackSingerInfo == false` → `setCurrentData(singer, speaker, preferInherit=false)`：按 singer+speaker 匹配合并项
+- 轨道没有上级，菜单提供选择歌手和清空选择的操作。轨道声线变化后，跟随该轨道的剪辑同步更新。
+- 剪辑的菜单额外提供「跟随轨道」。选中后，按钮与提示文字同时展示跟随状态和当前生效的歌手、声线。选择具体的歌手或预设时，剪辑改用独立的声音设置。
+- 刷新歌手包时，`setItems()` 重建菜单，按原有跟随状态或声音标识恢复选择。位置和翻译后的显示文本不作为身份依据。
 
 ## Pair-level Singer/Speaker API
 
@@ -205,10 +160,10 @@ void SingingClip::setOwnSingerAndSpeaker(const SingerInfo &singer, const Speaker
 
 | 文件 | 职责 |
 |------|------|
-| `src/app/Model/AppModel/SingingClip.h/.cpp` | 歌手/声线模型，继承逻辑，原子 setter |
-| `src/app/Model/AppModel/Track.h/.cpp` | 轨道歌手/声线，信号推送 |
-| `src/app/UI/Controls/TwoLevelComboBox.h/.cpp` | 歌手/声线下拉控件，"Follow Track" 条目 |
+| `src/libs/ProjectModel/AppModel/SingingClip.h` | 剪辑的歌手、声线和继承逻辑 |
+| `src/libs/ProjectModel/AppModel/Track.h` | 轨道的声音设置和变更通知 |
+| `src/app/UI/Controls/SingerMenuActions.cpp` | 歌手、声线、预设与跟随轨道选项 |
 | `src/app/UI/Views/ClipEditor/ToolBar/ClipEditorToolBarView.cpp` | 剪辑编辑器工具栏，歌手选择交互 |
 | `src/app/UI/Views/TrackEditor/TrackControlView.cpp` | 轨道控制面板，歌手选择交互 |
-| `src/app/Modules/ProjectConverters/DspxProjectConverter.cpp` | dspx 文件保存/加载中的 singer/speaker 序列化 |
+| `src/libs/ProjectConverters/DspxProjectConverter.cpp` | DSPX 中的歌手和声线序列化 |
 | `src/app/Modules/Inference/InferController.cpp` | 歌手变更时重建推理任务 |

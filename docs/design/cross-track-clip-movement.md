@@ -1,100 +1,23 @@
-# Cross-Track Clip Movement — 设计文档
+# 跨轨移动剪辑
 
-> 状态：✅ 实施完成（含后续修复：`ed9dcbd4` 钢琴卷帘位置、`a4126c5e` 推理管线保留）
-> 本文是最终设计说明；修改文件清单等过程记录已移除。
+跨轨移动保留剪辑对象和 ID，编辑器可以继续编辑原来的剪辑。一次多选移动由同一个手势规划，所有选中剪辑一起提交和撤销。选择与拖动规则见[剪辑多选](clip-multi-selection-design.md)。
 
-## Overview
+## 拖动与预览
 
-在轨道编辑器中支持将 clip 垂直拖动跨越轨道。此前 clip 只能在同一轨道内水平移动，跨轨移动实际是"删除 + 新建"，会丢失视图状态并错误拆除推理状态。
+`TrackClipGesture` 使用 `ClipSelectionDrag` 计算目标轨道和时间范围。`TrackClipLayer` 依据当前模型和临时位置绘制剪辑并提供命中结果。剪辑跨越轨道时使用目标轨道颜色，尚未创建的追加行沿用源轨道颜色。
 
-## Architecture
+拖动活动剪辑时，`EditorViewController::previewActiveClipTrackColor()` 更新编辑面板的预览颜色。取消或提交失败时恢复原色。移动和复制的临时位置都只属于当前手势。
 
-```
-TracksGraphicsView (drag interaction)
-    ↓
-TrackController (dispatch: same-track vs cross-track)
-    ↓
-MoveClipToTrackAction (model: remove from old track, insert to new)
-    ↓
-Track::clipChanged signal (notifies view + audio/inference subsystems)
-    ↓
-TrackEditorView (view: preserve/reuse clip graphics item)
-```
+## 提交与撤销
 
-## Key Design Decisions
+`TrackController::onMoveClips()` 将目标位置交给编辑命令。跨轨变更由 `MoveClipToTrackAction` 处理，撤销时交换源轨道和目标轨道。
 
-### MoveClipToTrackAction — 专用跨轨 action
+1. 从源轨道移除剪辑，更新剪辑属性，将同一个对象插入目标轨道。
+2. 对演唱剪辑应用目标轨道的歌手和说话人上下文。记录需要重置的发音和音素偏移，以便撤销时恢复。
+3. 通知剪辑属性和受影响的音符变化，再通知源轨道 `Removed` 和目标轨道 `Inserted`。
 
-`EditClipCommonPropertiesAction` 只编辑 clip 属性（start、length 等）且假定 clip 留在原轨道，跨轨移动需要独立 action。
+目标轨道必须在移除通知发出之前就能按 ID 找到剪辑。这样观察者才能区分跨轨移动和真正删除，保留活动剪辑、更新正在编辑的时间范围，并在正确的轨道上重新建立信号连接。
 
-执行顺序（execute / undo 相同）：
+## 推理状态
 
-1. `oldTrack->removeClip(clip)`
-2. 设置新 clip 属性（start、clipStart、length、clipLen）
-3. `newTrack->insertClip(clip)`
-4. `oldTrack->notifyClipChanged(Removed)` — 触发视图缓存 + 子系统 teardown
-5. `newTrack->notifyClipChanged(Inserted)` — 触发视图复用 + 子系统 setup
-
-步骤 3 在步骤 4 之前：`appModel->findClipById()` 在 `handleClipRemoved` 中能找到新轨道上的 clip，从而区分"移动"与"删除"。
-
-### 视图保留 — 不销毁重建 clip 图形
-
-`notifyClipChanged(Removed)` 触发时，`TrackEditorView::onClipRemoved` 把 `AbstractClipView` 缓存到 `m_pendingRemoveClipViews` 而不是销毁；后续 insert 复用它。`QTimer::singleShot(0, ...)` 处理清理：若缓存视图未被随后的 insert 复用（真正的删除），则销毁。
-
-复用 SingingClip 视图时必须**重新连接**类型相关信号（`singerChanged`、`speakerChanged` 等）。
-
-### Active clip 保留
-
-`ProjectStatusController::handleClipRemoved` 原来无条件清空 `activeClipId`；跨轨移动时保持 active clip（编辑上下文不因换轨丢失）。
-
-### 轨道颜色更新
-
-- 拖动期间：`TracksGraphicsView::mouseMoveEvent` 在跨越轨道时更新 clip view 的 `colorIndex`。
-- 提交后：`TrackController` 调 `ClipController::notifyActiveClipTrackChanged()`，从模型取最终颜色。
-- 丢弃时：`notifyLiveTrackColorChanged(m_mouseDownColorIndex)` 恢复原色。
-
-`liveTrackColorChanged` handler 只更新颜色并重绘，不触碰信号连接。
-
-### 信号泄漏修复
-
-`Track::removeClip()` 现在断开被移除 clip 的 `singerOrSpeakerChanged` 连接，防止陈旧信号穿透到已卸载的视图。
-
-## Signal Design: 三信号方案
-
-| Signal | PianoRoll / ParamEditor | TrackEditorView | InferController |
-|--------|------------------------|-----------------|-----------------|
-| `clip→notifyPropertyChanged()` | 更新 offset、scene length、notes | `updateClipOnView`（位置同步） | — |
-| `oldTrack→notifyClipChanged(Removed)` | — | 缓存 clip view、断信号 | **移动：**保留 pipeline 只断信号 |
-| `newTrack→notifyClipChanged(Inserted)` | — | 复用缓存视图、重连信号 | **移动：**跳过重启；**新 clip：**启动推理 |
-
-信号顺序：`notifyPropertyChanged()` 先于 track 信号触发（PianoRoll/ParamEditor 的 property 连接在视图销毁前完成更新）。
-
-### 推理管线保留（跨轨移动）
-
-`InferControllerPrivate::handleSingingClipRemoved` 曾无条件取消该 clip 的所有推理任务。现在区分"移动"与"删除"：
-
-```cpp
-handleSingingClipRemoved:
-  if findClipById(clip->id()) → 移动: 只断信号连接，不动任务/管线
-  else                         → 删除: 完整拆除推理状态
-
-handleSingingClipInserted:
-  if !pieces().isEmpty()       → 移动: 只重连信号，不启动推理
-  else                         → 新clip: 启动获取发音→音素→reSegment→管线
-```
-
-已知边界：移动后若目标轨道 singer/speaker 上下文与源不同，仅保留 singer/speaker 上下文匹配的 pipeline；不匹配的 pipeline 正常拆除（当前实现已覆盖）。
-
-## 关键文件
-
-- `src/app/Controller/Actions/AppModel/Clip/MoveClipToTrackAction.h/.cpp`
-- `src/app/Controller/TrackController.cpp`（跨轨分发 + notify）
-- `src/app/Controller/ClipController.h/.cpp`（`notifyActiveClipTrackChanged` / `notifyLiveTrackColorChanged`）
-- `src/app/Controller/ProjectStatusController.cpp`（active clip 保留）
-- `src/app/UI/Views/TrackEditor/TracksGraphicsView.cpp`（垂直拖拽 + 颜色同步）
-- `src/app/UI/Views/TrackEditor/TrackEditorView.cpp`（视图缓存/复用 + 信号重连）
-- `src/app/Modules/Inference/InferController.cpp`（移动 vs 删除区分）
-
-## 多选移动
-
-多选整体移动复用同一条 `MoveClipToTrackAction`：`TrackController::onMoveClips` 把整块的目标几何交给 `ProjectAutomationFacade::moveClips`，后者对每个跨轨的剪辑仍走 `MoveClipToTrackAction`，所以「移动 vs 删除」的推理管线判定不变。手势本身由 `ClipSelectionDrag` 规划，详见 [clip-multi-selection-design.md](clip-multi-selection-design.md)。
+移除通知到达时，若工程中仍能找到该剪辑，推理控制器保留仍适用的推理状态。目标轨道接管剪辑时，根据歌手和说话人上下文决定哪些结果仍能复用。真正删除剪辑时需要清理相应的任务和管线。

@@ -1,32 +1,14 @@
-# 主题语义 Token Map（初稿）
+# 主题语义色映射
 
-> 版本：v1 基线，已完成第一轮协同审查和 Phase 3 迁移。当前共 **192 个 semantic token**。
->
-> 本稿确定职责和状态接口。`lite-dark/colors.json` 中的值主要来自现有视觉基线，新增状态使用
-> 临近颜色占位，均不代表最终配色已经定稿。
+下表说明各组颜色的使用场景。完整的公开名称以 `src/app/Resources/theme/` 下两份内置主题的 `colors.json` 为准。修改语义色时需同步维护 `lite-dark` 和 `lite-light`。CMake 配置时会比较两者的 `tokens` 键集，报告缺少或多出的键。各主题的内部调色板可以不同。
 
-Phase 3 已将时间线、轨道编辑器、钢琴卷帘/参数编辑器、混音台和对话框中的普通 QSS 颜色及
-`qproperty-*` 颜色属性接入本表。FillLyric 的复合字符串
-属性保留独立 QssParser 格式；Phase 4 起其 `qproperty-*` 复合值可直接使用 `${token}`
-占位符（由 `ThemeColorResolver` 展开为十六进制字面量后经 `QssParser` 解析），旧
-`r,g,b,a[,width]` 写法继续兼容。FillLyric 目前使用的 token 见
-`theme-qproperty-checklist.md` 的 lyricwrapview.qss 一节。
+`cmake/ThemeTokens.cmake` 从键名生成 C++ 枚举和 QML 属性。例如，`editor.splitLine` 在 C++ 中对应 `ThemeToken::EditorSplitLine`，在 QML 中对应 `Theme.editorSplitLine`。画布在应用主题时更新绘制状态，使已有快照和缓存随之刷新。
 
-## 第一轮审查结果
-
-- `surface.popup` 仅用于菜单、下拉列表等可交互浮层，Toast 和 ToolTip 改用组件 token；
-- 删除职责不明确的 `surface.canvas`；音乐编辑画布统一使用 `editor.canvas`；
-- 文本收缩为 `primary / secondary / emphasis / onAccent / link` 五类；
-- `control` 只收录当前确实存在独立表现的 fill、border、foreground 状态；
-- Timeline 的 running 状态拆成正弦脉动所需的 low/high 两个端点；
-- 原 `mixer.mute/solo` 改成轨道、片段和混音台可共享的按钮变体。
-
-第一版不追求预先覆盖所有状态。迁移中发现新的独立语义时允许增量增加 token，但不能用已有
-token 表达不相干的职责。
+歌词词格使用[单独的复合样式](theme-qproperty-checklist.md)。外部主题的目录、加载和重载方式见[主题开发工作流](theme-development.md)。
 
 ## 命名与分层
 
-`colors.json` 只有两个顶层对象：
+`colors.json` 包含内部调色板和公开语义色两部分。
 
 ```json
 {
@@ -41,10 +23,10 @@ token 表达不相干的职责。
 }
 ```
 
-- `palette` 是主题内部的 primitive，名称可以表达色阶，只允许颜色字面量；
-- `tokens` 是稳定接口，允许颜色字面量或精确别名 `{name}`；
-- QSS 使用 `${surface.sunken}`，禁止 `${neutral.800}`；
-- v1 不支持颜色计算表达式。浅色与深色主题分别显式给出 token 值。
+- `palette` 为主题内部色阶，只允许颜色字面量。
+- `tokens` 为稳定接口，允许颜色字面量或精确别名 `{name}`。
+- 样式表通过 `${surface.sunken}` 引用语义色。调色板中的 `neutral.800` 供主题内部使用。
+- 深浅主题分别显式给出令牌值，不支持颜色计算表达式。
 
 ## 通用 UI Token
 
@@ -205,7 +187,7 @@ Mute/Solo 可覆盖 checked 色相；未覆盖的状态继续使用通用矩阵�
 | `editor.loopDisabled` | 禁用的循环标记 |
 | `editor.selection.border` | 编辑器框选边框 |
 | `editor.selection.fill` | 编辑器框选填充 |
-| `editor.splitLine` | 切分/破坏性编辑预览线 |
+| `editor.splitLine` | 轨道和钢琴卷帘的分割预览线及端点 |
 | `editor.trackHover` | 轨道列表行悬停填充 |
 | `editor.transform.boundary` | 参数/音高变换工具边界线（默认态） |
 | `editor.transform.boundaryHover` | 变换边界线悬停态 |
@@ -235,7 +217,8 @@ Mute/Solo 可覆盖 checked 色相；未覆盖的状态继续使用通用矩阵�
 |---|---|
 | `curve.guide` | 参数刻度、毕业线、关键帧辅助线 |
 | `curve.original` | 原始/参考曲线 |
-| `curve.edited` | 编辑后曲线 |
+| `curve.edited` | 参数曲线的编辑结果 |
+| `pitch.curveEdited` | 钢琴卷帘中编辑后的音高曲线 |
 | `curve.anchor` | 普通锚点和锚点曲线 |
 | `curve.anchorSelected` | 选中锚点和预览锚点 |
 | `meter.dimmed` | 电平表未点亮段 |
@@ -317,30 +300,11 @@ Mute/Solo 可覆盖 checked 色相；未覆盖的状态继续使用通用矩阵�
 这套变体供轨道、片段和混音台共享，不绑定到 `mixer` 命名空间。禁用状态先回退到通用
 `checkedDisabled`，只有发现 Mute/Solo 需要特殊禁用表现时才增加组件 token。
 
-Mute/Solo 当前采用无描边组件契约。`control.border.*` 表示可使用的颜色职责，不要求所有控件
-都声明 border；需要无描边的控件应直接使用 `border: none`，不使用透明描边模拟。
+Mute/Solo 按钮不绘制外框。`control.border.*` 只为需要描边的控件提供颜色。
 
-## 暂不进入 Token Map
+## 其他样式来源
 
-- `app-color-palette.json` 的 12 个轨道、音符、说话人业务色；
-- 尺寸、圆角、间距、字体等非颜色属性；
-- 根据业务色动态计算的“色块上前景”。当前白色选择边框先按过渡项迁移，后续单独设计
-  对比度策略；
-- 自动生成 hover/pressed 的公式。v1 使用显式值，等深浅主题稳定后再评估 recipe 层；
-- Timeline 脉动过程中的中间色；主题只提供 low/high 端点。
-- **代码内硬编码色**：`PackageItemDelegate`（已改由 paint 时查询
-  `text.primary`/`text.secondary`/`selection.text`，回退到 option palette）、
-  `LogWindowModel::data()` 的级别色（查询 `status.success/info/warning/error`）、
-  SpeakerMix 下拉禁用项前景（改回主题 disabled palette）、QRhi 控件、12 色业务调色板
-  的动态前景等；此类颜色按本次修订在 `theme-color-inventory.md` 中归类说明。
-
-## 已确认的迁移原则
-
-1. `text.emphasis` 表示比普通正文更需要视觉优先级的文本，可用于歌手标题和透明控件悬停
-   前景；
-2. Control token 按当前实际状态收录，后续设计出现新差异时再增量扩展；
-3. Mute/Solo 是通用按钮的 checked 变体，未选中和禁用状态复用 `control.*`；
-4. 保留 `meter.warning`：LevelMeter 本身存在 safe、warn、critical 三个阈值区间，颜色不决定
-   区间语义；
-5. QSS 迁移保持整体视觉层级和状态差异，不要求像素级一致；职责相同的历史近似色可以归并，
-   统一配色留到后续调色阶段。
+- `app-color-palette.json` 定义轨道、音符、说话人的业务颜色。根据色块动态计算的前景由使用处决定。
+- `DsEditor.Controls` 中的 `UiMetrics` 提供常用控件高度、圆角、间距与字号。画布几何使用编辑器自己的坐标和缩放规则。
+- 时间线脉动的中间色由动画在主题提供的两个端点之间插值。
+- 电平表的安全、警告和临界区间由阈值决定，`meter.*` 只控制这些区间的颜色。

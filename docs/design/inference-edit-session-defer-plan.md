@@ -107,7 +107,7 @@ struct EditSession {
 - 擦除音符：拖动中持续增加待删音符可在事务内追加 `noteIds`；否则第一版用 `wholeClipScope`。
 - Clip 编辑：多选记录 `clipIds`；单 clip 用 `clipId` 简写。
 - 音素编辑：找到目标 phoneme 后再 begin，scope 至少包含所属 `noteIds`。
-- Param 编辑：由知道 `ParamInfo::Name` 的外层 view 创建事务，`CommonParamEditorView` 不独自推断 scope。
+- 参数编辑由知道 `ParamInfo::Name` 的编辑目标创建事务，作用域由正在编辑的参数决定。
 
 第一版只支持**一个 active transaction**（无嵌套/多事务并发）；begin 后因失焦、视图销毁或异常路径退出必须兜底 `endTransaction(Cancel/Discard)`。
 
