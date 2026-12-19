@@ -3,6 +3,7 @@
 #include "EditorGeometry.h"
 #include "EditorSceneNodes.h"
 #include "EditorCanvasRaster.h"
+#include <lite/GUI/Theme/ThemeManager.h>
 
 #include <QPainter>
 #include <QQuickWindow>
@@ -19,6 +20,7 @@
 #include <algorithm>
 #include <cstring>
 #include <memory>
+#include <numbers>
 #include <utility>
 
 namespace {
@@ -574,6 +576,24 @@ void EditorCanvasItem::appendPlayhead(QVector<EditorOverlayRect> &rects, qreal v
     EditorGeometry::appendAntialiasedVerticalOverlay(
         rects, center, 0.0, physicalViewportSize().height(), scale, color,
         raster.sceneGraphCamera.x() - raster.rasterCamera.x());
+}
+
+void EditorCanvasItem::appendSplitIndicator(QVector<EditorSolidVertex> &vertices, qreal physicalX,
+                                            qreal physicalTop, qreal physicalBottom) const {
+    const auto dpr = deviceScale();
+    const auto color = ThemeManager::instance()->semanticColor(ThemeToken::EditorSplitLine,
+                                                               QColor(255, 100, 100));
+    const auto segment = [&](QPointF from, QPointF to) {
+        EditorGeometry::appendAntialiasedStroke(vertices, {from, to}, 2.0 * dpr, color);
+    };
+    const QPointF top(physicalX, physicalTop - 8.0 * dpr);
+    const QPointF bottom(physicalX, physicalBottom + 8.0 * dpr);
+    const auto offset = 6.0 * dpr / std::numbers::sqrt2;
+    segment(top, bottom);
+    for (const auto dx : {-offset, offset}) {
+        segment(top, top + QPointF(dx, -offset));
+        segment(bottom, bottom + QPointF(dx, offset));
+    }
 }
 
 void EditorCanvasItem::appendPreviousPlayhead(QVector<EditorSolidVertex> &vertices,

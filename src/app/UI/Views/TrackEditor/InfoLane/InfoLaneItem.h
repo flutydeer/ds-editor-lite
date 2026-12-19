@@ -11,16 +11,6 @@
 
 class InfoLaneItem final : public QQuickItem, public ITimelinePainter {
     Q_OBJECT
-    Q_PROPERTY(QColor textColor READ textColor WRITE setTextColor)
-    Q_PROPERTY(QColor markerColor READ markerColor WRITE setMarkerColor)
-    Q_PROPERTY(QColor hoverFillColor READ hoverFillColor WRITE setHoverFillColor)
-    Q_PROPERTY(QColor barLineColor READ barLineColor WRITE setBarLineColor)
-    Q_PROPERTY(QColor beatLineColor READ beatLineColor WRITE setBeatLineColor)
-    Q_PROPERTY(QColor commonLineColor READ commonLineColor WRITE setCommonLineColor)
-    Q_PROPERTY(QColor playheadColor READ playheadColor WRITE setPlayheadColor)
-    Q_PROPERTY(QColor lastPlayheadColor READ lastPlayheadColor WRITE setLastPlayheadColor)
-    Q_PROPERTY(QColor minorTextColor READ minorTextColor WRITE setMinorTextColor)
-    Q_PROPERTY(QColor separatorColor READ separatorColor WRITE setSeparatorColor)
 public:
     enum class Kind { Header, Seconds, Tempo, TimeSignature };
 
@@ -40,71 +30,11 @@ public:
     void setTitleMargins(int left, int right);
     void setLaneFont(const QFont &font);
     void syncRasterPhase();
-    void setBackdropColor(const QColor &color);
-    void setSeparatorColor(const QColor &color);
-
-    [[nodiscard]] QColor separatorColor() const {
-        return m_separatorColor;
-    }
 
     [[nodiscard]] QList<Division> divisionsInView(qreal laneWidth) const;
     void hoverAt(const QPointF &position);
     void clearHover();
     void requestContextMenu(const QPointF &local, const QPoint &global);
-
-    [[nodiscard]] QColor textColor() const {
-        return m_textColor;
-    }
-
-    void setTextColor(const QColor &color);
-
-    [[nodiscard]] QColor markerColor() const {
-        return m_markerColor;
-    }
-
-    void setMarkerColor(const QColor &color);
-
-    [[nodiscard]] QColor hoverFillColor() const {
-        return m_hoverFillColor;
-    }
-
-    void setHoverFillColor(const QColor &color);
-
-    [[nodiscard]] QColor barLineColor() const {
-        return m_barLineColor;
-    }
-
-    void setBarLineColor(const QColor &color);
-
-    [[nodiscard]] QColor beatLineColor() const {
-        return m_beatLineColor;
-    }
-
-    void setBeatLineColor(const QColor &color);
-
-    [[nodiscard]] QColor commonLineColor() const {
-        return m_commonLineColor;
-    }
-
-    void setCommonLineColor(const QColor &color);
-
-    [[nodiscard]] QColor playheadColor() const {
-        return m_playheadColor;
-    }
-
-    void setPlayheadColor(const QColor &color);
-
-    [[nodiscard]] QColor lastPlayheadColor() const {
-        return m_lastPlayheadColor;
-    }
-
-    void setLastPlayheadColor(const QColor &color);
-
-    [[nodiscard]] QColor minorTextColor() const {
-        return m_minorTextColor;
-    }
-
-    void setMinorTextColor(const QColor &color);
 
 signals:
     void editRequested(int location);

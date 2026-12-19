@@ -53,22 +53,6 @@ class TrackCanvasItem final : public EditorCanvasItem,
                               public EditorTouchTarget,
                               public EditorPenTarget {
     Q_OBJECT
-    Q_PROPERTY(QColor backgroundColor READ backgroundColor WRITE setBackgroundColor)
-    Q_PROPERTY(QColor barLineColor READ barLineColor WRITE setBarLineColor)
-    Q_PROPERTY(QColor beatLineColor READ beatLineColor WRITE setBeatLineColor)
-    Q_PROPERTY(QColor commonLineColor READ commonLineColor WRITE setCommonLineColor)
-    Q_PROPERTY(
-        QColor playPosIndicatorColor READ playPosIndicatorColor WRITE setPlayPosIndicatorColor)
-    Q_PROPERTY(QColor lastPlayPosIndicatorColor READ lastPlayPosIndicatorColor WRITE
-                   setLastPlayPosIndicatorColor)
-    Q_PROPERTY(QColor selectedTrackColor READ selectedTrackColor WRITE setSelectedTrackColor)
-    Q_PROPERTY(QColor clipSelectedBorderColor READ clipSelectedBorderColor WRITE
-                   setClipSelectedBorderColor)
-    Q_PROPERTY(
-        QColor rubberBandBorderColor READ rubberBandBorderColor WRITE setRubberBandBorderColor)
-    Q_PROPERTY(QColor rubberBandFillColor READ rubberBandFillColor WRITE setRubberBandFillColor)
-    Q_PROPERTY(QColor dropHighlightColor READ dropHighlightColor WRITE setDropHighlightColor)
-    Q_PROPERTY(QColor dropIndicatorColor READ dropIndicatorColor WRITE setDropIndicatorColor)
 
 public:
     explicit TrackCanvasItem(QQuickItem *parent = nullptr);
@@ -289,33 +273,6 @@ private:
     void updateExternalDropScrollState(const QPointF &viewportPosition);
     void onExternalDropScrollFrame(double dtMs);
 
-public:
-    QColor backgroundColor() const;
-    void setBackgroundColor(const QColor &color);
-    QColor barLineColor() const;
-    void setBarLineColor(const QColor &color);
-    QColor beatLineColor() const;
-    void setBeatLineColor(const QColor &color);
-    QColor commonLineColor() const;
-    void setCommonLineColor(const QColor &color);
-    QColor playPosIndicatorColor() const;
-    void setPlayPosIndicatorColor(const QColor &color);
-    QColor lastPlayPosIndicatorColor() const;
-    void setLastPlayPosIndicatorColor(const QColor &color);
-    QColor selectedTrackColor() const;
-    void setSelectedTrackColor(const QColor &color);
-    QColor clipSelectedBorderColor() const;
-    void setClipSelectedBorderColor(const QColor &color);
-    QColor rubberBandBorderColor() const;
-    void setRubberBandBorderColor(const QColor &color);
-    QColor rubberBandFillColor() const;
-    void setRubberBandFillColor(const QColor &color);
-    QColor dropHighlightColor() const;
-    void setDropHighlightColor(const QColor &color);
-    QColor dropIndicatorColor() const;
-    void setDropIndicatorColor(const QColor &color);
-
-private:
     const SingletonRegistry::Context m_context;
     QPointer<QQuickWindow> m_watched;
     QMetaObject::Connection m_visibility, m_active;
@@ -395,7 +352,6 @@ private:
     QColor m_clipSelectedBorderColor{255, 255, 255};
     QColor m_rubberBandBorderColor{155, 186, 255, 200};
     QColor m_rubberBandFillColor{155, 186, 255, 64};
-    // External drop overlay colors (theme-injected via QSS)
     QColor m_dropHighlightColor{0xA9, 0xC4, 0xFF, 0x50};
     QColor m_dropIndicatorColor{200, 200, 200};
 

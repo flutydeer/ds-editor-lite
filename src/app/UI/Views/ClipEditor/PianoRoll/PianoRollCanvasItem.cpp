@@ -82,7 +82,6 @@
 #include <cmath>
 #include <functional>
 #include <climits>
-#include <numbers>
 #include <optional>
 #include <utility>
 
@@ -485,7 +484,7 @@ public:
     void appendPlaybackOverlay(QVector<EditorOverlayRect> &rects) const {
         if (clip && q->width() > 0 && q->height() > 0) {
             const auto currentX = viewport.tickToSceneX(playbackPosition - clip->start());
-            q->appendPlayhead(rects, currentX - horizontalOffset(), q->playPosIndicatorColor());
+            q->appendPlayhead(rects, currentX - horizontalOffset(), playPosIndicatorColor);
         }
     }
 
@@ -850,7 +849,7 @@ public:
 
     QFont lyricFont() const {
         QFont font;
-        font.setPixelSize(std::max(1, q->noteFontPixelSize()));
+        font.setPixelSize(std::max(1, noteFontPixelSize));
         return font;
     }
 
@@ -1131,7 +1130,7 @@ public:
         inlineEditField = InlineEditField::Lyric;
         inlineEditingNoteId = note->id();
         QFont font = q->canvasFont();
-        font.setPixelSize(q->noteFontPixelSize());
+        font.setPixelSize(noteFontPixelSize);
         const auto bounds = EditorItemGeometry::noteItemBounds(noteViewportRect(note));
         if (!inlineEditor->showAt(inlineAnchorRect(bounds), note->lyric(), font,
                                   inlineStyle(PianoRollCanvasItem::tr("Lyric")), true))
@@ -1153,7 +1152,7 @@ public:
         inlineEditingNoteId = note->id();
         const auto pronunciationRect = NoteLyricPresentation::pronunciationBounds(noteViewportRect(note));
         QFont font = q->canvasFont();
-        font.setPixelSize(q->noteFontPixelSize());
+        font.setPixelSize(noteFontPixelSize);
         const auto pronunciation = note->pronunciation();
         const auto text = pronunciation.isEdited() ? pronunciation.edited : pronunciation.original;
         if (!inlineEditor->showAt(inlineAnchorRect(pronunciationRect), text, font,
@@ -2156,7 +2155,7 @@ public:
             drawList.appendBars(frame.bars.size(), vertices.size());
             const PianoRollNoteRenderer renderer{
                 vertices, roundedRects, drawList, glyphAtlas, viewport, dpr, rasterCamera,
-                windowPixelOrigin, lyricFont(), q->canvasFont(), q->whiteKeyColor(), q->blackKeyColor()};
+                windowPixelOrigin, lyricFont(), q->canvasFont(), whiteKeyColor, blackKeyColor};
             QList<QPointF> errorBadges;
             appendNotes(renderer, localStart, localEnd, errorBadges);
             appendPitch(localStart, localEnd);
@@ -2167,16 +2166,16 @@ public:
                 renderer.appendErrorBadges(errorBadges, noteErrorMarkIcon, ink);
             }
             if (const auto *note = framedNote())
-                renderer.appendHandles(noteDrawSceneRect(note), q->noteHandleFillColor(),
-                                       q->noteHandleBorderColor(), q->noteHandleGripColor());
+                renderer.appendHandles(noteDrawSceneRect(note), noteHandleFillColor,
+                                       noteHandleBorderColor, noteHandleGripColor);
             const auto lastX = (lastPlaybackPosition - clip->start()) * pixelsPerTick();
             q->appendPreviousPlayhead(vertices, lastX * dpr, viewport.offset() * dpr,
-                                      q->lastPlayPosIndicatorColor());
+                                      lastPlayPosIndicatorColor);
             appendRubberBand();
             appendSplitPreview();
         }
         noteHandleFrameShown = noteHandleFrameVisible();
-        frame.clearColor = q->whiteKeyColor();
+        frame.clearColor = whiteKeyColor;
         drawList.finish(vertices.size());
         frame.solidVertices = std::move(vertices);
         frame.roundedRects = std::move(roundedRects);
@@ -2293,9 +2292,9 @@ private:
                           const double sceneBottom) {
         const auto left = localStart * pixelsPerTick();
         const auto right = localEnd * pixelsPerTick();
-        const auto white = q->whiteKeyColor();
-        const auto black = q->blackKeyColor();
-        const auto octave = q->octaveDividerColor();
+        const auto white = whiteKeyColor;
+        const auto black = blackKeyColor;
+        const auto octave = octaveDividerColor;
         appendLogicalRect(QRectF(left, sceneTop, right - left, sceneBottom - sceneTop), white);
 
         const auto firstKey =
@@ -2318,9 +2317,9 @@ private:
         const auto globalStart = localStart + clip->start();
         const auto globalEnd = localEnd + clip->start();
         const auto width = std::max(1.0, (localEnd - localStart) * pixelsPerTick());
-        const auto bar = q->barLineColor();
-        const auto beat = q->beatLineColor();
-        const auto common = q->commonLineColor();
+        const auto bar = barLineColor;
+        const auto beat = beatLineColor;
+        const auto common = commonLineColor;
         timelineEmitter.emitLines(
             appModel->timeline(), appStatus->pianoRollQuantize, globalStart, globalEnd, width, bar,
             beat, common, [this, sceneTop, sceneBottom](const int tick, const QColor &color) {
@@ -2378,14 +2377,14 @@ private:
         const auto editingBorder = palette.noteBorderEditingPitch(trackColorIndex);
         const NoteColors normal{normalFill, palette.noteBorder(trackColorIndex),
                                 palette.noteForeground(trackColorIndex), normalFill};
-        const NoteColors selectedStyle{selectedFill, q->noteSelectedBorderColor(),
+        const NoteColors selectedStyle{selectedFill, noteSelectedBorderColor,
                                        normal.foreground, selectedFill};
         const NoteColors overlap{palette.noteBackgroundOverlapped(trackColorIndex), overlappedBorder,
                                  palette.noteForegroundOverlapped(trackColorIndex), overlappedBorder};
         const NoteColors editing{palette.noteBackgroundEditingPitch(trackColorIndex), editingBorder,
                                  palette.noteForegroundEditingPitch(trackColorIndex), editingBorder};
         const auto &errors = clip->noteInferenceErrors();
-        const auto pronunciationColor = q->pronunciationTextColor();
+        const auto pronunciationColor = pronunciationTextColor;
         const auto editedColor = palette.phonemeEdited(trackColorIndex);
         const auto editingPitch = EditorViewGlobal::isPitchEditMode(editMode);
         // Notes are ordered by start time. Include both ends of a move or shared resize.
@@ -2511,8 +2510,8 @@ private:
                     break;
             }
             auto color = layer.colorRole == PitchDisplayColorRole::Original
-                             ? q->paramOriginalCurveColor()
-                             : q->paramEditedCurveColor();
+                             ? paramOriginalCurveColor
+                             : paramEditedCurveColor;
             color.setAlpha(std::min(color.alpha(), layer.maximumAlpha));
             appendPitchLayer(*curves, localStart, localEnd, color, layer.hiddenCoverage,
                              layer.dashedCoverage);
@@ -2780,7 +2779,7 @@ private:
         for (auto *node : nodes) {
             const auto selected = active && state.selectedNodes.contains(node);
             const auto hovered = active && node == state.hoveredNode;
-            appendAnchorNode(node, selected ? q->anchorSelectedColor() : nodeColor,
+            appendAnchorNode(node, selected ? anchorSelectedColor : nodeColor,
                              selected || hovered);
         }
     }
@@ -2791,7 +2790,7 @@ private:
             return;
 
         if (state.showMergePreview && state.currentCurve && state.mergeCandidateCurve) {
-            auto previewColor = q->anchorPreviewColor();
+            auto previewColor = anchorPreviewColor;
             previewColor.setAlpha(PitchDisplayStrategy::anchorInteractionPreviewAlpha());
             auto nodes = state.currentCurve->nodes().toList();
             nodes.append(state.mergeCandidateCurve->nodes().toList());
@@ -2805,7 +2804,7 @@ private:
         if (!state.showPreview || !state.previewCurve)
             return;
 
-        auto previewColor = q->anchorPreviewColor();
+        auto previewColor = anchorPreviewColor;
         previewColor.setAlpha(PitchDisplayStrategy::anchorPreviewAlpha());
         auto nodes = state.previewCurve->nodes().toList();
         AnchorNode virtualNode(state.previewTick, anchorValueAtSceneY(state.previewScenePos.y()));
@@ -2836,7 +2835,7 @@ private:
             if (info.targetCurve)
                 targets.insert(info.targetCurve);
         }
-        auto previewColor = q->anchorPreviewColor();
+        auto previewColor = anchorPreviewColor;
         previewColor.setAlpha(PitchDisplayStrategy::anchorInteractionPreviewAlpha());
         for (auto *target : targets) {
             auto nodes = target->nodes().toList();
@@ -2861,9 +2860,9 @@ private:
         if (!state.selecting)
             return;
         const auto sceneRect = state.selectionSceneRect.normalized();
-        auto fill = q->anchorPreviewColor();
+        auto fill = anchorPreviewColor;
         fill.setAlpha(PitchDisplayStrategy::anchorSelectionFillAlpha());
-        auto border = q->anchorPreviewColor();
+        auto border = anchorPreviewColor;
         border.setAlpha(PitchDisplayStrategy::anchorSelectionBorderAlpha());
         appendSelectionBox(sceneRect, fill, border);
     }
@@ -2871,8 +2870,8 @@ private:
     void appendAnchors(const double localStart, const double localEnd) {
         const auto mode = PitchDisplayStrategy::displayModeForEditMode(editMode);
         const auto active = mode == PitchDisplayMode::Anchor;
-        auto nodeColor = q->anchorColor();
-        auto curveColor = q->anchorCurveColor();
+        auto nodeColor = anchorColor;
+        auto curveColor = anchorCurveColor;
         const auto opacity = PitchDisplayStrategy::anchorOpacity(mode);
         nodeColor.setAlpha(std::min(nodeColor.alpha(), opacity.nodeMaximumAlpha));
         curveColor.setAlpha(std::min(curveColor.alpha(), opacity.curveMaximumAlpha));
@@ -2889,7 +2888,7 @@ private:
 
     void appendClipMask(const double localStart, const double localEnd, const double sceneTop,
                         const double sceneBottom) {
-        const auto color = q->clipRangeOverlayColor();
+        const auto color = clipRangeOverlayColor;
         const auto clipStart = static_cast<double>(clip->clipStart());
         const auto clipEnd = clipStart + clip->clipLen();
         if (localStart < clipStart) {
@@ -2922,13 +2921,13 @@ private:
         if (editMode == IntervalSelect) {
             sceneRect.setTop(0.0);
             sceneRect.setBottom(sceneHeight());
-            appendLogicalRect(sceneRect, q->rubberBandFillColor());
+            appendLogicalRect(sceneRect, rubberBandFillColor);
             appendLine(sceneRect.topLeft(), sceneRect.bottomLeft(), 1.5,
-                       q->rubberBandBorderColor());
+                       rubberBandBorderColor);
             appendLine(sceneRect.topRight(), sceneRect.bottomRight(), 1.5,
-                       q->rubberBandBorderColor());
+                       rubberBandBorderColor);
         } else {
-            appendSelectionBox(sceneRect, q->rubberBandFillColor(), q->rubberBandBorderColor());
+            appendSelectionBox(sceneRect, rubberBandFillColor, rubberBandBorderColor);
         }
     }
 
@@ -2944,24 +2943,10 @@ private:
             return;
         }
 
-        constexpr double extensionLength = 8.0;
-        constexpr double forkLength = 6.0;
-        constexpr double forkAngle = 45.0;
-        constexpr double lineWidth = 2.0;
         const auto x = splitPreviewTick * pixelsPerTick();
-        const auto noteTop = viewport.unitToSceneY(127 - note->keyIndex());
-        const auto lineTop = noteTop - extensionLength;
-        const auto lineBottom = noteTop + noteHeight * verticalScale() + extensionLength;
-        const auto forkAngleRad = forkAngle * std::numbers::pi / 180.0;
-        const auto forkOffsetX = forkLength * std::sin(forkAngleRad);
-        const auto forkOffsetY = forkLength * std::cos(forkAngleRad);
-        const auto color = q->splitLineColor();
-
-        appendLine({x, lineTop}, {x, lineBottom}, lineWidth, color);
-        appendLine({x, lineTop}, {x - forkOffsetX, lineTop - forkOffsetY}, lineWidth, color);
-        appendLine({x, lineTop}, {x + forkOffsetX, lineTop - forkOffsetY}, lineWidth, color);
-        appendLine({x, lineBottom}, {x - forkOffsetX, lineBottom + forkOffsetY}, lineWidth, color);
-        appendLine({x, lineBottom}, {x + forkOffsetX, lineBottom + forkOffsetY}, lineWidth, color);
+        const auto top = viewport.unitToSceneY(127 - note->keyIndex());
+        q->appendSplitIndicator(vertices, x * dpr, top * dpr,
+                                (top + noteHeight * verticalScale()) * dpr);
     }
 
 public:
@@ -3059,7 +3044,7 @@ public:
     QVector<EditorRoundedRectVertex> roundedRects;
     EditorDrawList drawList;
     EdgeAutoScroller edgeAutoScroller;
-    int noteFontPixelSize = 13;
+    static constexpr int noteFontPixelSize = 13;
     QColor whiteKeyColor{38, 40, 44};
     QColor blackKeyColor{31, 33, 37};
     QColor octaveDividerColor{56, 59, 65};
@@ -3075,7 +3060,6 @@ public:
     QColor anchorSelectedColor{255, 205, 80};
     QColor anchorCurveColor{220, 220, 220};
     QColor anchorPreviewColor{120, 180, 255};
-    QColor splitLineColor{255, 100, 100};
     QColor barLineColor{86, 90, 98};
     QColor beatLineColor{62, 66, 73};
     QColor commonLineColor{47, 50, 56};
@@ -3879,8 +3863,9 @@ void PianoRollCanvasItem::applyTheme() {
     theme->applyColor(d->pronunciationTextColor, ThemeToken::PianoRollPronunciation);
     theme->applyColor(d->clipRangeOverlayColor, ThemeToken::PianoRollOverlay);
     theme->applyColor(d->paramOriginalCurveColor, ThemeToken::CurveOriginal);
-    theme->applyColor(d->paramEditedCurveColor, ThemeToken::CurveEdited);
-    theme->applyColor(d->paramEditedCurveColor, ThemeToken::PitchCurveEdited);
+    d->paramEditedCurveColor = theme->semanticColor(
+        ThemeToken::PitchCurveEdited,
+        theme->semanticColor(ThemeToken::CurveEdited, QColor(90, 205, 180, 210)));
     theme->applyColor(d->barLineColor, ThemeToken::EditorGridBar);
     theme->applyColor(d->beatLineColor, ThemeToken::EditorGridBeat);
     theme->applyColor(d->commonLineColor, ThemeToken::EditorGridSubdivision);
@@ -3892,229 +3877,6 @@ void PianoRollCanvasItem::applyTheme() {
     theme->applyColor(d->anchorSelectedColor, ThemeToken::CurveAnchorSelected);
     theme->applyColor(d->anchorCurveColor, ThemeToken::CurveAnchor);
     theme->applyColor(d->anchorPreviewColor, ThemeToken::CurveAnchorSelected);
-    theme->applyColor(d->splitLineColor, ThemeToken::EditorSplitLine);
     d->ghostLayer.markDirty();
     requestSnapshot();
-}
-
-int PianoRollCanvasItem::noteFontPixelSize() const {
-    return d->noteFontPixelSize;
-}
-
-void PianoRollCanvasItem::setNoteFontPixelSize(const int size) {
-    if (d->noteFontPixelSize == size)
-        return;
-    d->hideHoverToolTips();
-    d->noteFontPixelSize = size;
-    d->glyphAtlas.clear();
-    d->scheduleSnapshot();
-}
-
-QColor PianoRollCanvasItem::whiteKeyColor() const {
-    return d->whiteKeyColor;
-}
-
-void PianoRollCanvasItem::setWhiteKeyColor(const QColor &color) {
-    d->whiteKeyColor = color;
-    d->scheduleSnapshot();
-}
-
-QColor PianoRollCanvasItem::blackKeyColor() const {
-    return d->blackKeyColor;
-}
-
-void PianoRollCanvasItem::setBlackKeyColor(const QColor &color) {
-    d->blackKeyColor = color;
-    d->scheduleSnapshot();
-}
-
-QColor PianoRollCanvasItem::octaveDividerColor() const {
-    return d->octaveDividerColor;
-}
-
-void PianoRollCanvasItem::setOctaveDividerColor(const QColor &color) {
-    d->octaveDividerColor = color;
-    d->scheduleSnapshot();
-}
-
-QColor PianoRollCanvasItem::noteSelectedBorderColor() const {
-    return d->noteSelectedBorderColor;
-}
-
-void PianoRollCanvasItem::setNoteSelectedBorderColor(const QColor &color) {
-    d->noteSelectedBorderColor = color;
-    d->scheduleSnapshot();
-}
-
-QColor PianoRollCanvasItem::noteHandleFillColor() const {
-    return d->noteHandleFillColor;
-}
-
-void PianoRollCanvasItem::setNoteHandleFillColor(const QColor &color) {
-    d->noteHandleFillColor = color;
-    d->scheduleSnapshot();
-}
-
-QColor PianoRollCanvasItem::noteHandleBorderColor() const {
-    return d->noteHandleBorderColor;
-}
-
-void PianoRollCanvasItem::setNoteHandleBorderColor(const QColor &color) {
-    d->noteHandleBorderColor = color;
-    d->scheduleSnapshot();
-}
-
-QColor PianoRollCanvasItem::noteHandleGripColor() const {
-    return d->noteHandleGripColor;
-}
-
-void PianoRollCanvasItem::setNoteHandleGripColor(const QColor &color) {
-    d->noteHandleGripColor = color;
-    d->scheduleSnapshot();
-}
-
-QColor PianoRollCanvasItem::pronunciationTextColor() const {
-    return d->pronunciationTextColor;
-}
-
-void PianoRollCanvasItem::setPronunciationTextColor(const QColor &color) {
-    d->pronunciationTextColor = color;
-    d->scheduleSnapshot();
-}
-
-QColor PianoRollCanvasItem::clipRangeOverlayColor() const {
-    return d->clipRangeOverlayColor;
-}
-
-void PianoRollCanvasItem::setClipRangeOverlayColor(const QColor &color) {
-    d->clipRangeOverlayColor = color;
-    d->scheduleSnapshot();
-}
-
-QColor PianoRollCanvasItem::paramOriginalCurveColor() const {
-    return d->paramOriginalCurveColor;
-}
-
-void PianoRollCanvasItem::setParamOriginalCurveColor(const QColor &color) {
-    d->paramOriginalCurveColor = color;
-    d->scheduleSnapshot();
-}
-
-QColor PianoRollCanvasItem::paramEditedCurveColor() const {
-    return d->paramEditedCurveColor;
-}
-
-void PianoRollCanvasItem::setParamEditedCurveColor(const QColor &color) {
-    d->paramEditedCurveColor = color;
-    d->scheduleSnapshot();
-}
-
-QColor PianoRollCanvasItem::anchorColor() const {
-    return d->anchorColor;
-}
-
-void PianoRollCanvasItem::setAnchorColor(const QColor &color) {
-    d->anchorColor = color;
-    d->scheduleSnapshot();
-}
-
-QColor PianoRollCanvasItem::anchorSelectedColor() const {
-    return d->anchorSelectedColor;
-}
-
-void PianoRollCanvasItem::setAnchorSelectedColor(const QColor &color) {
-    d->anchorSelectedColor = color;
-    d->scheduleSnapshot();
-}
-
-QColor PianoRollCanvasItem::anchorCurveColor() const {
-    return d->anchorCurveColor;
-}
-
-void PianoRollCanvasItem::setAnchorCurveColor(const QColor &color) {
-    d->anchorCurveColor = color;
-    d->scheduleSnapshot();
-}
-
-QColor PianoRollCanvasItem::anchorPreviewColor() const {
-    return d->anchorPreviewColor;
-}
-
-void PianoRollCanvasItem::setAnchorPreviewColor(const QColor &color) {
-    d->anchorPreviewColor = color;
-    d->scheduleSnapshot();
-}
-
-QColor PianoRollCanvasItem::splitLineColor() const {
-    return d->splitLineColor;
-}
-
-void PianoRollCanvasItem::setSplitLineColor(const QColor &color) {
-    if (d->splitLineColor == color)
-        return;
-    d->splitLineColor = color;
-    d->scheduleSnapshot();
-}
-
-QColor PianoRollCanvasItem::barLineColor() const {
-    return d->barLineColor;
-}
-
-void PianoRollCanvasItem::setBarLineColor(const QColor &color) {
-    d->barLineColor = color;
-    d->scheduleSnapshot();
-}
-
-QColor PianoRollCanvasItem::beatLineColor() const {
-    return d->beatLineColor;
-}
-
-void PianoRollCanvasItem::setBeatLineColor(const QColor &color) {
-    d->beatLineColor = color;
-    d->scheduleSnapshot();
-}
-
-QColor PianoRollCanvasItem::commonLineColor() const {
-    return d->commonLineColor;
-}
-
-void PianoRollCanvasItem::setCommonLineColor(const QColor &color) {
-    d->commonLineColor = color;
-    d->scheduleSnapshot();
-}
-
-QColor PianoRollCanvasItem::playPosIndicatorColor() const {
-    return d->playPosIndicatorColor;
-}
-
-void PianoRollCanvasItem::setPlayPosIndicatorColor(const QColor &color) {
-    d->playPosIndicatorColor = color;
-    requestFrame();
-}
-
-QColor PianoRollCanvasItem::lastPlayPosIndicatorColor() const {
-    return d->lastPlayPosIndicatorColor;
-}
-
-void PianoRollCanvasItem::setLastPlayPosIndicatorColor(const QColor &color) {
-    d->lastPlayPosIndicatorColor = color;
-    d->scheduleSnapshot();
-}
-
-QColor PianoRollCanvasItem::rubberBandBorderColor() const {
-    return d->rubberBandBorderColor;
-}
-
-void PianoRollCanvasItem::setRubberBandBorderColor(const QColor &color) {
-    d->rubberBandBorderColor = color;
-    d->scheduleSnapshot();
-}
-
-QColor PianoRollCanvasItem::rubberBandFillColor() const {
-    return d->rubberBandFillColor;
-}
-
-void PianoRollCanvasItem::setRubberBandFillColor(const QColor &color) {
-    d->rubberBandFillColor = color;
-    d->scheduleSnapshot();
 }

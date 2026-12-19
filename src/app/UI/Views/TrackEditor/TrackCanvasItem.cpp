@@ -64,7 +64,6 @@
 #include <cmath>
 #include <functional>
 #include <limits>
-#include <numbers>
 
 using namespace TracksEditorGlobal;
 
@@ -1049,50 +1048,10 @@ void TrackCanvasItem::appendSplitPreviewOverlay(EditorCanvasFrame &frame, const 
     if (!m_splitPreviewActive || m_splitPreviewTrackIndex < 0)
         return;
 
-    // Same forked-line geometry as the piano roll's split tool indicator
-    constexpr double extensionLength = 8.0;
-    constexpr double forkLength = 6.0;
-    constexpr double forkAngle = 45.0;
-    const auto trackHeightPx = trackHeight * scaleY();
-    const auto x = physicalViewportX(m_splitPreviewTick, dpr);
-    const auto top = m_splitPreviewTrackIndex * trackHeightPx - m_viewport.verticalOffset();
-    const auto lineTop = (top - extensionLength) * dpr;
-    const auto lineBottom = (top + trackHeightPx + extensionLength) * dpr;
-    const auto forkAngleRad = forkAngle * std::numbers::pi / 180.0;
-    const auto forkOffsetX = forkLength * std::sin(forkAngleRad) * dpr;
-    const auto forkOffsetY = forkLength * std::cos(forkAngleRad) * dpr;
-    const QColor color(255, 100, 100);
-
-    const auto appendSegment = [&frame, dpr, &color](const QPointF &from, const QPointF &to) {
-        EditorGeometry::appendAntialiasedStroke(frame.solidVertices, {from, to}, 2.0 * dpr, color);
-    };
-    appendSegment({x, lineTop}, {x, lineBottom});
-    appendSegment({x, lineTop}, {x - forkOffsetX, lineTop - forkOffsetY});
-    appendSegment({x, lineTop}, {x + forkOffsetX, lineTop - forkOffsetY});
-    appendSegment({x, lineBottom}, {x - forkOffsetX, lineBottom + forkOffsetY});
-    appendSegment({x, lineBottom}, {x + forkOffsetX, lineBottom + forkOffsetY});
-}
-
-QColor TrackCanvasItem::dropHighlightColor() const {
-    return m_dropHighlightColor;
-}
-
-void TrackCanvasItem::setDropHighlightColor(const QColor &color) {
-    if (m_dropHighlightColor == color)
-        return;
-    m_dropHighlightColor = color;
-    scheduleSnapshot();
-}
-
-QColor TrackCanvasItem::dropIndicatorColor() const {
-    return m_dropIndicatorColor;
-}
-
-void TrackCanvasItem::setDropIndicatorColor(const QColor &color) {
-    if (m_dropIndicatorColor == color)
-        return;
-    m_dropIndicatorColor = color;
-    scheduleSnapshot();
+    const auto rowHeight = trackHeight * scaleY();
+    const auto top = m_splitPreviewTrackIndex * rowHeight - m_viewport.verticalOffset();
+    appendSplitIndicator(frame.solidVertices, physicalViewportX(m_splitPreviewTick, dpr),
+                         top * dpr, (top + rowHeight) * dpr);
 }
 
 void TrackCanvasItem::keyPressEvent(QKeyEvent *event) {
@@ -2017,94 +1976,4 @@ Clip::ClipCommonProperties TrackCanvasItem::previewOrModelProperties(const Clip 
     if (placement != m_placements.cend())
         return placement->properties;
     return Clip::ClipCommonProperties(*clip);
-}
-
-QColor TrackCanvasItem::barLineColor() const {
-    return m_barLineColor;
-}
-
-QColor TrackCanvasItem::backgroundColor() const {
-    return m_backgroundColor;
-}
-
-void TrackCanvasItem::setBackgroundColor(const QColor &color) {
-    m_backgroundColor = color;
-    scheduleSnapshot();
-}
-
-void TrackCanvasItem::setBarLineColor(const QColor &color) {
-    m_barLineColor = color;
-    scheduleSnapshot();
-}
-
-QColor TrackCanvasItem::beatLineColor() const {
-    return m_beatLineColor;
-}
-
-void TrackCanvasItem::setBeatLineColor(const QColor &color) {
-    m_beatLineColor = color;
-    scheduleSnapshot();
-}
-
-QColor TrackCanvasItem::commonLineColor() const {
-    return m_commonLineColor;
-}
-
-void TrackCanvasItem::setCommonLineColor(const QColor &color) {
-    m_commonLineColor = color;
-    scheduleSnapshot();
-}
-
-QColor TrackCanvasItem::playPosIndicatorColor() const {
-    return m_playPosIndicatorColor;
-}
-
-void TrackCanvasItem::setPlayPosIndicatorColor(const QColor &color) {
-    m_playPosIndicatorColor = color;
-    requestFrame();
-}
-
-QColor TrackCanvasItem::lastPlayPosIndicatorColor() const {
-    return m_lastPlayPosIndicatorColor;
-}
-
-void TrackCanvasItem::setLastPlayPosIndicatorColor(const QColor &color) {
-    m_lastPlayPosIndicatorColor = color;
-    scheduleSnapshot();
-}
-
-QColor TrackCanvasItem::selectedTrackColor() const {
-    return m_selectedTrackColor;
-}
-
-void TrackCanvasItem::setSelectedTrackColor(const QColor &color) {
-    m_selectedTrackColor = color;
-    scheduleSnapshot();
-}
-
-QColor TrackCanvasItem::clipSelectedBorderColor() const {
-    return m_clipSelectedBorderColor;
-}
-
-void TrackCanvasItem::setClipSelectedBorderColor(const QColor &color) {
-    m_clipSelectedBorderColor = color;
-    scheduleSnapshot();
-}
-
-QColor TrackCanvasItem::rubberBandBorderColor() const {
-    return m_rubberBandBorderColor;
-}
-
-void TrackCanvasItem::setRubberBandBorderColor(const QColor &color) {
-    m_rubberBandBorderColor = color;
-    scheduleSnapshot();
-}
-
-QColor TrackCanvasItem::rubberBandFillColor() const {
-    return m_rubberBandFillColor;
-}
-
-void TrackCanvasItem::setRubberBandFillColor(const QColor &color) {
-    m_rubberBandFillColor = color;
-    scheduleSnapshot();
 }

@@ -1,4 +1,6 @@
 #include "tst_native_desktop.h"
+#include "../TestSupport/RenderedColors.h"
+#include <array>
 #include "../TestSupport/QuickTrackCanvas.h"
 #include "../TestSupport/QuickPianoCoordinates.h"
 #include "../TestSupport/GuiAppFixture.h"
@@ -554,32 +556,30 @@ void NativeDesktopTests::themeAndDockingPreserveBothEditorsAndTheirDocument() {
         QVERIFY(window.setPianoRollScale(1, 1));
         QVERIFY(window.centerPianoRollAt(1920, 60));
     }
-    const auto darkPiano = piano->property("whiteKeyColor").value<QColor>();
-    const auto darkTracks = tracks->property("backgroundColor").value<QColor>();
-    const auto verifyTimelines = [&] {
+    const auto verifyEditorTheme = [&] {
+        const auto background = themes->semanticColor(ThemeToken::EditorCanvasAlternate);
+        for (auto *item : std::array<QQuickItem *, 2>{piano, tracks}) {
+            const auto frame = TestSupport::grabQuickItem(window, *item);
+            QVERIFY(!frame.isNull());
+            QVERIFY(TestSupport::countColor(frame, background) > frame.width());
+        }
         for (const auto *timeline : {pianoTimeline, tracksTimeline}) {
-            const auto image = TestSupport::grabQuickItem(window, *timeline).convertToFormat(QImage::Format_RGB32);
+            const auto image = TestSupport::grabQuickItem(window, *timeline);
             QVERIFY(!image.isNull());
-            const auto background = themes->semanticColor(QStringLiteral("surface.panel")).rgb();
-            const auto *pixels = reinterpret_cast<const QRgb *>(image.constBits());
-            QVERIFY(std::count(pixels, pixels + image.sizeInBytes() / sizeof(QRgb), background) >
-                    image.width());
-            QCOMPARE(timeline->property("barScaleColor").value<QColor>().rgba(),
-                     themes->semanticColor(QStringLiteral("editor.playhead")).rgba());
+            const auto panel = themes->semanticColor(ThemeToken::SurfacePanel);
+            QVERIFY(TestSupport::countColor(image, panel) > image.width());
+            const auto label = themes->semanticColor(ThemeToken::EditorPlayhead);
+            QVERIFY(TestSupport::countColor(image, label, 12) > 0);
         }
     };
-    verifyTimelines();
+    verifyEditorTheme();
     if (QTest::currentTestFailed())
         return;
     const auto pianoFrame = pianoFrames.size();
     const auto trackFrame = trackFrames.size();
     QVERIFY2(themes->applyTheme(ThemeIds::lightThemeId()), qPrintable(ThemeLoader::lastError()));
-    QTRY_VERIFY(piano->property("whiteKeyColor").value<QColor>() != darkPiano &&
-                tracks->property("backgroundColor").value<QColor>() != darkTracks);
     QTRY_VERIFY(pianoFrames.size() > pianoFrame && trackFrames.size() > trackFrame);
-    QVERIFY(piano->property("whiteKeyColor").value<QColor>().isValid() &&
-            tracks->property("backgroundColor").value<QColor>().isValid());
-    verifyTimelines();
+    verifyEditorTheme();
     if (QTest::currentTestFailed())
         return;
     {
@@ -603,8 +603,6 @@ void NativeDesktopTests::themeAndDockingPreserveBothEditorsAndTheirDocument() {
         QVERIFY(ThemeLoader::load(themeId));
         QVERIFY(ThemeLoader::lastError().isEmpty());
         const auto originalStyle = window.color();
-        const auto originalWhiteKey = piano->property("whiteKeyColor").value<QColor>();
-        const auto originalBackground = tracks->property("backgroundColor").value<QColor>();
         QSignalSpy changed(themes, &ThemeManager::themeChanged);
         qputenv("DS_EDITOR_THEME_DIR", externalThemes.path().toUtf8());
         QTest::keyClick(&window, Qt::Key_F5, Qt::ControlModifier | Qt::ShiftModifier);
@@ -612,9 +610,7 @@ void NativeDesktopTests::themeAndDockingPreserveBothEditorsAndTheirDocument() {
         QCOMPARE(changed.size(), 0);
         QCOMPARE(themes->currentThemeId(), themeId);
         QCOMPARE(window.color(), originalStyle);
-        QCOMPARE(piano->property("whiteKeyColor").value<QColor>(), originalWhiteKey);
-        QCOMPARE(tracks->property("backgroundColor").value<QColor>(), originalBackground);
-        verifyTimelines();
+        verifyEditorTheme();
         if (QTest::currentTestFailed())
             return;
         QCOMPARE(runtime.documentVersion(), before);
@@ -630,9 +626,7 @@ void NativeDesktopTests::themeAndDockingPreserveBothEditorsAndTheirDocument() {
                     trackFrames.size() > tracksBeforeReload);
         QCOMPARE(themes->currentThemeId(), themeId);
         QCOMPARE(window.color(), originalStyle);
-        QCOMPARE(piano->property("whiteKeyColor").value<QColor>(), originalWhiteKey);
-        QCOMPARE(tracks->property("backgroundColor").value<QColor>(), originalBackground);
-        verifyTimelines();
+        verifyEditorTheme();
         if (QTest::currentTestFailed())
             return;
     }
@@ -641,9 +635,7 @@ void NativeDesktopTests::themeAndDockingPreserveBothEditorsAndTheirDocument() {
     QCOMPARE(appStatus->activeClipId.get(), clip->id());
     QVERIFY(!historyManager->canUndo());
     QVERIFY2(themes->applyTheme(ThemeIds::defaultThemeId()), qPrintable(ThemeLoader::lastError()));
-    QTRY_COMPARE(piano->property("whiteKeyColor").value<QColor>(), darkPiano);
-    QTRY_COMPARE(tracks->property("backgroundColor").value<QColor>(), darkTracks);
-    verifyTimelines();
+    verifyEditorTheme();
     if (QTest::currentTestFailed())
         return;
 
@@ -2937,19 +2929,13 @@ void NativeDesktopTests::noteSplittingSnapsAndUndoRestoresThePhrase() {
     auto &canvas = *fixture.canvas;
     canvas.setEditMode(ClipEditorGlobal::SplitNote);
     const auto before = fixture.runtime().documentVersion();
-    const QColor splitColor(238, 62, 169);
-    canvas.setSplitLineColor(splitColor);
+    const auto splitColor = ThemeManager::instance()->semanticColor(ThemeToken::EditorSplitLine);
     const auto linePosition = fixture.pointFor(720, 60);
     const auto splitLineVisible = [&] {
         const auto frame = canvas.window()->grabWindow();
         const auto physical = linePosition * frame.devicePixelRatio();
         const QRect region(physical - QPoint(2, 2), QSize(5, 5));
-        const auto samples = region.intersected(frame.rect());
-        for (int y = samples.top(); y <= samples.bottom(); ++y)
-            for (int x = samples.left(); x <= samples.right(); ++x)
-                if (frame.pixelColor(x, y) == splitColor)
-                    return true;
-        return false;
+        return TestSupport::countColor(frame.copy(region), splitColor, 8) > 0;
     };
     QTest::mouseClick(canvas.window(), Qt::LeftButton, Qt::NoModifier, fixture.pointFor(480, 60));
     QCOMPARE(fixture.clip->notes().count(), 1);

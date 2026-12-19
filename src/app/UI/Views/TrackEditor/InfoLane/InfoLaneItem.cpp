@@ -524,9 +524,9 @@ void InfoLaneItem::paintSeconds(QPainter &painter) const {
         const auto minute = isMinuteBoundary(division.milliseconds);
         const auto wholeSecond = isWholeSecond(division.milliseconds);
         if (division.x >= 0) {
-            painter.setPen(minute        ? barLineColor()
-                           : wholeSecond ? beatLineColor()
-                                         : commonLineColor());
+            painter.setPen(minute        ? m_barLineColor
+                           : wholeSecond ? m_beatLineColor
+                                         : m_commonLineColor);
             painter.drawLine(QLineF(division.x,
                                     minute        ? majorTickTop
                                     : wholeSecond ? minorTickTop
@@ -541,7 +541,7 @@ void InfoLaneItem::paintSeconds(QPainter &painter) const {
         const auto labelStart = division.x + kTextLeftPadding;
         if (labelStart >= width())
             continue;
-        painter.setPen(minute ? textColor() : minorTextColor());
+        painter.setPen(minute ? m_textColor : m_minorTextColor);
         painter.drawText(
             QRectF(labelStart, 0, width() - labelStart, height()), Qt::AlignLeft | Qt::AlignVCenter,
             MusicTimeConverter::formatSecondsLabel(division.milliseconds, division.withTenths));
@@ -635,81 +635,4 @@ void InfoLaneItem::itemChange(ItemChange change, const ItemChangeData &data) {
         refresh();
     if (change == ItemVisibleHasChanged && !data.boolValue)
         clearHover();
-}
-
-void InfoLaneItem::setBackdropColor(const QColor &color) {
-    if (m_backdrop != color) {
-        m_backdrop = color;
-        refresh();
-    }
-}
-
-void InfoLaneItem::setSeparatorColor(const QColor &color) {
-    if (m_separatorColor != color) {
-        m_separatorColor = color;
-        refresh();
-    }
-}
-
-void InfoLaneItem::setTextColor(const QColor &color) {
-    if (m_textColor != color) {
-        m_textColor = color;
-        refresh();
-    }
-}
-
-void InfoLaneItem::setMarkerColor(const QColor &color) {
-    if (m_markerColor != color) {
-        m_markerColor = color;
-        refresh();
-    }
-}
-
-void InfoLaneItem::setHoverFillColor(const QColor &color) {
-    if (m_hoverFillColor != color) {
-        m_hoverFillColor = color;
-        refresh();
-    }
-}
-
-void InfoLaneItem::setBarLineColor(const QColor &color) {
-    if (m_barLineColor != color) {
-        m_barLineColor = color;
-        refresh();
-    }
-}
-
-void InfoLaneItem::setBeatLineColor(const QColor &color) {
-    if (m_beatLineColor != color) {
-        m_beatLineColor = color;
-        refresh();
-    }
-}
-
-void InfoLaneItem::setCommonLineColor(const QColor &color) {
-    if (m_commonLineColor != color) {
-        m_commonLineColor = color;
-        refresh();
-    }
-}
-
-void InfoLaneItem::setPlayheadColor(const QColor &color) {
-    if (m_playheadColor != color) {
-        m_playheadColor = color;
-        update();
-    }
-}
-
-void InfoLaneItem::setLastPlayheadColor(const QColor &color) {
-    if (m_lastPlayheadColor != color) {
-        m_lastPlayheadColor = color;
-        refresh();
-    }
-}
-
-void InfoLaneItem::setMinorTextColor(const QColor &color) {
-    if (m_minorTextColor != color) {
-        m_minorTextColor = color;
-        refresh();
-    }
 }

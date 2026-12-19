@@ -12,21 +12,6 @@ class QWheelEvent;
 
 class AudioCanvasItem final : public EditorCanvasItem, public EditorTouchTarget {
     Q_OBJECT
-    Q_PROPERTY(QColor laneBackgroundColor READ laneBackgroundColor WRITE setLaneBackgroundColor)
-    Q_PROPERTY(QColor laneSeparatorColor READ laneSeparatorColor WRITE setLaneSeparatorColor)
-    Q_PROPERTY(QColor waveformCenterLineColor READ waveformCenterLineColor WRITE
-                   setWaveformCenterLineColor)
-    Q_PROPERTY(
-        QColor clipRangeOverlayColor READ clipRangeOverlayColor WRITE setClipRangeOverlayColor)
-    Q_PROPERTY(QColor barLineColor READ barLineColor WRITE setBarLineColor)
-    Q_PROPERTY(QColor beatLineColor READ beatLineColor WRITE setBeatLineColor)
-    Q_PROPERTY(QColor commonLineColor READ commonLineColor WRITE setCommonLineColor)
-    Q_PROPERTY(
-        QColor playPosIndicatorColor READ playPosIndicatorColor WRITE setPlayPosIndicatorColor)
-    Q_PROPERTY(QColor lastPlayPosIndicatorColor READ lastPlayPosIndicatorColor WRITE
-                   setLastPlayPosIndicatorColor)
-    Q_PROPERTY(QColor emptyViewBackgroundColor READ emptyViewBackgroundColor WRITE
-                   setEmptyViewBackgroundColor)
 
 public:
     explicit AudioCanvasItem(QQuickItem *parent = nullptr);
@@ -59,27 +44,6 @@ public:
     [[nodiscard]] QPointF scrollOffset() const;
     [[nodiscard]] QSizeF scrollSteps() const;
     void setScrollOffset(QPointF offset);
-
-    QColor laneBackgroundColor() const;
-    void setLaneBackgroundColor(const QColor &color);
-    QColor laneSeparatorColor() const;
-    void setLaneSeparatorColor(const QColor &color);
-    QColor waveformCenterLineColor() const;
-    void setWaveformCenterLineColor(const QColor &color);
-    QColor clipRangeOverlayColor() const;
-    void setClipRangeOverlayColor(const QColor &color);
-    QColor barLineColor() const;
-    void setBarLineColor(const QColor &color);
-    QColor beatLineColor() const;
-    void setBeatLineColor(const QColor &color);
-    QColor commonLineColor() const;
-    void setCommonLineColor(const QColor &color);
-    QColor playPosIndicatorColor() const;
-    void setPlayPosIndicatorColor(const QColor &color);
-    QColor lastPlayPosIndicatorColor() const;
-    void setLastPlayPosIndicatorColor(const QColor &color);
-    QColor emptyViewBackgroundColor() const;
-    void setEmptyViewBackgroundColor(const QColor &color);
 
 signals:
     void timeRangeChanged(double startTick, double endTick);

@@ -603,7 +603,6 @@ void ApplicationGuiTests::timelineGesturesSeekAndCommitLoopEdits() {
         const QPointF origin(6.25, 0.5);
         ruler.setPosition(origin);
         ruler.setSize({window.width() - 14.0, ruler.height()});
-        ruler.setPlayheadColor(QColor(215, 193, 175));
         ruler.setPlaybackPosition(-480);
         const auto backdrop = window.grabWindow().convertToFormat(QImage::Format_RGB32);
         QVERIFY(!backdrop.isNull());
