@@ -74,6 +74,7 @@ void ApplicationGuiTests::initTestCase() {
         options->appearance()->themeId = captureTheme;
     }
     context = std::make_unique<AppContext>(std::move(options), AppHostMode::Gui);
+    context->initializeAudioSystem();
     // Close the fixture-owned stream so playback failure is independent of host devices.
     if (auto *device = AudioSystem::outputSystem()->context()->device()) {
         device->stop();

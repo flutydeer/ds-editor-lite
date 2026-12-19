@@ -252,22 +252,18 @@ Item {
                 onClicked: strip.controller.stopDynamicMix()
             }
             Item { width: 4; height: 1 }
-            MixButton {
+            IconButton {
                 objectName: "btnPrevKeyframe"
                 visible: strip.controller.hasDynamic
-                flat: true
-                width: UiMetrics.compactHeight
-                text: "\u25C0"
-                Accessible.name: qsTranslate("SpeakerMixToolBarView", "Previous keyframe")
+                glyph: "arrow_previous_16_regular"
+                text: qsTranslate("SpeakerMixToolBarView", "Previous keyframe")
                 onClicked: strip.controller.previousKeyframe()
             }
-            MixButton {
+            IconButton {
                 objectName: "btnNextKeyframe"
                 visible: strip.controller.hasDynamic
-                flat: true
-                width: UiMetrics.compactHeight
-                text: "\u25B6"
-                Accessible.name: qsTranslate("SpeakerMixToolBarView", "Next keyframe")
+                glyph: "arrow_next_16_regular"
+                text: qsTranslate("SpeakerMixToolBarView", "Next keyframe")
                 onClicked: strip.controller.nextKeyframe()
             }
             Item { width: 4; height: 1 }

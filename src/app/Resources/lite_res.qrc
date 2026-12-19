@@ -235,6 +235,8 @@
         <file>svg/icons/stop_16_regular.svg</file>
         <file>svg/icons/previous_16_filled.svg</file>
         <file>svg/icons/next_16_filled.svg</file>
+        <file>svg/icons/arrow_previous_16_regular.svg</file>
+        <file>svg/icons/arrow_next_16_regular.svg</file>
         <file>svg/icons/metronome-line.svg</file>
         <file>svg/icons/arrow_repeat_all_16_filled.svg</file>
         <file>svg/icons/arrow_repeat_all_16_regular.svg</file>

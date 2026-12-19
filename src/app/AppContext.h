@@ -72,6 +72,7 @@ public:
     // Periodic recovery backups exist for GUI documents only; the Headless host never edits.
     [[nodiscard]] AutoRecoverScheduler *autoRecover() const;
     bool initializeDefaultDocument(QString *error = nullptr);
+    void initializeAudioSystem();
 
     // Commits the host exit. Arms the process-lifetime watchdog first, then freezes
     // the document through the core runtime. Idempotent, so every exit path can call
