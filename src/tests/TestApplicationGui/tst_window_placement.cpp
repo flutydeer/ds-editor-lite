@@ -31,6 +31,26 @@ void ApplicationGuiTests::minimizingPreservesPartiallyVisibleWindowPlacement() {
     QCOMPARE(window.geometry(), before);
 }
 
+void ApplicationGuiTests::restoringRecoversAWindowOutsideAllScreens() {
+    QWindow window;
+    window.setFlag(Qt::FramelessWindowHint);
+    WindowPlacement placement(window);
+    placement.restoreOrPlace({}, {400, 240});
+    window.showNormal();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    QCoreApplication::processEvents();
+
+    QRect desktop;
+    for (const auto *screen : QGuiApplication::screens())
+        desktop |= screen->geometry();
+    window.setPosition(desktop.right() + 100, desktop.center().y());
+    window.showMinimized();
+    QTRY_COMPARE(window.windowState(), Qt::WindowMinimized);
+    window.showNormal();
+    QTRY_COMPARE(window.windowState(), Qt::WindowNoState);
+    QTRY_VERIFY(window.screen() && window.screen()->availableGeometry().contains(window.geometry()));
+}
+
 void ApplicationGuiTests::savedWindowPlacementFitsTheCurrentScreen() {
     auto *screen = QGuiApplication::primaryScreen();
     QVERIFY(screen);
