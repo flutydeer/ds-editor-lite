@@ -87,6 +87,7 @@ private slots:
     void parameterStrokeCommitsOnceAndUndoRestoresView();
     void nativeClipEditorKeepsParameterEditsAcrossWindows();
     void parameterAnchorEditingPreviewsAndUsesTheContextMenu();
+    void switchingToSpeakerMixCancelsTheCurveStroke();
     void parameterToolbarSwapsTheVisiblePairWithoutEditingTheDocument_data();
     void parameterToolbarSwapsTheVisiblePairWithoutEditingTheDocument();
     void parameterStrokeInterruptionPreservesDocumentAndAllowsRetry_data();

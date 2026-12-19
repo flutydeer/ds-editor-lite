@@ -537,6 +537,39 @@ void ApplicationGuiTests::parameterAnchorEditingPreviewsAndUsesTheContextMenu() 
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
 }
 
+void ApplicationGuiTests::switchingToSpeakerMixCancelsTheCurveStroke() {
+    auto *clip = defaultSingingClip(*context->m_appModel);
+    QVERIFY(clip);
+    clipController->setClip(clip);
+    appStatus->activeClipId = clip->id();
+    ParameterEditorFixture editor(clip);
+    QVERIFY(editor.view.setViewportScale(1.0, 1.0));
+    editor.view.setViewportStartTick(0);
+    historyManager->reset();
+    const auto before = TestSupport::projectSnapshot(*context->m_appModel);
+    const auto start = editor.pointFor(480, 500);
+    const auto end = editor.pointFor(960, 500);
+    QTest::mousePress(&editor.window, Qt::LeftButton, {}, start);
+    editor.moveWithButton(end);
+    QVERIFY(editSessionManager->hasActiveTransaction());
+    editor.view.setForeground(ParamInfo::SpeakerMix,
+                              *paramUtils->getPropertiesByName(ParamInfo::SpeakerMix));
+    QTest::mouseRelease(&editor.window, Qt::LeftButton, {}, end);
+    QVERIFY(!editSessionManager->hasActiveTransaction());
+    QVERIFY(!editor.view.setValueViewport(0.5, 2));
+    QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), before);
+    QVERIFY(!historyManager->canUndo());
+
+    editor.view.setForeground(ParamInfo::MouthOpening, editor.foregroundProperties);
+    QVERIFY(editor.view.setValueViewport(0.5, 2));
+    QTest::mousePress(&editor.window, Qt::LeftButton, {}, start);
+    editor.moveWithButton(end);
+    QTest::mouseRelease(&editor.window, Qt::LeftButton, {}, end);
+    QVERIFY(!clip->params.getParamByName(ParamInfo::MouthOpening)->curves(Param::Edited).isEmpty());
+    QVERIFY(context->m_coreRuntime->history().undo(commandContext()));
+    QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), before);
+}
+
 void ApplicationGuiTests::parameterStrokeCommitsOnceAndUndoRestoresView_data() {
     QTest::addColumn<bool>("traceOriginal");
     QTest::addColumn<bool>("useTouch");

@@ -1,75 +1,28 @@
-#ifndef PARAMEDITORITEM_H
-#define PARAMEDITORITEM_H
+#pragma once
 
 #include "ParamEditorRaster.h"
-#include "ParamCurveLayer.h"
+#include "ParamCurveModel.h"
 #include "ParamEditorEditMode.h"
-#include "UI/Views/ClipEditor/AnchorEditor/AnchorOverlayPainter.h"
-#include "UI/Views/ClipEditor/AnchorEditor/AnchorEditSession.h"
-#include "UI/Views/Common/EdgeAutoScroller.h"
-#include "UI/Views/Common/EditorPenTarget.h"
+#include "ParamEditorTarget.h"
 #include <lite/Core/SingletonRegistry.h>
+#include <lite/ProjectModel/AppModel/Params.h>
 
-#include <QImage>
 #include <QPointer>
-#include "UI/Quick/PixelAlignment.h"
 
 class EditorPlayheadItem;
 class SingingClip;
 class SpeakerMixEditorView;
-class QuickMenu;
+class ParamCurveEditor;
 
-class ParamCurveModel final : public QObject, public ParamCurveLayer {
-    Q_OBJECT
-public:
-    ParamCurveModel(const ParamProperties &properties, bool background, QObject *parent);
-    void setTrackColorIndex(int index);
-
-signals:
-    void changed();
-    void cursorChanged(QCursor cursor);
-    void editStarted();
-    void editCommitted();
-    void editDiscarded();
-    void editCompleted(const QList<DrawCurve *> &curves);
-
-private:
-    void notifyEdit(EditNotification stage) override;
-
-    void publishEdit(const QList<DrawCurve *> &curves) override {
-        emit editCompleted(curves);
-    }
-
-    void invalidateCurves() override {
-        emit changed();
-    }
-
-    void applyCurveCursor(std::optional<Qt::CursorShape> shape) override;
-
-    bool backgroundLayer() const override {
-        return m_background;
-    }
-
-    int curveTrackColorIndex() const override {
-        return m_trackColorIndex;
-    }
-
-    const bool m_background;
-    int m_trackColorIndex = 0;
-};
-
-class ParamEditorItem : public PixelAlignedItem,
-                        public IAtomicAction,
-                        public AnchorOverlayPainter {
+// The canvas owns the shared time axis, playheads and input routing.
+class ParamEditorItem : public PixelAlignedItem, public IAtomicAction {
     Q_OBJECT
 public:
     ParamEditorItem(const ParamProperties &foreground, const ParamProperties &background,
                     QQuickItem *parent = nullptr);
     ~ParamEditorItem() override;
 
-    ParamCurveModel *foregroundLayer() const {
-        return m_foreground;
-    }
+    ParamCurveModel *foregroundLayer() const;
 
     SpeakerMixEditorView *speakerMixView() const {
         return m_speakerMixView;
@@ -119,22 +72,8 @@ public:
     void endPenEraserStroke();
     void interruptPointer();
     void routeWheel(QWheelEvent *event);
-    void contextMenuAt(const QPointF &position, const QPoint &globalPosition);
-    bool handleEditorKey(int key, bool activate);
-    void hoverAt(const QPointF &position);
     void leaveCanvas();
     void setCanvasFont(const QFont &font);
-    QColor paramGraduateColor() const;
-    void setParamGraduateColor(const QColor &color);
-    QColor paramOriginalCurveColor() const;
-    void setParamOriginalCurveColor(const QColor &color);
-    QColor paramEditedCurveColor() const;
-    void setParamEditedCurveColor(const QColor &color);
-    bool paramUseTrackColorForEditedCurve() const;
-    void setParamUseTrackColorForEditedCurve(bool on);
-    QColor paramBackgroundLayerColor() const;
-    void setParamBackgroundLayerColor(const QColor &color);
-    void refreshTheme();
 
 signals:
     void wheelHorScale(QWheelEvent *event);
@@ -147,7 +86,6 @@ protected:
 private:
     QSGNode *updatePaintNode(QSGNode *old, UpdatePaintNodeData *) override;
     void updatePolish() override;
-    void invalidateAnchors() override;
     void requestDrawing();
     void updateViewport();
     void updatePlayheads();
@@ -164,27 +102,9 @@ private:
     void hoverLeaveEvent(QHoverEvent *event) override;
     void wheelEvent(QWheelEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
-    void showAnchorContextMenu(QPointF scenePos, QPoint screenPos);
-    void onClipPropertyChanged();
-    void onParamChanged(ParamInfo::Name name, Param::Type type);
-    void onSpeakerMixChanged() const;
-    void onEditStarted();
-    void onEditCommitted();
-    void onEditDiscarded();
-    void onEditCompleted(const QList<DrawCurve *> &curves);
-    void updateForeground(Param::Type type, const Param &param);
-    void updateBackground(Param::Type type, const Param &param) const;
-    void moveToNullClipState();
-    void moveToSingingClipState(SingingClip *clip);
-    void updateSpeakerMixViewData() const;
-    static QList<DrawCurve *> getDrawCurves(const QList<Curve *> &curves);
-    static QList<AnchorCurve *> getAnchorCurves(const QList<Curve *> &curves);
-    void onAnchorStateChanged();
-    void refreshCurveTransformMode();
 
-    bool anchorActive() const {
-        return !m_speakerMixMode && m_editMode == ParamEditorEditMode::Anchor;
-    }
+    void refreshTheme();
+    void onClipPropertyChanged();
 
     double pixelsPerTick() const;
 
@@ -196,21 +116,14 @@ private:
         return tick * pixelsPerTick();
     }
 
-    QPointF canvasPosition(const QPointF &position) const {
-        return position + visibleRect().topLeft();
-    }
-
     const SingletonRegistry::Context m_context;
-    ParamCurveModel *m_foreground;
-    ParamCurveModel *m_background;
-    SpeakerMixEditorView *m_speakerMixView = nullptr;
+    ParamCurveEditor *m_curves;
+    SpeakerMixEditorView *m_speakerMixView;
+    ParamEditorTarget *m_targetEditor;
     EditorPlayheadItem *m_playbackLine = nullptr;
     PreviousPlaybackLine *m_lastPlaybackLine = nullptr;
     QMetaObject::Connection m_windowActivation;
     QPointer<SingingClip> m_clip;
-    AnchorEditor::AnchorEditController m_anchorController;
-    EdgeAutoScroller m_edgeAutoScroller;
-    QPointF m_lastPointer;
     double m_scaleX = 1.0;
     int m_offset = 0;
     int m_scroll = 0;
@@ -224,14 +137,4 @@ private:
     QColor m_lastPlayheadColor;
     QPointF m_pixelPhase;
     bool m_drawingDirty = true;
-    bool m_speakerMixMode = false;
-    QPointer<QuickMenu> m_anchorContextMenu;
-    quint64 m_drawSessionId = 0;
-    AnchorEditor::EditSession m_anchorSession;
-    quint64 m_renderedAnchorRevision = 0;
-    ParamEditorEditMode m_editMode = ParamEditorEditMode::Draw;
-    ParamInfo::Name m_foregroundParam = ParamInfo::Breathiness;
-    ParamInfo::Name m_backgroundParam = ParamInfo::Tension;
 };
-
-#endif // PARAMEDITORITEM_H
