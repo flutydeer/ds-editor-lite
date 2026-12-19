@@ -8,6 +8,7 @@
 #include <QWindow>
 #include <QtEndian>
 #include <QtTest/QTest>
+#include <optional>
 
 namespace {
     class PlacementWindow final : public QWindow {
@@ -17,6 +18,8 @@ namespace {
             setFlag(Qt::FramelessWindowHint);
             placement.restoreOrPlace({}, {400, 240});
             showNormal();
+            connect(screen(), &QScreen::availableGeometryChanged, this,
+                    [this](const QRect &area) { QDebug(&transitions) << "work area" << area; });
         }
 
         void waitForFrame() {
@@ -26,23 +29,25 @@ namespace {
             QTRY_VERIFY(updated);
         }
 
-        void minimizeAndRestore() {
+        void minimizeAndRestore(std::optional<QPoint> latePosition = {}) {
             // windowState() reflects the request before an asynchronous platform has
             // finished minimizing. Wait for the window system to report both transitions.
             showMinimized();
             QTRY_COMPARE(reportedState, Qt::WindowMinimized);
+            moveOnUpdate = latePosition;
             showNormal();
             QTRY_COMPARE(reportedState, Qt::WindowNoState);
         }
 
-        void verifyRestored(const QRect &before) {
-            minimizeAndRestore();
+        void verifyRestored(const QRect &before, std::optional<QPoint> latePosition = {}) {
+            minimizeAndRestore(latePosition);
             if (QTest::currentTestFailed())
                 return;
             // A platform can expose the window before deferred positioning has run.
             waitForFrame();
             if (QTest::currentTestFailed())
                 return;
+            QVERIFY(!moveOnUpdate);
             QTRY_VERIFY2(geometry() == before,
                          qPrintable(QStringLiteral("Expected %1, got %2. %3")
                                         .arg(QDebug::toString(before), QDebug::toString(geometry()),
@@ -51,8 +56,14 @@ namespace {
 
     private:
         bool event(QEvent *event) override {
-            if (event->type() == QEvent::UpdateRequest)
+            if (event->type() == QEvent::UpdateRequest) {
                 updated = true;
+                if (reportedState == Qt::WindowNoState && moveOnUpdate) {
+                    const auto position = *moveOnUpdate;
+                    moveOnUpdate.reset();
+                    setPosition(position);
+                }
+            }
             if (event->type() == QEvent::WindowStateChange)
                 reportedState = windowState();
             if (event->type() == QEvent::WindowStateChange || event->type() == QEvent::Move ||
@@ -65,6 +76,7 @@ namespace {
         WindowPlacement placement{*this};
         Qt::WindowState reportedState = Qt::WindowNoState;
         QString transitions;
+        std::optional<QPoint> moveOnUpdate;
         bool updated = false;
     };
 }
@@ -87,12 +99,18 @@ void ApplicationGuiTests::minimizingPreservesPartiallyVisibleWindowPlacement() {
         return;
 
     // Some window managers move the client back inside the work area while restoring.
-    connect(&window, &QWindow::windowStateChanged, &window,
-            [&window, screen, before](Qt::WindowState state) {
-                if (state == Qt::WindowNoState)
-                    window.setPosition(screen.left(), before.y());
-            });
+    const auto adjusted = connect(&window, &QWindow::windowStateChanged, &window,
+                                  [&window, screen, before](Qt::WindowState state) {
+                                      if (state == Qt::WindowNoState)
+                                          window.setPosition(screen.left(), before.y());
+                                  });
     window.verifyRestored(before);
+    if (QTest::currentTestFailed())
+        return;
+    disconnect(adjusted);
+
+    // The final native move can arrive after the normal state, as drawing resumes.
+    window.verifyRestored(before, QPoint(screen.left(), before.y()));
 }
 
 void ApplicationGuiTests::restoringRecoversAWindowOutsideAllScreens() {

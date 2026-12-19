@@ -181,12 +181,26 @@ bool WindowPlacement::eventFilter(QObject *watched, QEvent *event) {
             m_window.windowStates().testFlag(Qt::WindowMinimized)) {
             const auto previous = static_cast<QWindowStateChangeEvent *>(event)->oldState();
             if (!previous.testFlag(Qt::WindowMinimized)) {
-                m_beforeMinimize = previous.testAnyFlags(Qt::WindowMaximized | Qt::WindowFullScreen)
-                                       ? QRect{}
-                                       : m_normalGeometry;
+                const bool normal =
+                    !previous.testAnyFlags(Qt::WindowMaximized | Qt::WindowFullScreen);
+                const int caption = qMax(0, m_window.frameMargins().top());
+                m_beforeMinimize =
+                    normal && visibility(m_normalGeometry, caption) == Visibility::Partial
+                        ? m_normalGeometry
+                        : QRect{};
             }
             m_correctionTimer.stop();
         } else if (event->type() == QEvent::Show || event->type() == QEvent::WindowStateChange) {
+            // Cocoa can move the client after reporting the normal state. Keep the
+            // saved rectangle until the first update, after native exposure and moves.
+            if (m_beforeMinimize.isValid() && !m_fitPending &&
+                m_window.windowStates() == Qt::WindowNoState) {
+                m_window.requestUpdate();
+            } else {
+                m_correctionTimer.start(0);
+            }
+        } else if (event->type() == QEvent::UpdateRequest && m_beforeMinimize.isValid() &&
+                   m_window.windowStates() == Qt::WindowNoState && !m_correctionTimer.isActive()) {
             m_correctionTimer.start(0);
         }
     }
@@ -245,11 +259,8 @@ void WindowPlacement::ensureVisible() {
         m_window.windowStates().testAnyFlags(Qt::WindowMaximized | Qt::WindowFullScreen);
     // A newly created native window may only report its frame margins after show.
     const int caption = expanded ? 0 : qMax(0, m_window.frameMargins().top());
-    // A window manager can move the client inside the screen before reporting the restore.
-    // Only undo that adjustment for a partially visible normal window on an unchanged desktop.
     const auto before = std::exchange(m_beforeMinimize, QRect{});
-    if (!fit && !expanded && before.isValid() && before != geometry &&
-        visibility(before, caption) == Visibility::Partial) {
+    if (!fit && !expanded && before.isValid() && before != geometry) {
         m_normalGeometry = before;
         m_window.setGeometry(before);
         return;
