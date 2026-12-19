@@ -3,6 +3,7 @@
 #include "UI/Utils/EditorQmlEngine.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <QCloseEvent>
+#include <QCoreApplication>
 #include <QKeyEvent>
 #include <QKeySequence>
 #include <QQuickItem>
@@ -21,6 +22,10 @@ MessageDialog::MessageDialog(const QString &title, const QString &message, Windo
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this, &MessageDialog::refreshText);
     connect(&sharedEditorQmlEngine(), &EditorQmlEngine::interfaceFontChanged, this,
             &MessageDialog::refreshText);
+}
+
+QString MessageDialog::standardButtonText(const char *source) {
+    return QCoreApplication::translate("QPlatformTheme", source);
 }
 
 void MessageDialog::setHeading(const QString &heading) {

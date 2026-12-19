@@ -507,10 +507,6 @@ namespace FillLyric {
         m_editCell = nullptr;
     }
 
-    QString LyricWrapView::cellText(const char *text) {
-        return QCoreApplication::translate("LyricCell", text);
-    }
-
     QList<QuickMenuEntry> LyricWrapView::menuAt(QPointF pos) {
         if (m_actions)
             m_actions->deleteLater();
@@ -556,33 +552,40 @@ namespace FillLyric {
                 for (const auto &candidate : cell->note()->candidates)
                     action(candidate, cell,
                            [cell, candidate] { cell->row()->changeSyllable(cell, candidate); });
-            action(cellText("Custom Syllables"), cell, [this, cell] {
-                if (!window())
-                    return;
-                auto *prompt = DialogPrompt::open(
-                    *window(), DialogPrompt::Kind::TextInput, cellText("Please input syllables"), {},
-                    [cell = QPointer(cell), viewport = QPointer(m_viewport)](const auto &answer) {
-                        if (cell && answer && !answer->isEmpty())
-                            cell->row()->changeSyllable(cell, *answer);
-                        if (viewport)
-                            viewport->forceActiveFocus(Qt::PopupFocusReason);
-                    }, QStringLiteral("lyricSyllable"));
-                prompt->setTitle(cellText("Custom Syllables"));
-            });
+            action(
+                QCoreApplication::translate("LyricCell", "Custom Syllables"), cell, [this, cell] {
+                    if (!window())
+                        return;
+                    auto *prompt = DialogPrompt::open(
+                        *window(), DialogPrompt::Kind::TextInput,
+                        QCoreApplication::translate("LyricCell", "Please input syllables"), {},
+                        [cell = QPointer(cell),
+                         viewport = QPointer(m_viewport)](const auto &answer) {
+                            if (cell && answer && !answer->isEmpty())
+                                cell->row()->changeSyllable(cell, *answer);
+                            if (viewport)
+                                viewport->forceActiveFocus(Qt::PopupFocusReason);
+                        },
+                        QStringLiteral("lyricSyllable"));
+                    prompt->setTitle(QCoreApplication::translate("LyricCell", "Custom Syllables"));
+                });
             if (cell->lyricRect().contains(point)) {
                 separator();
-                action(cellText("clear cell"), cell, [this, cell] {
+                action(QCoreApplication::translate("LyricCell", "clear cell"), cell, [this, cell] {
                     cell->row()->clearCell(cell);
                     layoutRows();
                 });
-                action(cellText(row->m_cells.size() == 1 ? "delete line" : "delete cell"), cell,
-                       [this, cell] { removeCells({cell}); });
-                action(cellText("add prev cell"), cell,
+                action(row->m_cells.size() == 1
+                           ? QCoreApplication::translate("LyricCell", "delete line")
+                           : QCoreApplication::translate("LyricCell", "delete cell"),
+                       cell, [this, cell] { removeCells({cell}); });
+                action(QCoreApplication::translate("LyricCell", "add prev cell"), cell,
                        [cell, row] { row->insertEmpty(row->m_cells.indexOf(cell)); });
-                action(cellText("add next cell"), cell,
+                action(QCoreApplication::translate("LyricCell", "add next cell"), cell,
                        [cell, row] { row->insertEmpty(row->m_cells.indexOf(cell) + 1); });
                 if (row->m_cells.first() != cell)
-                    action(cellText("linebreak"), cell, [this, cell] { splitRow(cell); });
+                    action(QCoreApplication::translate("LyricCell", "linebreak"), cell,
+                           [this, cell] { splitRow(cell); });
             }
         } else if (handle || (cells.isEmpty() && rows.isEmpty())) {
             row->rowSelected = true;

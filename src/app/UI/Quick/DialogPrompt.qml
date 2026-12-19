@@ -3,6 +3,7 @@ import QtQuick
 import DsEditor.Controls
 import DsEditor.Theme
 import "qrc:/ui" as Ui
+import "qrc:/lite/gui/QtCatalog.js" as QtCatalog
 
 Window {
     id: prompt
@@ -118,7 +119,7 @@ Window {
                 id: affirmative
                 focus: !prompt.asksForText
                 objectName: prompt.controlPrefix + "PromptAccept"
-                text: prompt.asksForText ? qsTranslate("QPlatformTheme", "OK") : qsTranslate("QPlatformTheme", "&Yes")
+                text: prompt.asksForText ? QtCatalog.button("OK") : QtCatalog.button("&Yes")
                 onClicked: prompt.confirm()
                 Keys.onReturnPressed: prompt.confirm()
                 Keys.onEnterPressed: prompt.confirm()
@@ -126,7 +127,7 @@ Window {
             Action {
                 id: cancel
                 objectName: prompt.controlPrefix + "PromptCancel"
-                text: prompt.asksForText ? qsTranslate("QPlatformTheme", "Cancel") : qsTranslate("QPlatformTheme", "&No")
+                text: prompt.asksForText ? QtCatalog.button("Cancel") : QtCatalog.button("&No")
                 onClicked: prompt.close()
                 Keys.onReturnPressed: prompt.close()
                 Keys.onEnterPressed: prompt.close()

@@ -88,6 +88,8 @@ const auto text = QCoreApplication::translate("ProjectLoader", "Opening Project"
 
 QML 标签、按钮、提示和无障碍名称使用 `qsTr()`。沿用已有翻译上下文时使用 `qsTranslate()`。`EditorQmlEngine` 在应用收到 `LanguageChange` 时调用 `retranslate()`，打开的表单会重新计算翻译绑定。
 
+应用文案的源文本要写成提取工具可见的字面量。运行时才决定显示哪条文案时，可以给每个分支单独调用翻译函数，也可以用 `QT_TRANSLATE_NOOP` 标记候选文本。Qt 标准按钮、文件对话框和文本编辑菜单沿用 Qt 自带的翻译，分别通过 `MessageDialog::standardButtonText()` 或 `QtCatalog.js` 查询，避免同一条文案在两份译表里重复维护。
+
 C++ 创建的菜单动作、列表模型和画布文本也需要响应语言变化。工具栏可以连接引擎的 `languageChanged`，原地更新动作文字和显示项，让窗口保留键盘焦点、当前选择和用户已经输入的内容。
 
 ### 组合框和列表
@@ -132,7 +134,9 @@ setTranslatableName("NoteActions",
 src/app/Resources/translate/translation_zh_CN.ts
 ```
 
-项目通过 Qt `LinguistTools` 和 `qt_add_translations()` 管理翻译。完成 Debug preset 配置后，从源码更新 TS：
+项目通过 Qt `LinguistTools` 和 `qt_add_translations()` 管理翻译。`src/app/CMakeLists.txt` 将应用和 GUI 库中的 QML 与 JavaScript 文件显式列入 `SOURCES`。资源清单负责打包，新增其他源码目录时也要检查它是否在翻译提取范围内。
+
+完成 Debug preset 配置后，用以下命令更新 TS。
 
 ```sh
 cmake --build --preset debug --target DsEditorLite_lupdate

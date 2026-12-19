@@ -22,6 +22,7 @@ qt_add_resources(GUI lite_gui_file_picker
     PREFIX "/lite/gui"
     BASE Utils
     FILES Utils/FolderPicker.qml Utils/FilePicker.qml Utils/FileListSelection.qml Utils/PickerAppearance.qml
+          Utils/QtCatalog.js
 )
 
 target_link_libraries(GUI PUBLIC
