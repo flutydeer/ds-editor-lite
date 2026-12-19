@@ -1090,6 +1090,7 @@ void TrackCanvasItem::rebuildSnapshot(EditorCanvasFrame &frame) {
     d->clipPaint.append(frame.solidVertices, canvas, d->pixels.rasterCamera,
                         canvas.adjusted(-1, -1, 1, 1),
                         {d->backgroundColor, {}, {}, 6.0 * dpr, 0.0, 0.0});
+    appendGrid(frame, dpr);
     d->pianoRollPreview.reset();
     const TrackClipRenderer renderer{frame,
                                      d->glyphAtlas,
@@ -1112,6 +1113,7 @@ void TrackCanvasItem::rebuildSnapshot(EditorCanvasFrame &frame) {
     appendPreviousPlayhead(frame.solidVertices, physicalViewportX(d->lastPlaybackPosition, dpr), {},
                            d->lastPlayPosIndicatorColor);
     appendDropOverlay(frame, dpr);
+    appendSplitPreviewOverlay(frame, dpr);
     if (const auto selection = d->gesture.selectionRect()) {
         const auto rect =
             EditorItemGeometry::scaledRect(selection->translated(-d->viewport.offset()), dpr);

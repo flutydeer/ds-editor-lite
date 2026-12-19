@@ -9,6 +9,7 @@ lite_add_test(${PROJECT_NAME} SOURCES
     tst_pointer_delivery.cpp
     tst_touchpad_zoom.cpp
     tst_track_editing.cpp
+    tst_track_rendering.cpp
     tst_track_selection.cpp
     tst_track_rename.cpp
     tst_timeline_loop.cpp
