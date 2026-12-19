@@ -271,7 +271,14 @@ namespace {
             QCOMPARE(storedPaths(), (QStringList{a, c, b}));
             editPath(-1, {}, Qt::Key_Escape);
             QCOMPARE(storedPaths(), (QStringList{a, c, b}));
-            editPath(1, {}, Qt::Key_Return);
+            // Deduplication removes the edited row. Delete must not act on its new neighbor.
+            editPath(1, a, Qt::Key_Return);
+            QCOMPARE(storedPaths(), (QStringList{a, b}));
+            QTest::keyClick(&panel, Qt::Key_Delete);
+            QCOMPARE(storedPaths(), (QStringList{a, b}));
+            editPath(-1, c, Qt::Key_Return);
+            QCOMPARE(storedPaths(), (QStringList{a, b, c}));
+            editPath(2, {}, Qt::Key_Return);
             QCOMPARE(storedPaths(), (QStringList{a, b}));
             if (QTest::currentTestFailed())
                 return;

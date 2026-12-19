@@ -53,8 +53,9 @@ void SettingsPathEditor::save(const QStringList &paths, QList<int> selection) {
             setSelection(selected, previousAnchor);
         return;
     }
-    // The page can trim, canonicalize or deduplicate the submitted paths.
-    selection.removeIf([this](int row) { return row >= m_paths.size(); });
+    // A page can drop empty or duplicate paths, shifting another folder into the edited row.
+    if (m_paths.size() != paths.size())
+        selection.clear();
     const int anchor = selection.value(0, -1);
     setSelection(std::move(selection), anchor);
 }
