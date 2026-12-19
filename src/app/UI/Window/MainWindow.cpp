@@ -199,6 +199,9 @@ MainWindow::MainWindow() {
         !qEnvironmentVariableIsSet("QSG_RHI_BACKEND") &&
         qEnvironmentVariable("QT_QUICK_BACKEND").isEmpty() &&
         qEnvironmentVariable("QMLSCENE_DEVICE").isEmpty() &&
+        !qEnvironmentVariableIsSet("QT_D3D_ADAPTER_INDEX") &&
+        qEnvironmentVariableIntValue("QSG_RHI_PREFER_SOFTWARE_RENDERER") == 0 &&
+        qEnvironmentVariableIntValue("QSG_RHI_DEBUG_LAYER") == 0 &&
         (backendOverrides.commandLine
              ? *backendOverrides.commandLine == AppOptionsGlobal::GraphicsBackend::Direct3D11
              : appOptions->appearance()->graphicsBackend ==
