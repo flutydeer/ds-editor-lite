@@ -101,12 +101,10 @@ OptionsForm {
                         height: 61
                         objectName: modelData.name
                         text: modelData.text
-                        checkable: true
                         checked: midiForm.controller.values.get(Setting.Generator) === index
-                        onClicked: {
-                            midiForm.controller.commit(Setting.Generator, index)
-                            checked = Qt.binding(() => midiForm.controller.values.get(Setting.Generator) === index)
-                        }
+                        onClicked: midiForm.controller.commit(Setting.Generator, index)
+                        Accessible.checkable: true
+                        Accessible.checked: checked
                         Accessible.role: Accessible.RadioButton
                         Accessible.name: text
                         hoverEnabled: true
