@@ -33,8 +33,19 @@ EditorPopupWindow::EditorPopupWindow() : QQuickView(&sharedEditorQmlEngine(), nu
     setPersistentGraphics(true);
     installEditorQuickIcons(*engine());
     updateSurface(*this);
-    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
-            [this] { updateSurface(*this); });
+    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this, [this] {
+        updateSurface(*this);
+        if (!m_warmedUp || isVisible() || m_warmingUp)
+            return;
+        m_warmedUp = false;
+        QTimer::singleShot(0, this, [this] {
+            if (isVisible()) {
+                m_warmedUp = true;
+                return;
+            }
+            warmUpOffscreen(m_warmupOwner.data());
+        });
+    });
     connect(qGuiApp, &QGuiApplication::focusWindowChanged, this, [this](QWindow *focus) {
         if (m_warmingUp || !isVisible() || focus == transientParent())
             return;
@@ -63,6 +74,8 @@ void EditorPopupWindow::warmUpOffscreen(QQuickWindow *owner) {
         return;
     if (!owner)
         owner = ownerWindow();
+    if (owner)
+        m_warmupOwner = owner;
     if (!owner || !owner->isSceneGraphInitialized())
         return;
     if (!prepareWarmUpContent())

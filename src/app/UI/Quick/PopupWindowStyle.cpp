@@ -9,6 +9,7 @@
 #include <QGuiApplication>
 #include <QLoggingCategory>
 #include <QPlatformSurfaceEvent>
+#include <QPointer>
 #include <QScreen>
 #include <QSet>
 #include <QTimer>
@@ -21,6 +22,71 @@ namespace {
     using Corners = WindowFrameUtils::CornerPreference;
     Q_LOGGING_CATEGORY(lcPopupWarmup, "dseditor.quick.popup");
     int warmingPopups = 0;
+    bool refreshScheduled = false;
+
+    struct WarmedPopup {
+        QPointer<QObject> popup;
+        QPointer<QQuickItem> anchor;
+    };
+
+    QList<WarmedPopup> &warmedPopupRegistry() {
+        static auto *entries = new QList<WarmedPopup>;
+        return *entries;
+    }
+
+    void rememberWarmedPopup(QObject *popup, QQuickItem *anchor) {
+        auto &entries = warmedPopupRegistry();
+        entries.removeIf([](const WarmedPopup &entry) { return entry.popup.isNull(); });
+        for (auto &entry : entries) {
+            if (entry.popup == popup) {
+                entry.anchor = anchor;
+                return;
+            }
+        }
+        entries.append({popup, anchor});
+    }
+
+    void refreshWarmedPopups() {
+        const auto entries = warmedPopupRegistry();
+        for (const auto &entry : entries) {
+            auto *popup = entry.popup.data();
+            // Visible popups update in place and never enter the refresh below.
+            if (!popup || popup->property("visible").toBool())
+                continue;
+            if (popup->property("prewarmed").isValid())
+                popup->setProperty("prewarmed", false);
+        }
+        int refreshed = 0;
+        for (auto index = entries.size(); index-- > 0;) {
+            const auto &entry = entries.at(index);
+            auto *popup = entry.popup.data();
+            if (!popup || popup->property("visible").toBool())
+                continue;
+            // A parent menu refreshes its submenus while it is still open.
+            if (popup->property("prewarmed").toBool())
+                continue;
+            if (PopupWindowStyle::warmUpPopup(popup, entry.anchor.data()))
+                ++refreshed;
+        }
+        qCDebug(lcPopupWarmup) << "refreshed warmed popups after theme change" << refreshed;
+    }
+
+    void ensureWarmedPopupThemeRefresh() {
+        static bool connected = false;
+        if (connected)
+            return;
+        connected = true;
+        QObject::connect(ThemeManager::instance(), &ThemeManager::themeChanged,
+                         QCoreApplication::instance(), [] {
+                             if (refreshScheduled)
+                                 return;
+                             refreshScheduled = true;
+                             QTimer::singleShot(0, QCoreApplication::instance(), [] {
+                                 refreshScheduled = false;
+                                 refreshWarmedPopups();
+                             });
+                         });
+    }
 
     void collectWarmable(QObject *object, QSet<QObject *> &visited, QList<QObject *> &found) {
         if (!object || visited.contains(object))
@@ -107,6 +173,12 @@ bool PopupWindowStyle::warmUpPopup(QObject *popup, QQuickItem *anchor) {
         popup->setProperty("prewarming", false);
     if (window)
         window->setOpacity(1.0);
+    if (rendered) {
+        ensureWarmedPopupThemeRefresh();
+        rememberWarmedPopup(popup, anchor);
+        if (popup->property("prewarmed").isValid())
+            popup->setProperty("prewarmed", true);
+    }
     qCDebug(lcPopupWarmup) << (rendered ? "warmed popup" : "popup warm-up timed out")
                            << popup->metaObject()->className() << popup->objectName()
                            << "opened" << opened;

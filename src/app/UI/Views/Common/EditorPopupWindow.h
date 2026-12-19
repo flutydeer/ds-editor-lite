@@ -1,5 +1,6 @@
 #pragma once
 
+#include <QPointer>
 #include <QQuickView>
 
 class EditorPopupWindow : public QQuickView {
@@ -18,6 +19,7 @@ protected:
 
 private:
     QQuickWindow *ownerWindow() const;
+    QPointer<QQuickWindow> m_warmupOwner;
     bool m_warmedUp = false;
     bool m_warmingUp = false;
 };
