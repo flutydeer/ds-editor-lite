@@ -68,14 +68,14 @@ FocusScope {
                     menuFont: menu.font
                     objectName: "mixInitialize"
                     text: qsTranslate("SpeakerMixDialog", "Initialize")
-                    onTriggered: menu.afterClose(() => form.editor.promptInitializePreset())
+                    onTriggered: form.editor.promptInitializePreset()
                 }
                 Ui.QuickMenuChoice {
                     menuFont: menu.font
                     objectName: "mixDelete"
                     text: qsTranslate("SpeakerMixDialog", "Delete")
                     enabled: form.editor.presetIndex > 0
-                    onTriggered: menu.afterClose(() => form.editor.promptDeletePreset())
+                    onTriggered: form.editor.promptDeletePreset()
                 }
             }
         }
