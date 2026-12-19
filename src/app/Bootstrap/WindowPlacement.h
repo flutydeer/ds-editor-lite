@@ -40,6 +40,7 @@ private:
 
     QWindow &m_window;
     QRect m_normalGeometry;
+    QRect m_beforeMinimize;
     QSet<QScreen *> m_connectedScreens;
     QTimer m_correctionTimer;
     bool m_fitPending = true;

@@ -3,6 +3,7 @@
 
 #include <QGuiApplication>
 #include <QScreen>
+#include <QSignalSpy>
 #include <QWindow>
 #include <QtEndian>
 #include <QtTest/QTest>
@@ -45,14 +46,27 @@ void ApplicationGuiTests::minimizingPreservesPartiallyVisibleWindowPlacement() {
     QCoreApplication::processEvents();
 
     const auto screen = window.screen()->availableGeometry();
+    QSignalSpy moved(&window, &QWindow::xChanged);
     window.setPosition(screen.left() - window.width() / 3,
                        screen.center().y() - window.height() / 2);
-    QTRY_VERIFY(window.x() < screen.left() && screen.intersects(window.geometry()));
+    QTRY_VERIFY(!moved.isEmpty());
+    QVERIFY(window.x() < screen.left() && screen.intersects(window.geometry()));
     const QRect before = window.geometry();
     window.minimizeAndRestore();
     if (QTest::currentTestFailed())
         return;
     QVERIFY(QTest::qWaitForWindowExposed(&window));
+    QCOMPARE(window.geometry(), before);
+
+    // Some window managers move the client back inside the work area while restoring.
+    connect(&window, &QWindow::windowStateChanged, &window,
+            [&window, screen, before](Qt::WindowState state) {
+                if (state == Qt::WindowNoState)
+                    window.setPosition(screen.left(), before.y());
+            });
+    window.minimizeAndRestore();
+    if (QTest::currentTestFailed())
+        return;
     QCOMPARE(window.geometry(), before);
 }
 
