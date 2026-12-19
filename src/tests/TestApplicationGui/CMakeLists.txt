@@ -13,7 +13,9 @@ lite_add_test(${PROJECT_NAME} SOURCES
     tst_track_selection.cpp
     tst_track_rename.cpp
     tst_timeline_loop.cpp
+    ParameterEditorFixture.h
     tst_parameter_editing.cpp
+    tst_parameter_panel.cpp
     tst_anchor_editing.cpp
     tst_audio_export.cpp
     SettingsPageInputs.h SettingsPageInputs.cpp
@@ -30,6 +32,7 @@ lite_add_test(${PROJECT_NAME} SOURCES
     tst_note_feedback.cpp
     tst_dynamic_mix.cpp
     tst_speaker_mix.cpp
+    tst_voice_menus.cpp
     tst_adaptive_clip_toolbar.cpp
     tst_main_menu_overflow.cpp
     tst_title_bar_layout.cpp
@@ -51,8 +54,10 @@ lite_add_test(${PROJECT_NAME} SOURCES
     tst_piano_keyboard.cpp
     tst_track_clipboard.cpp
     tst_synth_preview.cpp
-    tst_audio_midi_settings.cpp
+    tst_audio_settings.cpp
+    tst_midi_settings.cpp
     tst_track_controls.cpp
+    tst_mixer_inputs.cpp
     tst_playback_controls.cpp
     tst_timeline_lanes.cpp
     tst_piano_clipboard_scroll.cpp

@@ -4,6 +4,7 @@
 #include "../TestSupport/QuickEditorWindow.h"
 #include "../TestSupport/EditorContextMenus.h"
 #include "../TestSupport/PointerInput.h"
+#include "../TestSupport/RenderedColors.h"
 
 #include "AppContext.h"
 #include "Utils/LanguageDisplayUtils.h"
@@ -364,13 +365,11 @@ void ApplicationGuiTests::phonemeDialogValidatesCommitsAndResetsThroughTheNoteMe
     qreal bottom = 0;
     QTRY_VERIFY(rowItem(1) && (bottom = list->property("contentHeight").toReal()) > 0 &&
                 bottom < list->height());
-    const auto backgroundPoint = list->mapToScene({list->width() / 2, (bottom + list->height()) / 2});
-    const auto frame = dialog->grabWindow();
-    QVERIFY(!frame.isNull());
-    const auto pixel = (backgroundPoint * dialog->effectiveDevicePixelRatio()).toPoint();
-    QVERIFY(frame.rect().contains(pixel));
+    const auto blank = list->mapRectToScene(
+        {list->width() / 4, bottom, list->width() / 2, list->height() - bottom});
+    const auto sample = TestSupport::grabQuickRect(*dialog, blank);
     const auto background = ThemeManager::instance()->semanticColor(ThemeToken::SurfaceWindow);
-    QCOMPARE(frame.pixel(pixel), background.rgba());
+    QVERIFY(TestSupport::countColor(sample, background) > sample.width() * sample.height() / 2);
     QSignalSpy finished(dialog.data(), &QuickFormDialog::finished);
     enterPhoneText(*dialog, field(0, "phoneName"), {});
     if (QTest::currentTestFailed())

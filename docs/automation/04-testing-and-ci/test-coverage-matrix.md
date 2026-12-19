@@ -89,7 +89,7 @@
 |---|---|---|---|---|---|
 | 音符绘制、移动、裁边和选择 | gui/domain | 几何/Facade 不能证明实际输入 | 鼠标/笔/触控复用真实场景，选择框和预览、联合边界、取消、一次提交、完整历史及命中恢复 | ApplicationGui 的 tst_piano_roll.cpp，NativeDesktop 的 tst_editor.cpp，EditorInteraction | 应用 GUI/原生窗口 |
 | 轨道片段、重排和拖入 | gui | 默认轨道输入、音频裁边和末尾区域不足 | 歌声/音频移动裁边、跨轨、文件落点、相对时间、真实重排和边缘静止滚动，取消/提交/撤销共用 | ApplicationGui 的 tst_track_editing.cpp，EditorInteraction，NativeDesktop 的 tst_tracks.cpp | 小 WAV，应用 GUI/原生窗口 |
-| 参数绘制、描摹、变换和锚点 | gui | 算法覆盖不能证明控件事务与接线 | 鼠标/触控/笔的局部绘制、擦除、Shape/Scale/Modulate、锚点插入及组拖动，范围外保留、预览取消、恢复输入 | ApplicationGui 的 tst_parameter_editing.cpp、tst_pitch_modulation.cpp，NativeDesktop | 调制用内置声库，其余通用 |
+| 参数绘制、描摹、变换和锚点 | gui | 需要验证控件事务与输入分发 | 鼠标、触控和笔的局部绘制、擦除、Shape/Scale/Modulate、锚点插入及组拖动，范围外保留、预览取消、恢复输入 | TestApplicationGui 的参数面板、曲线和音高编辑用例，TestNativeDesktop 的原生输入用例 | 调制用内置声库，其余通用 |
 | 剪贴板、菜单和快捷键 | gui | 仅测 payload，主窗口及只读文本菜单未执行 | 实际 copy/cut/paste、悬停预览、Escape、歌曲/音频重链接、Delete 与工具栏，辅助窗口不抢快捷键，菜单按语义操作 | ApplicationGui，EditorInteraction，GuiComponents | 系统剪贴板由 fixture 恢复 |
 | 文本编辑、发音和音素边界 | gui | 文字归属、触控接管、删除目标和边界不足 | 歌词/发音确认取消及 Tab，文字命中选所属音符，候选菜单、首尾/邻接音素、目标删除后丢弃草稿，撤销继续编辑 | ApplicationGui，NativeDesktop::inlineTextEditingNavigatesCancelsAndUndoes | 音素实际结果用内置包 |
 | 触控、笔和输入恢复 | gui/domain | 纯状态机不能证明实际配送，失活与空触点取消遗漏 | 共享意图测试，真实控件处理长按到期、双指接管、惯性、新接触停止、侧键/橡皮、窗口失活和工具恢复 | EditorInteraction 的 tst_touch_gestures.cpp、tst_pen_stroke.cpp，ApplicationGui 的 tst_pointer_delivery.cpp，NativeDesktop | 合成 Qt 输入，不代表物理驱动 |
