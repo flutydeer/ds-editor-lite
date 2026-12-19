@@ -348,7 +348,7 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
         QPointer<SpeakerMixDialog> openDialog;
         TestSupport::ModalDialogResponse<SpeakerMixDialog> answer([&](SpeakerMixDialog &dialog) {
             openDialog = &dialog;
-            auto *list = dialog.findChild<SpeakerMixList *>();
+            auto *list = dialog.sources();
             QVERIFY(list);
             QCOMPARE(list->getValues(), QVector<int>({30, 70}));
             QVERIFY(SpeakerMixInput::complete(dialog, true));
@@ -780,7 +780,7 @@ void ApplicationGuiTests::speakerMixSelectionAndDrag() {
         if (accept)
             QVERIFY(theme->applyTheme(originalTheme));
     });
-    auto *list = dialog.findChild<SpeakerMixList *>();
+    auto *list = dialog.sources();
     auto *air = SpeakerMixInput::item(dialog, QStringLiteral("mixTag-air"));
     QVERIFY(list);
     QVERIFY(air);
@@ -939,7 +939,7 @@ void ApplicationGuiTests::speakerMixPresetsFollowSaveSelectAndDeleteInputs() {
 
     SpeakerMixDialog reopened(singer, edited);
     QVERIFY(show(reopened));
-    auto *list = reopened.findChild<SpeakerMixList *>();
+    auto *list = reopened.sources();
     auto *presets = SpeakerMixInput::item(reopened, QStringLiteral("mixPresets"));
     QVERIFY(list && presets);
     QCOMPARE(presets->property("displayText").toString(), saved->name);

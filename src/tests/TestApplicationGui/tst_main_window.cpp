@@ -301,7 +301,7 @@ namespace {
     }
 
     void typeTrackName(MainWindow &window, const QString &text) {
-        auto *trackList = window.findChild<TrackListView *>();
+        auto *trackList = window.tracks()->trackList();
         QVERIFY(trackList);
         QQuickItem *label = nullptr;
         QTRY_VERIFY((label = trackNameLabel(trackList)));
@@ -2188,7 +2188,7 @@ void ApplicationGuiTests::projectDropCanCancelThenOpenTheDocument() {
         QCOMPARE(windows.documents().size(), 3U);
         QCOMPARE(context->m_appModel->tracks().size(), 1);
         QCOMPARE(context->m_appModel->tracks().first()->name(), QStringLiteral("Dropped track"));
-        auto *list = host.window->findChild<TrackListView *>();
+        auto *list = host.window->tracks()->trackList();
         QVERIFY(list);
         QTRY_COMPARE(list->trackCount(), 1);
         auto *control = list->trackAt(0);
@@ -2265,7 +2265,7 @@ void ApplicationGuiTests::mixedFileDropRejectsAtomicallyAndAllowsTheNextImport()
     QCOMPARE(audio->start() + audio->clipStart(), 7200);
     QCOMPARE(audio->audioInfo().frames, 4800);
     QCOMPARE(audio->playLengthMs(), 100.0);
-    auto *list = host.window->findChild<TrackListView *>();
+    auto *list = host.window->tracks()->trackList();
     QVERIFY(list);
     QTRY_COMPARE(list->trackCount(), tracksBefore.size() + 1);
     auto *control = list->trackAt(list->trackCount() - 1);
@@ -2383,7 +2383,7 @@ void ApplicationGuiTests::detachedBottomPanelReattachesWithItsEditingContext() {
     QCOMPARE(context->m_coreRuntime->documentVersion(), before);
     QVERIFY(!historyManager->canUndo());
 
-    auto *trackList = window.findChild<TrackListView *>();
+    auto *trackList = window.tracks()->trackList();
     QVERIFY(trackList);
     auto *sidebar = trackList->rootObject();
     auto *append = sidebar->findChild<QQuickItem *>(QStringLiteral("trackAppendSlotView"));

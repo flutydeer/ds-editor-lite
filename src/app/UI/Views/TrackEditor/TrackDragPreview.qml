@@ -1,34 +1,18 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import DsEditor.Theme
-import DsEditor.Tracks
-import DsEditor.Controls
 
 Item {
     id: preview
-    required property ListView rows
-    required property TrackListModel tracks
-    property point dragPreviewOrigin
-    property var dragPreview
+    required property QtObject reorder
+    required property var rowLayout
+    readonly property point globalOrigin: mapToGlobal(reorder.previewOrigin)
     // Headless window systems may activate every new window, including tooltips.
     readonly property bool dragPreviewUsesWindow: Qt.platform.pluginName !== "minimal"
                                                  && Qt.platform.pluginName !== "offscreen"
-    readonly property bool dragPreviewReady: !!dragPreview?.image && tracks.dragRow === dragPreview.row
+    readonly property bool dragPreviewReady: reorder.sourceRow >= 0 && reorder.previewUrl.toString() !== ""
+    readonly property int previewHeight: dragPreviewReady ? rowLayout.height(reorder.sourceRow) : 1
 
-    function updateMousePreview(row, globalOrigin) {
-        dragPreviewOrigin = globalOrigin
-        if (dragPreview?.row === row)
-            return
-        const delegate = rows.itemAtIndex(row)
-        if (!delegate)
-            return
-        const request = { row: row, width: delegate.width, height: delegate.height, image: null }
-        dragPreview = request
-        delegate.grabToImage(result => {
-            if (dragPreview === request && tracks.dragRow === row)
-                dragPreview = { row: row, width: request.width, height: request.height, image: result }
-        })
-    }
     component DragImage: Rectangle {
         // Composite the row with its backdrop before fading the preview as a whole.
         layer.enabled: visible
@@ -36,18 +20,17 @@ Item {
         color: Qt.tint(Theme.surfaceWindow, Theme.surfacePanel)
         Image {
             anchors.fill: parent
-            source: preview.dragPreview?.image?.url ?? ""
+            source: preview.reorder.previewUrl
             cache: false
         }
     }
     DragImage {
         objectName: "trackDragPreviewItem"
-        readonly property point localOrigin: preview.mapFromGlobal(preview.dragPreviewOrigin)
         visible: !preview.dragPreviewUsesWindow && preview.dragPreviewReady
-        x: localOrigin.x
-        y: localOrigin.y
-        width: preview.dragPreview?.width ?? 1
-        height: preview.dragPreview?.height ?? 1
+        x: preview.reorder.previewOrigin.x
+        y: preview.reorder.previewOrigin.y
+        width: preview.width
+        height: preview.previewHeight
     }
     Window {
         objectName: "trackDragPreview"
@@ -55,10 +38,10 @@ Item {
                | Qt.WindowDoesNotAcceptFocus | Qt.NoDropShadowWindowHint
         transientParent: preview.Window.window
         visible: preview.dragPreviewUsesWindow && preview.dragPreviewReady
-        x: Math.round(preview.dragPreviewOrigin.x)
-        y: Math.round(preview.dragPreviewOrigin.y)
-        width: Math.round(preview.dragPreview?.width ?? 1)
-        height: Math.round(preview.dragPreview?.height ?? 1)
+        x: Math.round(preview.globalOrigin.x)
+        y: Math.round(preview.globalOrigin.y)
+        width: Math.round(preview.width)
+        height: Math.round(preview.previewHeight)
         color: "transparent"
         DragImage {
             anchors.fill: parent

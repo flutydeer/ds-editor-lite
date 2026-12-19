@@ -9,10 +9,12 @@
 #include <functional>
 
 class SpeakerMixList;
+Q_MOC_INCLUDE("UI/Dialogs/SpeakerMix/SpeakerMixList.h")
 using SpeakerMixModel::SpeakerMixData;
 
 class SpeakerMixDialog : public OKCancelDialog {
     Q_OBJECT
+    Q_PROPERTY(SpeakerMixList *sources READ sources CONSTANT)
     Q_PROPERTY(QStringList presetNames READ presetNames NOTIFY presetsChanged)
     Q_PROPERTY(int presetIndex READ presetIndex NOTIFY presetsChanged)
 
@@ -21,6 +23,7 @@ public:
                               WindowDialogs::Owner parent = nullptr);
     ~SpeakerMixDialog() override;
     SpeakerMixData speakerMixData() const;
+    SpeakerMixList *sources() const { return m_mixList; }
 
     QStringList presetNames() const {
         return m_presetNames;
@@ -44,7 +47,6 @@ public slots:
 signals:
     void promptFinished(bool naming);
     void presetsChanged();
-    void sourceDragCanceled();
 
 protected:
     bool event(QEvent *event) override;

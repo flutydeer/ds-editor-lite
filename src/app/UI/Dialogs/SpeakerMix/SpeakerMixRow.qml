@@ -32,13 +32,13 @@ Item {
 
     Row {
         id: content
-        y: 4
-        x: 8
+        y: UiMetrics.tightSpacing
+        x: UiMetrics.rowPadding
         spacing: 8
         Item {
             id: handle
             objectName: "mixHandle-" + row.speakerId
-            width: UiMetrics.controlHeight; height: UiMetrics.controlHeight
+            width: UiMetrics.gripWidth; height: UiMetrics.controlHeight
             activeFocusOnTab: true
             Accessible.role: Accessible.Button
             Accessible.name: qsTranslate("SpeakerMixList", "Reorder %1").arg(choice.displayText)
@@ -75,22 +75,9 @@ Item {
             currentIndex: row.optionIndex
             Accessible.name: qsTranslate("SpeakerMixList", "Speaker: ")
             onActivated: i => row.editorForm.sources.replaceSource(row.index, i)
-            function choose(start, step) {
-                for (let i = start; i >= 0 && i < count; i += step) {
-                    if (row.options[i].available) {
-                        row.editorForm.sources.replaceSource(row.index, i)
-                        return
-                    }
-                }
-            }
             Keys.onPressed: event => {
-                if (popup.visible || event.modifiers !== Qt.NoModifier) return
-                if (event.key === Qt.Key_Home) choose(0, 1)
-                else if (event.key === Qt.Key_End) choose(count - 1, -1)
-                else if (event.key === Qt.Key_Up) choose(currentIndex - 1, -1)
-                else if (event.key === Qt.Key_Down) choose(currentIndex + 1, 1)
-                else return
-                event.accepted = true
+                if (!popup.visible && event.modifiers === Qt.NoModifier)
+                    event.accepted = row.editorForm.sources.navigateSource(row.index, event.key)
             }
         }
         Label { id: positionLabel; text: qsTranslate("SpeakerMixList", "Position: ") }

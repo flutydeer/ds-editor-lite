@@ -509,7 +509,7 @@ void ApplicationGuiTests::trackHeaderAndInfoLaneWheelsKeepTheCanvasAligned() {
     }
     QVERIFY(runtime.documents().commitNewDocument(commandContext(), documentDraft));
     auto *canvas = editor.editor().canvas();
-    auto *headers = editor.findChild<TrackListView *>();
+    auto *headers = editor.editor().trackList();
     QVERIFY(canvas && headers);
 
     editor.resize(1100, 500);
@@ -699,7 +699,7 @@ void ApplicationGuiTests::trackHeaderInputsCommitAndUndo() {
     draft.name = QStringLiteral("Original lead");
     QVERIFY(runtime.project().insertTrack(commandContext(), 0, draft));
     auto *track = context->m_appModel->tracks().first();
-    auto *headers = editor.findChild<TrackListView *>();
+    auto *headers = editor.editor().trackList();
     QVERIFY(headers);
     editor.resize(1100, 500);
     editor.show();
@@ -827,7 +827,7 @@ void ApplicationGuiTests::trackColorMenuPreviewsAndCommits() {
     draft.name = QStringLiteral("Color preview");
     QVERIFY(runtime.project().insertTrack(commandContext(), 0, draft));
     auto *track = context->m_appModel->tracks().first();
-    auto *controls = editor.findChild<TrackListView *>();
+    auto *controls = editor.editor().trackList();
     QVERIFY(controls);
     editor.resize(1100, 500);
     editor.show();
@@ -894,7 +894,7 @@ void ApplicationGuiTests::trackAppendSlotRemainsTheLastRow() {
     draft.name = QStringLiteral("Lead");
     QVERIFY(runtime.project().insertTrack(commandContext(), 0, draft));
 
-    auto *list = editor.findChild<TrackListView *>();
+    auto *list = editor.editor().trackList();
     QVERIFY(list);
     QTRY_VERIFY(list->rootObject() && !list->rootObject()->size().isEmpty());
     const auto assertAppendRowLast = [list] {

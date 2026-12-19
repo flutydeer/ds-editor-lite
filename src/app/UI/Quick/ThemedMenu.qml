@@ -21,6 +21,19 @@ Basic.Menu {
         initialPosition: menu.openingPosition
     }
 
+    property var pendingAction: null
+    function afterClose(action) {
+        if (visible)
+            pendingAction = action
+        else
+            action()
+    }
+    onClosed: {
+        const action = pendingAction
+        pendingAction = null
+        if (action) action()
+    }
+
     function openBelow(anchor: Item) {
         openAt(anchor, PopupWindowStyle.below(anchor, Qt.size(width, height)))
     }

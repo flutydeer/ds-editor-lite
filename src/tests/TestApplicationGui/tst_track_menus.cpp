@@ -44,7 +44,7 @@
 
 namespace {
     TrackControlView *trackControls(TestSupport::TrackEditorWindow &editor, int id) {
-        if (const auto *list = editor.findChild<TrackListView *>())
+        if (const auto *list = editor.editor().trackList())
             for (int i = 0; i < list->trackCount(); ++i)
                 if (list->trackAt(i)->id() == id)
                     return list->trackAt(i);
@@ -53,7 +53,7 @@ namespace {
 
     void chooseTrackRowAction(TestSupport::TrackEditorWindow &editor, int id,
                               const QString &actionName) {
-        auto *sidebar = editor.findChild<TrackListView *>();
+        auto *sidebar = editor.editor().trackList();
         QVERIFY(sidebar);
         int row = 0;
         while (row < sidebar->trackCount() && sidebar->trackAt(row)->id() != id)

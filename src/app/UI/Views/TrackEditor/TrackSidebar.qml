@@ -20,24 +20,12 @@ PixelAlignedRect {
     clip: true
     focus: true
 
-    function ensureSize() { tracks.setViewportSize(Qt.size(width, height)) }
-    onWidthChanged: ensureSize()
-    onHeightChanged: ensureSize()
-    Component.onCompleted: ensureSize()
-
-    function revealRow(index) {
-        if (index < 0 || index >= tracks.trackCount)
-            return
-        tracks.currentRow = index
-        rows.positionViewAtIndex(index, ListView.Contain)
-        tracks.scrollOffset = rows.contentY - rows.modelScrollOrigin()
-    }
     RowNavigation {
         id: navigation
         view: rows
         currentRow: sidebar.tracks.currentRow
         rowHeight: sidebar.tracks.rowHeight
-        onNavigate: row => sidebar.revealRow(row)
+        onNavigate: row => sidebar.tracks.revealRow(row)
     }
     Keys.onPressed: event => navigation.handle(event)
 
@@ -72,18 +60,12 @@ PixelAlignedRect {
         boundsBehavior: Flickable.StopAtBounds
         currentIndex: -1
 
-        function rowHeightAt(index: int): int {
-            const height = sidebar.tracks.rowHeight
-            return Math.round((index + 1) * height) - Math.round(index * height)
-        }
-
         function modelScrollOrigin() {
             // ListView can reposition its origin when keeping a visible row in place.
             const first = itemAt(width / 2, contentY)
             if (!first)
                 return originY
-            const modelTop = sidebar.tracks.rowRect(first.index).y + sidebar.tracks.scrollOffset
-            return first.y - modelTop
+            return first.y - sidebar.tracks.rowLayout.top(first.index)
         }
 
         function syncScrollFromTracks() {
@@ -98,7 +80,7 @@ PixelAlignedRect {
         }
         onContentYChanged: if (dragging || flicking)
             sidebar.tracks.scrollOffset = contentY - modelScrollOrigin()
-        onContentHeightChanged: Qt.callLater(alignScroll)
+        onContentHeightChanged: alignScroll()
         // ListView can move its origin during layout. Compensate before this frame is drawn.
         onOriginYChanged: alignScroll()
         onMovementEnded: alignScroll()
@@ -116,7 +98,7 @@ PixelAlignedRect {
             readonly property string trackName: track?.name ?? ""
             readonly property color indexColor: track?.indexColor ?? "transparent"
             width: rows.width
-            height: rows.rowHeightAt(index)
+            height: sidebar.tracks.rowLayout.height(index)
             readonly property real bodyHeight: Math.max(0, height
                 - Viewport.aligned(separator.height, Screen.devicePixelRatio))
             readonly property color overlay: index === sidebar.tracks.currentRow ? Theme.selectionInactiveFill
@@ -259,63 +241,29 @@ PixelAlignedRect {
         footer: Item {
             objectName: "trackAppendSlotView"
             width: rows.width
-            height: rows.rowHeightAt(sidebar.tracks.trackCount)
+            height: sidebar.tracks.rowLayout.height(sidebar.tracks.trackCount)
         }
     }
-    Item {
-        id: grip
+    ReorderGrip {
         objectName: "trackGrip"
-        width: 25
-        height: Math.max(0, Math.min(parent.height, Math.round(sidebar.tracks.trackCount * sidebar.tracks.rowHeight) - sidebar.tracks.scrollOffset))
-
-        HoverHandler { cursorShape: Qt.OpenHandCursor }
-        TapHandler {
-            gesturePolicy: TapHandler.WithinBounds
-            onPressedChanged: if (pressed) {
-                rows.cancelFlick()
-                sidebar.tracks.currentRow = sidebar.tracks.rowAt(point.position)
-            }
-        }
-        DragHandler {
-            id: drag
-            target: null
-            property point previewOffset
-            function updateDrop(position: point) {
-                const row = sidebar.tracks.dragRow
-                if (row < 0)
-                    return
-                if (centroid.device.type === PointerDevice.Mouse)
-                    preview.updateMousePreview(row, grip.mapToGlobal(
-                        position.x - previewOffset.x, position.y - previewOffset.y))
-                sidebar.tracks.moveReorder(position)
-            }
-            onGrabChanged: (transition, point) => {
-                if (transition === PointerDevice.GrabExclusive) {
-                    const start = grip.mapFromItem(null, point.scenePressPosition)
-                    const row = sidebar.tracks.rowAt(start)
-                    previewOffset = Qt.point(start.x, start.y - sidebar.tracks.rowRect(row).y)
-                    sidebar.tracks.beginReorder(row, start)
-                    updateDrop(grip.mapFromItem(null, point.scenePosition))
-                } else if (transition === PointerDevice.UngrabExclusive) {
-                    sidebar.tracks.endReorder(grip.mapFromItem(null, point.scenePosition))
-                } else if (transition === PointerDevice.CancelGrabExclusive) {
-                    sidebar.tracks.cancelReorder()
-                }
-            }
-            onTranslationChanged: if (active) updateDrop(centroid.position)
-            onActiveChanged: if (!active) preview.dragPreview = null
-        }
+        width: UiMetrics.compactHeight + 1
+        height: Math.max(0, Math.min(parent.height,
+            sidebar.tracks.rowLayout.top(sidebar.tracks.trackCount) - scrollOffset))
+        view: rows
+        rowHeight: sidebar.tracks.rowHeight
+        scrollOffset: sidebar.tracks.scrollOffset
+        reorder: sidebar.tracks.reorder
+        onRowPressed: row => sidebar.tracks.currentRow = row
     }
     TrackDragPreview {
-        id: preview
         anchors.fill: parent
-        tracks: sidebar.tracks
-        rows: sidebar.keyboardFocusArea
+        reorder: sidebar.tracks.reorder
+        rowLayout: sidebar.tracks.rowLayout
     }
     RowDropIndicator {
         objectName: "trackDropIndicator"
         visible: boundaryY >= 0
-        boundaryY: sidebar.tracks.dropBoundaryY
+        boundaryY: sidebar.tracks.reorder.boundaryY
         color: Theme.editorDropIndicator
     }
 

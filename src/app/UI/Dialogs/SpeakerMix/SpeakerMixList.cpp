@@ -8,6 +8,7 @@
 #include <lite/GUI/Theme/ThemeManager.h>
 
 #include <QLocale>
+#include <QFontMetricsF>
 
 #include <cmath>
 #include <numeric>
@@ -15,7 +16,10 @@
 
 SpeakerMixList::SpeakerMixList(const QList<SpeakerInfo> &speakers, SpeakerMixBar &bar,
                                QObject *parent)
-    : QAbstractListModel(parent), m_bar(&bar), m_referenceSpeakers(speakers) {
+    : QAbstractListModel(parent), m_bar(&bar), m_referenceSpeakers(speakers),
+      m_reorder(*this, RowReorder::DropArea::Rows,
+                {.hotZoneV = 20, .maxSpeedV = 800. / 3, .baseSpeed = 800. / 3, .intervalMs = 30}) {
+    connect(&m_reorder, &RowReorder::moveRequested, this, &SpeakerMixList::moveSource);
     const auto languages = UiLanguageManager::currentBcp47Candidates();
     for (const auto &speaker : speakers) {
         const auto &id = speaker.id();
@@ -161,12 +165,49 @@ void SpeakerMixList::removeSpeaker(const QString &id) {
     refreshSources(values);
 }
 
+int SpeakerMixList::speakerNameWidth(const QFont &font) const {
+    const QFontMetricsF metrics(font);
+    qreal widest = 0;
+    for (const auto &speaker : m_speakers)
+        widest = std::max(widest, metrics.horizontalAdvance(speaker.name));
+    return qCeil(widest);
+}
+
+bool SpeakerMixList::navigateSource(int row, int key) {
+    if (row < 0 || row >= rowCount())
+        return false;
+    const int step = key == Qt::Key_End || key == Qt::Key_Up ? -1 : 1;
+    int option = 0;
+    switch (key) {
+        case Qt::Key_Home:
+            break;
+        case Qt::Key_End:
+            option = int(m_speakers.size()) - 1;
+            break;
+        case Qt::Key_Up:
+        case Qt::Key_Down:
+            option = speakerIndex(m_labels.at(row)) + step;
+            break;
+        default:
+            return false;
+    }
+    for (; option >= 0 && option < m_speakers.size(); option += step) {
+        const auto &id = m_speakers.at(option).sourceId;
+        if (id == m_labels.at(row) || !m_labels.contains(id)) {
+            replaceSource(row, option);
+            break;
+        }
+    }
+    return true;
+}
+
 void SpeakerMixList::replaceSource(int row, int option) {
     if (row < 0 || row >= rowCount() || option < 0 || option >= m_speakers.size())
         return;
     const auto id = m_speakers.at(option).sourceId;
     if (m_labels.contains(id))
         return;
+    m_reorder.cancel();
     const auto oldId = std::exchange(m_labels[row], id);
     refreshSources(m_bar->getDoubleValues());
     emit speakerChanged(oldId, id);

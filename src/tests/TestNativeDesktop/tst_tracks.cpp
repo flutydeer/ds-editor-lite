@@ -210,7 +210,7 @@ void NativeDesktopTests::trackNavigationKeepsTheCanvasAndTrackListAligned() {
     historyManager->reset();
     auto *canvas = window.tracks()->canvas();
     auto *timeline = window.findChild<TimelineItem *>(QStringLiteral("tracksTimelineView"));
-    auto *tracks = window.findChild<TrackListView *>();
+    auto *tracks = window.tracks()->trackList();
     auto *workspace = &window;
     QVERIFY(canvas && timeline && tracks && workspace);
     auto *item = canvas;
@@ -337,7 +337,7 @@ void NativeDesktopTests::trackRubberBandScrollsPastPartiallyVisibleClips() {
     });
     TestSupport::TrackEditorWindow editor;
     auto *canvas = editor.editor().canvas();
-    auto *list = editor.findChild<TrackListView *>();
+    auto *list = editor.editor().trackList();
     QVERIFY(list && canvas);
 
     Automation::ClipDraftDto clip;
@@ -1019,7 +1019,7 @@ void NativeDesktopTests::trackMenuPasteAndSelectionUseTheFullEditor() {
     QCOMPARE(failures.size(), 0);
     QTRY_COMPARE(failures.size(), 1);
     QCOMPARE(failures.first().first().toString(), reason);
-    auto *list = editor->findChild<TrackListView *>();
+    auto *list = editor->trackList();
     QVERIFY(list);
     QCOMPARE(editor->canvas(), &canvas);
     QTRY_COMPARE(editor->viewState().horizontalScale, viewport.horizontalScale);
@@ -1073,7 +1073,7 @@ void NativeDesktopTests::trackFileDropImportsAtTheChosenSlot() {
     canvas.requestFrame();
     QTRY_VERIFY(!frames.isEmpty());
     QTRY_VERIFY(fixture.host->isActive());
-    auto *list = fixture.host->findChild<TrackListView *>();
+    auto *list = fixture.editor->trackList();
     QVERIFY(list);
     QCOMPARE(list->trackCount(), 2);
     auto *model = fixture.application.context->m_appModel;
