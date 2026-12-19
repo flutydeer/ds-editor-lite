@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 
@@ -9,7 +10,7 @@ Basic.TextField {
     readonly property alias editContext: context
     readonly property bool editingFocus: activeFocus || editContext.visible
     readonly property color surface: editingFocus ? Theme.surfaceInput : Theme.controlFillDefault
-    implicitHeight: 28
+    implicitHeight: UiMetrics.controlHeight
     leftPadding: 11
     rightPadding: 9
     topPadding: 0

@@ -50,7 +50,7 @@ FocusScope {
     Row {
         id: toolbar
         width: parent.width
-        spacing: 6
+        spacing: UiMetrics.controlSpacing
         Ui.ThemedChoice {
             id: presets
             objectName: "mixPresets"
@@ -107,7 +107,7 @@ FocusScope {
         Flow {
             id: tags
             width: tagViewport.width
-            spacing: 6
+            spacing: UiMetrics.controlSpacing
             Button {
                 objectName: "mixAll"
                 text: qsTranslate("SpeakerMixDialog", "All")
@@ -165,9 +165,9 @@ FocusScope {
         id: rows
         objectName: "mixRows"
         anchors.top: tagViewport.bottom
-        anchors.topMargin: 12
+        anchors.topMargin: UiMetrics.sectionSpacing
         anchors.bottom: barSlot.top
-        anchors.bottomMargin: 12
+        anchors.bottomMargin: UiMetrics.sectionSpacing
         width: Math.max(0, parent.width - rowScroll.gutter)
         clip: true
         model: form.sources
@@ -220,7 +220,7 @@ FocusScope {
             id: grip
             parent: rows
             z: 2
-            x: 8; width: 28; height: rows.height
+            x: 8; width: UiMetrics.controlHeight; height: rows.height
             preventStealing: true
             cursorShape: Qt.SizeAllCursor
             property int sourceIndex: -1
@@ -325,7 +325,7 @@ FocusScope {
                     y: part.labelInset
                     height: part.lineHeight - y
                     text: part.segment?.name ?? ""
-                    font.pointSize: 9
+                    font.pointSize: UiMetrics.segmentNamePoints
                     horizontalAlignment: Text.AlignHCenter
                     color: Theme.speakerMixSegmentText
                 }
@@ -335,7 +335,7 @@ FocusScope {
                     y: part.lineHeight
                     height: part.lineHeight
                     text: (part.segment?.percentage ?? 0).toLocaleString(Qt.locale(), "f", 0) + "%"
-                    font.pointSize: 8.5
+                    font.pointSize: UiMetrics.segmentValuePoints
                     horizontalAlignment: Text.AlignHCenter
                     color: Theme.speakerMixSegmentText
                 }

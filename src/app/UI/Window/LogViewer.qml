@@ -82,7 +82,7 @@ ScreenRoot {
             onTextChanged: viewer.messages.setSearchText(text)
             Basic.ToolButton {
                 visible: search.text.length > 0
-                width: 24
+                width: UiMetrics.compactHeight
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 text: "\u00d7"
@@ -103,9 +103,9 @@ ScreenRoot {
             font: viewer.controlFont
             text: qsTranslate("LogWindow", "Auto-scroll")
             padding: 0
-            spacing: 6
+            spacing: UiMetrics.controlSpacing
             implicitWidth: indicator.width + spacing + followText.implicitWidth
-            implicitHeight: 28
+            implicitHeight: UiMetrics.controlHeight
             hoverEnabled: true
             onToggled: viewer.updateScrollPosition()
             indicator: CheckIndicator {
@@ -146,7 +146,7 @@ ScreenRoot {
         anchors.bottomMargin: viewer.windowMargin
         ControlSurface {
             anchors.fill: parent
-            radius: 4
+            radius: UiMetrics.fieldRadius
             fill: tableFrame.color
             stroke: Theme.borderDefault
         }

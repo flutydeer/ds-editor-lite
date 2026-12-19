@@ -187,7 +187,7 @@ FocusScope {
                 anchors.fill: parent
                 fill: Theme.surfaceInput
                 stroke: Theme.controlBorderDefault
-                radius: 4
+                radius: UiMetrics.fieldRadius
                 FormScrollView {
                     id: scroll
                     anchors.fill: parent

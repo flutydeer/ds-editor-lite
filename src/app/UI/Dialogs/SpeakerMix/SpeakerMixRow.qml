@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Theme
 import "qrc:/ui" as Ui
 
@@ -17,7 +18,7 @@ Item {
         hover.hovered ? Theme.controlFillDefault : "transparent"
 
     component Label: Ui.ThemedLabel {
-        height: 28
+        height: UiMetrics.controlHeight
         width: implicitWidth
         color: Theme.textPrimary
         font: row.editorForm.controlFont
@@ -26,7 +27,7 @@ Item {
     TapHandler { onTapped: row.list.currentIndex = row.index }
     Ui.ControlSurface {
         anchors.fill: parent
-        radius: 6; fill: row.fill
+        radius: UiMetrics.itemRadius; fill: row.fill
     }
 
     Row {
@@ -37,7 +38,7 @@ Item {
         Item {
             id: handle
             objectName: "mixHandle-" + row.speakerId
-            width: 28; height: 28
+            width: UiMetrics.controlHeight; height: UiMetrics.controlHeight
             activeFocusOnTab: true
             Accessible.role: Accessible.Button
             Accessible.name: qsTranslate("SpeakerMixList", "Reorder %1").arg(choice.displayText)
@@ -51,7 +52,7 @@ Item {
         }
         Item {
             id: dot
-            width: 10; height: 28
+            width: 10; height: UiMetrics.controlHeight
             Ui.ControlSurface {
                 x: 0.5; y: 9.5
                 width: 9; height: 9
@@ -96,7 +97,7 @@ Item {
         Item {
             id: boundary
             objectName: "mixBoundary-" + row.speakerId
-            width: 84; height: 28
+            width: 84; height: UiMetrics.controlHeight
             activeFocusOnTab: row.index > 0
             Accessible.role: Accessible.SpinBox
             Accessible.name: qsTranslate("SpeakerMixList", "Position: ") + choice.displayText

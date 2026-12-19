@@ -134,7 +134,7 @@ PixelAlignedRect {
             ControlSurface {
                 id: badge
                 x: 1
-                width: 24
+                width: UiMetrics.compactHeight
                 height: row.bodyHeight
                 alignFill: true
                 topRightRadius: 0
@@ -156,7 +156,7 @@ PixelAlignedRect {
                 x: 29
                 y: 8
                 width: Math.max(0, mute.x - 4 - x)
-                height: 24
+                height: UiMetrics.compactHeight
                 Accessible.name: row.trackName
                 Accessible.role: Accessible.EditableText
                 Accessible.onPressAction: sidebar.tracks.editName(row.index, sidebar, label)
@@ -225,7 +225,7 @@ PixelAlignedRect {
                     }
                     EditorIcon {
                         anchors.right: parent.right
-                        width: 28
+                        width: UiMetrics.controlHeight
                         height: parent.height
                         glyph: "chevron_down_16_regular"
                         tint: singer.enabled ? Theme.textPrimary : Theme.controlForegroundDisabled
@@ -233,7 +233,7 @@ PixelAlignedRect {
                 }
                 background: Rectangle {
                     color: singer.hovered ? Theme.controlFillHover : "transparent"
-                    radius: 4
+                    radius: UiMetrics.fieldRadius
                 }
             }
             LevelMeter {

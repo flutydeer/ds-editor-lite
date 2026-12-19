@@ -38,7 +38,7 @@ Basic.DialogButtonBox {
     objectName: "DialogButtonBox"
     visible: count > 0
     height: count ? 52 : 0
-    spacing: 12
+    spacing: UiMetrics.sectionSpacing
     padding: 12
     alignment: (macLeadingCount > 0 && macLeadingCount === count ? Qt.AlignLeft : Qt.AlignRight)
                | Qt.AlignVCenter

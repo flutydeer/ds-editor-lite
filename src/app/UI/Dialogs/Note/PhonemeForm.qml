@@ -39,7 +39,7 @@ FocusScope {
         outlined: false
     }
     component RowButton: FormButton {
-        height: 24
+        height: UiMetrics.compactHeight
         horizontalPadding: form.rowButtonInset
         outlined: true
         clipLabel: true
@@ -78,7 +78,7 @@ FocusScope {
                     HoverHandler { id: hover }
                     Rectangle {
                         anchors.fill: parent
-                        radius: 6
+                        radius: UiMetrics.itemRadius
                         color: hover.hovered ? Theme.controlFillDefault : "transparent"
                     }
                     Row {
@@ -94,7 +94,7 @@ FocusScope {
                             id: language
                             objectName: "phoneLanguage"
                             width: fields.inputWidth - nameField.width
-                            height: 24
+                            height: UiMetrics.compactHeight
                             font: form.controlFont
                             model: form.controller.languageLabels
                             currentIndex: form.languageCodes.indexOf(phone.model.language)
@@ -109,7 +109,7 @@ FocusScope {
                             readonly property real spaceAfterLanguage: fields.inputWidth - form.languageLabelWidth
                                                                       - language.leftPadding - language.rightPadding
                             width: Math.min(fields.inputWidth, Math.max(48, Math.min(80, spaceAfterLanguage)))
-                            height: 24
+                            height: UiMetrics.compactHeight
                             font: form.controlFont
                             text: phone.model.phoneName
                             onTextEdited: phone.model.phoneName = text
@@ -117,7 +117,7 @@ FocusScope {
                         }
                         Item {
                             width: onset.implicitWidth
-                            height: 24
+                            height: UiMetrics.compactHeight
                             DialogCheckBox {
                                 id: onset
                                 objectName: "phoneOnset"

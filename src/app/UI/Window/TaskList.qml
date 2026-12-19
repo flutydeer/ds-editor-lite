@@ -86,7 +86,7 @@ ScreenRoot {
             }
 
             background: ControlSurface {
-                radius: 6
+                radius: UiMetrics.itemRadius
                 fill: row.rowTint
             }
 

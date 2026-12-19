@@ -80,6 +80,8 @@
         <file alias="ui/ParameterToolbar.qml">../UI/Views/ClipEditor/ParamEditor/ParameterToolbar.qml</file>
         <file alias="ui/Viewport.js">../UI/Quick/Viewport.js</file>
         <file alias="ui/LevelMeter.qml">../UI/Quick/LevelMeter.qml</file>
+        <file alias="ui/metrics/UiMetrics.qml">../UI/Quick/UiMetrics.qml</file>
+        <file alias="ui/ToolbarIconButton.qml">../UI/Quick/ToolbarIconButton.qml</file>
         <file alias="ui/ControlSurface.qml">../UI/Quick/ControlSurface.qml</file>
         <file alias="ui/FieldBackground.qml">../UI/Quick/FieldBackground.qml</file>
         <file alias="ui/EditorIcon.qml">../UI/Quick/EditorIcon.qml</file>

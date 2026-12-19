@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 
@@ -23,7 +24,7 @@ Item {
                                       : checked ? selectedFill : down ? Theme.controlFillPressed
                                       : hovered ? Theme.controlFillHover : Theme.surfaceRaised
         width: 40
-        height: 28
+        height: UiMetrics.controlHeight
         padding: 0
         horizontalPadding: 0
         hoverEnabled: true

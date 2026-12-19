@@ -38,17 +38,17 @@ OptionsForm {
         {name: "midiSustain", key: Setting.Sustain, min: 0, max: 100, step: 1, defaultValue: 50, label: qsTranslate("MidiPage", "Sustain"), unit: "%"},
         {name: "midiRelease", key: Setting.Release, min: 0, max: 100, step: 1, defaultValue: 50, label: qsTranslate("MidiPage", "Release"), unit: "ms"}
     ]
-    FontMetrics { id: parameterMetrics; font: midiForm.labelFont(12) }
-    FontMetrics { id: unitMetrics; font: midiForm.labelFont(11) }
+    FontMetrics { id: parameterMetrics; font: midiForm.labelFont(UiMetrics.captionPixels) }
+    FontMetrics { id: unitMetrics; font: midiForm.labelFont(UiMetrics.unitPixels) }
     Component {
         id: synthHeader
         Row {
-            spacing: 6
+            spacing: UiMetrics.controlSpacing
             Controls.ThemedLabel {
                 height: parent.height
                 width: implicitWidth
                 text: qsTranslate("MidiPage", "Amplitude")
-                font: midiForm.labelFont(12)
+                font: midiForm.labelFont(UiMetrics.captionPixels)
                 color: Theme.textSecondary
             }
             SettingsRange {
@@ -79,7 +79,7 @@ OptionsForm {
         id: synthBody
         Column {
             id: editor
-            spacing: 12
+            spacing: UiMetrics.sectionSpacing
             Row {
                 id: waves
                 width: parent.width
@@ -111,11 +111,11 @@ OptionsForm {
                         padding: 0
                         readonly property color fill: checked ? Theme.accentSubtle : pressed ? Theme.controlFillPressed : hovered ? Theme.controlFillHover : Theme.surfaceRaised
                         background: Controls.ControlSurface {
-                            radius: 6; fill: wave.fill
+                            radius: UiMetrics.itemRadius; fill: wave.fill
                             stroke: wave.visualFocus ? Theme.controlBorderFocus : wave.checked ? Theme.accentDefault : wave.pressed ? Theme.controlBorderPressed : wave.hovered ? Theme.controlBorderHover : Theme.controlBorderDefault
                         }
                         contentItem: Column {
-                            spacing: 4
+                            spacing: UiMetrics.tightSpacing
                             topPadding: Math.floor((wave.height - waveIcon.height - spacing - waveLabel.implicitHeight) / 2)
                             Controls.EditorIcon {
                                 id: waveIcon
@@ -128,7 +128,7 @@ OptionsForm {
                             Controls.ThemedLabel {
                                 id: waveLabel
                                 width: parent.width; height: implicitHeight
-                                text: wave.text; font: midiForm.labelFont(12)
+                                text: wave.text; font: midiForm.labelFont(UiMetrics.captionPixels)
                                 horizontalAlignment: Qt.AlignHCenter
                                 color: Theme.textSecondary
                             }
@@ -211,14 +211,14 @@ OptionsForm {
                         Controls.ThemedLabel {
                             width: Math.max(0, parent.width - field.spinEndMargin - midiForm.valueWidth
                                             - midiForm.labelSpacing)
-                            height: 28
-                            text: column.modelData.label; font: midiForm.labelFont(12)
+                            height: UiMetrics.controlHeight
+                            text: column.modelData.label; font: midiForm.labelFont(UiMetrics.captionPixels)
                             color: Theme.textSecondary
                         }
                         Controls.ThemedLabel {
                             id: unit
                             anchors.right: parent.right
-                            width: implicitWidth; height: 28
+                            width: implicitWidth; height: UiMetrics.controlHeight
                             text: column.modelData.unit; font: unitMetrics.font
                             color: Theme.textSecondary
                         }

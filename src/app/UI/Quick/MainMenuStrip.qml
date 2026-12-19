@@ -103,7 +103,7 @@ Item {
             onPressed: strip.presenter.request(index, false)
             background: ControlSurface {
                 fill: entry.highlighted ? Theme.controlFillDefault : "transparent"
-                radius: 6
+                radius: UiMetrics.itemRadius
             }
             contentItem: Item {
                 MnemonicLabel {

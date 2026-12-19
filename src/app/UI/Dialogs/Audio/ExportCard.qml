@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Theme
 import ".."
 
@@ -31,7 +32,7 @@ Item {
         height: visible ? implicitHeight : 0
         visible: card.title.length > 0
         text: card.title
-        font: card.form.labelFont(15)
+        font: card.form.labelFont(UiMetrics.headingPixels)
         color: Theme.textSecondary
     }
     Item {
@@ -42,7 +43,7 @@ Item {
         ControlSurface {
             anchors.fill: parent
             fill: Theme.surfacePanel
-            radius: 8
+            radius: UiMetrics.panelRadius
         }
         Column {
             id: entries

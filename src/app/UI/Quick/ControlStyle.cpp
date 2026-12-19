@@ -34,6 +34,8 @@ void registerScreenControls() {
         qmlRegisterSingletonType<PopupWindowStyle>(
             uri, 1, 0, "PopupWindowStyle",
             [](QQmlEngine *, QJSEngine *) { return new PopupWindowStyle; }),
+        qmlRegisterSingletonType(QUrl(QStringLiteral("qrc:/ui/metrics/UiMetrics.qml")), uri, 1, 0,
+                                 "UiMetrics"),
         qmlRegisterSingletonType<ControlStyle>(
             uri, 1, 0, "ControlStyle", [](QQmlEngine *, QJSEngine *) { return new ControlStyle; }),
     };

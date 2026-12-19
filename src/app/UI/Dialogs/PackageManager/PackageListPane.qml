@@ -15,8 +15,8 @@ FocusScope {
         + Math.round(detailMetrics.ascent) + Math.round(detailMetrics.descent)
     readonly property int detailTop: 10 + Math.round(titleMetrics.ascent)
 
-    FontMetrics { id: titleMetrics; font.family: pane.controlFont.family; font.pixelSize: 13 }
-    FontMetrics { id: detailMetrics; font.family: pane.controlFont.family; font.pixelSize: 12 }
+    FontMetrics { id: titleMetrics; font.family: pane.controlFont.family; font.pixelSize: UiMetrics.labelPixels }
+    FontMetrics { id: detailMetrics; font.family: pane.controlFont.family; font.pixelSize: UiMetrics.captionPixels }
 
     Rectangle { anchors.fill: parent; color: pane.surface }
     PixelAlignedRect {
@@ -57,7 +57,7 @@ FocusScope {
         id: search
         objectName: "packageSearch"
         anchors.top: actions.bottom
-        anchors.topMargin: 6
+        anchors.topMargin: UiMetrics.controlSpacing
         anchors.left: actions.left
         anchors.right: actions.right
         font: pane.controlFont
@@ -93,7 +93,7 @@ FocusScope {
         id: list
         objectName: "packageList"
         anchors.top: search.bottom
-        anchors.topMargin: 6
+        anchors.topMargin: UiMetrics.controlSpacing
         anchors.left: actions.left
         anchors.right: actions.right
         anchors.bottom: parent.bottom
@@ -142,7 +142,7 @@ FocusScope {
                 anchors.topMargin: 2
                 anchors.bottomMargin: 2
                 visible: row.selected || hover.hovered
-                radius: 4
+                radius: UiMetrics.fieldRadius
                 fill: row.fill
             }
 

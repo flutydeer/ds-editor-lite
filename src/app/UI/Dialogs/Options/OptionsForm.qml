@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import DsEditor.Options
@@ -13,10 +14,10 @@ FocusScope {
     required property QtObject controller
     required property var sections
     property real minimumPageWidth: 0
-    readonly property int pagePadding: 16
-    readonly property int cardPadding: 10
+    readonly property int pagePadding: UiMetrics.pagePadding
+    readonly property int cardPadding: UiMetrics.cardPadding
     readonly property int horizontalInsets: 2 * (pagePadding + cardPadding)
-    readonly property int labelSpacing: 6
+    readonly property int labelSpacing: UiMetrics.controlSpacing
     readonly property real viewportWidth: scroller.width
     readonly property var settingValues: controller.values
     readonly property var settingChoices: controller.choices
@@ -46,10 +47,7 @@ FocusScope {
             form.errorText = modal ? "" : message
         }
     }
-    function labelFont(pixels) {
-        return Qt.font({family: panel.controlFont.family, pixelSize: pixels,
-                        weight: panel.controlFont.weight, italic: panel.controlFont.italic})
-    }
+    function labelFont(pixels) { return UiMetrics.labelFont(panel.controlFont, pixels) }
     function widestChild(container: Item): real {
         let width = 0
         for (const child of container.children)
@@ -78,7 +76,7 @@ FocusScope {
             x: form.pagePadding
             y: form.pagePadding
             width: Math.max(0, scroller.contentWidth - 2 * form.pagePadding)
-            spacing: 12
+            spacing: UiMetrics.sectionSpacing
             Basic.Label {
                 objectName: "settingsWriteError"
                 visible: form.errorText.length > 0
@@ -97,7 +95,7 @@ FocusScope {
                         form.widestChild(rows), heading.implicitWidth + (sectionHeader.item
                             ? form.labelSpacing + sectionHeader.implicitWidth : 0))
                     width: sectionsColumn.width
-                    spacing: 6
+                    spacing: UiMetrics.controlSpacing
                     Item {
                         visible: !!section.modelData.title
                         width: parent.width
@@ -108,7 +106,7 @@ FocusScope {
                             width: Math.max(0, sectionHeader.x - x)
                             height: parent.height
                             text: section.modelData.title || ""
-                            font: form.labelFont(15)
+                            font: form.labelFont(UiMetrics.headingPixels)
                             color: Theme.textSecondary
                         }
                         Loader {
@@ -121,16 +119,16 @@ FocusScope {
                     }
                     Item {
                         width: parent.width
-                        implicitHeight: rows.implicitHeight + 10
+                        implicitHeight: rows.implicitHeight + form.cardPadding
                         Controls.ControlSurface {
                             anchors.fill: parent
                             fill: Theme.surfacePanel
-                            radius: 8
+                            radius: UiMetrics.panelRadius
                         }
                         Column {
                             id: rows
                             x: form.cardPadding
-                            y: 5
+                            y: form.cardPadding / 2
                             width: parent.width - 2 * form.cardPadding
                             Repeater {
                                 model: section.modelData.rows

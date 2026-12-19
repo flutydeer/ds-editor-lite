@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import DsEditor.Options
@@ -31,7 +32,7 @@ Rectangle {
         id: header
         x: 16; y: 16
         width: parent.width - 32
-        spacing: 6
+        spacing: UiMetrics.controlSpacing
         SettingsIconButton {
             id: back
             objectName: "automationCloseToolsetButton"
@@ -44,14 +45,14 @@ Rectangle {
             objectName: "automationToolsetPageTitle"
             width: parent.width - back.width - parent.spacing; height: back.height
             text: qsTranslate("AutomationPage", "Custom Toolset")
-            font: Qt.font({family: tools.panel.controlFont.family, pixelSize: 15})
+            font: UiMetrics.labelFont(tools.panel.controlFont, UiMetrics.headingPixels)
             color: Theme.textSecondary
         }
     }
     Flickable {
         id: toolList
         objectName: "automationToolsetListScroll"
-        anchors.top: header.bottom; anchors.topMargin: 6
+        anchors.top: header.bottom; anchors.topMargin: UiMetrics.controlSpacing
         anchors.left: parent.left; anchors.right: parent.right; anchors.bottom: parent.bottom
         clip: true
         contentWidth: width
@@ -59,7 +60,7 @@ Rectangle {
         boundsBehavior: Flickable.StopAtBounds
         Column {
             id: cards
-            x: 16; width: toolList.width - 32; spacing: 6
+            x: 16; width: toolList.width - 32; spacing: UiMetrics.controlSpacing
             Basic.Label {
                 visible: tools.errorText.length > 0
                 text: tools.errorText
@@ -82,7 +83,7 @@ Rectangle {
                     implicitHeight: groupItems.implicitHeight + 10
                     Controls.ControlSurface {
                         anchors.fill: parent
-                        fill: Theme.surfacePanel; radius: 8
+                        fill: Theme.surfacePanel; radius: UiMetrics.panelRadius
                     }
                     Column {
                         id: groupItems
@@ -92,7 +93,7 @@ Rectangle {
                             Controls.ThemedLabel {
                                 width: Math.max(0, expand.x - 6); height: parent.height
                                 text: tools.settingValues.get(Setting.GroupTitles)[group.modelData.id]
-                                font: Qt.font({family: tools.panel.controlFont.family, pixelSize: 13})
+                                font: UiMetrics.labelFont(tools.panel.controlFont, UiMetrics.labelPixels)
                                 color: Theme.textPrimary
                             }
                             SettingsIconButton {
@@ -132,7 +133,7 @@ Rectangle {
                                 Controls.ThemedLabel {
                                     y: 8; width: Math.max(0, permission.x - 6); height: parent.height - y
                                     text: operation.modelData.id
-                                    font: Qt.font({family: tools.panel.controlFont.family, pixelSize: 13})
+                                    font: UiMetrics.labelFont(tools.panel.controlFont, UiMetrics.labelPixels)
                                     color: Theme.textPrimary
                                 }
                                 SettingsSwitch {

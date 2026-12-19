@@ -95,7 +95,7 @@ ScreenRoot {
             z: 1
             anchors.fill: parent
             preferredRendererType: Shape.CurveRenderer
-            readonly property real radius: 6
+            readonly property real radius: UiMetrics.itemRadius
 
             // Mask only the corners, keeping the editor canvases in the scene graph.
             ShapePath {

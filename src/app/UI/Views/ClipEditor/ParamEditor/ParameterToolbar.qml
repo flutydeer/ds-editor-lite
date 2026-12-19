@@ -24,8 +24,8 @@ Item {
     component LayerIcon: EditorIcon {
         id: layer
         required property string title
-        width: 24
-        height: 24
+        width: UiMetrics.compactHeight
+        height: UiMetrics.compactHeight
         tint: Theme.textSecondary
         Accessible.ignored: true
         HoverHandler {
@@ -37,7 +37,7 @@ Item {
         id: control
         Window.onWindowChanged: if (popup.visible) popup.close()
         required property string title
-        height: 24
+        height: UiMetrics.compactHeight
         leftPadding: 8
         font: strip.controller.controlFont
         wheelEnabled: true
@@ -48,7 +48,7 @@ Item {
             color: "transparent"
             border.color: control.visualFocus ? Theme.accentDefault : "transparent"
             border.width: 1
-            radius: 4
+            radius: UiMetrics.fieldRadius
         }
         contentItem: ThemedLabel {
             text: control.displayText
@@ -57,7 +57,7 @@ Item {
         }
         indicator: EditorIcon {
             x: control.width - 28
-            width: 28
+            width: UiMetrics.controlHeight
             height: control.height
             tint: control.hovered ? Theme.textEmphasis : Theme.textSecondary
             glyph: "chevron_down_16_regular"
@@ -125,31 +125,18 @@ Item {
         }
     }
 
-    component IconButton: Basic.Button {
+    component IconButton: ToolbarIconButton {
         id: tool
-        required property string glyph
-        property int side: 16
-        width: 24
-        height: 24
-        padding: 0
-        horizontalPadding: 0
-        hoverEnabled: true
-        Accessible.name: text
-        contentItem: EditorIcon {
-            glyph: tool.glyph
-            side: tool.side
-            tint: !tool.enabled ? Theme.iconDisabled : tool.checked
-                  ? Theme.accentDefault : !tool.checkable && tool.hovered
-                  ? Theme.textEmphasis : Theme.iconPrimary
-        }
-        background: ControlSurface {
-            focusColor: tool.visualFocus ? Theme.accentDefault : "transparent"
-            underlay: tool.checkable && tool.hovered ? Theme.controlFillHover : "transparent"
-            fill: !tool.checkable ? "transparent" : tool.checked
-                   ? (tool.hovered ? Theme.selectionHoverFill : Theme.selectionFill)
-                   : tool.down ? Theme.controlFillPressed
-                   : tool.hovered ? Theme.controlFillHover : "transparent"
-        }
+        width: UiMetrics.compactHeight
+        height: UiMetrics.compactHeight
+        radius: UiMetrics.fieldRadius
+        tint: !enabled ? Theme.iconDisabled : checked ? Theme.accentDefault
+              : !checkable && hovered ? Theme.textEmphasis : Theme.iconPrimary
+        focusColor: visualFocus ? Theme.accentDefault : "transparent"
+        underlay: checkable && hovered ? Theme.controlFillHover : "transparent"
+        fill: !checkable ? "transparent" : checked
+               ? (hovered ? Theme.selectionHoverFill : Theme.selectionFill)
+               : down ? Theme.controlFillPressed : hovered ? Theme.controlFillHover : "transparent"
         onHoveredChanged: strip.controller.showHint(hovered ? text : "", tool)
         onPressed: strip.controller.showHint("", null)
     }
@@ -165,14 +152,14 @@ Item {
 
     component MixButton: ParameterTextButton {
         font: strip.controller.controlFont
-        height: 24
+        height: UiMetrics.compactHeight
     }
 
     Row {
         x: 72
         y: Math.floor((strip.height - height) / 2)
-        height: 24
-        spacing: 4
+        height: UiMetrics.compactHeight
+        spacing: UiMetrics.tightSpacing
         LayerIcon {
             objectName: "lbForegroundParam"
             title: qsTranslate("ParamEditorToolBarView", "Foreground")
@@ -208,7 +195,7 @@ Item {
         }
         Row {
             visible: !strip.controller.mixMode
-            spacing: 4
+            spacing: UiMetrics.tightSpacing
             ModeButton {
                 mode: ParameterMode.Draw
                 objectName: "btnParamDraw"
@@ -248,7 +235,7 @@ Item {
         }
         Row {
             visible: strip.controller.mixMode
-            spacing: 4
+            spacing: UiMetrics.tightSpacing
             MixButton {
                 objectName: "btnDynamicMixBypassToggle"
                 visible: strip.controller.hasDynamic
@@ -269,7 +256,7 @@ Item {
                 objectName: "btnPrevKeyframe"
                 visible: strip.controller.hasDynamic
                 flat: true
-                width: 24
+                width: UiMetrics.compactHeight
                 text: "\u25C0"
                 Accessible.name: qsTranslate("SpeakerMixToolBarView", "Previous keyframe")
                 onClicked: strip.controller.previousKeyframe()
@@ -278,7 +265,7 @@ Item {
                 objectName: "btnNextKeyframe"
                 visible: strip.controller.hasDynamic
                 flat: true
-                width: 24
+                width: UiMetrics.compactHeight
                 text: "\u25B6"
                 Accessible.name: qsTranslate("SpeakerMixToolBarView", "Next keyframe")
                 onClicked: strip.controller.nextKeyframe()
@@ -291,10 +278,10 @@ Item {
                     delegate: Row {
                         id: speaker
                         required property var modelData
-                        spacing: 4
+                        spacing: UiMetrics.tightSpacing
                         Item {
-                            width: 24
-                            height: 24
+                            width: UiMetrics.compactHeight
+                            height: UiMetrics.compactHeight
                             ControlSurface {
                                 anchors.centerIn: parent
                                 width: 12
@@ -306,7 +293,7 @@ Item {
                         ThemedLabel {
                             clip: true
                             width: implicitWidth
-                            height: 24
+                            height: UiMetrics.compactHeight
                             text: speaker.modelData.name
                             font: strip.controller.controlFont
                             color: Theme.textPrimary

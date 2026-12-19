@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Options
 import DsEditor.Theme
 import "qrc:/ui" as Controls
@@ -42,7 +43,7 @@ OptionsForm {
     Component {
         id: cacheActions
         Row {
-            spacing: 6
+            spacing: UiMetrics.controlSpacing
             TextEdit {
                 id: cacheStats
                 objectName: "inferenceCacheStats"

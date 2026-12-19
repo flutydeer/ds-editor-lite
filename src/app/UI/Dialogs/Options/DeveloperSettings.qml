@@ -56,7 +56,7 @@ OptionsForm {
                 anchors.right: parent.right
                 anchors.margins: 1
                 anchors.rightMargin: 1 + verticalBar.gutter
-                height: 28
+                height: UiMetrics.controlHeight
                 syncView: tree
                 clip: true
                 delegate: Rectangle {
@@ -64,7 +64,7 @@ OptionsForm {
                     required property var display
                     color: Theme.controlFillDefault
                     implicitWidth: label.implicitWidth + 12
-                    implicitHeight: 28
+                    implicitHeight: UiMetrics.controlHeight
                     Text {
                         id: label
                         anchors.fill: parent

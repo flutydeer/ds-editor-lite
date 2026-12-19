@@ -190,7 +190,7 @@ Item {
                                         anchors.topMargin: tab.outerMargin
                                         anchors.bottomMargin: tab.outerMargin
                                         fill: tab.surface
-                                        radius: 6
+                                        radius: UiMetrics.itemRadius
                                     }
                                 }
                                 contentItem: Item {

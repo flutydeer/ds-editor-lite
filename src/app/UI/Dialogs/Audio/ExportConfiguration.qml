@@ -10,15 +10,12 @@ ExportForm {
     id: page
     objectName: "audioExportCards"
     required property QtObject editor
-    readonly property int sectionGap: 12
+    readonly property int sectionGap: UiMetrics.sectionSpacing
     implicitWidth: Math.max(minimumContentWidth, editor.advanced ? 1000 : 512)
     implicitHeight: outer.implicitHeight
     minimumContentWidth: (formLoader.item?.minimumWidth ?? 0) + 2 * sectionGap
     minimumContentHeight: outer.fixedHeight + 50
-    function labelFont(px) {
-        return Qt.font({family: controlFont.family, pixelSize: px, weight: controlFont.weight,
-                        italic: controlFont.italic})
-    }
+    function labelFont(pixels) { return UiMetrics.labelFont(controlFont, pixels) }
     function reveal(control) {
         Viewport.revealControl(scroller, control, 6, 0)
     }
@@ -35,7 +32,7 @@ ExportForm {
             divider: false
             mnemonicTarget: presets
             control: Row {
-                spacing: 6
+                spacing: UiMetrics.controlSpacing
                 Choice {
                     id: presets
                     objectName: "audioExportPreset"
@@ -193,7 +190,7 @@ ExportForm {
             visible: page.editor.warnings.length > 0
             ControlSurface {
                 anchors.fill: parent
-                radius: 8
+                radius: UiMetrics.panelRadius
                 fill: Theme.statusWarningSurface
                 stroke: Theme.statusWarningBorder
             }

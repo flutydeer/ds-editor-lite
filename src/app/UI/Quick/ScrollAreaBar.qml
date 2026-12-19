@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 
@@ -8,7 +9,7 @@ Basic.ScrollBar {
     required property Item viewport
     property Item headerItem: null
     property bool needed: size < 1
-    readonly property int extent: 16
+    readonly property int extent: UiMetrics.scrollbarExtent
     readonly property int gutter: needed ? extent : 0
     parent: viewport.parent
     x: horizontal ? viewport.x : viewport.x + viewport.width

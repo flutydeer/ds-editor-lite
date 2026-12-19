@@ -67,7 +67,7 @@ ListView {
             anchors.fill: parent
             fill: row.selected ? Theme.selectionInactiveFill
                   : hover.hovered ? Theme.controlFillDefault : "transparent"
-            radius: 6
+            radius: UiMetrics.itemRadius
         }
         CheckIndicator {
             id: check

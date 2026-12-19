@@ -15,7 +15,7 @@ Basic.ComboBox {
                                   : hovered ? Theme.controlFillHover : Theme.controlFillDefault
     readonly property color foreground: enabled ? Theme.controlForegroundDefault
                                                 : Theme.controlForegroundDisabled
-    implicitHeight: 28
+    implicitHeight: UiMetrics.controlHeight
     hoverEnabled: true
     leftPadding: 9
     rightPadding: 28
@@ -59,7 +59,7 @@ Basic.ComboBox {
         highlightedIndex: choice.highlightedIndex
     }
     background: ControlSurface {
-        radius: 4
+        radius: UiMetrics.fieldRadius
         fill: choice.fill
         stroke: choice.visualFocus ? Theme.accentDefault : Theme.controlBorderDefault
     }

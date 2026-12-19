@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
@@ -13,7 +14,7 @@ Item {
     readonly property string title: controller.title
     readonly property bool expanded: controller.expanded
     Layout.minimumWidth: 80
-    implicitHeight: 28
+    implicitHeight: UiMetrics.controlHeight
 
     Basic.Button {
         id: button

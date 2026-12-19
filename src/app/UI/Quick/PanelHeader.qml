@@ -1,8 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import DsEditor.Controls
-import DsEditor.Theme
-import QtQuick.Controls.Basic as Basic
 import "Viewport.js" as Viewport
 
 Item {
@@ -10,7 +8,7 @@ Item {
     anchors.fill: parent
     required property QtObject panel
     Component.onCompleted: panel.attachToolbarPane(toolbar)
-    readonly property real spacing: Viewport.aligned(6, Screen.devicePixelRatio)
+    readonly property real spacing: Viewport.aligned(UiMetrics.controlSpacing, Screen.devicePixelRatio)
     readonly property real actionsWidth: panel.detached ? 0 : actions.implicitWidth
     readonly property int controlsWidth: 5 + segments.implicitWidth + 24 + actionsWidth + 8
     readonly property real toolbarSpace: Math.max(0, width - controlsWidth)
@@ -31,7 +29,7 @@ Item {
         x: 5
         y: header.spacing
         width: implicitWidth
-        implicitHeight: 28
+        implicitHeight: UiMetrics.controlHeight
         height: Math.max(0, header.height - 2 * y)
     }
     Item {
@@ -42,26 +40,8 @@ Item {
         height: Math.max(0, header.height - 13)
     }
 
-    component PanelButton: Basic.Button {
+    component PanelButton: ToolbarIconButton {
         id: button
-        required property string glyph
-        width: 28
-        height: 28
-        padding: 0
-        horizontalPadding: 0
-        hoverEnabled: true
-        Accessible.name: text
-        contentItem: EditorIcon {
-            glyph: button.glyph
-            tint: !button.enabled ? Theme.iconDisabled
-                  : button.checked ? Theme.accentDefault : Theme.iconPrimary
-        }
-        background: ControlSurface {
-            radius: 6
-            fill: button.down ? Theme.controlFillPressed
-                : button.checked ? (button.hovered ? Theme.selectionHoverFill : Theme.selectionFill)
-                : button.hovered ? Theme.controlFillHover : "transparent"
-        }
         onHoveredChanged: header.panel.showHint(hovered ? text : "", button)
         onPressed: header.panel.showHint("", null)
     }

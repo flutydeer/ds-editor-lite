@@ -10,7 +10,7 @@ ColumnLayout {
     required property var controller
     readonly property font controlFont: ControlStyle.controlFont
     required property var divisions
-    spacing: 6
+    spacing: UiMetrics.controlSpacing
     RowLayout {
         Layout.fillWidth: true
         spacing: form.spacing

@@ -15,9 +15,8 @@ Item {
     implicitHeight: 192
     readonly property var paths: form.settingValues.get(setting.key) || []
     FontMetrics { id: metrics; font: control.form.panel.controlFont }
-    // The path delegate includes its 28px grip allowance and 50px of styled text insets.
     readonly property real widestPath: paths.reduce((width, path) =>
-        Math.max(width, Math.ceil(metrics.advanceWidth(path)) + 78), 0)
+        Math.max(width, Math.ceil(metrics.advanceWidth(path)) + UiMetrics.gripWidth + 50), 0)
     SettingsPathEditor {
         id: session
         page: control.form.controller
@@ -84,9 +83,9 @@ Item {
     }
 
     Rectangle {
-        width: Math.max(0, control.width - buttons.width - 10)
+        width: Math.max(0, control.width - buttons.width - buttons.spacing)
         height: parent.height
-        radius: 6
+        radius: UiMetrics.itemRadius
         color: Theme.controlFillDefault
         ListView {
             id: list
@@ -104,7 +103,7 @@ Item {
             model: control.paths.length
             footer: PathInput {
                 rowIndex: list.count
-                x: 28
+                x: UiMetrics.gripWidth
                 width: list.contentWidth - x
                 height: active ? implicitHeight : 0
             }
@@ -160,7 +159,7 @@ Item {
                 required property int index
                 objectName: control.setting.name + "Row" + index
                 width: list.contentWidth
-                height: Math.max(28, pathLabel.implicitHeight + 8)
+                height: Math.max(UiMetrics.controlHeight, pathLabel.implicitHeight + UiMetrics.rowPadding)
                 readonly property bool selected: session.selection.includes(index)
                 readonly property alias editor: editorLoader.item
                 color: "transparent"
@@ -168,7 +167,7 @@ Item {
                     anchors.fill: parent
                     anchors.topMargin: 1
                     anchors.bottomMargin: 1
-                    radius: 6
+                    radius: UiMetrics.itemRadius
                     color: row.selected ? Theme.selectionFill : rowHover.hovered ? Theme.controlFillHover : "transparent"
                 }
                 HoverHandler { id: rowHover }
@@ -204,7 +203,7 @@ Item {
                 Item {
                     id: grip
                     objectName: control.setting.name + "Grip" + row.index
-                    width: 28
+                    width: UiMetrics.gripWidth
                     height: parent.height
                     Ui.EditorIcon {
                         anchors.centerIn: parent
@@ -262,7 +261,7 @@ Item {
         id: buttons
         anchors.right: parent.right
         width: 100
-        spacing: 10
+        spacing: UiMetrics.cardPadding
         SettingsButton { objectName: control.setting.name + "Add"; width: parent.width; form: control.form; text: qsTr("&Add"); onClicked: control.form.controller.browse(control.setting.key) }
         SettingsButton { objectName: control.setting.name + "Remove"; width: parent.width; form: control.form; text: qsTr("&Delete"); onClicked: session.removeSelection() }
         SettingsButton { objectName: control.setting.name + "Up"; width: parent.width; form: control.form; text: qsTr("Move &Up"); onClicked: session.moveBy(-1) }

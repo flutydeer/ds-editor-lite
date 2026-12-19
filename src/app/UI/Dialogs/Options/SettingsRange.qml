@@ -170,7 +170,7 @@ Item {
             spinMetrics.advanceWidth(range.formatNumber(range.setting.min, locale)),
             spinMetrics.advanceWidth(range.formatNumber(range.setting.max, locale)),
             spinMetrics.advanceWidth(range.setting.special || "")))
-        implicitHeight: 28
+        implicitHeight: UiMetrics.controlHeight
         editable: true
         wheelEnabled: false
         hoverEnabled: true
@@ -236,13 +236,13 @@ Item {
             required property string icon
             required property bool increase
             readonly property var step: increase ? spin.up : spin.down
-            width: 24
-            height: 24
+            width: UiMetrics.compactHeight
+            height: UiMetrics.compactHeight
             x: spin.width - width - (increase ? 28 : 4)
             y: Math.floor((spin.height - height) / 2)
             Rectangle {
                 anchors.fill: parent
-                radius: 4
+                radius: UiMetrics.fieldRadius
                 color: parent.step.pressed ? Theme.controlFillPressed
                        : parent.step.hovered ? Theme.controlFillHover : "transparent"
             }
@@ -255,7 +255,7 @@ Item {
         up.indicator: StepArrow { increase: true; icon: "chevron_up_16_regular" }
         down.indicator: StepArrow { increase: false; icon: "chevron_down_16_regular" }
         background: Controls.FieldBackground {
-            radius: 4
+            radius: UiMetrics.fieldRadius
             fill: spin.editingFocus ? Theme.surfaceInput : Theme.controlFillDefault
             editing: spin.editingFocus
         }

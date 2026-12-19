@@ -115,8 +115,8 @@ Controls.ChoiceControl {
     popup: Controls.ChoicePopup {
         objectName: choice.objectName + "Popup"
         selector: choice
-        topMargin: 6
-        bottomMargin: 6
+        topMargin: UiMetrics.controlSpacing
+        bottomMargin: UiMetrics.controlSpacing
         implicitHeight: Math.min(360, Math.max(0, choice.Window.height - topMargin - bottomMargin),
                                  contentItem.implicitHeight + padding * 2)
         onAboutToShow: choice.forceActiveFocus(Qt.PopupFocusReason)

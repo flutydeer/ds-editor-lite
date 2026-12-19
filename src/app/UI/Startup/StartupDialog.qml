@@ -106,7 +106,7 @@ FocusScope {
             Layout.margins: 11
             Layout.topMargin: 0
             visible: form.handoff && form.recoveryVisible
-            spacing: 6
+            spacing: UiMetrics.controlSpacing
             Repeater {
                 model: form.actionLabels
                 ActionButton {

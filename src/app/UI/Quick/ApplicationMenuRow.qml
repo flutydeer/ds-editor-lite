@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Theme
 
 MenuEntry {
@@ -27,7 +28,7 @@ MenuEntry {
             menuOwner.presenter.trigger(modelAction)
     }
     background: ControlSurface {
-        radius: 4
+        radius: UiMetrics.fieldRadius
         fill: item.active ? Theme.controlFillHover : "transparent"
     }
     contentItem: Item {
