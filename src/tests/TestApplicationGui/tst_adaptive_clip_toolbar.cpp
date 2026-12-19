@@ -40,7 +40,7 @@
 #include <QPointer>
 #include <QScopeGuard>
 #include <QScreen>
-#include <QSet>
+#include <utility>
 #include <QShortcut>
 #include <QSignalSpy>
 #include <QtTest/QTest>
@@ -437,35 +437,48 @@ void ApplicationGuiTests::adaptiveClipToolbarApplicabilityAndPriorities() {
     const auto beforeModel = TestSupport::projectSnapshot(*context->m_appModel);
     const int narrow = toolbar.minimumSizeHint().width();
     if (clipState != 2) {
-        QSet<int> toolOverflowCounts;
-        for (int width = window.width(); width >= narrow; --width) {
-            window.resize(width, window.height());
+        // Probe both sides of each visible edge without resizing a native window per pixel.
+        const auto rightEdge = [&] {
+            qreal edge = 0;
+            const auto include = [&](QQuickItem *item) {
+                if (item->isVisible())
+                    edge = qMax(edge, item->x() + item->width());
+            };
+            for (auto *item : items)
+                include(item);
+            for (int group = 0; group < groupCount; ++group)
+                include(Bar::more(toolbar, group));
+            return qRound(edge);
+        };
+        const auto checkWidth = [&](int width, int lastHidden) {
+            window.setToolbarWidth(width);
             settleToolbar();
-            int toolCount = 0;
-            bool inlineStarted = false;
             for (int i = 0; i < items.size(); ++i) {
                 auto *item = items[i];
-                if (!appliesToClip(clipState, item->objectName())) {
-                    QVERIFY(!item->isVisible());
-                    continue;
-                }
-                if (item->property("overflow").toBool()) {
-                    QVERIFY2(!inlineStarted, qPrintable(item->objectName()));
-                    if (toolbarGroup(item->objectName()) == 1)
-                        ++toolCount;
-                } else {
-                    inlineStarted = true;
+                const bool shown = appliesToClip(clipState, item->objectName()) && i > lastHidden;
+                QVERIFY2(item->isVisible() == shown, qPrintable(item->objectName()));
+                if (shown)
                     QCOMPARE(item->width(), naturalWidths[i]);
-                }
             }
             verifyGroupAnchors(toolbar, items, clipState);
+        };
+        QList<QPair<int, int>> thresholds;
+        for (int i = 0; i < items.size(); ++i) {
+            if (!appliesToClip(clipState, items[i]->objectName()))
+                continue;
+            const int exactFit = rightEdge();
+            QVERIFY(exactFit > narrow);
+            thresholds.prepend({exactFit, i});
+            checkWidth(exactFit, i - 1);
             if (QTest::currentTestFailed())
                 return;
-            toolOverflowCounts.insert(toolCount);
+            checkWidth(exactFit - 1, i);
+            if (QTest::currentTestFailed())
+                return;
         }
-        if (clipState == 0)
-            for (int count = 0; count <= 10; ++count)
-                QVERIFY(toolOverflowCounts.contains(count));
+        QCOMPARE(rightEdge(), narrow);
+        window.setToolbarWidth(narrow);
+        settleToolbar();
         for (int group = 0; group < (clipState == 0 ? 2 : 1); ++group) {
             auto *more = Bar::more(toolbar, group);
             auto *popup = Bar::popup(toolbar, group);
@@ -489,12 +502,16 @@ void ApplicationGuiTests::adaptiveClipToolbarApplicabilityAndPriorities() {
             }
             QMetaObject::invokeMethod(popup, "close");
         }
-        window.resize(1400, window.height());
-        settleToolbar();
-        for (auto *item : items)
-            QVERIFY(!item->property("overflow").toBool());
+        for (const auto &[width, index] : std::as_const(thresholds)) {
+            checkWidth(width - 1, index);
+            if (QTest::currentTestFailed())
+                return;
+            checkWidth(width, index - 1);
+            if (QTest::currentTestFailed())
+                return;
+        }
     } else {
-        window.resize(30, window.height());
+        window.setToolbarWidth(30);
         settleToolbar();
         for (int group = 0; group < 4; ++group)
             QVERIFY(!Bar::more(toolbar, group)->isVisible());
