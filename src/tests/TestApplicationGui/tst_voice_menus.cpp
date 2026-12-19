@@ -12,6 +12,7 @@
 #include "../TestSupport/QuickEditorWindow.h"
 #include "UI/Views/ClipEditor/ToolBar/ClipEditorToolBarView.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
+#include "UI/Views/TrackEditor/TrackCanvasItem.h"
 #include "Controller/TrackController.h"
 #include "Utils/LanguageDisplayUtils.h"
 #include "Utils/UiLanguageManager.h"
@@ -227,7 +228,9 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
     auto *sidebar = tracks ? tracks->trackList() : nullptr;
     QVERIFY(clipTarget ? combo != nullptr : sidebar && sidebar->trackAt(0));
     auto *commands = clipTarget ? toolbar->singerActions() : sidebar->trackAt(0)->singerActions();
-    TestSupport::showQuickEditorWindow(host, {1100, clipTarget ? 48 : 400});
+    if (!clipTarget)
+        TestSupport::placeWindowOnScreen(host, {1100, 400});
+    TestSupport::showQuickEditorWindow(host, clipTarget ? QSize(1100, 48) : host.size());
     QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
     const auto title = singer.displayName(UiLanguageManager::currentBcp47Candidates());
     const auto followTrackLabel = SingerMenuActions::tr("Follow Track");
@@ -238,13 +241,16 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
     } else {
         QQuickItem *field = nullptr;
         QTRY_VERIFY((field = TestSupport::sidebarControl(sidebar, 0, QStringLiteral("cbSinger"))) &&
-                    field->isVisible() && field->isEnabled());
+                    field->isVisible() && field->isEnabled() && !field->size().isEmpty());
+        QTRY_COMPARE(field->property("text").toString(), commands->currentText());
+        TestSupport::polishQuickLayout(*field);
         auto *hint = sidebar->rootObject()->findChild<QObject *>(QStringLiteral("trackSingerHint"));
         auto *menu = sidebar->rootObject()->findChild<QObject *>(QStringLiteral("trackSingerMenu"));
         QVERIFY(hint && menu);
         const auto before = runtime.documentVersion();
-        const auto away = sidebar->rootObject()->mapToScene(QPointF(1, 1)).toPoint();
+        const auto away = TestSupport::quickCenter(tracks->canvas());
         TestSupport::hoverWindowAtGlobal(host, host.mapToGlobal(away));
+        QTRY_VERIFY(!field->property("hovered").toBool());
         const auto fieldPoint = TestSupport::quickCenter(field);
         QVERIFY(sidebar->rootObject()->contains(sidebar->rootObject()->mapFromScene(fieldPoint)));
         QVERIFY(QGuiApplication::screenAt(host.mapToGlobal(fieldPoint)));
