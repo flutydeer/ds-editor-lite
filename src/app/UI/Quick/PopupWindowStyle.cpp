@@ -10,6 +10,7 @@
 #include <QLoggingCategory>
 #include <QPlatformSurfaceEvent>
 #include <QScreen>
+#include <QSet>
 #include <QTimer>
 #include <private/qevent_p.h>
 #include <private/qguiapplication_p.h>
@@ -20,6 +21,20 @@ namespace {
     using Corners = WindowFrameUtils::CornerPreference;
     Q_LOGGING_CATEGORY(lcPopupWarmup, "dseditor.quick.popup");
     int warmingPopups = 0;
+
+    void collectWarmable(QObject *object, QSet<QObject *> &visited, QList<QObject *> &found) {
+        if (!object || visited.contains(object))
+            return;
+        visited.insert(object);
+        if (object->metaObject()->indexOfMethod("prewarmPopups()") >= 0)
+            found.append(object);
+        for (auto *child : object->children())
+            collectWarmable(child, visited, found);
+        if (auto *item = qobject_cast<QQuickItem *>(object)) {
+            for (auto *child : item->childItems())
+                collectWarmable(child, visited, found);
+        }
+    }
 
     class PopupEffects final : public QObject {
     public:
@@ -58,7 +73,10 @@ bool PopupWindowStyle::adoptGraphics(QQuickWindow *window, QQuickWindow *owner) 
 }
 
 bool PopupWindowStyle::warmUpPopup(QObject *popup, QQuickItem *anchor) {
-    if (!popup || !anchor)
+    if (!popup)
+        return false;
+    const bool opensBelow = popup->metaObject()->indexOfMethod("openBelow(QQuickItem*)") >= 0;
+    if (opensBelow && !anchor)
         return false;
     const bool hasPrewarming = popup->property("prewarming").isValid();
     if (hasPrewarming)
@@ -66,8 +84,9 @@ bool PopupWindowStyle::warmUpPopup(QObject *popup, QQuickItem *anchor) {
     ++warmingPopups;
     bool rendered = false;
     QEventLoop frameLoop;
-    const bool opened = QMetaObject::invokeMethod(
-        popup, "openBelow", Q_ARG(QQuickItem *, anchor));
+    const bool opened =
+        opensBelow ? QMetaObject::invokeMethod(popup, "openBelow", Q_ARG(QQuickItem *, anchor))
+                   : QMetaObject::invokeMethod(popup, "open");
     auto *content = popup->property("contentItem").value<QQuickItem *>();
     auto *window = content ? content->window() : nullptr;
     if (opened && window) {
@@ -80,6 +99,8 @@ bool PopupWindowStyle::warmUpPopup(QObject *popup, QQuickItem *anchor) {
         QTimer::singleShot(3000, &frameLoop, &QEventLoop::quit);
         frameLoop.exec();
     }
+    if (rendered && popup->metaObject()->indexOfMethod("warmUpChildren()") >= 0)
+        QMetaObject::invokeMethod(popup, "warmUpChildren");
     QMetaObject::invokeMethod(popup, "close");
     --warmingPopups;
     if (hasPrewarming)
@@ -87,8 +108,30 @@ bool PopupWindowStyle::warmUpPopup(QObject *popup, QQuickItem *anchor) {
     if (window)
         window->setOpacity(1.0);
     qCDebug(lcPopupWarmup) << (rendered ? "warmed popup" : "popup warm-up timed out")
-                           << popup->metaObject()->className() << "opened" << opened;
+                           << popup->metaObject()->className() << popup->objectName()
+                           << "opened" << opened;
     return rendered;
+}
+
+bool PopupWindowStyle::isWarmingUp() {
+    return warmingPopups > 0;
+}
+
+int PopupWindowStyle::warmUpWindow(QQuickWindow *window) {
+    if (!window || !window->contentItem())
+        return 0;
+    QSet<QObject *> visited;
+    QList<QObject *> objects;
+    collectWarmable(window->contentItem(), visited, objects);
+    int warmed = 0;
+    for (auto *object : objects) {
+        if (object->metaObject()->indexOfMethod("prewarmPopups()") < 0)
+            continue;
+        if (QMetaObject::invokeMethod(object, "prewarmPopups"))
+            ++warmed;
+    }
+    qCDebug(lcPopupWarmup) << "window popup warm-up components" << warmed;
+    return warmed;
 }
 
 bool PopupWindowStyle::consumeTouchMouse(QEvent *event) {

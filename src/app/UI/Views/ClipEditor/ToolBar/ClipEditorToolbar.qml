@@ -272,6 +272,16 @@ Item {
                 singerLoader.item.setEntries(strip.commands.singerEntries());
                 singerLoader.item.openBelow(cell);
             }
+            function prewarmPopups() {
+                if (!cell.visible || !cell.Window.window)
+                    return
+                if (singerLoader.item && !singerLoader.item.prewarmed) {
+                    singerLoader.item.setEntries(strip.commands.singerEntries())
+                    singerLoader.item.prewarm(cell)
+                }
+                if (quantLoader.item)
+                    quantLoader.item.prewarm()
+            }
             Loader {
                 id: faceLoader
                 anchors.fill: parent
@@ -328,7 +338,7 @@ Item {
                     controlFont: strip.controlFont
                     accessibleTitle: cell.spec.title
                     containingPopup: cell.overflow && cell.group ? cell.group.popup : null
-                    onOpened: strip.commands.ownPopup(contentItem)
+                    onOpened: if (!prewarming) strip.commands.ownPopup(contentItem)
                 }
             }
             Loader {

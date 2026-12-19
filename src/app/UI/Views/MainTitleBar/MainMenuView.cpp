@@ -433,9 +433,8 @@ void MainMenuView::prewarmQuickMenus() {
         auto *menu = QuickMenu::fromAction(m_quickActions.at(index));
         if (!menu)
             continue;
-        QVariant rendered;
-        QMetaObject::invokeMethod(strip, "prewarmMenu", Q_RETURN_ARG(QVariant, rendered),
-                                  Q_ARG(int, index), Q_ARG(QObject *, menu));
+        QMetaObject::invokeMethod(strip, "prewarmMenu", Q_ARG(int, index),
+                                  Q_ARG(QObject *, menu));
     }
 }
 

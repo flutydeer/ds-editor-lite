@@ -27,6 +27,8 @@ public:
     Q_INVOKABLE static bool usesNativeFrame(const QColor &surface);
     Q_INVOKABLE static bool adoptGraphics(QQuickWindow *window, QQuickWindow *owner = nullptr);
     Q_INVOKABLE static bool warmUpPopup(QObject *popup, QQuickItem *anchor);
+    Q_INVOKABLE static bool isWarmingUp();
+    static int warmUpWindow(QQuickWindow *window);
     static void prepareSurface(QQuickWindow &window, const QColor &surface,
                                Profile profile = Standard);
     Q_INVOKABLE bool configureWindow(QQuickWindow *window, QQuickWindow *owner, QColor surface,

@@ -7,6 +7,8 @@ import DsEditor.Theme
 Basic.Popup {
     id: dropdown
     required property ChoiceControl selector
+    property bool prewarming: false
+    property bool prewarmed: false
     property real optionsWidth: 0
     FontMetrics { id: metrics; font: dropdown.selector.font }
     popupType: PopupWindowStyle.usesNativeFrame(Theme.surfacePopup) ? Basic.Popup.Window : Basic.Popup.Item

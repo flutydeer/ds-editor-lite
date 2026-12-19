@@ -65,6 +65,7 @@ public:
     void updateLogWindowVisible();
     [[nodiscard]] LogWindow *logWindow() const;
     void updatePanelDetachEnabled();
+    void warmUpQuickPopups();
     [[nodiscard]] DetachedPanelWindow *detachedPanelWindow() const;
     [[nodiscard]] MainMenuView *menuView() const { return m_mainMenu; }
     WindowDialogs::Owner documentWorkflowOwner() override;

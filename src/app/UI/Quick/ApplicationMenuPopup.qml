@@ -11,7 +11,6 @@ ThemedMenu {
     property int anchorIndex: -1
     readonly property bool topLevel: anchorIndex >= 0
     property bool prepared: false
-    property bool prewarming: false
     property bool keyboardNavigation: false
     property var spec: ({})
     cascade: true
@@ -84,11 +83,13 @@ ThemedMenu {
             }
         }
     }
-    function prewarm(anchor: Item) {
-        if (!anchor || prewarming)
+    function prewarm(anchor: Item): bool {
+        if (!anchor || prewarming || prewarmed)
             return false
         rebuild()
-        return PopupWindowStyle.warmUpPopup(menu, anchor)
+        const rendered = PopupWindowStyle.warmUpPopup(menu, anchor)
+        prewarmed = rendered
+        return rendered
     }
     onCurrentIndexChanged: {
         if (currentIndex >= 0)

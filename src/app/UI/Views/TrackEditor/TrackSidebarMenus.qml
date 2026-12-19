@@ -13,6 +13,12 @@ Item {
     property int originalColor: -1
     property TrackControl popupTrack
     property Item hintedSinger
+    function prewarmPopups() {
+        if (!menus.sidebar.visible || !menus.sidebar.Window.window)
+            return
+        singers.prewarm(menus.sidebar)
+        trackMenu.prewarm(menus.sidebar)
+    }
 
     function openTrackMenu(track, point) {
         if (!track || trackMenu.visible) return
@@ -52,8 +58,10 @@ Item {
         property Item opener
         controlFont: menus.controlFont
         onClosed: {
-            menus.presentation.restoreSingerFocus(opener)
-            opener = null
+            if (!prewarming) {
+                menus.presentation.restoreSingerFocus(opener)
+                opener = null
+            }
         }
     }
     QuickActionMenu {
@@ -86,7 +94,7 @@ Item {
             objectName: "trackColorMenu"
             readonly property string glyph: "color_16_regular"
             title: qsTranslate("TrackControlView", "Track color")
-            onClosed: if (menus.popupTrack) menus.popupTrack.cancelColorPreview()
+            onClosed: if (!prewarming && menus.popupTrack) menus.popupTrack.cancelColorPreview()
             Basic.MenuItem {
                 id: swatchGrid
                 readonly property int cellSide: 20

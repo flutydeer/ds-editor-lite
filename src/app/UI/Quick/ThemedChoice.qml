@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Theme
 
 ChoiceControl {
@@ -16,6 +17,16 @@ ChoiceControl {
                         content.height - y - choice.height - choicePopup.bottomMargin)
     }
     implicitWidth: Math.ceil(implicitContentWidth) + 46
+    function prewarm(): bool {
+        if (!choice.visible || !choice.Window.window || choicePopup.prewarming || choicePopup.prewarmed)
+            return false
+        const rendered = PopupWindowStyle.warmUpPopup(choicePopup, null)
+        choicePopup.prewarmed = rendered
+        return rendered
+    }
+    function prewarmPopups(): bool {
+        return prewarm()
+    }
     contentItem: ThemedLabel {
         text: choice.displayText
         font: choice.font

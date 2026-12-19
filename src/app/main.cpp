@@ -362,6 +362,14 @@ int main(int argc, char *argv[]) {
                 },
                 Qt::QueuedConnection);
             w.setVisible(true);
+            // Warm the popup windows and their first frames only after the main scene
+            // is exposed, so the first real open shows already rendered content.
+            QObject::connect(
+                &w, &QQuickWindow::frameSwapped, &w,
+                [&w] {
+                    QTimer::singleShot(0, &w, [&w] { w.warmUpQuickPopups(); });
+                },
+                Qt::SingleShotConnection);
             QTimer::singleShot(300, &w, [&appContext] { appContext.initializeAudioSystem(); });
             coordinator.setPrimaryStage(PrimaryStartupStage::WindowShown);
             coordinator.noteMainThreadHeartbeat();

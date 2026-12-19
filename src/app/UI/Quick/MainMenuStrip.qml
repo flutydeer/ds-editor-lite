@@ -63,7 +63,7 @@ Item {
             }
         }
     }
-    function prewarmMenu(index: int, source: QtObject) {
+    function prewarmMenu(index: int, source: QtObject): bool {
         const anchor = buttons.itemAt(index)
         if (!anchor || !source || !presenter)
             return false

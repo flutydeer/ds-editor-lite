@@ -34,6 +34,7 @@
 #include "UI/Dialogs/Base/TaskDialog.h"
 #include "UI/Dialogs/Options/AppOptionsDialog.h"
 #include "UI/Dialogs/ResourceCheck/ResourceCheckDialog.h"
+#include "UI/Quick/PopupWindowStyle.h"
 #include "UI/Views/BottomPanelView.h"
 #include "UI/Views/ClipEditor/ClipEditorView.h"
 #include <QQuickItem>
@@ -215,17 +216,6 @@ MainWindow::MainWindow() {
     }
 #endif
 
-    // The title bar popups are long-lived QQuickView children. Prepare their native
-    // windows and first frames off screen after the main scene is ready, so the first
-    // real open only moves and shows an already rendered popup.
-    connect(this, &QQuickWindow::frameSwapped, this, [this] {
-        QTimer::singleShot(0, this, [this] {
-            for (auto *popup : findChildren<EditorPopupWindow *>())
-                popup->warmUpOffscreen(this);
-            if (m_mainMenu)
-                m_mainMenu->prewarmQuickMenus();
-        });
-    }, Qt::SingleShotConnection);
 }
 
 MainWindow::~MainWindow() {
@@ -252,6 +242,22 @@ void MainWindow::updateDiagnosticFilter() {
         delete m_eventDiagFilter;
         m_eventDiagFilter = nullptr;
     }
+}
+
+void MainWindow::warmUpQuickPopups() {
+    for (auto *popup : findChildren<EditorPopupWindow *>())
+        popup->warmUpOffscreen(this);
+    if (m_mainMenu)
+        m_mainMenu->prewarmQuickMenus();
+    PopupWindowStyle::warmUpWindow(this);
+    const auto retryPopups = [this] {
+        if (m_mainMenu)
+            m_mainMenu->prewarmQuickMenus();
+        PopupWindowStyle::warmUpWindow(this);
+    };
+    QTimer::singleShot(150, this, retryPopups);
+    QTimer::singleShot(700, this, retryPopups);
+    QTimer::singleShot(1500, this, retryPopups);
 }
 
 void MainWindow::updateLogWindowVisible() {

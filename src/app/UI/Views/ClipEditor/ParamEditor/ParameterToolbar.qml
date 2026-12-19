@@ -44,6 +44,13 @@ Item {
         textRole: "text"
         valueRole: "value"
         Accessible.name: title
+        function prewarmPopups() {
+            if (!control.visible || !control.Window.window || control.count <= 0 ||
+                choices.prewarming || choices.prewarmed)
+                return
+            const rendered = PopupWindowStyle.warmUpPopup(choices, null)
+            choices.prewarmed = rendered
+        }
         background: Rectangle {
             color: "transparent"
             border.color: control.visualFocus ? Theme.accentDefault : "transparent"
@@ -84,6 +91,8 @@ Item {
             }
         }
         popup: Basic.Popup {
+            property bool prewarming: false
+            property bool prewarmed: false
             y: control.height - 1
             width: control.width
             implicitHeight: Math.min(contentItem.implicitHeight + 2 * padding, Screen.height - 16)
@@ -102,7 +111,8 @@ Item {
                 height = frame.height
             }
             onAboutToShow: {
-                strip.controller.openSelectorPopup(control)
+                if (!PopupWindowStyle.isWarmingUp())
+                    strip.controller.openSelectorPopup(control)
                 place()
             }
             Connections {

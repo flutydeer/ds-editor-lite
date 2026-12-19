@@ -12,6 +12,11 @@ Item {
     required property var timeLane
     required property var tempoLane
     required property var signatureLane
+    function prewarmPopups() {
+        if (!root.visible || !optionsButton.visible || !optionsButton.Window.window)
+            return
+        laneMenu.prewarm(optionsButton)
+    }
 
     Rectangle {
         anchors.fill: parent
