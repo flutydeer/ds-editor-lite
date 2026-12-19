@@ -17,31 +17,15 @@ ListView {
     keyNavigationEnabled: true
     activeFocusOnTab: enabled
     boundsBehavior: Flickable.StopAtBounds
-    property int selectionAnchor: -1
     readonly property int rowHeight: ControlStyle.listItemHeight(form.controlFont, 0)
     function selectRow(row, modifiers, checkbox) {
         if (!enabled || row < 0 || row >= count) return
-        const selected = form.editor.mix.selectedTracks
-        const additive = !!(modifiers & (Qt.ControlModifier | Qt.MetaModifier))
-        let next = []
-        if ((modifiers & Qt.ShiftModifier) && selectionAnchor >= 0) {
-            if (additive) next = selected.slice()
-            for (let n = Math.min(selectionAnchor, row); n <= Math.max(selectionAnchor, row); ++n)
-                if (next.indexOf(n) < 0) next.push(n)
-        } else if (additive || checkbox) {
-            next = selected.filter(n => n !== row)
-            if (next.length === selected.length) next.push(row)
-            selectionAnchor = row
-        } else {
-            next = [row]
-            selectionAnchor = row
-        }
         currentIndex = row
-        form.editor.setSelectedTracks(next)
+        form.editor.selectTrack(row, modifiers, checkbox)
     }
     Keys.onPressed: event => {
         if (event.matches(StandardKey.SelectAll)) {
-            form.editor.setSelectedTracks(Array.from({length: count}, (_, i) => i))
+            form.editor.selectAllTracks()
         } else if (event.key === Qt.Key_Space) {
             selectRow(currentIndex, event.modifiers, true)
         } else if (event.key === Qt.Key_Up || event.key === Qt.Key_Down) {

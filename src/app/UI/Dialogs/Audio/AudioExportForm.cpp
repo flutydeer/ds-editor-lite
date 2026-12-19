@@ -1,5 +1,5 @@
 #include "AudioExportDialog.h"
-#include <numeric>
+#include "UI/Quick/RowSelection.h"
 #include "UI/Dialogs/Base/DialogPrompt.h"
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
@@ -199,8 +199,7 @@ namespace Audio::Internal {
         const auto source = config.sourceOption();
         QList<int> selected;
         if (source == AudioExporterConfig::SO_All) {
-            selected.resize(m_trackNames.size());
-            std::iota(selected.begin(), selected.end(), 0);
+            selected = RowSelection::range(0, int(m_trackNames.size()) - 1);
         } else {
             const auto tracks = config.source();
             for (int row = 0; row < m_trackNames.size(); ++row)
@@ -243,6 +242,7 @@ namespace Audio::Internal {
     }
 
     void AudioExportDialog::setConfiguration(const AudioExporterConfig &source) {
+        m_selectionAnchor = -1;
         auto config = source;
         m_fileName = strippedExtension(config.fileName());
         if (m_fileName.endsWith(trackTagSuffix))
@@ -388,24 +388,26 @@ namespace Audio::Internal {
             return;
         if (index == AudioExporterConfig::SO_Custom &&
             config.sourceOption() == AudioExporterConfig::SO_All) {
-            QList<int> rows;
-            for (int row = 0; row < m_trackNames.size(); ++row)
-                rows.append(row);
-            config.setSource(rows);
+            config.setSource(RowSelection::range(0, int(m_trackNames.size()) - 1));
         }
         config.setSourceOption(static_cast<AudioExporterConfig::SourceOption>(index));
         applyConfig(config, Change::Mix);
     }
 
-    void AudioExportDialog::setSelectedTracks(const QList<int> &indexes) {
-        auto config = configuration();
-        if (config.sourceOption() != AudioExporterConfig::SO_Custom)
+    void AudioExportDialog::selectTrack(int row, Qt::KeyboardModifiers modifiers, bool checkbox) {
+        if (!m_mix.customSelection || row < 0 || row >= m_trackNames.size())
             return;
-        QList<int> selected;
-        for (int i = 0; i < m_trackNames.size(); ++i)
-            if (indexes.contains(i))
-                selected.append(i);
-        config.setSource(selected);
+        auto config = configuration();
+        config.setSource(RowSelection::select(m_mix.selectedTracks, m_selectionAnchor, row,
+                                               modifiers, checkbox));
+        applyConfig(config, Change::Mix);
+    }
+
+    void AudioExportDialog::selectAllTracks() {
+        if (!m_mix.customSelection)
+            return;
+        auto config = configuration();
+        config.setSource(RowSelection::range(0, int(m_trackNames.size()) - 1));
         applyConfig(config, Change::Mix);
     }
 

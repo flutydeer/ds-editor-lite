@@ -434,8 +434,10 @@ void ApplicationGuiTests::exportSourcesAndMixingUpdateFilePlan() {
     QVERIFY(controls.tracks->contains(
         harmony->mapToItem(controls.tracks, harmony->boundingRect().center())));
     clickControl(harmony);
-    QVERIFY(!lead->property("selected").toBool());
-    QVERIFY(harmony->property("selected").toBool());
+    QCOMPARE(controls.exporter->config().source(), QList<int>{1});
+    QTest::keyClick(&dialog, Qt::Key_Up, Qt::ShiftModifier);
+    QCOMPARE(controls.exporter->config().source(), (QList<int>{0, 1}));
+    QTest::keyClick(&dialog, Qt::Key_Space);
     QCOMPARE(controls.exporter->config().source(), QList<int>{1});
     QCOMPARE(controls.exporter->dryRun(), QStringList{output.filePath("stems_2_Harmony.wav")});
     QCOMPARE(QDir::cleanPath(controls.preview->property("text").toString()),

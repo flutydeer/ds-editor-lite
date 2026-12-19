@@ -1,6 +1,6 @@
 #include "SettingsPathEditor.h"
 
-#include <algorithm>
+#include "UI/Quick/RowSelection.h"
 #include <utility>
 
 void SettingsPathEditor::setPage(OptionPageModel *page) {
@@ -30,19 +30,11 @@ void SettingsPathEditor::setSelection(QList<int> rows, int anchor) {
 void SettingsPathEditor::select(int row, Qt::KeyboardModifiers modifiers) {
     if (row < 0 || row >= m_paths.size())
         return;
-    if ((modifiers & Qt::ShiftModifier) && m_anchor >= 0) {
-        QList<int> range;
-        for (int i = std::min(row, m_anchor); i <= std::max(row, m_anchor); ++i)
-            range.append(i);
-        setSelection(std::move(range), m_anchor);
-    } else if (modifiers & (Qt::ControlModifier | Qt::MetaModifier)) {
-        auto rows = m_selection;
-        if (!rows.removeOne(row))
-            rows.insert(std::lower_bound(rows.begin(), rows.end(), row), row);
-        setSelection(std::move(rows), row);
-    } else {
-        setSelection({row}, row);
-    }
+    if ((modifiers & Qt::ShiftModifier) && m_anchor >= 0)
+        modifiers = Qt::ShiftModifier;
+    int anchor = m_anchor;
+    auto rows = RowSelection::select(m_selection, anchor, row, modifiers);
+    setSelection(std::move(rows), anchor);
 }
 
 void SettingsPathEditor::clearSelection() {
