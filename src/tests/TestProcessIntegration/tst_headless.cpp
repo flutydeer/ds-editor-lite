@@ -2247,17 +2247,25 @@ void ProcessIntegrationTests::targetedDocumentLifecycle() {
     auto initial = status->value("documents").toArray().first().toObject();
     const auto id = [](const QJsonObject &version) { return version.value("document_id"); };
     auto original = id(initial);
+    QVERIFY2(original.isString(), qPrintable(compactJson(*status)));
     int sequence = 0;
-    const auto call = [&](const QString &method, const QJsonObject &params = QJsonObject{}) {
+    const auto call = [&](const QString &method, const QJsonObject &params = QJsonObject{},
+                          int timeout = 5000) {
         const auto response = nativeExchange(
             fixture.manager, fixture.nativeEndpoint,
-            nativeRequest(QString::number(++sequence), method, params), fixture.error);
+            nativeRequest(QString::number(++sequence), method, params), fixture.error, timeout);
         return response.value_or(QJsonObject{});
     };
+    const auto diagnostic = [&](const QJsonObject &response) {
+        return response.isEmpty() ? fixture.error : compactJson(response);
+    };
     const auto snapshot = [&] { return call("application.get_status").value("result").toObject(); };
+    // Creating a window is synchronous. Wait past the server's 30-second deadline
+    // so the test can see the response even if window construction is slow.
+    constexpr int windowCreationTimeout = 35000;
     const auto create = [&](QJsonObject params) {
         params.insert("template", "default");
-        return call("documents.new", params);
+        return call("documents.new", params, windowCreationTimeout);
     };
     const auto target = [](const QJsonObject &version) {
         return QJsonObject{
@@ -2268,11 +2276,16 @@ void ProcessIntegrationTests::targetedDocumentLifecycle() {
     const auto get = [&](const QJsonValue &document) {
         return call("documents.get", {{"document_id", document}});
     };
-    const auto added = create({}).value("result").toObject();
+    const auto createResponse = create({});
+    QVERIFY2(createResponse.value("result").isObject(), qPrintable(diagnostic(createResponse)));
+    const auto added = createResponse.value("result").toObject();
     const auto second = added.value("current").toObject();
-    QVERIFY(id(second).isString() && id(second) != original);
+    QVERIFY2(id(second).isString() && id(second) != original,
+             qPrintable(compactJson(createResponse)));
     QVERIFY(added.value("previous").isNull());
-    QCOMPARE(snapshot().value("windows").toArray().size(), gui ? 2 : 0);
+    const auto afterCreate = snapshot();
+    QCOMPARE(afterCreate.value("documents").toArray().size(), 2);
+    QCOMPARE(afterCreate.value("windows").toArray().size(), gui ? 2 : 0);
 
     const auto extra = create({{"current_document_id", QJsonValue::Null}}).value("result").toObject();
     const auto transient = extra.value("current").toObject();
@@ -2345,8 +2358,11 @@ void ProcessIntegrationTests::targetedDocumentLifecycle() {
         }
         return foundBlank ? opened : QJsonObject{};
     };
-    const auto open = call("documents.open", {{"current_document_id", QJsonValue::Null}, {"path", path}});
-    QVERIFY2(open.value("result").toObject().value("task_id").isString(), qPrintable(compactJson(open)));
+    const auto open =
+        call("documents.open", {{"current_document_id", QJsonValue::Null}, {"path", path}},
+             windowCreationTimeout);
+    QVERIFY2(open.value("result").toObject().value("task_id").isString(),
+             qPrintable(diagnostic(open)));
     QTRY_VERIFY(!openedBesideBlank().isEmpty());
     QVERIFY(call("documents.close", target(openedBesideBlank())).contains("result"));
 

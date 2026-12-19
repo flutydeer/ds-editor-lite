@@ -8,9 +8,9 @@
 #include <QStringList>
 
 class IProjectLoadSession;
-class IProjectConfigPage;
+class ProjectImportConfigPage;
 class IDocumentWorkflowUi;
-class QWidget;
+class QObject;
 
 struct ProjectFormatDescriptor {
     QString id;
@@ -47,7 +47,7 @@ public:
     // Format-specific configuration page for interactive imports, hosted by
     // the generic ProjectImportConfigDialog. Returns nullptr for formats
     // without an interactive configuration step.
-    virtual IProjectConfigPage *createConfigPage(QWidget *parent) = 0;
+    virtual ProjectImportConfigPage *createConfigPage(QObject *parent) = 0;
 };
 
 #endif // DS_EDITOR_LITE_IPROJECTFORMATHANDLER_H

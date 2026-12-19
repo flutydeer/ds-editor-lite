@@ -179,8 +179,8 @@ namespace IconUtils {
 
     SvgIconColorPalette defaultActionPalette() {
         const auto themeManager = ThemeManager::instance();
-        const auto primaryColor = themeManager->semanticColor(QStringLiteral("icon.primary"));
-        const auto disabledColor = themeManager->semanticColor(QStringLiteral("icon.disabled"));
+        const auto primaryColor = themeManager->semanticColor(ThemeToken::IconPrimary);
+        const auto disabledColor = themeManager->semanticColor(ThemeToken::IconDisabled);
 
         SvgIconColorPalette palette;
         palette.normal = primaryColor.isValid() ? primaryColor : QColor(240, 240, 240, 255);

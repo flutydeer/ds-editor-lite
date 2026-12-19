@@ -16,6 +16,8 @@ namespace AppModelUtils {
 
     void copyCurves(const QList<Curve *> &source, QList<Curve *> &target);
     void copyCurves(const QList<DrawCurve *> &source, QList<DrawCurve *> &target);
+    // Interpolate within [localStart, localEndTick), holding the last sample to the end.
+    [[nodiscard]] int curveValueAt(const DrawCurve &curve, int tick);
     DrawCurveList curvesIn(const DrawCurveList &container, int startTick, int endTick);
     DrawCurveList mergeCurves(const DrawCurveList &original, const DrawCurveList &edited);
     bool eraseDrawCurveRange(DrawCurveList &target, int startTick, int endTick);

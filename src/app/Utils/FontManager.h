@@ -7,7 +7,6 @@
 
 #include <QFont>
 #include <QString>
-#include <QFontDatabase>
 
 class FontManager {
 public:
@@ -17,14 +16,8 @@ public:
     // platform-default UI font. Hot-swappable at runtime (no restart).
     void applyInterfaceFont(const QString &family);
 
-    // Get the platform-default UI font family
-    const QString &fallbackFontFamily() const;
-
     // Get the music UI font (Sarasa-UI-Music-Regular) with fallback
     QFont musicUIFont(int pixelSize = 13) const;
-
-    // Check if the custom font is loaded
-    bool isMusicFontLoaded() const;
 
 private:
     FontManager();
@@ -35,7 +28,6 @@ private:
 
     void loadMusicFont();
 
-    bool m_musicFontLoaded = false;
     QString m_musicFontFamily;
     QString m_fallbackFontFamily;
 };

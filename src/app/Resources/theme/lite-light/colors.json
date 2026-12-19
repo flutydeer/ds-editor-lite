@@ -244,6 +244,9 @@
         "timeline.ruler.subdivisionFrom": "{neutral.400}",
         "timeline.ruler.subdivisionTo": "{neutral.300}",
 
+        "midi.envelope.grid": "{border.subtle}",
+        "midi.envelope.majorGrid": "{border.default}",
+
         "piano.roll.blackRow": "{neutral.50}",
         "piano.roll.octaveDivider": "{neutral.150}",
         "piano.roll.noteSelectedBorder": "{editor.selectedBorder}",

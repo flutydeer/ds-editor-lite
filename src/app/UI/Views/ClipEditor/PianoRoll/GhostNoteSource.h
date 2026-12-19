@@ -16,8 +16,7 @@ class AppModel;
 class SingingClip;
 class Track;
 
-// A reference note from another track. Time is expressed in absolute ticks, so each
-// rendering backend subtracts the current clip's start() to reach scene coordinates.
+// The piano roll subtracts the current clip's start tick from each reference note.
 struct GhostNote {
     int globalStart = 0;
     int length = 0;
@@ -27,7 +26,6 @@ struct GhostNote {
     friend bool operator==(const GhostNote &, const GhostNote &) = default;
 };
 
-// Visual parameters and colors shared by both rendering backends
 namespace GhostNoteStyle {
     inline constexpr double heightRatio = 0.2; // fraction of the key row height
     inline constexpr double minHeight = 2.0;   // lower bound in logical pixels
@@ -61,9 +59,8 @@ namespace GhostNoteStyle {
     };
 }
 
-// Collects the notes of every singing clip outside the host track and refreshes them when
-// the model or the appearance option changes. The legacy backend (GhostNoteOverlay) and the
-// RHI one (PianoRollRhiWidget) each own an instance.
+// Collects notes from singing clips outside the host track and refreshes them when the
+// model or the ghost-note visibility option changes.
 class GhostNoteSource final : public QObject {
     Q_OBJECT
 

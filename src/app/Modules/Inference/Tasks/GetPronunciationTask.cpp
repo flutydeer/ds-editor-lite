@@ -14,44 +14,12 @@
 #include <synthrt/G2P/Base/LangCommon.h>
 
 #include <lite/ProjectModel/AppModel/Note.h>
+#include <lite/Language/G2pConvertRunner.h>
 #include <lite/SynthrtEngine/SynthrtEngine.h>
 
 Q_LOGGING_CATEGORY(logInferPron, "infer.pronunciation")
 
 namespace {
-    std::string toUtf8(const QString &value) {
-        const auto bytes = value.toUtf8();
-        return {bytes.constData(), static_cast<size_t>(bytes.size())};
-    }
-
-    QString fromUtf8(const std::string &value) {
-        return QString::fromUtf8(value.data(), static_cast<qsizetype>(value.size()));
-    }
-
-    /// Candidates from the g2p engine may be the split phoneme tokens of the
-    /// pronunciation itself (dict step) rather than true alternative
-    /// pronunciations. In that case collapse them to the whole pronunciation
-    /// so the UI never offers single phonemes as switchable candidates.
-    QStringList normalizePronunciationCandidates(const QString &pronunciation,
-                                                 QStringList candidates) {
-        if (pronunciation.isEmpty())
-            return candidates;
-        const auto pronTokens = pronunciation.split(u' ', Qt::SkipEmptyParts);
-        if (pronTokens.isEmpty())
-            return candidates;
-        for (auto &c : candidates)
-            c = c.trimmed();
-        candidates.removeAll(QString());
-        const bool allArePronTokens =
-            !candidates.isEmpty() &&
-            std::all_of(candidates.cbegin(), candidates.cend(), [&](const QString &c) {
-                return c.contains(u' ') ? c == pronunciation : pronTokens.contains(c);
-            });
-        if (allArePronTokens)
-            return {pronunciation};
-        return candidates;
-    }
-
     /// Convert G2pErrorType to a readable string for log diagnostics.
     QString g2pErrorTypeName(srt::g2p::G2pErrorType type) {
         switch (type) {
@@ -175,7 +143,7 @@ QList<PronunciationFetchResult>
         while (lyric.endsWith('+'))
             lyric.chop(1);
 
-        langGroups[note.language].emplace_back(i, toUtf8(lyric));
+        langGroups[note.language].emplace_back(i, lyric.toStdString());
     }
 
     if (langGroups.empty())
@@ -200,9 +168,10 @@ QList<PronunciationFetchResult>
             // PronunciationView (ds-session.md §206).
             qCWarning(logInferPron).nospace()
                 << "G2P conversion failed for lang='" << language
-                << "': " << fromUtf8(exp.error().message()) << ". Keeping original lyric.";
+                << "': " << QString::fromStdString(exp.error().message())
+                << ". Keeping original lyric.";
             for (const auto &entry : entries)
-                pronResult[entry.first].candidates = {fromUtf8(entry.second)};
+                pronResult[entry.first].candidates = {QString::fromStdString(entry.second)};
             continue;
         }
 
@@ -216,8 +185,8 @@ QList<PronunciationFetchResult>
                 << " requests; keeping original lyric for all convert notes";
             for (const auto &entry : entries) {
                 auto &res = pronResult[entry.first];
-                res.pronunciation = fromUtf8(entry.second);
-                res.candidates = {fromUtf8(entry.second)};
+                res.pronunciation = QString::fromStdString(entry.second);
+                res.candidates = {res.pronunciation};
             }
             continue;
         }
@@ -225,12 +194,9 @@ QList<PronunciationFetchResult>
         for (size_t i = 0; i < outcomes.size(); i++) {
             const auto noteIdx = entries[i].first;
             auto &res = pronResult[noteIdx];
-            res.pronunciation = fromUtf8(outcomes[i].pronunciation);
-            QStringList rawCandidates;
-            rawCandidates.reserve(static_cast<qsizetype>(outcomes[i].candidates.size()));
-            for (const auto &candidate : outcomes[i].candidates)
-                rawCandidates.append(fromUtf8(candidate));
-            res.candidates = normalizePronunciationCandidates(res.pronunciation, rawCandidates);
+            res.pronunciation = QString::fromStdString(outcomes[i].pronunciation);
+            res.candidates = G2pConvertRunner::pronunciationCandidates(
+                res.pronunciation, outcomes[i].candidates);
 
             // Failure diagnostics (non-blocking): on per-lyric failure LangCore
             // already sets pronunciation=lyric (the only allowed behavior per
@@ -241,13 +207,13 @@ QList<PronunciationFetchResult>
             if (outcomes[i].errorType != srt::g2p::NoError) {
                 qCWarning(logInferPron).nospace()
                     << "G2P conversion error note[" << noteIdx << "] g2pId='"
-                    << qPrintable(fromUtf8(outcomes[i].g2pId)) << "' context='"
-                    << qPrintable(fromUtf8(outcomes[i].g2pContext))
-                    << "' source=" << qPrintable(fromUtf8(outcomes[i].g2pSource))
+                    << qPrintable(QString::fromStdString(outcomes[i].g2pId)) << "' context='"
+                    << qPrintable(QString::fromStdString(outcomes[i].g2pContext))
+                    << "' source=" << qPrintable(QString::fromStdString(outcomes[i].g2pSource))
                     << " errorType=" << outcomes[i].errorType << " ("
                     << qPrintable(g2pErrorTypeName(outcomes[i].errorType)) << ") lyric='"
-                    << qPrintable(fromUtf8(inputs[i].lyric)) << "' pronunciation='"
-                    << qPrintable(fromUtf8(outcomes[i].pronunciation))
+                    << qPrintable(QString::fromStdString(inputs[i].lyric)) << "' pronunciation='"
+                    << qPrintable(QString::fromStdString(outcomes[i].pronunciation))
                     << "' candidateCount=" << outcomes[i].candidates.size();
             }
         }

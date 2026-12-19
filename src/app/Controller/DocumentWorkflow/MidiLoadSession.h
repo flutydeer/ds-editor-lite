@@ -3,18 +3,16 @@
 
 #include "ProjectLoadSessionBase.h"
 
-#include "Modules/ProjectConverters/MidiConverterUi.h"
 #include "Modules/ProjectFormats/UserInput.h"
+#include <lite/ProjectConverters/MidiConverter.h>
 
-class IProjectConfigPage;
+#include <memory>
+
 class IProjectFormatHandler;
+class ProjectImportConfigDialog;
 
-// MIDI load session split into background parse, interactive configuration
-// and materialization. Replaces the legacy synchronous MidiConverter flow
-// while keeping the same user-visible behaviour: Open always replaces,
-// Import always appends, tempo / time signature default to enabled on Open
-// and disabled on Import. Channel toggles in the configuration dialog are
-// re-processed in the background; stale results are dropped by generation id.
+// Open replaces the project, Import appends tracks, and timeline options default to enabled.
+// Channel separation is reprocessed in the background, with stale results dropped by generation id.
 class MidiLoadSession final : public ProjectLoadSessionBase {
     Q_OBJECT
 
@@ -23,9 +21,11 @@ public:
                     ProjectLoadPurpose purpose, quint64 requestId, bool interactive = true,
                     QByteArray encoding = {}, bool importTempo = true,
                     bool importTimeSignature = true, QObject *parent = nullptr);
+    ~MidiLoadSession() override;
 
 private:
     void onStart() override;
+    void onCancel() override;
     Task *createParseTask() override;
     void handleParseResult(Task *task) override;
     Task *createReprocessTask() override;
@@ -38,8 +38,7 @@ private:
     IProjectFormatHandler *m_formatHandler = nullptr;
     ProjectLoadPurpose m_purpose = ProjectLoadPurpose::Open;
     bool m_separateChannels = false;
-    IProjectConfigPage *m_configPage = nullptr;
-    MidiConverterUi m_converterUi;
+    std::unique_ptr<ProjectImportConfigDialog> m_configDialog;
     MidiParseData m_parseData;
     bool m_interactive = true;
     QByteArray m_encoding;

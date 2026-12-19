@@ -1,4 +1,5 @@
 #include "PackageListModel.h"
+#include "Utils/UiLanguageManager.h"
 
 const PackageInfo &PackageListModel::getPackage(const QModelIndex &index) const {
     return m_packages.at(index.row());
@@ -19,8 +20,20 @@ QVariant PackageListModel::data(const QModelIndex &index, int role) const {
         return {};
 
     const auto &package = m_packages.at(index.row());
-    if (role == Qt::UserRole) { // 用于过滤的原始数据
-        return QVariant::fromValue(package);
+    switch (role) {
+        case PackageRole:
+            return QVariant::fromValue(package);
+        case IdRole:
+            return package.id();
+        case VendorRole:
+            return package.displayVendor(UiLanguageManager::currentBcp47Candidates());
+        case VersionRole:
+            return QLatin1Char('v') + package.version().toString();
+        default:
+            return {};
     }
-    return {};
+}
+
+QHash<int, QByteArray> PackageListModel::roleNames() const {
+    return {{IdRole, "packageId"}, {VendorRole, "packageVendor"}, {VersionRole, "packageVersion"}};
 }

@@ -30,6 +30,15 @@ namespace SingingClipPreview {
     QVector<EditorPreview::Note> projectNotes(const QVector<EditorPreview::Note> &modelNotes,
                                               const QVector<EditorPreview::Note> &editedNotes,
                                               const QList<int> &erasedNoteIds) {
+        const auto byStart = [](const auto &left, const auto &right) {
+            if (left.rStart != right.rStart)
+                return left.rStart < right.rStart;
+            return left.id < right.id;
+        };
+        if (editedNotes.isEmpty() && erasedNoteIds.isEmpty() &&
+            std::is_sorted(modelNotes.cbegin(), modelNotes.cend(), byStart))
+            return modelNotes;
+
         QHash<int, EditorPreview::Note> edits;
         edits.reserve(editedNotes.size());
         for (const auto &note : editedNotes)
@@ -38,22 +47,23 @@ namespace SingingClipPreview {
 
         QVector<EditorPreview::Note> result;
         result.reserve(modelNotes.size() + editedNotes.size());
-        QSet<int> modelIds;
         for (const auto &note : modelNotes) {
-            modelIds.insert(note.id);
             if (erased.contains(note.id))
                 continue;
-            result.append(edits.value(note.id, note));
+            const auto edit = edits.find(note.id);
+            if (edit == edits.end()) {
+                result.append(note);
+            } else {
+                result.append(edit.value());
+                edits.erase(edit);
+            }
         }
+        // Only newly drawn notes and copy previews have no matching model id.
         for (const auto &note : editedNotes) {
-            if (!modelIds.contains(note.id) && !erased.contains(note.id))
+            if (edits.contains(note.id) && !erased.contains(note.id))
                 result.append(note);
         }
-        std::sort(result.begin(), result.end(), [](const auto &left, const auto &right) {
-            if (left.rStart != right.rStart)
-                return left.rStart < right.rStart;
-            return left.id < right.id;
-        });
+        std::sort(result.begin(), result.end(), byStart);
         return result;
     }
 

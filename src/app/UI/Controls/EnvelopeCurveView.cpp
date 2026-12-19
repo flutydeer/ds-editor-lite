@@ -2,7 +2,11 @@
 
 #include <lite/GUI/Theme/ThemeManager.h>
 
+#include <QCursor>
 #include <QFontMetricsF>
+#include <QGuiApplication>
+#include <QHoverEvent>
+#include <qqml.h>
 #include <QLinearGradient>
 #include <QMouseEvent>
 #include <QPainter>
@@ -21,7 +25,6 @@ namespace {
 
     constexpr double kHandleRadius = 5.5;
     constexpr double kHandleHitRadius = 15;
-    constexpr double kVoiceDotRadius = 4.5;
     constexpr double kPanelRadius = 6;
     constexpr double kCurveWidth = 1.5;
 
@@ -47,38 +50,42 @@ namespace {
     double releaseShape(const double sustain, const double t) {
         return sustain * std::pow(1 - t, kShapeExponent);
     }
-
-    // Snaps a coordinate so a one pixel line covers exactly one pixel column.
-    double snapToPixel(const double value) {
-        return std::round(value) + 0.5;
-    }
 }
 
-EnvelopeCurveView::EnvelopeCurveView(QWidget *parent) : QWidget(parent) {
-    setSizePolicy(QSizePolicy::Expanding, QSizePolicy::Fixed);
-    setMouseTracking(true);
+static void registerEnvelopeCurve() {
+    qmlRegisterType<EnvelopeCurveView>("DsEditor.Options", 1, 0, "EnvelopeCurve");
+}
+Q_COREAPP_STARTUP_FUNCTION(registerEnvelopeCurve)
 
-    if (const auto *theme = ThemeManager::instance()) {
-        m_panelColor = theme->semanticColor(QStringLiteral("surface.sunken"));
-        m_curveColor = theme->semanticColor(QStringLiteral("accent.default"));
-        m_gridColor = theme->semanticColor(QStringLiteral("timeline.ruler.subdivisionTo"));
-        m_gridMajorColor = theme->semanticColor(QStringLiteral("timeline.ruler.beatTick"));
-        m_labelColor = theme->semanticColor(QStringLiteral("text.secondary"));
-        m_handleFillColor = theme->semanticColor(QStringLiteral("surface.panel"));
-        m_handleActiveColor = theme->semanticColor(QStringLiteral("text.emphasis"));
+EnvelopeCurveView::EnvelopeCurveView(QQuickItem *parent) : PixelAlignedPaintedItem(parent) {
+    setImplicitSize(420, 140);
+    setAcceptedMouseButtons(Qt::LeftButton);
+    setAcceptHoverEvents(true);
+    auto *theme = ThemeManager::instance();
+    const auto applyTheme = [this, theme] {
+        m_panelColor = theme->semanticColor(ThemeToken::SurfaceSunken);
+        m_curveColor = theme->semanticColor(ThemeToken::AccentDefault);
+        m_gridColor = theme->semanticColor(ThemeToken::MidiEnvelopeGrid);
+        if (!m_gridColor.isValid())
+            m_gridColor = theme->semanticColor(ThemeToken::TimelineRulerSubdivisionTo);
+        m_gridMajorColor = theme->semanticColor(ThemeToken::MidiEnvelopeMajorGrid);
+        if (!m_gridMajorColor.isValid())
+            m_gridMajorColor = theme->semanticColor(ThemeToken::TimelineRulerBeatTick);
+        m_labelColor = theme->semanticColor(ThemeToken::TextSecondary);
+        m_handleFillColor = theme->semanticColor(ThemeToken::SurfacePanel);
+        m_handleActiveColor = theme->semanticColor(ThemeToken::TextEmphasis);
+        update();
+    };
+    if (theme) {
+        applyTheme();
+        connect(theme, &ThemeManager::themeChanged, this, applyTheme);
     }
 
+    connect(this, &QQuickItem::widthChanged, this, &EnvelopeCurveView::voiceDotsChanged);
+    connect(this, &QQuickItem::heightChanged, this, &EnvelopeCurveView::voiceDotsChanged);
     m_clock.start();
     m_animationTimer.setInterval(kAnimationIntervalMsec);
     connect(&m_animationTimer, &QTimer::timeout, this, &EnvelopeCurveView::advanceVoices);
-}
-
-QSize EnvelopeCurveView::sizeHint() const {
-    return {420, 140};
-}
-
-QSize EnvelopeCurveView::minimumSizeHint() const {
-    return {240, 120};
 }
 
 // --- Values ---
@@ -157,7 +164,7 @@ void EnvelopeCurveView::noteOn(const int key) {
     m_voices.insert(key, voice);
     if (!m_animationTimer.isActive())
         m_animationTimer.start();
-    update();
+    emit voiceDotsChanged();
 }
 
 void EnvelopeCurveView::noteOff(const int key) {
@@ -174,7 +181,7 @@ void EnvelopeCurveView::noteOff(const int key) {
     voice.releasedAt = now;
     if (!m_animationTimer.isActive())
         m_animationTimer.start();
-    update();
+    emit voiceDotsChanged();
 }
 
 void EnvelopeCurveView::allNotesOff() {
@@ -184,7 +191,7 @@ void EnvelopeCurveView::allNotesOff() {
     }
     m_voices.clear();
     m_animationTimer.stop();
-    update();
+    emit voiceDotsChanged();
 }
 
 void EnvelopeCurveView::setElapsedTimeSource(std::function<qint64()> source) {
@@ -200,12 +207,27 @@ QPointF EnvelopeCurveView::voicePosition(const int key) const {
     if (it == m_voices.constEnd())
         return {};
 
+    return voicePosition(*it, layout(), elapsedMsec());
+}
+
+QPointF EnvelopeCurveView::voicePosition(const Voice &voice, const Layout &geo, qint64 now) const {
+    if (!geo.isValid())
+        return {};
+    return {geo.xOf(voiceX(voice, now)), geo.yOf(voiceLevel(voice, now))};
+}
+
+QList<EnvelopeDot> EnvelopeCurveView::voiceDots() const {
     const auto geo = layout();
     if (!geo.isValid())
         return {};
-
     const auto now = elapsedMsec();
-    return {geo.xOf(voiceX(*it, now)), geo.yOf(voiceLevel(*it, now))};
+    QList<EnvelopeDot> dots;
+    dots.reserve(m_voices.size());
+    // Quick children do not inherit the painted texture's pixel alignment.
+    const auto offset = textureOffset();
+    for (const auto &voice : m_voices)
+        dots.append({voicePosition(voice, geo, now) + offset, voiceOpacity(voice, now)});
+    return dots;
 }
 
 void EnvelopeCurveView::advanceVoices() {
@@ -218,7 +240,7 @@ void EnvelopeCurveView::advanceVoices() {
     }
     if (m_voices.isEmpty())
         m_animationTimer.stop();
-    update();
+    emit voiceDotsChanged();
 }
 
 double EnvelopeCurveView::voiceLevel(const Voice &voice, const qint64 now) const {
@@ -279,7 +301,7 @@ double EnvelopeCurveView::Layout::yOf(const double level) const {
 EnvelopeCurveView::Layout EnvelopeCurveView::layout() const {
     Layout result;
     const auto area =
-        QRectF(rect()).adjusted(kPaddingLeft, kPaddingTop, -kPaddingRight, -kPaddingBottom);
+        boundingRect().adjusted(kPaddingLeft, kPaddingTop, -kPaddingRight, -kPaddingBottom);
     if (area.width() <= 1 || area.height() <= 1)
         return result;
     result.plot = area;
@@ -350,9 +372,10 @@ QPolygonF EnvelopeCurveView::curvePoints() const {
 
 // --- Painting ---
 
-void EnvelopeCurveView::paintEvent(QPaintEvent *event) {
-    Q_UNUSED(event)
-    QPainter painter(this);
+void EnvelopeCurveView::paint(QPainter *target) {
+    QPainter &painter = *target;
+    useScreenScale(painter);
+    painter.setFont(QGuiApplication::font());
     painter.setRenderHint(QPainter::Antialiasing);
 
     paintPanel(painter);
@@ -365,7 +388,6 @@ void EnvelopeCurveView::paintEvent(QPaintEvent *event) {
     paintCurve(painter, curvePoints(), geo);
     paintLabels(painter, geo);
     paintHandles(painter);
-    paintVoices(painter);
 }
 
 void EnvelopeCurveView::paintPanel(QPainter &painter) const {
@@ -373,26 +395,34 @@ void EnvelopeCurveView::paintPanel(QPainter &painter) const {
         return;
     painter.setPen(Qt::NoPen);
     painter.setBrush(m_panelColor);
-    painter.drawRoundedRect(QRectF(rect()), kPanelRadius, kPanelRadius);
+    painter.drawRoundedRect(boundingRect(), kPanelRadius, kPanelRadius);
 }
 
 void EnvelopeCurveView::paintGrid(QPainter &painter, const Layout &geo) const {
     if (!m_gridColor.isValid())
         return;
 
-    painter.setBrush(Qt::NoBrush);
+    // Keep grid strokes sharp without shifting the curve, handles or voice positions.
+    painter.save();
+    painter.setRenderHint(QPainter::Antialiasing, false);
+    QPen pen;
+    pen.setCosmetic(true);
+    pen.setWidth(qMax(1, qRound(screenScale())));
     for (int msec = 0; msec <= kWindowMsec; msec += kGridStepMsec) {
         // Every second line carries a time label, so it reads as the major grid.
         const auto isMajor = msec % (2 * kGridStepMsec) == 0;
-        painter.setPen(QPen(isMajor ? m_gridMajorColor : m_gridColor, 1));
-        const auto x = snapToPixel(geo.xOf(msec));
+        pen.setColor(isMajor ? m_gridMajorColor : m_gridColor);
+        painter.setPen(pen);
+        const auto x = geo.xOf(msec);
         painter.drawLine(QPointF(x, geo.plot.top()), QPointF(x, geo.plot.bottom()));
     }
-    painter.setPen(QPen(m_gridColor, 1));
+    pen.setColor(m_gridColor);
+    painter.setPen(pen);
     for (int step = 0; step <= kVerticalGridSteps; ++step) {
-        const auto y = snapToPixel(geo.yOf(static_cast<double>(step) / kVerticalGridSteps));
+        const auto y = geo.yOf(static_cast<double>(step) / kVerticalGridSteps);
         painter.drawLine(QPointF(geo.plot.left(), y), QPointF(geo.plot.right(), y));
     }
+    painter.restore();
 }
 
 void EnvelopeCurveView::paintCurve(QPainter &painter, const QPolygonF &points,
@@ -461,23 +491,6 @@ void EnvelopeCurveView::paintHandles(QPainter &painter) const {
     }
 }
 
-void EnvelopeCurveView::paintVoices(QPainter &painter) const {
-    if (m_voices.isEmpty())
-        return;
-
-    const auto now = elapsedMsec();
-    painter.setPen(QPen(m_handleFillColor, 1.5));
-    painter.setBrush(m_curveColor);
-    for (auto it = m_voices.constBegin(); it != m_voices.constEnd(); ++it) {
-        const auto center = voicePosition(it.key());
-        if (center.isNull())
-            continue;
-        painter.setOpacity(voiceOpacity(*it, now));
-        painter.drawEllipse(center, kVoiceDotRadius, kVoiceDotRadius);
-    }
-    painter.setOpacity(1.0);
-}
-
 // --- Input ---
 
 void EnvelopeCurveView::updateHover(const QPointF &pos) {
@@ -502,17 +515,18 @@ void EnvelopeCurveView::updateHover(const QPointF &pos) {
 
 void EnvelopeCurveView::mousePressEvent(QMouseEvent *event) {
     if (event->button() != Qt::LeftButton) {
-        QWidget::mousePressEvent(event);
+        QQuickItem::mousePressEvent(event);
         return;
     }
 
     const auto handle = handleAt(event->position());
     if (handle == Handle::None) {
-        QWidget::mousePressEvent(event);
+        QQuickItem::mousePressEvent(event);
         return;
     }
 
     updateHover(event->position());
+    setKeepMouseGrab(true);
     m_dragHandle = handle;
     m_dragOrigin = event->position();
     m_dragStartAttack = m_attack;
@@ -552,9 +566,10 @@ void EnvelopeCurveView::mouseMoveEvent(QMouseEvent *event) {
 
 void EnvelopeCurveView::mouseReleaseEvent(QMouseEvent *event) {
     if (m_dragHandle == Handle::None) {
-        QWidget::mouseReleaseEvent(event);
+        QQuickItem::mouseReleaseEvent(event);
         return;
     }
+    setKeepMouseGrab(false);
     m_dragHandle = Handle::None;
     update();
 }
@@ -573,18 +588,32 @@ void EnvelopeCurveView::mouseDoubleClickEvent(QMouseEvent *event) {
             setRelease(m_defaultRelease);
             break;
         case Handle::None:
-            QWidget::mouseDoubleClickEvent(event);
+            QQuickItem::mouseDoubleClickEvent(event);
             break;
     }
 }
 
-void EnvelopeCurveView::leaveEvent(QEvent *event) {
+void EnvelopeCurveView::hoverEnterEvent(QHoverEvent *event) {
+    updateHover(event->position());
+}
+
+void EnvelopeCurveView::hoverMoveEvent(QHoverEvent *event) {
+    updateHover(event->position());
+}
+
+void EnvelopeCurveView::mouseUngrabEvent() {
+    setKeepMouseGrab(false);
+    m_dragHandle = Handle::None;
+    update();
+}
+
+void EnvelopeCurveView::hoverLeaveEvent(QHoverEvent *event) {
     unsetCursor();
     if (m_hoveredHandle != Handle::None) {
         m_hoveredHandle = Handle::None;
         update();
     }
-    QWidget::leaveEvent(event);
+    QQuickItem::hoverLeaveEvent(event);
 }
 
 // --- Colours ---

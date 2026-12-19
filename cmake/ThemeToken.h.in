@@ -1,0 +1,11 @@
+#pragma once
+
+#include <QString>
+#include <cstddef>
+
+enum class ThemeToken : std::size_t {
+@token_ids@    Count
+};
+
+namespace ThemeKey {
+@indexed_keys@}

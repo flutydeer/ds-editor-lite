@@ -3,13 +3,13 @@
 
 #include "UI/Views/Common/PopupInlineEditLabel.h"
 
-class TempoPopupWidget;
+class TempoPopup;
 
 class TempoComboBox : public PopupInlineEditLabel {
     Q_OBJECT
 
 public:
-    explicit TempoComboBox(QWidget *parent = nullptr);
+    explicit TempoComboBox(QObject *parent = nullptr);
     ~TempoComboBox() override = default;
 
     void setTempo(double tempo);
@@ -19,10 +19,11 @@ signals:
 
 protected:
     void preparePopup() override;
+    void submitText(const QString &text) override;
     void presentPopup(const QPoint &globalPos) override;
 
 private:
-    TempoPopupWidget *m_popup = nullptr;
+    TempoPopup *m_popup = nullptr;
     double m_tempo = 120.0;
 };
 

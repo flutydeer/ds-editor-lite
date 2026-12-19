@@ -4,7 +4,6 @@
 
 #include <QDebug>
 #include <QEvent>
-#include <QWidget>
 
 static constexpr int kDiagIntervalMs = 1000;
 static constexpr int kBacklogWarnMs = 100;
@@ -32,18 +31,13 @@ bool EventDiagFilter::eventFilter(QObject *obj, QEvent *event) {
     // track paint blocking time: accumulate gap contributed by preceding Paint
     if (m_lastEventWasPaint && gapMs > 0) {
         m_paintTimeUs += gapMs * 1000;
-        if (!m_lastPaintWidgetClass.isEmpty())
-            m_paintTimeByClass[m_lastPaintWidgetClass] += gapMs * 1000;
+        m_paintTimeByClass[m_lastPaintClass] += gapMs * 1000;
     }
     m_lastEventTime.start();
 
     m_lastEventWasPaint = (event->type() == QEvent::Paint);
-    if (m_lastEventWasPaint) {
-        if (auto widget = qobject_cast<QWidget *>(obj))
-            m_lastPaintWidgetClass = QString::fromLatin1(widget->metaObject()->className());
-        else
-            m_lastPaintWidgetClass.clear();
-    }
+    if (m_lastEventWasPaint)
+        m_lastPaintClass = QString::fromLatin1(obj->metaObject()->className());
 
     switch (event->type()) {
         case QEvent::MouseButtonPress:
@@ -69,8 +63,7 @@ bool EventDiagFilter::eventFilter(QObject *obj, QEvent *event) {
             break;
         case QEvent::Paint: {
             m_paintCount++;
-            if (auto widget = qobject_cast<QWidget *>(obj))
-                m_paintByClass[QString::fromLatin1(widget->metaObject()->className())]++;
+            ++m_paintByClass[m_lastPaintClass];
             break;
         }
         default:

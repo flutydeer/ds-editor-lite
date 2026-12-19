@@ -80,8 +80,7 @@ void EditorViewportController::setEnsureContentFillsViewport(const bool horizont
     notify(true);
 }
 
-// RHI path: viewport scene coordinates are real pixels, so the margin is a
-// plain pixel offset (independent of zoom), mirroring TimeGraphicsScene.
+// The margin stays a fixed number of logical pixels at every zoom level.
 void EditorViewportController::setLeftMarginPx(const double px) {
     if (!std::isfinite(px) || px < 0.0 || qFuzzyCompare(px, m_leftMarginPx))
         return;

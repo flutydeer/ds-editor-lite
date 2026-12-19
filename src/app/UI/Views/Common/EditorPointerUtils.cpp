@@ -4,6 +4,7 @@
 
 #include <QGuiApplication>
 #include <QPointerEvent>
+#include <QQuickItem>
 
 namespace {
     // Nesting is possible in principle (a queued context menu opening while a
@@ -39,6 +40,30 @@ namespace EditorPointer {
         return type == QInputDevice::DeviceType::Stylus ||
                type == QInputDevice::DeviceType::Airbrush ||
                type == QInputDevice::DeviceType::Puck;
+    }
+
+    void sendSyntheticMouse(QQuickItem *surface, const QPointingDevice *device, QEvent::Type type,
+                            const QPointF &position, Qt::MouseButton button,
+                            Qt::MouseButtons buttons) {
+        if (!surface)
+            return;
+        QMouseEvent event(type, position, surface->mapToScene(position),
+                          surface->mapToGlobal(position), button, buttons,
+                          QGuiApplication::keyboardModifiers(),
+                          device ? device : QPointingDevice::primaryPointingDevice());
+        QCoreApplication::sendEvent(surface, &event);
+    }
+
+    void postContextMenu(QQuickItem *surface, const QPointF &position) {
+        if (!surface)
+            return;
+        // Finish the pointer stream before a popup takes the grab. Quick delivers
+        // context menu positions in scene coordinates even to nested items.
+        QCoreApplication::postEvent(
+            surface, new QContextMenuEvent(QContextMenuEvent::Other,
+                                           surface->mapToScene(position).toPoint(),
+                                           surface->mapToGlobal(position).toPoint(),
+                                           QGuiApplication::keyboardModifiers()));
     }
 
     bool isTouchStreamActive() {

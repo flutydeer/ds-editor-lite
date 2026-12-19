@@ -7,15 +7,11 @@
 #include "Modules/Audio/subsystem/OutputSystem.h"
 #include "Modules/Audio/utils/SettingPagesSynthHelper.h"
 
-#include <lite/GUI/Controls/SvsExpressionDoubleSpinBox.h>
-#include <lite/GUI/Controls/SvsExpressionSpinBox.h>
-#include <lite/GUI/Controls/SvsSeekbar.h>
 #include <lite/History/HistoryManager.h>
 #include <TalcsCore/AudioBuffer.h>
 #include <TalcsDevice/AudioDevice.h>
 #include <TalcsMidi/MidiNoteSynthesizer.h>
 
-#include <QPushButton>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QtTest/QTest>
@@ -60,20 +56,6 @@ void ApplicationGuiTests::settingsSynthPreviewKeepsEnvelopeDurationsAcrossSample
     QVERIFY(mixer->open(blockSize, 48000));
     const auto originalSources = mixer->sources();
     const auto before = context->m_coreRuntime->documentVersion();
-    SVS::SeekBar amplitudeSlider;
-    SVS::ExpressionDoubleSpinBox amplitude;
-    amplitude.setRange(-96, 12);
-    SVS::SeekBar attackSlider;
-    SVS::ExpressionSpinBox attack;
-    SVS::SeekBar decaySlider;
-    SVS::ExpressionSpinBox decay;
-    SVS::SeekBar sustainSlider;
-    SVS::ExpressionSpinBox sustain;
-    sustain.setRange(0, 100);
-    sustainSlider.setRange(0, 100);
-    SVS::SeekBar releaseSlider;
-    SVS::ExpressionSpinBox release;
-    QPushButton preview;
     {
         SettingPageSynthHelper helper;
         helper.m_cachedGenerator = talcs::NoteSynthesizer::Sine;
@@ -82,8 +64,7 @@ void ApplicationGuiTests::settingsSynthPreviewKeepsEnvelopeDurationsAcrossSample
         helper.m_cachedDecayMsec = 30;
         helper.m_cachedDecayRatio = 0.5;
         helper.m_cachedReleaseMsec = 20;
-        helper.initialize(&amplitudeSlider, &amplitude, &attackSlider, &attack, &decaySlider,
-                          &decay, &sustainSlider, &sustain, &releaseSlider, &release, &preview);
+        helper.initializePreview();
         QVERIFY(mixer->sources().contains(&helper.m_testMixer));
         QSignalSpy finished(&helper, &SettingPageSynthHelper::testFinished);
         talcs::AudioBuffer buffer(2, blockSize);
@@ -144,20 +125,6 @@ void ApplicationGuiTests::previewKeyboardNotesReachTheSettingsMixer() {
     QVERIFY(mixer->open(blockSize, 48000));
     const auto originalSources = mixer->sources();
     const auto before = context->m_coreRuntime->documentVersion();
-    SVS::SeekBar amplitudeSlider;
-    SVS::ExpressionDoubleSpinBox amplitude;
-    amplitude.setRange(-96, 12);
-    SVS::SeekBar attackSlider;
-    SVS::ExpressionSpinBox attack;
-    SVS::SeekBar decaySlider;
-    SVS::ExpressionSpinBox decay;
-    SVS::SeekBar sustainSlider;
-    SVS::ExpressionSpinBox sustain;
-    sustain.setRange(0, 100);
-    sustainSlider.setRange(0, 100);
-    SVS::SeekBar releaseSlider;
-    SVS::ExpressionSpinBox release;
-    QPushButton preview;
     {
         SettingPageSynthHelper helper;
         helper.m_cachedGenerator = talcs::NoteSynthesizer::Sine;
@@ -166,8 +133,7 @@ void ApplicationGuiTests::previewKeyboardNotesReachTheSettingsMixer() {
         helper.m_cachedDecayMsec = 10;
         helper.m_cachedDecayRatio = 0.5;
         helper.m_cachedReleaseMsec = 10;
-        helper.initialize(&amplitudeSlider, &amplitude, &attackSlider, &attack, &decaySlider,
-                          &decay, &sustainSlider, &sustain, &releaseSlider, &release, &preview);
+        helper.initializePreview();
         talcs::AudioBuffer buffer(2, blockSize);
         const auto stopOnFailure = qScopeGuard([&] {
             helper.flushPreviewNotes();
@@ -218,20 +184,6 @@ void ApplicationGuiTests::previewKeyPressKeepsTheSoundingNoteUncut() {
     constexpr qint64 blockSize = 256;
     QVERIFY(mixer->open(blockSize, 48000));
     const auto originalSources = mixer->sources();
-    SVS::SeekBar amplitudeSlider;
-    SVS::ExpressionDoubleSpinBox amplitude;
-    amplitude.setRange(-96, 12);
-    SVS::SeekBar attackSlider;
-    SVS::ExpressionSpinBox attack;
-    SVS::SeekBar decaySlider;
-    SVS::ExpressionSpinBox decay;
-    SVS::SeekBar sustainSlider;
-    SVS::ExpressionSpinBox sustain;
-    sustain.setRange(0, 100);
-    sustainSlider.setRange(0, 100);
-    SVS::SeekBar releaseSlider;
-    SVS::ExpressionSpinBox release;
-    QPushButton preview;
     {
         SettingPageSynthHelper helper;
         helper.m_cachedGenerator = talcs::NoteSynthesizer::Triangle;
@@ -240,8 +192,7 @@ void ApplicationGuiTests::previewKeyPressKeepsTheSoundingNoteUncut() {
         helper.m_cachedDecayMsec = 1000;
         helper.m_cachedDecayRatio = 0.5;
         helper.m_cachedReleaseMsec = 50;
-        helper.initialize(&amplitudeSlider, &amplitude, &attackSlider, &attack, &decaySlider,
-                          &decay, &sustainSlider, &sustain, &releaseSlider, &release, &preview);
+        helper.initializePreview();
         talcs::AudioBuffer buffer(2, blockSize);
         QList<double> blockLevels;
         const auto readBlocks = [&](int count) {

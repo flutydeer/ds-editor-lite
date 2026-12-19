@@ -60,7 +60,7 @@ void AppColorPalette::rebuildEditColors() {
     // pseudo-transparent look that stays distinct between light and dark themes.
     // The result is baked per-index, so painting is O(1) and avoids dynamic alpha.
     const auto canvas =
-        ThemeManager::instance()->semanticColor(QStringLiteral("editor.canvasAlternate"));
+        ThemeManager::instance()->semanticColor(ThemeToken::EditorCanvasAlternate);
     const double kFillAlpha = 64.0 / 255.0;        // matches clipBackgroundTransparent
     const double kBorderAlpha = 160.0 / 255.0;     // stronger edge, keep hue
     const double kForegroundAlpha = 210.0 / 255.0; // readable text on pale fill
@@ -93,7 +93,7 @@ bool AppColorPalette::isLight() const {
 QColor AppColorPalette::lightestNeutral() const {
     // editor.canvasAlternate resolves to the lightest neutral in the light theme.
     const auto color =
-        ThemeManager::instance()->semanticColor(QStringLiteral("editor.canvasAlternate"));
+        ThemeManager::instance()->semanticColor(ThemeToken::EditorCanvasAlternate);
     return color.isValid() ? color : QColor(Qt::white);
 }
 

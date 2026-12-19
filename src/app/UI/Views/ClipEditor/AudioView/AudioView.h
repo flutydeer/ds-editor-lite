@@ -4,31 +4,33 @@
 #include "AudioViewContent.h"
 #include "Interface/EditorViewState.h"
 
-#include <QWidget>
+#include <QObject>
 
-class AudioChannelAxisView;
+class AudioChannelAxisItem;
 class AudioClip;
-class AudioViewGraphicsScene;
-class AudioViewGraphicsView;
-class AudioViewRhiWidget;
-class QLabel;
-class QVBoxLayout;
+class AudioCanvasItem;
+class QQuickItem;
+Q_MOC_INCLUDE(<QQuickItem>)
 class QWheelEvent;
 class QEvent;
-class TimelineView;
+class TimelineItem;
 
 // Read-only view of an audio clip: one waveform lane per channel plus a dB axis
 // on the left, sharing the time ruler with the piano roll. It occupies the same
 // place in the clip editor and switches in by clip type, so a stereo clip shows
 // its two channels instead of an empty piano roll.
-class AudioView final : public QWidget {
+class AudioView final : public QObject {
     Q_OBJECT
+    Q_PROPERTY(bool hasClip READ hasClip NOTIFY hasClipChanged)
 
 public:
-    explicit AudioView(QWidget *parent = nullptr);
+    explicit AudioView(QObject *parent = nullptr);
     ~AudioView() override;
 
     void setDataContext(AudioClip *clip);
+    void attachQuickPresentation(QQuickItem *slot);
+    Q_INVOKABLE void registerPanes(QQuickItem *timeline, QQuickItem *axis, QQuickItem *canvas);
+    [[nodiscard]] QQuickItem *quickContent() const { return m_quickContent; }
     void setTrackColorIndex(int index);
     [[nodiscard]] PianoRollViewState viewState() const;
     bool centerAt(double tick) const;
@@ -44,33 +46,26 @@ public slots:
     void setLastPlaybackPosition(double tick) const;
 
 signals:
+    void hasClipChanged();
     void scaleChanged(double horizontal);
     void horizontalBarValueChanged(int value);
 
-protected:
-    void changeEvent(QEvent *event) override;
-
 private:
-    void createLegacyBackend();
-    void connectLegacyBackend();
-    void connectRhiBackend();
-    void fallbackToLegacy();
+    void connectCanvas();
     void applyContent();
     void refreshContent();
-    void updateContentVisibility() const;
+    bool hasClip() const { return m_clip != nullptr; }
     [[nodiscard]] AudioViewContent buildContent() const;
 
-    AudioViewGraphicsScene *m_scene = nullptr;
-    AudioViewGraphicsView *m_graphicsView = nullptr;
-    AudioViewRhiWidget *m_rhiView = nullptr;
-    QWidget *m_editorWidget = nullptr;
-    TimelineView *m_timelineView = nullptr;
-    AudioChannelAxisView *m_axisView = nullptr;
-    QLabel *m_lbTip = nullptr;
-    QVBoxLayout *m_rightLayout = nullptr;
-    QWidget *m_axisColumn = nullptr;
+    AudioCanvasItem *m_canvas;
+    TimelineItem *m_timelineView;
+    AudioChannelAxisItem *m_axisView;
     AudioClip *m_clip = nullptr;
     int m_trackColorIndex = 0;
+    QQuickItem *m_quickContent = nullptr;
+    QQuickItem *m_timelinePane = nullptr;
+    QQuickItem *m_axisPane = nullptr;
+    QQuickItem *m_canvasPane = nullptr;
 };
 
 #endif // AUDIOVIEW_H

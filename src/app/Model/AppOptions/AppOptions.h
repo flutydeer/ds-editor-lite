@@ -27,6 +27,7 @@ public:
 
 public:
     [[nodiscard]] QString configPath() const;
+    [[nodiscard]] static AppOptionsGlobal::GraphicsBackend savedGraphicsBackend();
 
     bool saveAndNotify(AppOptionsGlobal::Option option);
     void notifyOptionsChanged(AppOptionsGlobal::Option option);
@@ -38,7 +39,7 @@ public:
     FillLyricOption *fillLyric();
     InferenceOption *inference();
     AutomationOption *automation();
-    DeveloperOption *developer();
+    AppOptionsGlobal::DeveloperSettings *developer();
     WindowOption *window();
 
 signals:
@@ -55,7 +56,6 @@ private:
     DeveloperOption m_developerOption;
     WindowOption m_windowOption;
 
-    QString fileName = "appConfig.json";
     QString m_configPath;
 };
 

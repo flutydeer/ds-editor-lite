@@ -12,7 +12,7 @@
 
 class QLocalSocket;
 class QTimer;
-class HandoffFeedbackDialog;
+class StartupDialog;
 
 struct SecondaryHandoffOptions {
     // Connection retry budget. Unrelated to how long we wait for the primary's
@@ -69,7 +69,8 @@ private:
     QTimer *m_statusPollTimer = nullptr;
     QTimer *m_recoveryTimer = nullptr;
     QTimer *m_budgetTimer = nullptr;
-    HandoffFeedbackDialog *m_feedback = nullptr;
+    StartupDialog *m_feedback = nullptr;
+    StartupDialog *m_recoveryPrompt = nullptr;
     QByteArray m_readBuffer;
     QString m_requestId;
     QString m_primaryInstanceId;

@@ -17,4 +17,17 @@ namespace AutoPageTurnUtils {
                endMs - startMs >= minimumPageDurationMs;
     }
 
+    std::optional<double> nextPageStart(const double startTick, const double endTick,
+                                        const double playbackTick, const bool justEnabled) {
+        if (endTick <= startTick)
+            return std::nullopt;
+        if (playbackTick > endTick) {
+            const auto distantSeek = playbackTick - endTick > endTick - startTick;
+            return distantSeek && !justEnabled ? playbackTick : endTick;
+        }
+        if (!justEnabled && playbackTick < startTick)
+            return playbackTick;
+        return std::nullopt;
+    }
+
 } // namespace AutoPageTurnUtils

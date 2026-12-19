@@ -42,6 +42,8 @@ namespace Automation {
 
     struct AppearanceSettingsDto {
         bool useNativeFrame = false;
+        AppOptionsGlobal::GraphicsBackend graphicsBackend =
+            AppOptionsGlobal::GraphicsBackend::Automatic;
         bool animationEnabled = true;
         double animationTimeScale = 1.0;
         QString themeId;
@@ -75,26 +77,7 @@ namespace Automation {
                                const InferenceSettingsDto &) = default;
     };
 
-    enum class EditorRenderBackend {
-        Legacy,
-        RhiExperimental,
-    };
-
-    struct DeveloperSettingsDto {
-        bool enableDiagnostics = false;
-        bool showLogWindow = false;
-        bool showTimelineDebugInfo = false;
-        bool showClipDebugInfo = false;
-        bool logTouchEvents = false;
-        bool enablePanelDetach = false;
-        bool hideMainMenuInWindow = false;
-        EditorRenderBackend editorRenderBackend = EditorRenderBackend::Legacy;
-        // Appended last so existing designated initializers keep compiling.
-        int autoRecoveryRetentionDays = 30;
-
-        friend bool operator==(const DeveloperSettingsDto &,
-                               const DeveloperSettingsDto &) = default;
-    };
+    using DeveloperSettingsDto = AppOptionsGlobal::DeveloperSettings;
 
     struct G2pLanguageSettingsDto {
         QStringList languageOrder;

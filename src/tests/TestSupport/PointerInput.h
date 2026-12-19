@@ -1,68 +1,29 @@
 #ifndef TESTSUPPORT_POINTERINPUT_H
 #define TESTSUPPORT_POINTERINPUT_H
 
+#include <QCoreApplication>
 #include <QCursor>
-#include <QWidget>
+#include <QGuiApplication>
+#include <QMouseEvent>
+#include <QPointer>
 #include <QWindow>
 #include <QtTest/QTest>
 
 namespace TestSupport {
-    // Route widget-local touch points through their window even when another window covers them.
-    class WidgetTouchSequence {
-    public:
-        WidgetTouchSequence(QWidget &widget, QPointingDevice *device)
-            : m_widget(widget),
-              m_sequence(QTest::touchEvent(widget.window()->windowHandle(), device, false)) {
-            Q_ASSERT(widget.window()->windowHandle());
-        }
-
-        WidgetTouchSequence &press(int id, const QPoint &position) {
-            m_sequence.press(id, windowPosition(position));
-            return *this;
-        }
-
-        WidgetTouchSequence &move(int id, const QPoint &position) {
-            m_sequence.move(id, windowPosition(position));
-            return *this;
-        }
-
-        WidgetTouchSequence &release(int id, const QPoint &position) {
-            m_sequence.release(id, windowPosition(position));
-            return *this;
-        }
-
-        WidgetTouchSequence &stationary(int id) {
-            m_sequence.stationary(id);
-            return *this;
-        }
-
-        bool commit(bool processEvents = true) {
-            return m_sequence.commit(processEvents);
-        }
-
-    private:
-        QPoint windowPosition(const QPoint &position) const {
-            return m_widget.mapTo(m_widget.window(), position);
-        }
-
-        QWidget &m_widget;
-        QTest::QTouchEventSequence m_sequence;
-    };
-
-    inline void hoverWidget(QWidget &surface, const QPoint &position) {
-        const auto global = surface.mapToGlobal(position);
-        // Cursor warping alone does not always produce a platform mouse move.
+    inline void hoverWindowAtGlobal(QWindow &window, const QPoint &global) {
+        const QPointer<QWindow> target(&window);
         QCursor::setPos(global);
+        // Cocoa posts cursor moves through the system event queue.
+        if (QGuiApplication::platformName() == QStringLiteral("cocoa") &&
+            QGuiApplication::screenAt(global))
+            QTRY_COMPARE(QCursor::pos(), global);
         QCoreApplication::processEvents();
-        auto *window = surface.window();
-        QTest::mouseMove(window->windowHandle(), window->mapFromGlobal(global));
-    }
-
-    inline void clickWidget(QWidget &surface, const QPoint &position) {
-        hoverWidget(surface, position);
-        auto *window = surface.window();
-        QTest::mouseClick(window->windowHandle(), Qt::LeftButton, Qt::NoModifier,
-                          window->mapFromGlobal(surface.mapToGlobal(position)));
+        QVERIFY(target);
+        // A QPA mouse move at the last global position is discarded even if the target changed.
+        QMouseEvent move(QEvent::MouseMove, target->mapFromGlobal(global), global, Qt::NoButton,
+                         Qt::NoButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(target, &move);
+        QCoreApplication::processEvents();
     }
 }
 

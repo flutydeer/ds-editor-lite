@@ -1,0 +1,8 @@
+<RCC>
+    <qresource prefix="/startup">
+        <file alias="StartupDialog.qml">../UI/Startup/StartupDialog.qml</file>
+        <file alias="info.svg">../Resources/svg/icons/info_16_filled.svg</file>
+        <file alias="error.svg">../Resources/svg/icons/dismiss_circle_16_filled.svg</file>
+        <file alias="warning.svg">../Resources/svg/icons/warning_16_filled.svg</file>
+    </qresource>
+</RCC>

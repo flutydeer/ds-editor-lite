@@ -55,7 +55,7 @@ void EditorInteractionTests::drawAndResizeGeometry() {
     constexpr int clipStart = 100;
     QVERIFY2((NoteEditUtils::snapLocalDown(310.0, clipStart, quantize, timeline) == 140 &&
               NoteEditUtils::snapLocalNearest(310.0, clipStart, quantize, timeline) == 260),
-             "draw/left-resize and right-resize must retain their legacy absolute snap policies");
+             "snap drawing and left edges down and right edges to the nearest timeline grid line");
     QVERIFY2((NoteEditUtils::moveDelta(179.9, quantize) == 120 &&
               NoteEditUtils::moveDelta(181.0, quantize) == 240),
              "note movement must snap the pointer delta instead of the note's absolute start");
@@ -166,7 +166,7 @@ void EditorInteractionTests::lyricVisibility() {
     QVERIFY2((subpixelWidthLayout.textRect.width() > 0.0 &&
               subpixelWidthLayout.textRect.width() < 1.0 && !subpixelWidthLayout.isVisible() &&
               subpixelWidthLayout.elided),
-             "a subpixel lyric area must stay tooltip-eligible across editor backends");
+             "a subpixel lyric area must still offer a tooltip");
     const auto negativeWidthLayout = NoteLyricPresentation::layout(
         QRectF(0.0, 0.0, 6.0, noteTextHeight), QStringLiteral("啦"), lyricFont, 1.0);
     QVERIFY2((negativeWidthLayout.textRect.width() < 0.0 && !negativeWidthLayout.isVisible() &&

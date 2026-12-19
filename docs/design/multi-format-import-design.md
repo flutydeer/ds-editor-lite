@@ -183,7 +183,7 @@ public:
     virtual bool probe(const QByteArray &header) const = 0;  // 预留，当前按扩展名解析
     virtual IProjectLoadSession *createSession(const ProjectLoadRequest &request,
                                                IDocumentWorkflowUi *ui, QObject *parent) = 0;
-    virtual IProjectConfigPage *createConfigPage(QWidget *parent) = 0;
+    virtual ProjectImportConfigPage *createConfigPage(QObject *parent) = 0;
 };
 ```
 
@@ -192,11 +192,9 @@ public:
 - 分派与白名单全部由 registry 派生：Open 校验 `canOpen`，Import 校验 `canImport`，无扩展名硬编码。
 - 文件 → 打开对话框过滤器由 registry `canOpen` 动态生成。
 
-### IProjectConfigPage
+### ProjectImportConfigPage
 
-只抽象生命周期：`virtual QWidget *widget() = 0`。配置内容与交互 100% 格式专属
-（MIDI 编码预览 / 通道重解析、DSPX 轨道选择各自实现）；声明式表单（JSON Schema）
-是 LibreSVIP 向导的未来实现选项，不是通用方案。通用容器为 `ProjectImportConfigDialog`（OK / Cancel）。
+`ProjectImportConfigPage` 是 Qt Quick 表单使用的轨道列表模型。它提供轨道勾选、全选、速度和拍号选项。`ProjectImportConfigDialog` 负责确认和取消。MIDI 配置页还维护编码预览与按通道解析，DSPX 配置页提供工程轨道选择。
 
 ### UserInput DTO
 
@@ -215,7 +213,7 @@ struct DspxUserInput { TrackSelectionInput tracks; TimelineOptionsInput timeline
 
 ### 冻结范围与审计结论
 
-- 冻结：`IProjectFormatHandler` / `IProjectLoadSession` / `IProjectConfigPage` /
+- 冻结：`IProjectFormatHandler` / `IProjectLoadSession` / `ProjectImportConfigPage` /
   `ProjectLoadTypes.h` / `ProjectFormatRegistry` / `UserInput.h`。
 - 不冻结：Session / Task / Handler 实现类、配置页实现、对话框（内部实现可任意演进，
   如 libresvip 转换 task 的 C++ 移植）。
@@ -309,8 +307,7 @@ DiffScope 的对比方案：内部统一 `opendspx::Model`，原生只实现 dsp
 
 - 获取：DiffScope catalog（catalogs.diffscope.org/3rdparty/libresvip/index.json）→ GitHub release
   （SoulMelody/LibreSVIP）v2.8.1 win-amd64（`LibreSVIP-CLI-2.8.1.win-amd64.zip`）。
-- 路径配置沿用 AppOptions：`GeneralOption::libreSVIPPath`（与 `rmvpePath` 同款 `LITE_OPTION_ITEM`），
-  设置 → 通用 → Model 卡片 FileSelector；解析器读取顺序 = AppOptions → PATH 兜底。
+- 在「设置 → 通用 → 模型」中填写 LibreSVIP 路径。解析器先读取保存的路径，再查找 PATH。
 - 菜单入口：导入菜单「Project file (LibreSVIP)...」（扩展名从 registry 派生）。
 
 ## 已冻结决策
@@ -331,8 +328,7 @@ DiffScope 的对比方案：内部统一 `opendspx::Model`，原生只实现 dsp
    才能提交（全跳 = Abort）。
 9. **Warning 是否支持"不再提示"**：第一版不做。
 10. **Materializing 取消边界和原子性**：进入 Materializing 前可取消，进入后不可取消。
-11. **配置页不做声明式统一**：`IProjectConfigPage` 只抽象生命周期；配置内容与交互 100% 格式专属；
-    JSON Schema 表单是 LibreSVIP 向导的内部实现选择。
+11. **格式专属配置**　各格式共享轨道与时间线选项模型，附加配置由各自的会话解释。
 12. **S5 SingerMapping 暂缓**（2026-08-08）：复杂度偏高，待真实格式需求暴露后再评估。
 13. **Issue API 剔除**（2026-08-08）：零落地 + 无真实需求，冻结范围外。
 14. **LibreSVIP 走 stdio 而非 gRPC**（2026-08-08）：低频单向导入，常驻收益小；远期 C++ 移植。
@@ -384,7 +380,7 @@ stdio 模式的交互问答是唯一通道，选项 GUI 化有三条路：
 | `src/app/Controller/DocumentWorkflow/ProjectLoadSessionBase.h/.cpp` | Session 骨架 |
 | `src/app/Controller/DocumentWorkflow/{MidiLoadSession,DspxLoadSession,OpendspxImportLoadSession,LibreSVIPLoadSession}.h/.cpp` | 格式会话 |
 | `src/app/Controller/Tasks/{MidiParseTask,MidiReprocessTask,OpenDspxProjectTask,LibreSVIPConvertTask}.h/.cpp` | 后台解析任务 |
-| `src/app/Modules/ProjectFormats/{IProjectFormatHandler,IProjectConfigPage,ProjectFormatRegistry,LibreSVIPFormatHandler,ProjectImportConfigDialog,UserInput}.h` | 注册与契约 |
+| `src/app/Modules/ProjectFormats/{IProjectFormatHandler,ProjectImportConfigPage,ProjectFormatRegistry,LibreSVIPFormatHandler,ProjectImportConfigDialog,UserInput}.h` | 注册与契约 |
 | `src/app/Modules/ProjectConverters/{DspxConfigPage,MidiConfigPage}.h/.cpp` | 配置页 |
 | `src/app/Model/AppOptions/Options/GeneralOption.h` | `libreSVIPPath` 配置项 |
 | `src/app/UI/Views/MainTitleBar/MainMenuView.cpp` | 菜单入口与打开对话框过滤器 |

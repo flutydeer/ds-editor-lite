@@ -1,40 +1,48 @@
 #ifndef PROGRESSDIALOG_H
 #define PROGRESSDIALOG_H
 
-#include "Dialog.h"
+#include "QuickFormDialog.h"
 
 #include <lite/Tasking/TaskGlobal.h>
 
-class Button;
-class ProgressIndicator;
-
-class ProgressDialog : public Dialog {
+class ProgressDialog : public QuickFormDialog {
     Q_OBJECT
+    Q_PROPERTY(QPointF progressRange MEMBER m_range NOTIFY progressChanged)
+    Q_PROPERTY(double progressValue MEMBER m_progress NOTIFY progressChanged)
+    Q_PROPERTY(bool indeterminate MEMBER m_indeterminate NOTIFY progressChanged)
+    Q_PROPERTY(int taskStatus MEMBER m_status NOTIFY progressChanged)
 
 public:
     explicit ProgressDialog(bool cancellable = true, bool canHide = true,
-                            QWidget *parent = nullptr);
+                            WindowDialogs::Owner parent = nullptr);
 
     void forceClose();
-    void setProgressRange(double minimum, double maximum) const;
-    void setProgressValue(double value) const;
-    void setProgressIndeterminate(bool indeterminate) const;
-    void setProgressStatus(TaskGlobal::Status status) const;
+    void setProgress(double minimum, double maximum, double value, bool indeterminate,
+                     TaskGlobal::Status status = TaskGlobal::Normal);
+    void setProgressIndeterminate(bool indeterminate);
     void setCancellationEnabled(bool enabled);
+
+public slots:
+    void reject() override;
 
 signals:
     void canceled();
+    void progressChanged();
 
 protected:
-    void closeEvent(QCloseEvent *event) override;
     virtual void onCanceled();
 
 private:
+    void fitHeight();
+    void updateCommands();
     bool m_canHide;
+    const bool m_hasCancel;
     bool m_cancellable;
-    Button *m_btnHide = nullptr;
-    Button *m_btnCancel = nullptr;
-    ProgressIndicator *m_progressBar = nullptr;
+    int m_requiredHeight = 0;
+    QPointF m_range{0, 100};
+    double m_progress = 0;
+    bool m_indeterminate = true;
+    int m_status = TaskGlobal::Normal;
 };
 
 #endif // PROGRESSDIALOG_H

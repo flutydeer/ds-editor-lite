@@ -1,4 +1,5 @@
 #include "Model/Utils/ParamUtils.h"
+#include <algorithm>
 
 namespace {
     QString acousticModelParameterTag(const ParamInfo::Name name) {
@@ -35,18 +36,26 @@ ParamUtils::~ParamUtils() = default;
 
 LITE_SINGLETON_IMPLEMENT_INSTANCE(ParamUtils)
 
-QStringList ParamUtils::names() const {
-    return {tr("Pitch"),    tr("Expressiveness"), tr("Energy"),        tr("Breathiness"),
-            tr("Voicing"),  tr("Tension"),        tr("Mouth Opening"), tr("Gender"),
-            tr("Velocity"), tr("Tone Shift"),     tr("Speaker Mix")};
+QList<ParameterLabel> ParamUtils::labels() const {
+    return {
+        {ParamInfo::Pitch,          tr("Pitch")         },
+        {ParamInfo::Expressiveness, tr("Expressiveness")},
+        {ParamInfo::Energy,         tr("Energy")        },
+        {ParamInfo::Breathiness,    tr("Breathiness")   },
+        {ParamInfo::Voicing,        tr("Voicing")       },
+        {ParamInfo::Tension,        tr("Tension")       },
+        {ParamInfo::MouthOpening,   tr("Mouth Opening") },
+        {ParamInfo::Gender,         tr("Gender")        },
+        {ParamInfo::Velocity,       tr("Velocity")      },
+        {ParamInfo::ToneShift,      tr("Tone Shift")    },
+        {ParamInfo::SpeakerMix,     tr("Speaker Mix")   }
+    };
 }
 
 QString ParamUtils::nameFromType(const ParamInfo::Name name) const {
-    const auto index = static_cast<int>(name);
-    const auto translatedNames = names();
-    if (index < 0 || index >= translatedNames.size())
-        return {};
-    return translatedNames[index];
+    const auto entries = labels();
+    const auto it = std::ranges::find(entries, name, &ParameterLabel::name);
+    return it == entries.cend() ? QString() : it->text;
 }
 
 const ParamProperties *ParamUtils::getPropertiesByName(const ParamInfo::Name name) const {

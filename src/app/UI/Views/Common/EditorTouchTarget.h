@@ -3,11 +3,7 @@
 
 #include <QPointF>
 
-// What an editor view must provide for EditorTouchController to drive it.
-//
-// Both editor backends (the legacy TimeGraphicsView family and the RHI
-// EditorRhiWidget family) implement this, which is what lets a single gesture
-// layer cover the piano roll, the parameter editor and the arrangement view.
+// Viewport navigation and editing operations used by the shared touch gesture controller.
 class EditorTouchTarget {
 public:
     enum class BlankDragAction {

@@ -1,4 +1,5 @@
 #include "StartupArguments.h"
+#include "Model/AppOptions/Options/GraphicsBackend.h"
 
 #include <QCoreApplication>
 #include <QDir>
@@ -51,25 +52,29 @@ namespace StartupArguments {
         ParsedArguments result;
         result.projectFilePaths.reserve(arguments.size());
         bool positionalOnly = false;
+        const auto graphicsOption = QStringLiteral("--graphics-backend");
 
         for (qsizetype index = 0; index < arguments.size(); ++index) {
             const auto argument = arguments.at(index);
             if (argument.isEmpty())
                 continue;
 
-            if (!positionalOnly && argument == QStringLiteral("--")) {
+            if (positionalOnly || !argument.startsWith(QLatin1Char('-'))) {
+                result.projectFilePaths.append(absoluteProjectPath(argument, workingDirectory));
+                continue;
+            }
+            if (argument == QStringLiteral("--")) {
                 positionalOnly = true;
                 continue;
             }
 
-            if (!positionalOnly && argument == QStringLiteral("--headless")) {
+            if (argument == QStringLiteral("--headless")) {
                 result.hostMode = AppHostMode::Headless;
                 continue;
             }
 
-            if (!positionalOnly &&
-                (argument == QStringLiteral("--mcp") || argument == QStringLiteral("--no-mcp") ||
-                 argument == QStringLiteral("--rpc") || argument == QStringLiteral("--no-rpc"))) {
+            if (argument == QStringLiteral("--mcp") || argument == QStringLiteral("--no-mcp") ||
+                argument == QStringLiteral("--rpc") || argument == QStringLiteral("--no-rpc")) {
                 const auto rpc = argument.endsWith(QStringLiteral("rpc"));
                 const auto enabled = !argument.startsWith(QStringLiteral("--no-"));
                 auto &enabledOverride =
@@ -94,10 +99,30 @@ namespace StartupArguments {
                 return arguments.at(++index);
             };
 
-            if (!positionalOnly && (argument == QStringLiteral("--control-port") ||
-                                    argument.startsWith(QStringLiteral("--control-port=")))) {
-                const auto value = readValue(QStringLiteral("--control-port"));
-                if (!value || value->isEmpty()) {
+            if (const auto value = readValue(graphicsOption)) {
+                if (value->isEmpty()) {
+                    return fail(std::move(result), ParseErrorCode::MissingValue, graphicsOption,
+                                QStringLiteral("Option %1 requires a value.").arg(graphicsOption));
+                }
+                const auto backend = GraphicsBackends::fromId(*value);
+                if (!backend) {
+                    QStringList ids;
+                    for (const auto &choice : GraphicsBackends::choices)
+                        ids.append(choice.id.toString());
+                    return fail(std::move(result), ParseErrorCode::InvalidValue, graphicsOption,
+                                QStringLiteral("Invalid backend \"%1\". Expected one of %2.")
+                                    .arg(*value, ids.join(QStringLiteral(", "))));
+                }
+                if (result.graphicsBackend && result.graphicsBackend != backend) {
+                    return fail(std::move(result), ParseErrorCode::ConflictingOptions,
+                                graphicsOption, QStringLiteral("Conflicting graphics backends."));
+                }
+                result.graphicsBackend = backend;
+                continue;
+            }
+
+            if (const auto value = readValue(QStringLiteral("--control-port"))) {
+                if (value->isEmpty()) {
                     return fail(std::move(result), ParseErrorCode::MissingValue,
                                 QStringLiteral("--control-port"),
                                 QStringLiteral("Option --control-port requires a value."));
@@ -125,10 +150,8 @@ namespace StartupArguments {
                 continue;
             }
 
-            if (!positionalOnly && (argument == QStringLiteral("--control-level") ||
-                                    argument.startsWith(QStringLiteral("--control-level=")))) {
-                const auto value = readValue(QStringLiteral("--control-level"));
-                if (!value || value->isEmpty()) {
+            if (const auto value = readValue(QStringLiteral("--control-level"))) {
+                if (value->isEmpty()) {
                     return fail(std::move(result), ParseErrorCode::MissingValue,
                                 QStringLiteral("--control-level"),
                                 QStringLiteral("Option --control-level requires a value."));
@@ -151,14 +174,14 @@ namespace StartupArguments {
                 continue;
             }
 
-            if (!positionalOnly && argument.startsWith(QLatin1Char('-'))) {
-                return fail(std::move(result), ParseErrorCode::UnknownOption, argument,
-                            QStringLiteral("Unknown option: %1.").arg(argument));
-            }
-
-            result.projectFilePaths.append(absoluteProjectPath(argument, workingDirectory));
+            return fail(std::move(result), ParseErrorCode::UnknownOption, argument,
+                        QStringLiteral("Unknown option: %1.").arg(argument));
         }
 
+        if (result.graphicsBackend && result.hostMode == AppHostMode::Headless) {
+            return fail(std::move(result), ParseErrorCode::ConflictingOptions, graphicsOption,
+                        QStringLiteral("A graphics backend cannot be selected with --headless."));
+        }
         return result;
     }
 

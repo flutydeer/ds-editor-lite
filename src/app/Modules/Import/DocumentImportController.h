@@ -15,7 +15,8 @@
 #include <optional>
 
 class DecodeAudioTask;
-class QDialog;
+class MessageDialog;
+class MidiBatchImportDialog;
 
 // Drop target for canvas drops: a stable snapshot of the existing tracks
 // starting at the drop row, plus the snapped tick used for audio placement.
@@ -59,7 +60,8 @@ private:
     Automation::DocumentVersion m_generationAnchor;
     QList<PreparedImportItem> m_prepared;
     DecodeAudioTask *m_currentTask = nullptr;
-    QPointer<QDialog> m_dialog;
+    QPointer<MidiBatchImportDialog> m_midiDialog;
+    QPointer<MessageDialog> m_messageDialog;
     std::optional<FileImportDropTarget> m_target;
     QByteArray m_codec;
     bool m_importTempo = false;

@@ -15,8 +15,10 @@
 #include "Bootstrap/SingleInstanceCoordinator.h"
 #include "Bootstrap/SingleInstanceIdentity.h"
 #include "Bootstrap/StartupArguments.h"
+#include "Bootstrap/StartupDialog.h"
 #include "Bootstrap/WindowPlacement.h"
 #include "Model/AppOptions/AppOptions.h"
+#include "Model/AppOptions/Options/GraphicsBackend.h"
 #include <lite/PackageManager/PackageManager.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Theme/ThemeIds.h>
@@ -32,7 +34,6 @@
 #include <QDir>
 #include <QElapsedTimer>
 #include <QEventLoop>
-#include <QMessageBox>
 #include <QTextStream>
 #include <QTimer>
 #include <QUuid>
@@ -65,24 +66,23 @@ int main(int argc, char *argv[]) {
     const auto &startupPaths = parsedArguments.projectFilePaths;
     const auto nonInteractiveBootstrapErrors =
         hostMode == AppHostMode::Headless || !parsedArguments.automation.isEmpty() ||
+        parsedArguments.graphicsBackend.has_value() ||
         (hostMode == AppHostMode::Gui &&
          QApplication::platformName().compare(QStringLiteral("offscreen"), Qt::CaseInsensitive) ==
              0) ||
         qEnvironmentVariable("QT_QPA_PLATFORM")
                 .compare(QStringLiteral("offscreen"), Qt::CaseInsensitive) == 0;
     const auto reportBootstrapError = [&](const QString &error) {
-        if (nonInteractiveBootstrapErrors) {
-            QTextStream(stderr) << LiteProductMetadata::ProductName << " bootstrap error: " << error
-                                << Qt::endl;
-            return;
+        if (!nonInteractiveBootstrapErrors) {
+            StartupDialog dialog(StartupDialog::Kind::Critical,
+                                 QString::fromLatin1(LiteProductMetadata::ProductName), error);
+            if (dialog.status() == QQuickView::Ready) {
+                dialog.exec();
+                return;
+            }
         }
-        if (hostMode == AppHostMode::Gui) {
-            QMessageBox::critical(nullptr, QString::fromLatin1(LiteProductMetadata::ProductName),
-                                  error);
-        } else {
-            QTextStream(stderr) << LiteProductMetadata::ProductName << " bootstrap error: " << error
-                                << Qt::endl;
-        }
+        QTextStream(stderr) << LiteProductMetadata::ProductName << " bootstrap error: " << error
+                            << Qt::endl;
     };
     SingleInstanceRequest startupRequest{
         QUuid::createUuid().toString(QUuid::WithoutBraces),
@@ -102,8 +102,17 @@ int main(int argc, char *argv[]) {
             SingleInstanceIdentity::normalizeDataDirectory({}), hostMode);
         return controller.run(startupRequest, options);
     };
-    switch (coordinator.start()) {
+    const auto startResult = coordinator.start();
+    if (startResult != SingleInstanceCoordinator::StartResult::Primary &&
+        !nonInteractiveBootstrapErrors)
+        AppEnvironment::configureGraphicsBackend(AppOptions::savedGraphicsBackend(), std::nullopt);
+    switch (startResult) {
         case SingleInstanceCoordinator::StartResult::Secondary: {
+            if (parsedArguments.graphicsBackend) {
+                reportBootstrapError(QStringLiteral(
+                    "Close the running editor before using --graphics-backend."));
+                return EXIT_FAILURE;
+            }
             if (!parsedArguments.automation.isEmpty()) {
                 reportBootstrapError(QStringLiteral(
                     "Automation command-line options cannot be applied while another editor "
@@ -138,9 +147,10 @@ int main(int argc, char *argv[]) {
                     QTextStream(stderr) << LiteProductMetadata::ProductName << ": " << notice
                                         << Qt::endl;
                     if (!nonInteractiveBootstrapErrors) {
-                        QMessageBox::information(
-                            nullptr, QString::fromLatin1(LiteProductMetadata::ProductName),
-                            notice);
+                        StartupDialog dialog(StartupDialog::Kind::Information,
+                                             QString::fromLatin1(LiteProductMetadata::ProductName),
+                                             notice);
+                        dialog.exec();
                     }
                 }
                 return EXIT_SUCCESS;
@@ -196,6 +206,10 @@ int main(int argc, char *argv[]) {
     {
         // AppOptions must be constructed (and the UI language applied) before AppContext.
         auto options = std::make_unique<AppOptions>();
+        if (hostMode == AppHostMode::Gui &&
+            startResult == SingleInstanceCoordinator::StartResult::Primary)
+            AppEnvironment::configureGraphicsBackend(options->appearance()->graphicsBackend,
+                                                      parsedArguments.graphicsBackend);
         // The CI screenshot harness forces the frame mode for its own run only.
         // It never persists, so a capture run cannot change a user's settings.
         if (!qEnvironmentVariable("LITE_CHROME_CAPTURE").trimmed().isEmpty()) {
@@ -296,6 +310,10 @@ int main(int argc, char *argv[]) {
                 QApplication::setQuitOnLastWindowClosed(false);
             auto &first = windows.createDocument();
             auto &w = *first.window;
+            QObject::connect(&w, &QQuickWindow::sceneGraphInitialized, &w, [&w] {
+                qInfo().noquote() << "[startup] graphics backend:"
+                                  << GraphicsBackends::id(AppEnvironment::graphicsBackend(w));
+            });
             windows.configureAutomation(hostServices);
             if (!startupPaths.isEmpty())
                 windows.open(startupPaths, &first);
@@ -308,7 +326,7 @@ int main(int argc, char *argv[]) {
                 [&requestQueue](const SingleInstanceRequest &request) {
                     return requestQueue.take(request);
                 });
-            w.show();
+            w.setVisible(true);
             coordinator.setPrimaryStage(PrimaryStartupStage::WindowShown);
             coordinator.noteMainThreadHeartbeat();
             logStage(QStringLiteral("window_shown"));
@@ -319,10 +337,8 @@ int main(int argc, char *argv[]) {
                 coordinator.enableAdmission();
                 logStage(QStringLiteral("event_loop_ready"));
             });
-            // Offered after the startup document finished loading, so a project given on the
-            // command line stays in front of the recovery dialog.
             windows.offerRecoveredDocuments();
-            WindowChromeCapture::armIfRequested(w);
+            WindowChromeCapture::armIfRequested(w, windows);
 
             const auto time = static_cast<double>(mstimer.nsecsElapsed()) / 1000000.0;
             qInfo() << "App launched in" << time << "ms";

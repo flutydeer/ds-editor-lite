@@ -1,52 +1,68 @@
 #include "ProjectImportConfigDialog.h"
 
-#include <lite/GUI/Controls/AccentButton.h>
-#include <lite/GUI/Controls/Button.h>
+#include "Modules/ProjectConverters/MidiConfigPage.h"
 
-#include <QAbstractButton>
-#include <QVBoxLayout>
+#include <QQuickItem>
+#include <QtMath>
 
-class ProjectImportConfigDialogPrivate {
-    Q_DECLARE_PUBLIC(ProjectImportConfigDialog)
-public:
-    explicit ProjectImportConfigDialogPrivate(ProjectImportConfigDialog *q) : q_ptr(q) {
-    }
+namespace {
+    constexpr QMargins formMargins(21, 21, 21, 9);
+}
 
-    void init() {
-        Q_Q(ProjectImportConfigDialog);
-        contentLayout = new QVBoxLayout(q->body());
+ProjectImportConfigDialog::ProjectImportConfigDialog(WindowDialogs::Owner parent)
+    : ProjectImportConfigDialog(Variant::Project, parent) {
+}
 
-        auto *okButton = new AccentButton(ProjectImportConfigDialog::tr("OK"));
-        q->setPositiveButton(okButton);
-        auto *cancelButton = new Button(ProjectImportConfigDialog::tr("Cancel"));
-        q->setNegativeButton(cancelButton);
-        QObject::connect(okButton, &QAbstractButton::clicked, q, &Dialog::accept);
-        QObject::connect(cancelButton, &QAbstractButton::clicked, q, &Dialog::reject);
-    }
-
-    ProjectImportConfigDialog *q_ptr{};
-    QVBoxLayout *contentLayout = nullptr;
-};
-
-ProjectImportConfigDialog::ProjectImportConfigDialog(QWidget *parent)
-    : Dialog(parent), d_ptr(new ProjectImportConfigDialogPrivate(this)) {
-    Q_D(ProjectImportConfigDialog);
+ProjectImportConfigDialog::ProjectImportConfigDialog(Variant variant, WindowDialogs::Owner parent)
+    : QuickFormDialog(parent), m_variant(variant) {
     setProjectModal();
-    d->init();
+    setFormMargins(formMargins);
+    setMinimumWidth(320);
+
+    setCommands({{Accepted, tr("OK"), DialogCommand::AcceptRole, true},
+                 {Rejected, tr("Cancel"), DialogCommand::RejectRole}});
+    connect(this, &QuickFormDialog::commandTriggered, this, [this](int command) {
+        if (command == Accepted)
+            accept();
+        else
+            reject();
+    });
 }
 
-ProjectImportConfigDialog::~ProjectImportConfigDialog() = default;
+ProjectImportConfigDialog::~ProjectImportConfigDialog() {
+    setFormSource({});
+}
 
-void ProjectImportConfigDialog::setPage(QWidget *page) {
-    Q_D(ProjectImportConfigDialog);
-    if (d->contentLayout->indexOf(page) >= 0)
+void ProjectImportConfigDialog::setPage(ProjectImportConfigPage *page, const QSize &requestedSize) {
+    if (m_page == page)
         return;
-    d->contentLayout->addWidget(page, 1);
+    const bool firstPage = !m_page;
+    if (!firstPage) {
+        setFormSource({});
+        delete m_page;
+    }
+    m_page = page;
+    if (!page)
+        return;
+    page->setParent(this);
+    setFormSource(QUrl(QStringLiteral("qrc:/ui/ProjectImportForm.qml")),
+                  {{"dialog", QVariant::fromValue(this)},
+                   {"controller", QVariant::fromValue(page)},
+                   {"midi", qobject_cast<MidiConfigPage *>(page) != nullptr},
+                   {"batch", m_variant == Variant::BatchMidi}});
+    const auto [formWidth, formHeight] = contentMinimum();
+    const int sideMargins = formMargins.left() + formMargins.right();
+    const int chrome = chromeHeight();
+    setMinimumSize({qMax(320, formWidth + sideMargins), formHeight + chrome});
+    if (firstPage) {
+        if (requestedSize.isValid()) {
+            resize(requestedSize.expandedTo(minimumSize()));
+            return;
+        }
+        resizeToFormHint();
+    }
 }
 
-QWidget *ProjectImportConfigDialog::page() const {
-    Q_D(const ProjectImportConfigDialog);
-    if (d->contentLayout->count() == 0)
-        return nullptr;
-    return d->contentLayout->itemAt(0)->widget();
+ProjectImportConfigPage *ProjectImportConfigDialog::page() const {
+    return m_page;
 }

@@ -75,6 +75,6 @@
   正常状态、钢琴卷帘/参数编辑器等已在深浅 QSS 中逐项覆盖的 Q_PROPERTY 默认值，保留为
   无主题时的安全回退；
 - **与主题无关**：`Qt::transparent`、字形 alpha 蒙版、图像缓存清空、`shadow.popup` 已覆盖的
-  阴影默认值、未使用的 AcrylicBrush 默认参数、测试/工具/第三方/品牌图标资源；
+  阴影默认值、测试/工具/第三方/品牌图标资源；
 - `DiscoverDiffScopeDialog` 的探索性样式与富文本颜色按本次修订明确不迁移。
 

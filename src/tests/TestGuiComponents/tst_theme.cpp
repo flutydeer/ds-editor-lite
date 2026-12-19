@@ -7,7 +7,7 @@
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Utils/IconUtils.h>
 
-#include <QApplication>
+#include <QGuiApplication>
 #include <QtTest/QTest>
 #include <QDir>
 #include <QDirIterator>
@@ -111,7 +111,7 @@ void GuiComponentTests::validColorsAndSubstitution() {
 
     QSet<QString> usedTokens;
     const auto styleSheet = ThemeColorResolver::applyToStyleSheet(
-        QStringLiteral("QWidget { color: ${surface.window}; border-color: ${icon.focus}; }"),
+        QStringLiteral("* { color: ${surface.window}; border-color: ${icon.focus}; }"),
         *colors, &usedTokens, &error);
     QVERIFY2((styleSheet.has_value()),
              qPrintable(QStringLiteral("valid placeholders should resolve") + QStringLiteral(": ") +
@@ -188,14 +188,14 @@ void GuiComponentTests::invalidDefinitions() {
 void GuiComponentTests::invalidPlaceholders_data() {
     QTest::addColumn<QString>("styleSheet");
     QTest::addColumn<QString>("expectedError");
-    QTest::newRow("palette-reference") << QStringLiteral("QWidget { color: ${neutral.base}; }")
+    QTest::newRow("palette-reference") << QStringLiteral("* { color: ${neutral.base}; }")
                                        << QStringLiteral("references palette directly");
-    QTest::newRow("unknown-token") << QStringLiteral("QWidget { color: ${text.unknown}; }")
+    QTest::newRow("unknown-token") << QStringLiteral("* { color: ${text.unknown}; }")
                                    << QStringLiteral("Unknown QSS color token");
     QTest::newRow("malformed-token")
-        << QStringLiteral("QWidget { color: ${surface.window; }") << QStringLiteral("Malformed");
+        << QStringLiteral("* { color: ${surface.window; }") << QStringLiteral("Malformed");
     QTest::newRow("unterminated-placeholder")
-        << QStringLiteral("QWidget { color: ${surface.window;") << QStringLiteral("Malformed");
+        << QStringLiteral("* { color: ${surface.window;") << QStringLiteral("Malformed");
 }
 
 void GuiComponentTests::invalidPlaceholders() {
@@ -296,11 +296,11 @@ void GuiComponentTests::externalThemeRoot_data() {
         << QStringLiteral("app-color-palette.json") << QByteArray("[") << false;
     QTest::newRow("missing-stylesheet") << QStringLiteral("base.qss") << QByteArray{} << true;
     QTest::newRow("unresolved-stylesheet-color")
-        << QStringLiteral("base.qss") << QByteArray("QWidget { color: ${missing.token}; }")
+        << QStringLiteral("base.qss") << QByteArray("* { color: ${missing.token}; }")
         << false;
     QTest::newRow("missing-lyric-style") << QStringLiteral("lyric.qss") << QByteArray{} << true;
     QTest::newRow("unresolved-lyric-color")
-        << QStringLiteral("lyric.qss") << QByteArray("QWidget { color: ${missing.token}; }")
+        << QStringLiteral("lyric.qss") << QByteArray("* { color: ${missing.token}; }")
         << false;
 }
 
@@ -339,12 +339,12 @@ void GuiComponentTests::externalThemeRoot() {
     QVERIFY2((writeFile(QDir(themeDir).filePath("colors.json"), colors)),
              qPrintable(QStringLiteral("external colors should be writable")));
     QVERIFY2(
-        (writeFile(QDir(themeDir).filePath("base.qss"), "QWidget { color: ${surface.window}; }")),
+        (writeFile(QDir(themeDir).filePath("base.qss"), "* { color: ${surface.window}; }")),
         qPrintable(QStringLiteral("external QSS should be writable")));
     QVERIFY2((writeFile(QDir(themeDir).filePath("app-color-palette.json"), palette)),
              qPrintable(QStringLiteral("external palette should be writable")));
     QVERIFY2(
-        (writeFile(QDir(themeDir).filePath("lyric.qss"), "QWidget { color: ${surface.window}; }")),
+        (writeFile(QDir(themeDir).filePath("lyric.qss"), "* { color: ${surface.window}; }")),
         qPrintable(QStringLiteral("external lyric QSS should be writable")));
 
     qputenv("DS_EDITOR_THEME_DIR", tempDir.path().toUtf8());
@@ -361,18 +361,17 @@ void GuiComponentTests::externalThemeRoot() {
     if (!brokenFile.isEmpty()) {
         auto *manager = ThemeManager::instance();
         const auto previousTheme = manager->currentThemeId();
-        QWidget root;
-        manager->addStyleRoot(&root);
         const auto restoreTheme = qScopeGuard([&] {
-            manager->removeStyleRoot(&root);
             if (!previousTheme.isEmpty())
                 manager->applyTheme(previousTheme);
         });
         QVERIFY(manager->applyTheme(QStringLiteral("lite-dark")));
         const auto beforeId = manager->currentThemeId();
-        const auto beforeStyle = root.styleSheet();
-        const auto beforePalette = root.palette();
+        const auto beforeStyle = manager->styleSheet();
+        const auto beforeLyricStyle = manager->lyricStyleSheet();
+        const auto beforePalette = manager->currentPaletteColors();
         const auto beforeColor = manager->semanticColor(QStringLiteral("icon.primary"));
+        QSignalSpy changed(manager, &ThemeManager::themeChanged);
         const auto path = QDir(themeDir).filePath(brokenFile);
         QFile original(path);
         QVERIFY(original.open(QIODevice::ReadOnly));
@@ -382,15 +381,19 @@ void GuiComponentTests::externalThemeRoot() {
         QVERIFY(!manager->applyTheme(QStringLiteral("external-test")));
         QVERIFY(!ThemeLoader::lastError().isEmpty());
         QCOMPARE(manager->currentThemeId(), beforeId);
-        QCOMPARE(root.styleSheet(), beforeStyle);
         QCOMPARE(manager->styleSheet(), beforeStyle);
-        QCOMPARE(root.palette(), beforePalette);
+        QCOMPARE(manager->lyricStyleSheet(), beforeLyricStyle);
+        QCOMPARE(manager->currentPaletteColors(), beforePalette);
         QCOMPARE(manager->semanticColor(QStringLiteral("icon.primary")), beforeColor);
+        QVERIFY(changed.isEmpty());
         QVERIFY(writeFile(path, originalBytes));
         QVERIFY2(manager->applyTheme(QStringLiteral("external-test")),
                  qPrintable(ThemeLoader::lastError()));
         QCOMPARE(manager->currentThemeId(), QStringLiteral("external-test"));
-        QVERIFY(root.styleSheet().contains(QStringLiteral("#123456")));
+        QCOMPARE(changed.size(), 1);
+        QCOMPARE(manager->semanticColor(QStringLiteral("surface.window")), QColor("#123456"));
+        QVERIFY(manager->styleSheet().contains(QStringLiteral("#123456")));
+        QVERIFY(manager->lyricStyleSheet().contains(QStringLiteral("#123456")));
     }
     qunsetenv("DS_EDITOR_THEME_DIR");
 }
@@ -454,7 +457,7 @@ void GuiComponentTests::iconPalette() {
     QCOMPARE(palette.disabled, disabled);
 }
 
-void GuiComponentTests::systemThemeNotificationsUpdateBoundWidgets() {
+void GuiComponentTests::systemThemeNotificationsPublishColorsAndStyles() {
     ThemeEnvironment fixture;
     auto *manager = ThemeManager::instance();
     auto *hints = QGuiApplication::styleHints();
@@ -462,12 +465,7 @@ void GuiComponentTests::systemThemeNotificationsUpdateBoundWidgets() {
     const auto previousScheme = hints->colorScheme();
     auto *previousPlatform = QGuiApplicationPrivate::platform_theme;
     ControlledPlatformTheme platform;
-    QWidget root;
-    manager->addStyleRoot(&root);
-    manager->addWindow(&root);
     const auto restore = qScopeGuard([&] {
-        manager->removeWindow(&root);
-        manager->removeStyleRoot(&root);
         QGuiApplicationPrivate::platform_theme = previousPlatform;
         const QSignalBlocker blocker(hints);
         manager->applyTheme(previousTheme);
@@ -477,15 +475,14 @@ void GuiComponentTests::systemThemeNotificationsUpdateBoundWidgets() {
     QSignalSpy changed(manager, &ThemeManager::themeChanged);
     QVERIFY(manager->applyThemePreference(ThemeIds::systemThemePreferenceId()));
     QCOMPARE(manager->currentThemeId(), ThemeIds::defaultThemeId());
-    const auto darkStyle = root.styleSheet();
+    const auto darkStyle = manager->styleSheet();
     const auto darkIcon = manager->semanticColor(QStringLiteral("icon.primary"));
     changed.clear();
 
     platform.changeSystemScheme(Qt::ColorScheme::Light);
     QCOMPARE(manager->currentThemeId(), ThemeIds::lightThemeId());
     QCOMPARE(changed.size(), 1);
-    QVERIFY(root.styleSheet() != darkStyle);
-    QCOMPARE(root.styleSheet(), manager->styleSheet());
+    QVERIFY(manager->styleSheet() != darkStyle);
     QVERIFY(manager->semanticColor(QStringLiteral("icon.primary")) != darkIcon);
     QCOMPARE(IconUtils::defaultActionPalette().normal,
              manager->semanticColor(QStringLiteral("icon.primary")));
@@ -493,16 +490,16 @@ void GuiComponentTests::systemThemeNotificationsUpdateBoundWidgets() {
     platform.changeSystemScheme(Qt::ColorScheme::Dark);
     QCOMPARE(manager->currentThemeId(), ThemeIds::defaultThemeId());
     QCOMPARE(changed.size(), 2);
-    QCOMPARE(root.styleSheet(), darkStyle);
+    QCOMPARE(manager->styleSheet(), darkStyle);
     QCOMPARE(manager->semanticColor(QStringLiteral("icon.primary")), darkIcon);
 
     QVERIFY(manager->applyTheme(ThemeIds::lightThemeId()));
-    const auto lightStyle = root.styleSheet();
+    const auto lightStyle = manager->styleSheet();
     changed.clear();
     platform.requestColorScheme(Qt::ColorScheme::Dark);
     QCOMPARE(manager->currentThemeId(), ThemeIds::lightThemeId());
     QVERIFY(changed.isEmpty());
-    QCOMPARE(root.styleSheet(), lightStyle);
+    QCOMPARE(manager->styleSheet(), lightStyle);
 }
 
 void GuiComponentTests::failedThemeKeepsSemanticColors() {

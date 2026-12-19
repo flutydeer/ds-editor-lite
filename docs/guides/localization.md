@@ -71,7 +71,7 @@ QApplication
 QObject 子类优先使用 `tr()`：
 
 ```cpp
-m_titleLabel = new QLabel(tr("Track Properties"), this);
+auto *action = new QAction(tr("&Open..."), this);
 ```
 
 不适合使用类 `tr()` 的位置应给出稳定 context：
@@ -84,56 +84,19 @@ const auto text = QCoreApplication::translate("ProjectLoader", "Opening Project"
 
 不要提前翻译后保存为全局常量、静态 `QString` 或长期业务状态，也不要通过比较翻译后的显示文本判断业务状态。
 
-### 常驻 Widget 热切换
+### 常驻 Qt Quick 界面
 
-常驻 Widget 应集中实现 `retranslateUi()`，并处理标准 `QEvent::LanguageChange`：
+QML 标签、按钮、提示和无障碍名称使用 `qsTr()`。沿用已有翻译上下文时使用 `qsTranslate()`。`EditorQmlEngine` 在应用收到 `LanguageChange` 时调用 `retranslate()`，打开的表单会重新计算翻译绑定。
 
-```cpp
-void TrackPropertiesView::changeEvent(QEvent *event) {
-    QWidget::changeEvent(event);
-    if (event->type() == QEvent::LanguageChange)
-        retranslateUi();
-}
-
-void TrackPropertiesView::retranslateUi() {
-    m_titleLabel->setText(tr("Track Properties"));
-    m_deleteAction->setText(tr("Delete"));
-    m_nameEditor->setToolTip(tr("Track Name"));
-}
-```
-
-需要热切换的对象必须保存为成员，常见对象包括：
-
-- Label、Button、Action、Menu 和 Tab 标题；
-- Tooltip、StatusTip、PlaceholderText；
-- GroupBox、Card 和设置项标题；
-- 空状态、错误状态以及当前状态对应的动态提示。
-
-调用基类 `changeEvent()` 后再更新本组件。不要新增一套 Widget 翻译订阅机制；Qt 的 `LanguageChange` 是常驻界面的统一入口。
-
-Qt Designer 生成的界面可在 `LanguageChange` 中调用 `ui->retranslateUi(this)`，手工创建的控件则使用本项目的成员加 `retranslateUi()` 模式。
+C++ 创建的菜单动作、列表模型和画布文本也需要响应语言变化。工具栏可以连接引擎的 `languageChanged`，原地更新动作文字和显示项，让窗口保留键盘焦点、当前选择和用户已经输入的内容。
 
 ### 组合框和列表
 
-组合框必须使用稳定数据标识选项，不能依赖 `currentText()`：
-
-```cpp
-const auto selectedId = m_modeComboBox->currentData();
-const QSignalBlocker blocker(m_modeComboBox);
-
-m_modeComboBox->clear();
-m_modeComboBox->addItem(tr("Automatic"), Mode::Automatic);
-m_modeComboBox->addItem(tr("Manual"), Mode::Manual);
-m_modeComboBox->setCurrentIndex(m_modeComboBox->findData(selectedId));
-```
-
-重建显示项时必须使用 `QSignalBlocker`，并通过 `itemData` 恢复选择，避免语言切换触发设备切换、配置保存或其他业务回调。真实设备名、文件名和用户输入保持原样，只更新应用提供的占位项，例如 “Default device” 或 “(Not working)”。
+组合框模型同时提供可翻译的 `text` 和稳定的 `value`。`SettingsChoice` 用这两个角色显示选项和定位当前值，仅在用户激活条目时提交设置。重新翻译选项时应保留设备、语言或模式的标识，只更新应用提供的名称和占位文字。
 
 ### 设置页
 
-普通 `IOptionPage` 默认会在 `LanguageChange` 后保存当前选项、重建内容并恢复滚动位置，适合构造过程没有副作用的简单页面。
-
-如果页面构造时会枚举设备、连接外部回调或修改运行时状态，应像 `AudioPage` 和 `MidiPage` 一样覆盖 `changeEvent()`，原地执行 `retranslateUi()`，不要重建页面。此类页面的组合框必须遵守稳定 `itemData` 和 `QSignalBlocker` 规则。
+设置页的 Quick 表单负责标签和说明，`OptionPageModel` 提供配置值与选项列表。切换语言后，打开页的输入和滚动位置应保留，音频和 MIDI 设备继续使用原配置。
 
 ### Tooltip
 
@@ -206,16 +169,15 @@ Qt 标准控件的中文翻译在构建时通过 `MERGE_QT_TRANSLATIONS` 合入�
 7. 验证嵌入式 catalog 不可用时保留可定位日志并回退英文，同时验证同一 catalog 中的应用文本和 Qt 标准控件文本。
 8. 执行目标语言与英文之间的连续往返热切换测试。
 
-语言 ID 是配置协议的一部分，发布后不要随意重命名。若第三方组件使用独立翻译资源，应由 `UiLanguageManager` 持有独立 translator，并和应用 translator 一起安装、卸载及验证；不要恢复 qtmediate 的另一套 Widget 翻译订阅路径。
+语言 ID 是配置协议的一部分，发布后应保持稳定。若第三方组件使用独立翻译资源，应由 `UiLanguageManager` 管理 translator，并与应用文本一起验证。
 
 ## 新增组件检查清单
 
 新增需要本地化的组件时逐项确认：
 
-- 所有应用提供的 UI 文本都由 `tr()`、`QCoreApplication::translate()` 或 `QT_TRANSLATE_NOOP` 标记；
-- 临时对象在创建时翻译，常驻对象实现 `LanguageChange` 和 `retranslateUi()`；
-- 构造函数中的局部可见控件已改为成员，能够在切换时更新；
-- 组合框用稳定 `itemData` 保存语义，并在重译时阻断信号；
+- QML 和 C++ 中的界面文本都有翻译标记。
+- 临时对象在创建时翻译，常驻对象和模型能在语言变化时更新。
+- 组合框用稳定的选项标识保留选择，重译时不触发业务操作。
 - 用户内容、文件名、设备名、轨道名和剪辑名没有被误译；
 - 长期状态保存语义而不是翻译快照；
 - UI 语言没有改变 G2P 语言或数字、日期格式；

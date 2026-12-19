@@ -56,7 +56,7 @@ void SingingClip::removeNote(Note *note) {
 }
 
 Note *SingingClip::findNoteById(const int id) const {
-    return MathUtils::findItemById<Note *>(m_notes, id);
+    return m_notes.findById(id);
 }
 
 void SingingClip::notifyNoteChanged(const NoteChangeType type, const QList<Note *> &notes) {

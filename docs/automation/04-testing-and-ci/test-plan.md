@@ -69,12 +69,11 @@ ctest --preset local
 
 | 程序或行为 | 运行条件 |
 |---|---|
-| GuiComponents、EditorRendering | offscreen |
-| EditorInteraction | minimal:enable_fonts 与 Fusion，支持实际 Qt QDrag。offscreen 会忽略该拖放路径 |
+| GuiComponents | offscreen |
+| EditorRendering | offscreen，使用 Qt Quick 软件场景图 |
+| EditorInteraction | offscreen，使用 Fusion 样式 |
 | ApplicationGui | Windows/Linux offscreen，macOS 原生窗口，执行相同样例和断言 |
-| NativeDesktop | 原生桌面，Linux CI 使用 Xvfb，与其他原生套件共用 desktop 资源锁 |
-| RHI Null 场景 | 需要原生窗口，不要求物理 GPU，验证输入、CPU 准备及帧提交 |
-| RHI 平台图形数据行 | Windows 使用 D3D12 软件渲染，macOS 使用 Metal，Linux 使用 OpenGL。后端可用后验证真实帧读回 |
+| NativeDesktop | 原生桌面，Linux CI 使用 Xvfb，与其他原生套件共用 desktop 资源锁。交互和画面检查使用同一窗口，按运行环境选取图形设备 |
 
 本地原生测试需要可交互且空闲的桌面，期间避免移动鼠标、切换窗口或使用剪贴板。资源锁不能隔离其他桌面程序。fixture 同步合成输入与系统光标，结束后恢复自身改动。
 

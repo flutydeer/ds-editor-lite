@@ -10,6 +10,26 @@ namespace EditorInteraction {
 
     enum class Command { Cut, Copy, Paste, SelectAll, DeleteSelection };
 
+    inline void executeSelectionCommand(Command command, const auto &controller) {
+        switch (command) {
+            case Command::Cut:
+                controller.cutSelection();
+                break;
+            case Command::Copy:
+                controller.copySelection();
+                break;
+            case Command::Paste:
+                controller.pasteSelection();
+                break;
+            case Command::SelectAll:
+                controller.selectAll();
+                break;
+            case Command::DeleteSelection:
+                controller.deleteSelection();
+                break;
+        }
+    }
+
     [[nodiscard]] constexpr bool supportsCommand(const Target target,
                                                  const Command command) noexcept {
         if (target == Target::Parameters)

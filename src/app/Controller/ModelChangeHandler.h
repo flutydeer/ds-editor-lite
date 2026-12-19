@@ -17,6 +17,9 @@ protected:
     [[nodiscard]] const QList<TempoChangeRange> &tempoChangeRanges() const;
 
     virtual void handleModelChanged();
+    // Called once per structural notification, before reconnecting individual objects.
+    // A null clip denotes a track change or a complete document replacement.
+    virtual void handleStructureChanged(const Clip *changedClip);
     // Fired only when the tempo side of the timeline actually changed;
     // signature-only edits do not reach tempo-sensitive handlers.
     virtual void handleTempoChanged();

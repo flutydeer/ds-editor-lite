@@ -9,7 +9,7 @@ public:
     bool probe(const QByteArray &header) const override;
     IProjectLoadSession *createSession(const ProjectLoadRequest &request, IDocumentWorkflowUi *ui,
                                        QObject *parent) override;
-    IProjectConfigPage *createConfigPage(QWidget *parent) override;
+    ProjectImportConfigPage *createConfigPage(QObject *parent) override;
 };
 
 #endif // DS_EDITOR_LITE_MIDIFORMATHANDLER_H

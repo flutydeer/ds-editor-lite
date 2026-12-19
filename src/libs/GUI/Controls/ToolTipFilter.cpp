@@ -1,60 +1,74 @@
-#include <QApplication>
-#include <QAbstractButton>
+#include <QCursor>
 #include <QEvent>
+#include <QMouseEvent>
+#include <QQuickItem>
+#include <QQuickWindow>
 
 #include <lite/GUI/Controls/ToolTip.h>
 #include <lite/GUI/Controls/ToolTipFilter.h>
+#include <utility>
 
-ToolTipFilter::ToolTipFilter(QWidget *parent, const int showDelay, const bool followCursor,
-                             const bool animation)
-    : QObject(parent) {
-    m_parent = parent;
-    parent->setAttribute(Qt::WA_Hover, true);
-    m_showDelay = showDelay;
-    m_followCursor = followCursor;
-    m_animationEnabled = animation;
-
-    m_tooltip = new ToolTip(m_parent->toolTip(), parent);
-    m_tooltip->setAnimationEnabled(animation);
-    if (const auto button = dynamic_cast<QAbstractButton *>(parent)) {
-        const auto shortcut = button->shortcut();
-        if (!shortcut.isEmpty()) {
-            m_shortcutKey = shortcut.toString();
-            m_tooltip->setShortcutKey(shortcut.toString());
-        }
-    }
-    connect(m_tooltip, &ToolTip::hideAnimationFinished, this, [this] {
-        m_tooltip->deleteLater();
-        m_tooltip = nullptr;
-    });
-
-    m_timer.setInterval(m_showDelay);
+ToolTipFilter::ToolTipFilter(QObject *parent, const int showDelay, const bool animation)
+    : QObject(parent), m_animationEnabled(animation) {
+    m_timer.setInterval(showDelay);
     m_timer.setSingleShot(true);
-    connect(&m_timer, &QTimer::timeout, this, [&] {
-        if (mouseInParent) {
-            showToolTip();
-        }
-    });
+    connect(&m_timer, &QTimer::timeout, this, &ToolTipFilter::showToolTip);
 }
 
 bool ToolTipFilter::eventFilter(QObject *object, QEvent *event) {
     const auto type = event->type();
-    if (type == QEvent::ToolTip)
-        return true;
-    if (type == QEvent::Hide || type == QEvent::Leave) {
-        hideToolTip();
-        mouseInParent = false;
-    } else if (type == QEvent::Enter) {
-        mouseInParent = true;
-        m_timer.start();
-    } else if (type == QEvent::MouseButtonPress) {
-        hideToolTip();
-    } else if (type == QEvent::HoverMove) {
-        if (m_followCursor && m_tooltip)
-            m_tooltip->moveTo(QCursor::pos());
+    if (object == m_hoverWindow && m_hoverWindow) {
+        // A native tooltip can change which surface receives the item's hover leave.
+        if (type == QEvent::MouseMove || type == QEvent::Enter || type == QEvent::Leave) {
+            const QPointF global = type == QEvent::MouseMove
+                                       ? static_cast<QMouseEvent *>(event)->globalPosition()
+                                       : QPointF(QCursor::pos());
+            if (!m_hoverItem || !m_hoverItem->contains(m_hoverItem->mapFromGlobal(global)))
+                cancelHover();
+        } else if (type == QEvent::Hide || type == QEvent::WindowDeactivate) {
+            cancelHover();
+        }
     }
 
     return QObject::eventFilter(object, event);
+}
+
+void ToolTipFilter::setHovered(bool hovered, QQuickItem *source) {
+    if (!hovered) {
+        // Showing a native tooltip can generate a leave while the cursor is still over its owner.
+        if (source && source == m_hoverItem && source->isVisible() && source->isEnabled() &&
+            source->window() == m_hoverWindow &&
+            source->contains(source->mapFromGlobal(QCursor::pos())))
+            return;
+        cancelHover(source);
+        return;
+    }
+    if (!source || !source->window() || (source == m_hoverItem && source->window() == m_hoverWindow))
+        return;
+    cancelHover();
+    m_hoverWindow = source->window();
+    m_hoverItem = source;
+    m_hoverWindow->installEventFilter(this);
+    m_timer.start();
+}
+
+void ToolTipFilter::cancelHover(QQuickItem *source) {
+    // Quick can enter the next control before delivering the previous control's leave.
+    if (source && source != m_hoverItem)
+        return;
+    m_timer.stop();
+    if (m_hoverWindow)
+        m_hoverWindow->removeEventFilter(this);
+    m_hoverWindow.clear();
+    m_hoverItem.clear();
+    if (const auto outgoing = std::exchange(m_tooltip, {}))
+        outgoing->hideWithAnimation();
+}
+
+void ToolTipFilter::updateHint(const QString &title, QQuickItem *source) {
+    setHovered(!title.isEmpty(), source);
+    if (source && source == m_hoverItem && !title.isEmpty())
+        setTitle(title);
 }
 
 ToolTipFilter::~ToolTipFilter() {
@@ -62,65 +76,30 @@ ToolTipFilter::~ToolTipFilter() {
 }
 
 void ToolTipFilter::showToolTip() {
+    if (!m_hoverWindow || !m_hoverItem || m_hoverItem->window() != m_hoverWindow.data() ||
+        !m_hoverItem->isVisible() || !m_hoverItem->isEnabled())
+        return;
     if (!m_tooltip) {
-        m_tooltip = new ToolTip(m_parent->toolTip(), m_parent);
-        m_tooltip->setAnimationEnabled(m_animationEnabled);
+        auto *tip = new ToolTip(m_title, m_hoverItem);
+        m_tooltip = tip;
+        tip->setAnimationEnabled(m_animationEnabled);
         if (!m_shortcutKey.isEmpty())
-            m_tooltip->setShortcutKey(m_shortcutKey);
-        m_tooltip->setMessage(m_message);
-        connect(m_tooltip, &ToolTip::hideAnimationFinished, this, [this] {
-            m_tooltip->deleteLater();
-            m_tooltip = nullptr;
+            tip->setShortcutKey(m_shortcutKey);
+        tip->setMessage(m_message);
+        connect(tip, &ToolTip::hideAnimationFinished, this, [this, tip] {
+            if (m_tooltip == tip)
+                m_tooltip.clear();
         });
+        connect(tip, &ToolTip::hideAnimationFinished, tip, &QObject::deleteLater);
     }
-    m_tooltip->setTitle(m_parent->toolTip());
-    m_tooltip->showAt(QCursor::pos());
+    m_tooltip->setTitle(m_title);
+    m_tooltip->showAt(QCursor::pos(), m_hoverWindow);
 }
 
-void ToolTipFilter::hideToolTip() {
-    if (m_tooltip)
-        m_tooltip->hideWithAnimation();
-}
-
-int ToolTipFilter::showDelay() const {
-    return m_showDelay;
-}
-
-void ToolTipFilter::setShowDelay(const int delay) {
-    m_showDelay = delay;
-    m_timer.setInterval(m_showDelay);
-}
-
-bool ToolTipFilter::followCursor() const {
-    return m_followCursor;
-}
-
-void ToolTipFilter::setFollowCursor(const bool on) {
-    m_followCursor = on;
-}
-
-bool ToolTipFilter::animation() const {
-    return m_animationEnabled;
-}
-
-void ToolTipFilter::setAnimation(const bool on) {
-    m_animationEnabled = on;
-    if (m_tooltip)
-        m_tooltip->setAnimationEnabled(on);
-}
-
-QString ToolTipFilter::title() const {
-    return m_parent->toolTip();
-}
-
-void ToolTipFilter::setTitle(const QString &text) const {
-    m_parent->setToolTip(text);
+void ToolTipFilter::setTitle(const QString &text) {
+    m_title = text;
     if (m_tooltip)
         m_tooltip->setTitle(text);
-}
-
-QString ToolTipFilter::shortcutKey() const {
-    return m_shortcutKey;
 }
 
 void ToolTipFilter::setShortcutKey(const QString &text) {
@@ -129,24 +108,8 @@ void ToolTipFilter::setShortcutKey(const QString &text) {
         m_tooltip->setShortcutKey(text);
 }
 
-QList<QString> ToolTipFilter::message() const {
-    return m_message;
-}
-
-void ToolTipFilter::setMessage(const QList<QString> &text) {
+void ToolTipFilter::setMessage(const QStringList &text) {
     m_message = text;
     if (m_tooltip)
         m_tooltip->setMessage(text);
-}
-
-void ToolTipFilter::appendMessage(const QString &text) {
-    m_message.append(text);
-    if (m_tooltip)
-        m_tooltip->appendMessage(text);
-}
-
-void ToolTipFilter::clearMessage() {
-    m_message.clear();
-    if (m_tooltip)
-        m_tooltip->clearMessage();
 }

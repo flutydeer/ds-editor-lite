@@ -7,10 +7,7 @@
 
 #include <functional>
 
-// Turns the shared timeline grid walk into callbacks that a render backend can
-// turn into its own primitives. The RHI editors cannot reuse TimeGridView
-// because they build vertex buffers instead of painting, so they drive
-// ITimelinePainter through this adapter.
+// Expose the timeline's grid walk to canvases that build vertex buffers.
 class TimelineLineEmitter final : public ITimelinePainter {
 public:
     using Callback = std::function<void(int tick, const QColor &color)>;

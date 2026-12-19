@@ -3,7 +3,7 @@
 
 #include <lite/ProjectModel/AppModel/SpeakerMixData.h>
 #include <lite/ProjectModel/Voice/SpeakerInfo.h>
-#include "UI/Views/Common/TimeOverlayView.h"
+#include "UI/Quick/PixelAlignment.h"
 
 #include <QColor>
 #include <QPointF>
@@ -28,11 +28,11 @@ struct SpeakerMixHitResult {
 
 class ToolTip;
 
-class SpeakerMixEditorView : public TimeOverlayView {
+class SpeakerMixEditorView : public PixelAlignedPaintedItem {
     Q_OBJECT
 
 public:
-    SpeakerMixEditorView();
+    explicit SpeakerMixEditorView(QQuickItem *parent = nullptr);
     ~SpeakerMixEditorView() override;
 
     void setSpeakerMixData(const SpeakerMixModel::SpeakerMixData &data);
@@ -55,22 +55,42 @@ public:
     double nextKeyframeTick(double currentTick) const;
 
     void refreshThemeColors();
+    void setViewport(double left, double pixelsPerTick);
+    void setPixelPhase(const QPointF &phase);
+    void hoverAt(const QPointF &position, const QPointF &globalPosition);
+    void clearHover();
+    void showContextMenu(const QPointF &position, const QPoint &globalPosition);
 
 signals:
     void speakerMixEdited(const SpeakerMixModel::SpeakerMixData &data);
     void speakerColorsChanged();
 
 private:
-    void paint(QPainter *painter, const QStyleOptionGraphicsItem *option, QWidget *widget) override;
-    void updateRectAndPos() override;
+    void paint(QPainter *painter) override;
 
-    void mousePressEvent(QGraphicsSceneMouseEvent *event) override;
-    void mouseMoveEvent(QGraphicsSceneMouseEvent *event) override;
-    void mouseReleaseEvent(QGraphicsSceneMouseEvent *event) override;
-    void mouseDoubleClickEvent(QGraphicsSceneMouseEvent *event) override;
-    void hoverMoveEvent(QGraphicsSceneHoverEvent *event) override;
+    [[nodiscard]] double tickAt(double itemX) const {
+        return (itemX + m_left) / m_pixelsPerTick;
+    }
+
+    [[nodiscard]] double tickToItemX(double tick) const {
+        return tick * m_pixelsPerTick - m_left;
+    }
+
+    [[nodiscard]] QPointF contentPoint(const QPointF &point) const {
+        return point + QPointF(m_left, 0);
+    }
+
+    void mousePressEvent(QMouseEvent *event) override;
+    void mouseMoveEvent(QMouseEvent *event) override;
+    void mouseReleaseEvent(QMouseEvent *event) override;
+    void mouseDoubleClickEvent(QMouseEvent *event) override;
+    void hoverMoveEvent(QHoverEvent *event) override;
     void keyPressEvent(QKeyEvent *event) override;
-    void contextMenuEvent(QGraphicsSceneContextMenuEvent *event) override;
+    void hoverLeaveEvent(QHoverEvent *event) override;
+    void mouseUngrabEvent() override;
+    double m_left = 0.0;
+    double m_pixelsPerTick = 1.0;
+    QPointF m_pixelPhase;
 
     QList<double> interpolateWeights(double tick) const;
     void drawStackedArea(QPainter *painter) const;
@@ -91,7 +111,7 @@ private:
     void endIntervalSelection();
 
     void startDrag(const QPointF &scenePos);
-    void updateDrag(const QPointF &scenePos);
+    void updateDrag(const QPointF &scenePos, Qt::KeyboardModifiers modifiers);
     void endDrag();
     void showSplitDragToolTip();
     void updateSplitDragToolTip();
@@ -111,12 +131,8 @@ private:
     bool m_editable = false;
     bool m_dynamicBypassed = false;
     QPointer<ToolTip> m_tooltip;
-    // Last pointer position in global screen coordinates, refreshed from the
-    // event at every entry point. The tooltip cannot read QCursor::pos(): it
-    // does not follow a finger or a pen (see docs/design/touch-and-pen-input-design.md),
-    // and every function that positions the tooltip is called from inside an
-    // event handler anyway. Mirrors TimeGraphicsView::m_lastPointerPosition,
-    // but keeps screen coordinates because ToolTip is a top-level window.
+    // The tooltip needs screen coordinates from the event because QCursor::pos()
+    // does not follow a finger or a pen.
     QPoint m_lastPointerScreenPos;
 
     // Theme tokens (speakerMix.plot.*); initialized in the constructor and refreshed on

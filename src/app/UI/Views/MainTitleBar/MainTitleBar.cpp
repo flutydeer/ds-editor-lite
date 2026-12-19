@@ -1,414 +1,258 @@
 #include "MainTitleBar.h"
 
 #include "ActionButtonsView.h"
-#include <lite/GUI/Controls/DividerLine.h>
 #include "MainMenuView.h"
 #include "PlaybackView.h"
+#include "TitleBarItem.h"
 #include "TitleBarComboBox.h"
-#include <lite/GUI/Controls/SystemWindowButton.h>
-#include <lite/GUI/Controls/ToolTipFilter.h>
-#include <lite/GUI/Theme/ThemeManager.h>
-#include <lite/GUI/Utils/IconUtils.h>
-#include <lite/Support/SystemUtils.h>
-
+#include "UI/Utils/QuickIconProvider.h"
+#include <lite/Support/ObjectContext.h>
+#include <QAction>
 #include <QEvent>
-#include <QGraphicsOpacityEffect>
-#include <QHBoxLayout>
-#include <QLabel>
-#include <QMouseEvent>
-#include <QPainter>
-#include <QStyle>
+#include <QGuiApplication>
+#include <QQuickWindow>
 #include <QVariantAnimation>
+#include <utility>
 
-#include <functional>
-
-#define ChromeMinimize QStringLiteral(u"\ue921")
-#define ChromeMaximize QStringLiteral(u"\ue922")
-#define ChromeRestore  QStringLiteral(u"\ue923")
-#define ChromeClose    QStringLiteral(u"\ue8bb")
-
-namespace {
-    constexpr int kTitleBarHeight = 40;
-    constexpr int kTrafficLightAreaWidth = 74;
-
-    class WindowCaption final : public QLabel {
-    public:
-        using QLabel::QLabel;
-
-    protected:
-        void paintEvent(QPaintEvent *) override {
-            QPainter painter(this);
-            const auto area = contentsRect();
-            const auto title = fontMetrics().elidedText(text(), Qt::ElideRight, area.width());
-            style()->drawItemText(&painter, area, TitleBarSections::titleAlignment, palette(),
-                                  isEnabled(), title, QPalette::WindowText);
-        }
-    };
-
-    // QApplication delivers a resize to the layout before the widget, so the
-    // width budget of the selector has to be refreshed here, right before the
-    // space is distributed. Doing it from resizeEvent() would leave the first
-    // layout pass with the previous budget: the menu bar would be squeezed for
-    // one frame and a menu would flicker in and out of the overflow list while
-    // the window is dragged. See docs/design/main-title-bar-sections.md.
-    class TitleBarLayout final : public QHBoxLayout {
-    public:
-        using QHBoxLayout::QHBoxLayout;
-
-        void setGeometry(const QRect &rect) override {
-            if (m_beforeSetGeometry)
-                m_beforeSetGeometry();
-            QHBoxLayout::setGeometry(rect);
-        }
-
-        std::function<void()> m_beforeSetGeometry;
-    };
-}
-
-MainTitleBar::MainTitleBar(MainMenuView *menuView, QWidget *parent,
+MainTitleBar::MainTitleBar(MainMenuView *menuView, QWindow *owner,
                            const TitleBarSections &sections)
-    : QWidget(parent), m_window(parent), m_menuView(menuView), m_sections(sections),
-      m_layout(new TitleBarLayout(this)) {
-    setAttribute(Qt::WA_StyledBackground);
-    static_cast<TitleBarLayout *>(m_layout)->m_beforeSetGeometry = [this] {
-        updateSectionWidths();
-    };
-
-    if (sections.trafficLightArea) {
-        // QWindowKit centres the native buttons within this placeholder.
-        m_trafficLightArea = new QWidget(this);
-        m_trafficLightArea->setFixedSize(kTrafficLightAreaWidth, kTitleBarHeight);
-    }
+    : QObject(owner), m_owner(owner), m_menuView(menuView), m_sections(sections),
+      m_font(QGuiApplication::font()),
+      m_animation(new QVariantAnimation(this)) {
+    ObjectContext::bind(this);
+    if (m_menuView)
+        m_menuView->setInWindowMenu(sections.mainMenu);
     if (sections.playback)
         m_playbackView = new PlaybackView(this);
     if (sections.projectSelector)
-        m_titleComboBox = new TitleBarComboBox;
-    if (sections.windowCaption) {
-        m_windowCaption = new WindowCaption(parent->windowTitle(), this);
-        m_windowCaption->setTextFormat(Qt::PlainText);
-        m_windowCaption->setAttribute(Qt::WA_TransparentForMouseEvents);
-        m_windowCaption->setContentsMargins(TitleBarSections::titleTextInset, 0, 6, 0);
-        m_windowCaption->setMinimumWidth(88);
-        m_windowCaption->setSizePolicy(QSizePolicy::Ignored, QSizePolicy::Preferred);
-    }
+        m_titleComboBox = new TitleBarComboBox(this);
     if (sections.documentActions) {
         m_actionButtonsView = new ActionButtonsView(this);
-        if (menuView)
+        if (m_menuView)
             connect(m_actionButtonsView, &ActionButtonsView::saveTriggered,
-                    menuView->actionSave(), &QAction::trigger);
+                    m_menuView->actionSave(), &QAction::trigger);
     }
-    if (sections.systemButtons)
-        createSystemButtons();
-
-    if (m_menuView)
-        m_menuView->setInWindowMenu(m_sections.mainMenu);
-    buildSections();
-    setFixedHeight(kTitleBarHeight);
-
-    m_opacityEffect = new QGraphicsOpacityEffect(this);
-    setGraphicsEffect(m_opacityEffect);
-    m_animation = new QVariantAnimation(this);
-    m_animation->setEasingCurve(QEasingCurve::OutCubic);
-    connect(m_animation, &QVariantAnimation::valueChanged, this,
-            [this](const QVariant &value) { m_opacityEffect->setOpacity(value.toDouble()); });
-    initializeAnimation();
-
-    // The bar follows its own window instead of relying on the caller to wire
-    // the filter up. This is what makes the same chrome reusable as-is.
-    if (m_window)
-        m_window->installEventFilter(this);
-
-    // Re-tint system button icons when the theme changes (non-Windows only)
-    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this, [this](const QString &) {
-        if (!SystemUtils::isWindows())
-            rebuildSystemButtonIcons();
+    installEditorQuickIcons(sharedEditorQmlEngine());
+    m_root = createTitleBarItem(QUrl(QStringLiteral("qrc:/ui/WindowTitleLayout.qml")), *this, {
+        {"controller", QVariant::fromValue(this)},
+        {"menuController", QVariant::fromValue(m_menuView.data())},
+        {"selectorItem", QVariant::fromValue(m_titleComboBox ? m_titleComboBox->rootObject() : nullptr)},
+        {"actionsItem", QVariant::fromValue(m_actionButtonsView ? m_actionButtonsView->rootObject() : nullptr)},
+        {"playbackItem", QVariant::fromValue(m_playbackView ? m_playbackView->quickTransportItem() : nullptr)},
+        {"leadingMargin", sections.leftMargin},
+        {"reserveTrafficLights", sections.trafficLightArea},
+        {"iconInset", sections.appIconInset ? 32 : 0},
+        {"hasCaption", sections.windowCaption},
+        {"captionInset", TitleBarSections::titleTextInset},
+        {"hasButtons", sections.systemButtons}
     });
+    if (!m_traffic || (menuView && !m_menu) ||
+        (sections.systemButtons && (!m_minimize || !m_maximize || !m_close)))
+        qFatal("Incomplete window title layout");
+    if (m_menuView)
+        m_menuView->bindQuickStrip(*m_menu);
+    if (owner)
+        setTitle(owner->title());
+
+    auto *item = quickTitleBarItem();
+    connect(item, &QQuickItem::windowChanged, this, &MainTitleBar::updatePresentationWindow,
+            Qt::QueuedConnection);
+    m_animation->setEasingCurve(QEasingCurve::OutCubic);
+    connect(m_animation, &QVariantAnimation::valueChanged, item,
+            [item](const QVariant &value) { item->setOpacity(value.toDouble()); });
+    connect(&sharedEditorQmlEngine(), &EditorQmlEngine::languageChanged, this, [this] {
+        const SingletonRegistry::Scope scope(ObjectContext::of(this));
+        if (m_playbackView)
+            m_playbackView->retranslate();
+    });
+    qGuiApp->installEventFilter(this);
+    initializeAnimation();
 }
 
-void MainTitleBar::createSystemButtons() {
-    constexpr int systemButtonWidth = 48;
-
-    m_btnMin = new SystemWindowButton;
-    m_btnMin->setObjectName("MinimizeButton");
-    m_btnMin->setFixedSize(systemButtonWidth, 40);
-
-    m_btnMax = new SystemWindowButton;
-    m_btnMax->setCheckable(true);
-    m_btnMax->setObjectName("MaximizeButton");
-    m_btnMax->setFixedSize(systemButtonWidth, 40);
-
-    m_btnClose = new SystemWindowButton;
-    m_btnClose->setCloseStyle(true);
-    m_btnClose->setObjectName("CloseButton");
-    m_btnClose->setFixedSize(systemButtonWidth, 40);
-
-    if (SystemUtils::isWindows()) {
-        auto fontFamily =
-            QSysInfo::productVersion() == "11" ? "Segoe Fluent Icons" : "Segoe MDL2 Assets";
-        auto font = QFont(fontFamily);
-        font.setPointSizeF(7.2);
-
-        m_btnMin->setText(ChromeMinimize);
-        m_btnMin->setFont(font);
-        m_btnMax->setText(ChromeMaximize);
-        m_btnMax->setFont(font);
-        m_btnClose->setText(ChromeClose);
-        m_btnClose->setFont(font);
-    } else {
-        rebuildSystemButtonIcons();
-    }
-
-    connect(m_btnMin, &SystemWindowButton::clicked, this, &MainTitleBar::minimizeTriggered);
-    connect(m_btnMax, &SystemWindowButton::clicked, this, &MainTitleBar::maximizeTriggered);
-    connect(m_btnClose, &SystemWindowButton::clicked, this, &MainTitleBar::closeTriggered);
+MainTitleBar::~MainTitleBar() {
+    qGuiApp->removeEventFilter(this);
+    m_root->setParentItem(nullptr);
+    if (m_menuView)
+        m_menuView->setPresentationWindow(nullptr);
+    if (m_playbackView)
+        m_playbackView->setPresentationWindow(nullptr);
+    delete m_root;
 }
 
-void MainTitleBar::setInWindowMenu(const bool inWindow) {
+void MainTitleBar::attachChrome(QQuickItem *traffic, QQuickItem *menu, QQuickItem *minimize,
+                                QQuickItem *maximize, QQuickItem *close,
+                                const QList<QQuickItem *> &dividers) {
+    m_traffic = traffic;
+    m_menu = menu;
+    m_minimize = minimize;
+    m_maximize = maximize;
+    m_close = close;
+    m_dividers = dividers;
+}
+
+void MainTitleBar::updateWidths(qreal minimum, qreal preferred) {
+    if (m_minimumWidth == qCeil(minimum) && m_preferredWidth == qCeil(preferred))
+        return;
+    m_minimumWidth = qCeil(minimum);
+    m_preferredWidth = qCeil(preferred);
+    emit layoutHintsChanged();
+}
+
+void MainTitleBar::setInWindowMenu(bool inWindow) {
     if (!m_menuView || m_sections.mainMenu == inWindow)
         return;
     m_sections.mainMenu = inWindow;
     m_menuView->setInWindowMenu(inWindow);
-
-    while (auto *item = m_layout->takeAt(0))
-        delete item;
-    qDeleteAll(m_dividers);
-    m_dividers.clear();
-    buildSections();
-    updateGeometry();
+    emit menuShownChanged();
 }
 
-const TitleBarSections &MainTitleBar::sections() const {
-    return m_sections;
-}
-
-QList<DividerLine *> MainTitleBar::dividers() const {
-    return m_dividers;
-}
-
-void MainTitleBar::buildSections() {
-    if (m_trafficLightArea) {
-        m_layout->addWidget(m_trafficLightArea);
-    } else if (m_sections.appIconInset) {
-        // TODO: app icon
-        m_layout->addSpacerItem(new QSpacerItem(32, 20, QSizePolicy::Fixed));
-    }
-    bool hasLeadingSection = false;
-    const auto addLeadingSection = [&](QWidget *section, int stretch = 0) {
-        if (hasLeadingSection) {
-            auto *divider = new DividerLine(Qt::Vertical);
-            m_dividers.append(divider);
-            m_layout->addWidget(divider);
-        }
-        m_layout->addWidget(section, stretch);
-        hasLeadingSection = true;
-    };
-    if (m_sections.mainMenu && m_menuView) {
-        m_layout->addWidget(m_menuView);
-        hasLeadingSection = m_menuView->isInWindowMenu();
-    }
+void MainTitleBar::setFont(const QFont &font) {
+    if (m_font == font)
+        return;
+    m_font = font;
+    emit captionFontChanged();
     if (m_titleComboBox)
-        addLeadingSection(m_titleComboBox);
-    if (m_windowCaption)
-        addLeadingSection(m_windowCaption, 1);
-    if (m_actionButtonsView)
-        addLeadingSection(m_actionButtonsView);
-
-    if (!m_windowCaption)
-        m_layout->addStretch();
+        m_titleComboBox->setFont(font);
+    if (m_menuView)
+        m_menuView->setFont(font);
     if (m_playbackView)
-        m_layout->addWidget(m_playbackView);
-    m_layout->addSpacing(6);
-    if (m_btnMin) {
-        m_layout->addWidget(m_btnMin);
-        m_layout->addWidget(m_btnMax);
-        m_layout->addWidget(m_btnClose);
+        m_playbackView->refreshPopupFont();
+}
+
+QList<QRect> MainTitleBar::dividerRects() const {
+    QList<QRect> result;
+    for (auto *item : m_dividers)
+        if (item->isVisible())
+            result.append(QRect(qRound(item->x()), qRound(item->y()), qRound(item->width()),
+                                qRound(item->height())));
+    return result;
+}
+
+QSize MainTitleBar::sizeHint() const { return {m_preferredWidth, height()}; }
+QSize MainTitleBar::minimumSizeHint() const { return {m_minimumWidth, height()}; }
+int MainTitleBar::height() const { return qRound(quickTitleBarItem()->implicitHeight()); }
+int MainTitleBar::width() const { return qRound(quickTitleBarItem()->width()); }
+
+void MainTitleBar::attachQuickPresentation(QQuickItem *slot) {
+    m_root->setParentItem(slot);
+    updatePresentationWindow();
+}
+
+QQuickItem *MainTitleBar::quickTitleBarItem() const {
+    return m_root;
+}
+
+MainMenuView *MainTitleBar::menuView() const { return m_menuView; }
+
+QQuickItem *MainTitleBar::quickTrafficLightArea() const {
+    return m_sections.trafficLightArea ? m_traffic : nullptr;
+}
+
+QQuickItem *MainTitleBar::quickSystemButton(WindowControl role) const {
+    switch (role) {
+        case WindowControl::Minimize: return m_minimize;
+        case WindowControl::Maximize: return m_maximize;
+        case WindowControl::Close: return m_close;
     }
-    m_layout->setSpacing(0);
-    m_layout->setContentsMargins(m_sections.leftMargin, 0, 0, 0);
+    Q_UNREACHABLE_RETURN(nullptr);
 }
 
-void MainTitleBar::rebuildSystemButtonIcons() {
-    if (!m_btnMin || !m_btnMax || !m_btnClose)
+QList<QQuickItem *> MainTitleBar::quickInteractiveItems() const {
+    QList<QQuickItem *> result;
+    if (m_menu)
+        result.append(m_menu);
+    if (m_titleComboBox)
+        result.append(m_titleComboBox->rootObject());
+    if (m_actionButtonsView)
+        result.append(m_actionButtonsView->rootObject());
+    if (m_playbackView)
+        result.append(m_playbackView->quickTransportItem());
+    return result;
+}
+
+void MainTitleBar::setTitle(const QString &title) {
+    if (m_title == title)
         return;
-
-    constexpr auto icoSize = QSize(14, 14);
-    const auto iconColor = ThemeManager::instance()->semanticColor(QStringLiteral("icon.primary"));
-    const auto disabledColor =
-        ThemeManager::instance()->semanticColor(QStringLiteral("icon.disabled"));
-
-    IconUtils::SvgIconColorPalette palette;
-    palette.normal = iconColor.isValid() ? iconColor : QColor(240, 240, 240);
-    palette.disabled = disabledColor.isValid() ? disabledColor : QColor(240, 240, 240, 102);
-    palette.active = palette.normal;
-    palette.selected = palette.normal;
-
-    m_btnMin->setIconSize(icoSize);
-    m_btnMin->setIcon(IconUtils::createTintedSvgIcon(":svg/title-bar/minimize_16_filled_white.svg",
-                                                     icoSize, palette));
-
-    const bool maximized = m_window && m_window->isMaximized();
-    const auto maximizePath = maximized
-                                  ? QStringLiteral(":svg/title-bar/restore_16_filled_white.svg")
-                                  : QStringLiteral(":svg/title-bar/maximize_16_filled_white.svg");
-    m_btnMax->setIconSize(icoSize);
-    m_btnMax->setIcon(IconUtils::createTintedSvgIcon(maximizePath, icoSize, palette));
-
-    m_btnClose->setIconSize(icoSize);
-    m_btnClose->setIcon(IconUtils::createTintedSvgIcon(":svg/title-bar/close_16_filled_white.svg",
-                                                       icoSize, palette));
+    m_title = title;
+    emit titleChanged();
+    if (m_titleComboBox)
+        m_titleComboBox->setTitle(title);
 }
 
-MainMenuView *MainTitleBar::menuView() const {
-    return m_menuView;
-}
-
-QWidget *MainTitleBar::trafficLightArea() const {
-    return m_trafficLightArea;
-}
-
-ActionButtonsView *MainTitleBar::actionButtonsView() const {
-    return m_actionButtonsView;
-}
-
-PlaybackView *MainTitleBar::playbackView() const {
-    return m_playbackView;
-}
-
-SystemWindowButton *MainTitleBar::minimizeButton() const {
-    return m_btnMin;
-}
-
-SystemWindowButton *MainTitleBar::maximizeButton() const {
-    return m_btnMax;
-}
-
-SystemWindowButton *MainTitleBar::closeButton() const {
-    return m_btnClose;
-}
-
-TitleBarComboBox *MainTitleBar::titleComboBox() const {
-    return m_titleComboBox;
-}
-
-void MainTitleBar::setTitle(const QString &title) const {
-    if (m_windowCaption)
-        m_windowCaption->setText(title);
-    if (!m_titleComboBox)
-        return;
-    m_titleComboBox->setTitle(title);
-    updateSectionWidths();
-}
-
-void MainTitleBar::updateSectionWidths() const {
-    if (!m_titleComboBox || !m_layout)
-        return;
-
-    // What the rest of the bar asks for at its preferred size. The item hint is
-    // what the layout itself consumes: it folds in the widget's minimum size,
-    // which matters for fixed-size sections such as the system buttons. The
-    // menu bar reports its whole inline set here, never its current overflow
-    // split, so this stays stable while the bar resizes.
-    int demand = m_layout->contentsMargins().left() + m_layout->contentsMargins().right();
-    for (int i = 0; i < m_layout->count(); ++i) {
-        const auto *item = m_layout->itemAt(i);
-        if (!item)
+QQuickItem *MainTitleBar::systemButtonAt(const QPointF &windowPos) const {
+    for (const auto role : {WindowControl::Close, WindowControl::Maximize, WindowControl::Minimize}) {
+        auto *item = quickSystemButton(role);
+        if (!item || !item->window() || !item->isVisible())
             continue;
-        const auto *widget = item->widget();
-        if (widget == m_titleComboBox)
-            continue;
-        if (widget && widget->isHidden())
-            continue;
-        demand += item->sizeHint().width();
-    }
-
-    // The selector is the section that yields first. Qt hands out the shortfall
-    // of a cramped layout equally to every shrinkable item, so without a budget
-    // the selector and the menu bar would give way together. Capping the
-    // selector at what the rest of the bar leaves over keeps the menu bar whole
-    // until the selector is down to its minimum width, and only then does the
-    // layout start collapsing trailing menus. Capping a maximum, never a
-    // minimum, keeps the bar's own minimum width, and therefore the window's,
-    // unchanged.
-    const int room = width() - demand;
-    const int limit =
-        qBound(m_titleComboBox->minimumWidth(), room, m_titleComboBox->sizeHint().width());
-    if (m_titleComboBox->maximumWidth() != limit)
-        m_titleComboBox->setMaximumWidth(limit);
-}
-
-SystemWindowButton *MainTitleBar::systemButtonAt(const QPointF &windowPos) const {
-    // Check from the rightmost button so that positions beyond the close
-    // button's left edge (the window's last logical pixel column) still
-    // resolve to the close button.
-    for (const auto btn : {m_btnClose, m_btnMax, m_btnMin}) {
-        if (!btn || btn->isHidden())
-            continue;
-        const QRect geo(btn->mapTo(m_window, QPoint(0, 0)), btn->size());
-        if (windowPos.y() >= geo.top() && windowPos.y() < geo.bottom() &&
-            windowPos.x() >= geo.left())
-            return btn;
+        const QRectF bounds(item->mapToScene(QPointF()), item->size());
+        if (windowPos.y() >= bounds.top() && windowPos.y() < bounds.bottom() &&
+            windowPos.x() >= bounds.left() &&
+            (windowPos.x() < bounds.right() || bounds.right() >= item->window()->width()))
+            return item;
     }
     return nullptr;
 }
 
-bool MainTitleBar::eventFilter(QObject *watched, QEvent *event) {
-    if (watched != m_window)
-        return QWidget::eventFilter(watched, event);
-
-    if (event->type() == QEvent::WindowTitleChange) {
-        setTitle(m_window->windowTitle());
-    } else if (event->type() == QEvent::WindowStateChange) {
-        auto checked = m_window->isMaximized();
-        if (m_btnMax) {
-            m_btnMax->setChecked(checked);
-            if (SystemUtils::isWindows())
-                m_btnMax->setText(checked ? ChromeRestore : ChromeMaximize);
-            else
-                rebuildSystemButtonIcons();
-        }
-    } else if (event->type() == QEvent::WindowActivate)
-        setActiveStyle(true);
-    else if (event->type() == QEvent::WindowDeactivate)
-        setActiveStyle(false);
-
-    return QWidget::eventFilter(watched, event);
-}
-
-void MainTitleBar::afterSetAnimationEnabled(bool enabled) {
-    Q_UNUSED(enabled)
-    updateAnimationSettings();
-}
-
-void MainTitleBar::afterSetTimeScale(double scale) {
-    Q_UNUSED(scale)
-    updateAnimationSettings();
-}
-
-void MainTitleBar::mouseDoubleClickEvent(QMouseEvent *event) {
-    if (event->button() == Qt::LeftButton && !childAt(event->position().toPoint())) {
-        emit doubleClicked();
-        event->accept();
+void MainTitleBar::updatePresentationWindow() {
+    auto *surface = quickTitleBarItem()->window();
+    if (m_presentationWindow == surface && (surface || m_presentationConnections.isEmpty()))
         return;
+    for (const auto &connection : std::as_const(m_presentationConnections))
+        disconnect(connection);
+    m_presentationConnections.clear();
+    m_presentationWindow = surface;
+    if (m_menuView)
+        m_menuView->setPresentationWindow(surface);
+    if (m_playbackView)
+        m_playbackView->setPresentationWindow(surface);
+    auto *window = surface ? surface : m_owner.data();
+    if (!window)
+        return;
+    setTitle(window->title());
+    setActiveStyle(window->isActive());
+    const auto syncWindowState = [this, window] {
+        const bool maximized = window->windowStates().testFlag(Qt::WindowMaximized);
+        if (m_maximized != maximized) {
+            m_maximized = maximized;
+            emit maximizedChanged();
+        }
+    };
+    syncWindowState();
+    if (surface) {
+        m_presentationConnections.append(connect(surface, &QWindow::windowTitleChanged, this,
+                                                 &MainTitleBar::setTitle));
+        m_presentationConnections.append(connect(surface, &QWindow::activeChanged, this,
+                                                 [this, surface] { setActiveStyle(surface->isActive()); }));
+        m_presentationConnections.append(connect(surface, &QWindow::windowStateChanged, this,
+                                                 syncWindowState));
     }
-    QWidget::mouseDoubleClickEvent(event);
+}
+
+bool MainTitleBar::eventFilter(QObject *watched, QEvent *event) {
+    if (watched == qGuiApp && event->type() == QEvent::ApplicationFontChange)
+        setFont(QGuiApplication::font());
+    return QObject::eventFilter(watched, event);
 }
 
 void MainTitleBar::setActiveStyle(bool active) {
     m_targetActive = active;
     m_animation->stop();
-    m_animation->setStartValue(m_opacityEffect->opacity());
-    const auto targetOpacity = active ? 1.0 : 0.5;
-    const auto duration = getEffectiveAnimationTime(active ? 100 : 300);
-    m_animation->setEndValue(targetOpacity);
+    m_animation->setStartValue(quickTitleBarItem()->opacity());
+    const qreal opacity = active ? 1 : 0.5;
+    m_animation->setEndValue(opacity);
+    const int duration = getEffectiveAnimationTime(active ? 100 : 300);
     m_animation->setDuration(duration);
-    if (duration == 0) {
-        m_opacityEffect->setOpacity(targetOpacity);
-        return;
-    }
-    m_animation->start();
+    if (duration == 0)
+        quickTitleBarItem()->setOpacity(opacity);
+    else
+        m_animation->start();
 }
 
+void MainTitleBar::afterSetAnimationEnabled(bool) { updateAnimationSettings(); }
+void MainTitleBar::afterSetTimeScale(double) { updateAnimationSettings(); }
+
 void MainTitleBar::updateAnimationSettings() {
+    emit motionScaleChanged();
     if (m_animation->state() == QAbstractAnimation::Running)
         setActiveStyle(m_targetActive);
 }

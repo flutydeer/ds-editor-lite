@@ -57,11 +57,22 @@ namespace {
         return true;
     }
 
-    QByteArray readFile(const QString &path) {
+    QString removeIfPresent(const QString &path) {
+        QFile file(path);
+        if (!file.exists() || file.remove())
+            return {};
+        qCWarning(lcAutoRecover) << "Cannot remove" << path << file.errorString();
+        return path;
+    }
+
+    std::optional<QByteArray> readFile(const QString &path) {
         QFile file(path);
         if (!file.open(QIODevice::ReadOnly))
-            return {};
-        return file.readAll();
+            return std::nullopt;
+        auto bytes = file.readAll();
+        if (file.error() != QFileDevice::NoError)
+            return std::nullopt;
+        return bytes;
     }
 
     QJsonObject toJson(const AutoRecover::BackupMetadata &metadata) {
@@ -85,7 +96,11 @@ namespace {
         return object;
     }
 
-    std::optional<AutoRecover::BackupMetadata> fromJson(const QJsonObject &object) {
+    std::optional<AutoRecover::BackupMetadata> parseMetadata(const QByteArray &bytes) {
+        const auto document = QJsonDocument::fromJson(bytes);
+        if (!document.isObject())
+            return std::nullopt;
+        const auto object = document.object();
         if (!object.contains(kBackupIdKey))
             return std::nullopt;
         AutoRecover::BackupMetadata metadata;
@@ -185,20 +200,16 @@ namespace AutoRecover {
 
     std::optional<BackupMetadata> readMetadata(const QString &filePath) {
         const auto bytes = readFile(filePath);
-        if (bytes.isEmpty())
-            return std::nullopt;
-        QJsonParseError parseError;
-        const auto document = QJsonDocument::fromJson(bytes, &parseError);
-        if (parseError.error != QJsonParseError::NoError || !document.isObject())
-            return std::nullopt;
-        return fromJson(document.object());
+        return bytes ? parseMetadata(*bytes) : std::nullopt;
     }
 
-    void removeBackup(const QString &backupId) {
+    QString removeBackup(const QString &backupId) {
         if (backupId.isEmpty())
-            return;
-        QFile::remove(metadataPath(backupId));
-        QFile::remove(contentPath(backupId));
+            return {};
+        // Keep the metadata if the content is locked so the pair can still be recovered.
+        if (const auto failed = removeIfPresent(contentPath(backupId)); !failed.isEmpty())
+            return failed;
+        return removeIfPresent(metadataPath(backupId));
     }
 
     QList<BackupMetadata> pendingBackups() {
@@ -241,10 +252,25 @@ namespace AutoRecover {
         return count;
     }
 
-    void removeAll() {
-        QDir dir(directoryPath());
-        if (dir.exists())
-            dir.removeRecursively();
+    QStringList removeAll() {
+        const QDir dir(directoryPath());
+        if (!dir.exists())
+            return {};
+        if (!dir.isReadable())
+            return {dir.absolutePath()};
+        // Include incomplete pairs, but leave unrelated files in the recovery folder alone.
+        const QStringList patterns{QStringLiteral("*") + QLatin1String(kContentSuffix),
+                                   QStringLiteral("*") + QLatin1String(kMetadataSuffix)};
+        QSet<QString> ids;
+        const auto files = dir.entryInfoList(patterns, QDir::Files | QDir::Hidden | QDir::System);
+        for (const auto &file : files)
+            ids.insert(file.completeBaseName());
+        QStringList failures;
+        for (const auto &id : ids) {
+            if (const auto failed = removeBackup(id); !failed.isEmpty())
+                failures.append(failed);
+        }
+        return failures;
     }
 
     ScanReport scan(const QSet<QString> &openPaths, const int retentionDays) {
@@ -256,7 +282,16 @@ namespace AutoRecover {
         struct Entry {
             BackupMetadata metadata;
             QFileInfo metadataFile;
-            QString contentFile;
+            QFileInfo content;
+        };
+
+        const auto recordRemoval = [&](const QString &failed, int &count) {
+            if (!failed.isEmpty()) {
+                report.removalFailures.append(failed);
+                return false;
+            }
+            ++count;
+            return true;
         };
 
         // Inventory the content before the metadata. A snapshot published by a live document while
@@ -265,84 +300,79 @@ namespace AutoRecover {
         const auto contentFiles =
             dir.entryInfoList({QStringLiteral("*") + QLatin1String(kContentSuffix)}, QDir::Files);
 
-        QList<Entry> entries;
+        QSet<QString> paired;
+        QList<Entry> kept;
+        qint64 totalBytes = 0;
+        const auto cutoff =
+            retentionDays > 0 ? QDateTime::currentDateTime().addDays(-retentionDays) : QDateTime();
         const auto metadataFiles =
             dir.entryInfoList({QStringLiteral("*") + QLatin1String(kMetadataSuffix)}, QDir::Files);
         for (const auto &metadataFile : metadataFiles) {
             const auto backupId = metadataFile.completeBaseName();
+            paired.insert(backupId);
             const auto content = QFileInfo(contentPath(backupId));
             // A metadata file that is missing its content, or that is older than the content it
             // describes, is the remains of an interrupted write. Nothing readable ever existed.
             if (!content.isFile() || content.size() <= 0 ||
                 metadataFile.lastModified() < content.lastModified()) {
-                QFile::remove(metadataFile.absoluteFilePath());
-                QFile::remove(content.absoluteFilePath());
-                ++report.discarded;
+                recordRemoval(removeBackup(backupId), report.discarded);
                 continue;
             }
-            const auto metadata = readMetadata(metadataFile.absoluteFilePath());
+            // A sharing violation is not evidence of a broken pair. Retry both files next time.
+            const auto bytes = readFile(metadataFile.absoluteFilePath());
+            if (!bytes) {
+                ++report.unreadable;
+                continue;
+            }
+            const auto metadata = parseMetadata(*bytes);
             if (!metadata || metadata->backupId != backupId ||
                 (metadata->contentSize >= 0 && metadata->contentSize != content.size())) {
-                QFile::remove(metadataFile.absoluteFilePath());
-                QFile::remove(content.absoluteFilePath());
-                ++report.discarded;
+                recordRemoval(removeBackup(backupId), report.discarded);
                 continue;
             }
-            entries.append({*metadata, metadataFile, content.absoluteFilePath()});
+            if (cutoff.isValid() && effectiveWrittenAt(*metadata, metadataFile) < cutoff) {
+                recordRemoval(removeBackup(backupId), report.expired);
+                continue;
+            }
+            kept.append({*metadata, metadataFile, content});
+            totalBytes += content.size();
         }
 
         // Content without metadata cannot be named, dated or restored, so it is a leftover too.
         for (const auto &contentFile : contentFiles) {
-            if (entries.end() !=
-                std::find_if(entries.begin(), entries.end(), [&](const Entry &entry) {
-                    return entry.metadata.backupId == contentFile.completeBaseName();
-                }))
-                continue;
-            QFile::remove(contentFile.absoluteFilePath());
-            ++report.discarded;
+            if (!paired.contains(contentFile.completeBaseName()))
+                recordRemoval(removeIfPresent(contentFile.absoluteFilePath()), report.discarded);
         }
 
-        auto cutoff = QDateTime();
-        if (retentionDays > 0)
-            cutoff = QDateTime::currentDateTime().addDays(-retentionDays);
-        QList<Entry> kept;
-        for (const auto &entry : entries) {
-            if (cutoff.isValid() &&
-                effectiveWrittenAt(entry.metadata, entry.metadataFile) < cutoff) {
-                removeBackup(entry.metadata.backupId);
-                ++report.expired;
-                continue;
-            }
-            kept.append(entry);
-        }
-
-        // Size quota is a hard cap, so "keep forever" cannot grow without bound either.
-        qint64 totalBytes = 0;
-        for (const auto &entry : kept)
-            totalBytes += QFileInfo(entry.contentFile).size();
+        // Evict oldest first. A locked backup must not cause newer work to be deleted instead.
         if (totalBytes > kQuotaBytes) {
-            auto byAge = kept;
-            std::sort(byAge.begin(), byAge.end(), [](const Entry &lhs, const Entry &rhs) {
+            std::sort(kept.begin(), kept.end(), [](const Entry &lhs, const Entry &rhs) {
                 return effectiveWrittenAt(lhs.metadata, lhs.metadataFile) <
                        effectiveWrittenAt(rhs.metadata, rhs.metadataFile);
             });
-            for (const auto &entry : byAge) {
-                if (totalBytes <= kQuotaBytes)
+            while (!kept.isEmpty() && totalBytes > kQuotaBytes) {
+                const auto &entry = kept.first();
+                if (!recordRemoval(removeBackup(entry.metadata.backupId), report.expired)) {
+                    // If only the metadata remains, there is no content left to offer.
+                    if (!QFileInfo::exists(entry.content.absoluteFilePath()))
+                        kept.removeFirst();
                     break;
-                totalBytes -= QFileInfo(entry.contentFile).size();
-                removeBackup(entry.metadata.backupId);
-                ++report.expired;
-                kept.removeIf([&](const Entry &candidate) {
-                    return candidate.metadata.backupId == entry.metadata.backupId;
-                });
+                }
+                totalBytes -= entry.content.size();
+                kept.removeFirst();
             }
         }
 
         for (auto &entry : kept) {
             if (entry.metadata.skipped)
                 continue;
-            const auto content = readFile(entry.contentFile);
-            if (content.isEmpty() || !DspxProjectParser::parse(content).success()) {
+            const auto content = readFile(entry.content.absoluteFilePath());
+            if (!content || content->isEmpty()) {
+                // A nonempty file may be temporarily locked. Retry it on the next scan.
+                ++report.unreadable;
+                continue;
+            }
+            if (!DspxProjectParser::parse(*content).success()) {
                 // Keep the bytes: this judgment can be wrong, and the file is the only copy.
                 entry.metadata.skipped = true;
                 QString ignored;
@@ -372,10 +402,9 @@ namespace AutoRecover {
             } else if (!original.isFile()) {
                 candidate.state = CandidateState::Recoverable;
                 candidate.restorePath = candidate.metadata.originalPath;
-            } else if (original.size() == content.size() &&
+            } else if (original.size() == content->size() &&
                        readFile(original.absoluteFilePath()) == content) {
-                removeBackup(candidate.metadata.backupId);
-                ++report.unchanged;
+                recordRemoval(removeBackup(candidate.metadata.backupId), report.unchanged);
                 continue;
             } else if (baselineMatches(candidate.metadata, original)) {
                 candidate.state = CandidateState::Recoverable;
@@ -413,8 +442,7 @@ namespace AutoRecover {
                            existing.metadata.sessionId == candidate.metadata.sessionId;
                 });
             if (superseded) {
-                removeBackup(candidate.metadata.backupId);
-                ++report.duplicates;
+                recordRemoval(removeBackup(candidate.metadata.backupId), report.duplicates);
                 continue;
             }
             if (std::any_of(unique.cbegin(), unique.cend(), sharesPath)) {
@@ -430,9 +458,9 @@ namespace AutoRecover {
 
         qCDebug(lcAutoRecover) << "scanned backups" << "candidates=" << report.candidates.size()
                                << "discarded=" << report.discarded
+                               << "removalFailures=" << report.removalFailures.size()
                                << "unchanged=" << report.unchanged
-                               << "unreadable=" << report.unreadable
-                               << "expired=" << report.expired
+                               << "unreadable=" << report.unreadable << "expired=" << report.expired
                                << "duplicates=" << report.duplicates
                                << "detached=" << report.detached;
         return report;

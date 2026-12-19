@@ -1,0 +1,26 @@
+#pragma once
+
+#include <lite/GUI/Theme/ThemeManager.h>
+
+inline constexpr const char *themeTokenNames[] = {
+@token_keys@};
+static_assert(std::size(themeTokenNames) == static_cast<std::size_t>(ThemeToken::Count));
+
+// Each QML engine owns its bindings. The manager owns the resolved palette.
+class ThemeColors final : public QObject {
+    Q_OBJECT
+    Q_PROPERTY(bool light READ light NOTIFY changed FINAL)
+@properties@
+public:
+    ThemeColors() {
+        connect(theme, &ThemeManager::themeChanged, this, &ThemeColors::changed);
+    }
+
+    bool light() const { return theme->colorType() == ThemeManager::ThemeColorType::Light; }
+@accessors@
+signals:
+    void changed();
+
+private:
+    const ThemeManager *const theme = ThemeManager::instance();
+};

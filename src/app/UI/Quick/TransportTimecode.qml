@@ -1,0 +1,132 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import DsEditor.Theme
+
+Item {
+    id: form
+    required property QtObject controller
+    required property var formats
+    required property font musicFont
+    readonly property int edge: frame.nativeFrame ? 12 : 13
+    readonly property int innerWidth: width - 2 * edge
+    readonly property int entrySpacing: 28
+    implicitWidth: Math.max(320, 2 * (edge + Math.max(musical.implicitWidth, elapsed.implicitWidth)) + entrySpacing)
+    implicitHeight: formatBar.y + formatBar.height + edge
+
+    required property QtObject transport
+    Connections {
+        target: form.transport
+        function onEscapePressed() {
+            if (musical.editContext.close() || elapsed.editContext.close()) return
+            musical.dirty = false
+            elapsed.dirty = false
+            form.transport.cancelEditing()
+        }
+    }
+
+    PopupSurface {
+        id: frame
+        anchors.fill: parent
+    }
+
+    component Caption: ThemedLabel {
+        x: form.edge
+        width: form.innerWidth
+        height: implicitHeight
+        color: Theme.textSecondary
+        font: Qt.font({family: form.controller.controlFont.family, pixelSize: 12})
+        clip: true
+    }
+
+    Caption {
+        id: heading
+        y: form.edge
+        text: qsTranslate("TimecodePopup", "Time")
+    }
+
+    component PositionEntry: ThemedTextField {
+        id: entry
+        required property bool elapsedTime
+        readonly property string formatted: elapsedTime ? form.controller.elapsedPosition : form.controller.musicalPosition
+        property bool dirty: false
+        y: heading.y + heading.height + 8
+        implicitWidth: Math.ceil(metrics.advanceWidth(formatted)) + leftPadding + rightPadding + 1
+        height: 28
+        font: form.musicFont
+        leftPadding: 9
+        rightPadding: 11
+        horizontalAlignment: TextInput.AlignHCenter
+        FontMetrics { id: metrics; font: entry.font }
+        Accessible.name: elapsedTime ? qsTranslate("TimecodePopup", "Minutes Seconds Milliseconds")
+                                     : qsTranslate("TimecodePopup", "Bar Beat Tick")
+        Binding on text {
+            when: !entry.dirty
+            value: entry.formatted
+            restoreMode: Binding.RestoreNone
+        }
+        onTextEdited: dirty = true
+        function finish() {
+            if (!dirty) return
+            form.controller.submitPosition(text, elapsedTime)
+            dirty = false
+        }
+        onAccepted: finish()
+        onEditingFinished: if (!editContext.ownsFocus()) finish()
+        Connections {
+            target: entry.editContext
+            function onFocusLost() { entry.finish() }
+        }
+    }
+
+    PositionEntry {
+        id: musical
+        objectName: "edPosition"
+        x: form.edge
+        width: Math.round((form.innerWidth - form.entrySpacing) / 2)
+        elapsedTime: false
+        KeyNavigation.tab: elapsed
+    }
+
+    EditorIcon {
+        id: linked
+        x: musical.x + musical.width + 6
+        y: musical.y + (musical.height - height) / 2
+        width: 16
+        height: 16
+        glyph: "link_16_filled"
+        tint: Theme.textSecondary
+    }
+
+    PositionEntry {
+        id: elapsed
+        objectName: "edPositionTime"
+        x: linked.x + linked.width + 6
+        width: form.width - form.edge - x
+        elapsedTime: true
+        KeyNavigation.backtab: musical
+        KeyNavigation.tab: formatBar.tabAt(form.controller.formatIndex)
+    }
+
+    Caption {
+        id: formatCaption
+        y: musical.y + musical.height + 8
+        text: qsTranslate("TimecodePopup", "Display Mode")
+    }
+
+    SegmentedTabs {
+        id: formatBar
+        objectName: "formatBar"
+        x: form.edge
+        y: formatCaption.y + formatCaption.height + 8
+        width: form.innerWidth
+        height: 28
+        balanceWidths: true
+        tabs: form.formats
+        controlFont: form.controller.controlFont
+        Binding on currentIndex {
+            value: form.controller.formatIndex
+            restoreMode: Binding.RestoreNone
+        }
+        onCurrentIndexChanged: form.controller.selectFormat(currentIndex)
+    }
+}

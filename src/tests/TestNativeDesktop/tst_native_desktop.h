@@ -4,7 +4,9 @@
 #include "../TestSupport/ProjectSnapshot.h"
 
 #include <QObject>
+#include <QScopeGuard>
 #include <QStringList>
+#include <chrono>
 #include <memory>
 
 class GuiAppFixture;
@@ -19,15 +21,11 @@ class NativeDesktopTests final : public QObject {
 public:
     NativeDesktopTests();
     ~NativeDesktopTests() override;
-#ifdef Q_OS_MACOS
     static void initMain();
-#endif
 
 private slots:
     void initTestCase();
     void cleanupTestCase();
-    void visibilityAndCollapsedPane();
-    void reparentAndDestructionKeepGripOwnership();
     void customWindowButtonsKeepTheDetachedPanelAndDocument();
     void mainWindowSplitterDragRestoresPanelSizes();
     void closingMainWindowWaitsForBackgroundTasks_data();
@@ -41,78 +39,72 @@ private slots:
     void detachedPlaybackAndProjectClipboard();
     void exitRemembersTheLastEditorGeometry_data();
     void exitRemembersTheLastEditorGeometry();
-    void dragGrip_data();
-    void dragGrip();
     void effectiveDurationPolicy();
     void dialogTitleBarRuntimeUpdate();
     void progressAndTapTempoLevels();
     void toolTipImmediateCompletion();
     void toolTipAnchorScreenClamping();
-    void rhiGhostReferencesUpdateFramesWithoutOwningEdits_data();
-    void rhiGhostReferencesUpdateFramesWithoutOwningEdits();
-    void rhiThemeAndDockingPreserveBothEditorsAndTheirDocument();
-    void rhiNoteDrawingCommitsAndUndoUpdatesInteraction_data();
-    void rhiNoteDrawingCommitsAndUndoUpdatesInteraction();
-    void rhiNoteMoveCanBeCanceledAndThenCommitted_data();
-    void rhiNoteMoveCanBeCanceledAndThenCommitted();
-    void rhiCtrlDraggingANoteCopiesTheSelection();
-    void rhiNoteDragKeepsScrollingUntilTheGestureEnds();
-    void rhiMultiNoteSelectionAndMoveCommitAtomically();
-    void rhiNoteResizeUndoRestoresTheHitRegion_data();
-    void rhiNoteResizeUndoRestoresTheHitRegion();
-    void rhiNoteEraseStrokeCancelsAndCommitsAtomically_data();
-    void rhiNoteEraseStrokeCancelsAndCommitsAtomically();
-    void rhiInlineTextEditingNavigatesCancelsAndUndoes_data();
-    void rhiInlineTextEditingNavigatesCancelsAndUndoes();
-    void rhiPitchStrokePreviewsCancelAndCommit_data();
-    void rhiPitchStrokePreviewsCancelAndCommit();
-    void rhiNoteSplittingSnapsAndUndoRestoresThePhrase_data();
-    void rhiNoteSplittingSnapsAndUndoRestoresThePhrase();
-    void rhiContextMenuTargetsRespectPronunciationAndSelection();
-    void rhiPianoMenuPasteAndVisibilityUseTheFullEditor();
-    void rhiPianoNavigationInputsReachTheActiveViewport();
-    void rhiPianoViewportChangesReachTheNextFrame();
-    void rhiTouchpadPinchLocksTheAxisWithoutEditing_data();
-    void rhiTouchpadPinchLocksTheAxisWithoutEditing();
-    void rhiTouchpadStrokeScrollsWithoutEditing();
-    void rhiTrackNavigationKeepsTheCanvasAndTrackListAligned();
-    void trackRubberBandScrollsPastPartiallyVisibleClips_data();
+    void ghostNotesStayReadOnlyAcrossDisplayChanges();
+    void themeAndDockingPreserveBothEditorsAndTheirDocument();
+    void noteDrawingCommitsAndUndoUpdatesInteraction_data();
+    void noteDrawingCommitsAndUndoUpdatesInteraction();
+    void noteMoveCanBeCanceledAndThenCommitted();
+    void ctrlDraggingANoteCopiesTheSelection_data();
+    void ctrlDraggingANoteCopiesTheSelection();
+    void noteDragKeepsScrollingUntilTheGestureEnds_data();
+    void noteDragKeepsScrollingUntilTheGestureEnds();
+    void movingSelectedNotesCommitsAtomically();
+    void noteResizeUndoRestoresTheHitRegion_data();
+    void noteResizeUndoRestoresTheHitRegion();
+    void noteEraseStrokeCancelsAndCommitsAtomically_data();
+    void noteEraseStrokeCancelsAndCommitsAtomically();
+    void inlineTextEditingNavigatesCancelsAndUndoes_data();
+    void inlineTextEditingNavigatesCancelsAndUndoes();
+    void pitchStrokePreviewsCancelAndCommit_data();
+    void pitchStrokePreviewsCancelAndCommit();
+    void noteSplittingSnapsAndUndoRestoresThePhrase_data();
+    void noteSplittingSnapsAndUndoRestoresThePhrase();
+    void contextMenuTargetsRespectPronunciationAndSelection();
+    void pianoMenuPasteAndVisibilityUseTheFullEditor();
+    void pianoNavigationInputsReachTheActiveViewport();
+    void pianoViewportChangesReachTheNextFrame();
+    void touchpadGesturesNavigateWithoutEditing_data();
+    void touchpadGesturesNavigateWithoutEditing();
+    void trackNavigationKeepsTheCanvasAndTrackListAligned();
     void trackRubberBandScrollsPastPartiallyVisibleClips();
-    void rhiTrackWaveformAndTitleStayAlignedAtHighZoom();
-    void rhiTrackClipTitleRenamesInline();
-    void rhiTrackClipTitleSurvivesDocumentReplacement();
-    void rhiPitchModulationUsesTheInferredBaseline();
-    void rhiInferenceErrorBadgesExplainOverlapsAndFollowUndo();
-    void rhiPitchAnchorInsertionAndCanceledDragUseTheRealEditor_data();
-    void rhiPitchAnchorInsertionAndCanceledDragUseTheRealEditor();
-    void rhiAnchorSelectionMovesTheGroupAtomically_data();
-    void rhiAnchorSelectionMovesTheGroupAtomically();
-    void rhiClipDragCommitsAcrossTracksAndUndoRestoresView_data();
-    void rhiClipDragCommitsAcrossTracksAndUndoRestoresView();
-    void rhiCtrlDragCopiesTheClipAndSelectsTheCopy();
-    void rhiClipGroupDragCommitsAtomically_data();
-    void rhiClipGroupDragCommitsAtomically();
-    void rhiClipGroupTrimAndNudgeCommitAtomically();
-    void rhiClipRangeAnchorClearsWithTheSelection();
-    void rhiClipDragScrollsAtTheEdgeAndStopsOnCancel_data();
-    void rhiClipDragScrollsAtTheEdgeAndStopsOnCancel();
-    void rhiClipResizeCommitsOrCancels_data();
-    void rhiClipResizeCommitsOrCancels();
-    void rhiAudioClipTrimAndMovePreserveTimeAnchors();
-    void rhiTrackMenuPasteAndSelectionUseTheFullEditor_data();
-    void rhiTrackMenuPasteAndSelectionUseTheFullEditor();
-    void rhiTrackFileDropImportsAtTheChosenSlot_data();
-    void rhiTrackFileDropImportsAtTheChosenSlot();
-    void rhiTrackClipDropOnAppendRowCreatesTrack();
-    void rhiAppendRowDoubleClickCreatesTrack();
-    void rhiFileDropScrollsUntilTheDragLeaves();
+    void trackWaveformAndTitleStayAlignedAtHighZoom();
+    void trackTitleEditKeepsFocusWhenTheWindowResizes();
+    void trackClipTitleSurvivesDocumentReplacement();
+    void pitchModulationUsesTheInferredBaseline();
+    void inferenceErrorBadgesExplainOverlapsAndFollowUndo();
+    void pitchAnchorInsertionAndCanceledDragUseTheRealEditor_data();
+    void pitchAnchorInsertionAndCanceledDragUseTheRealEditor();
+    void anchorSelectionMovesTheGroupAtomically_data();
+    void anchorSelectionMovesTheGroupAtomically();
+    void clipDragCommitsAcrossTracksAndUndoRestoresView_data();
+    void clipDragCommitsAcrossTracksAndUndoRestoresView();
+    void clipGroupDragCommitsAtomically_data();
+    void clipGroupDragCommitsAtomically();
+    void clipGroupTrimAndNudgeCommitAtomically();
+    void clipDragScrollsAtTheEdgeAndStopsOnCancel_data();
+    void clipDragScrollsAtTheEdgeAndStopsOnCancel();
+    void clipResizeCommitsOrCancels_data();
+    void clipResizeCommitsOrCancels();
+    void audioClipTrimAndMovePreserveTimeAnchors();
+    void trackMenuPasteAndSelectionUseTheFullEditor_data();
+    void trackMenuPasteAndSelectionUseTheFullEditor();
+    void trackFileDropImportsAtTheChosenSlot_data();
+    void trackFileDropImportsAtTheChosenSlot();
+    void draggingFilesScrollsUntilThePointerLeaves();
     void availableAudioDeviceRunsPublicPlayback();
     void audioSettingsRollbackWithoutAnInitializedBackend();
     void failedAudioDriverSelectionClearsTheReleasedDevice();
     void configuredMidiLoopbackFeedsLiveSynthesizer();
 
 private:
-    void runIsolatedDesktopCase(const QString &audioDriver = {});
+    void runIsolatedDesktopCase(
+        std::chrono::seconds interactionTimeout = std::chrono::seconds(20));
+    [[nodiscard]] static QScopeGuard<void (*)()> beginIsolatedDesktopInteraction();
     bool eventFilter(QObject *object, QEvent *event) override;
     std::unique_ptr<GuiAppFixture> application;
     std::unique_ptr<TestSupport::ClipboardSnapshot> savedClipboard;

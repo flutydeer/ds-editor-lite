@@ -1,32 +1,48 @@
 #ifndef PLAYBACKVIEW_H
 #define PLAYBACKVIEW_H
 
-#include <QSize>
-#include <QWidget>
+#include <QPointer>
+#include <QObject>
 
 #include "Global/PlaybackGlobal.h"
 #include "Model/AppOptions/Options/AppearanceOption.h"
 #include "TitleBarSections.h"
 
-class QPushButton;
+class QQuickItem;
+Q_MOC_INCLUDE(<QQuickItem>)
+class QShortcut;
+class QWindow;
+class AppModel;
+class AppStatus;
+class ToolTipFilter;
 class TempoComboBox;
 class TimeSignatureComboBox;
 class TimeComboBox;
-class InlineEditLabel;
 
 using namespace PlaybackGlobal;
 
-class PlaybackView final : public QWidget {
+class PlaybackView final : public QObject {
     Q_OBJECT
-    Q_PROPERTY(QColor actionIconColor READ actionIconColor WRITE setActionIconColor)
-    Q_PROPERTY(QColor actionIconDisabledColor READ actionIconDisabledColor WRITE
-                   setActionIconDisabledColor)
-    Q_PROPERTY(QColor playAccentColor READ playAccentColor WRITE setPlayAccentColor)
-    Q_PROPERTY(QColor pauseAccentColor READ pauseAccentColor WRITE setPauseAccentColor)
+    Q_PROPERTY(bool playing READ playing NOTIFY playbackChanged)
+    Q_PROPERTY(bool paused READ paused NOTIFY playbackChanged)
+    Q_PROPERTY(bool buffering MEMBER m_engineBuffering NOTIFY bufferingChanged)
+    Q_PROPERTY(bool looping READ looping NOTIFY loopChanged)
+    Q_PROPERTY(bool autoPageTurn READ autoPageTurn NOTIFY autoPageTurnChanged)
+    Q_PROPERTY(bool autoPageTurnAvailable READ autoPageTurnAvailable NOTIFY autoPageTurnChanged)
+
 public:
-    explicit PlaybackView(QWidget *parent = nullptr);
+    explicit PlaybackView(QObject *parent = nullptr);
+    ~PlaybackView() override;
+    [[nodiscard]] QQuickItem *quickTransportItem() const { return m_transport; }
+    void setPresentationWindow(QWindow *surface);
+    void refreshPopupFont();
+    void retranslate();
 
 signals:
+    void playbackChanged();
+    void bufferingChanged();
+    void loopChanged();
+    void autoPageTurnChanged();
     void setTempoTriggered(int tick, double tempo);
     void setTimeSignatureTriggered(int barIndex, int numerator, int denominator);
     void playTriggered();
@@ -40,37 +56,26 @@ public slots:
     void onPositionChanged(double tick);
     void onPlaybackStatusChanged(PlaybackStatus status);
 
-protected:
-    void changeEvent(QEvent *event) override;
+    void toggleLoop();
+    void toggleAutoPageTurn();
+    void showHint(const QString &text, QQuickItem *source);
 
 private:
-    // Theme color accessors (QSS-overridable via qproperty-*); setters
-    // re-tint the already-generated button icons
-    [[nodiscard]] QColor actionIconColor() const;
-    void setActionIconColor(const QColor &color);
-    [[nodiscard]] QColor actionIconDisabledColor() const;
-    void setActionIconDisabledColor(const QColor &color);
-    [[nodiscard]] QColor playAccentColor() const;
-    void setPlayAccentColor(const QColor &color);
-    [[nodiscard]] QColor pauseAccentColor() const;
-    void setPauseAccentColor(const QColor &color);
-    // Re-tint playback button icons from the current theme colors
-    void rebuildIcons();
-
-    QColor m_actionIconColor = {240, 240, 240};
-    QColor m_actionIconDisabledColor = {240, 240, 240, 102};
-    QColor m_playAccentColor = {155, 186, 255};
-    QColor m_pauseAccentColor = {255, 205, 155};
-
+    QList<QShortcut *> installShortcuts(QWindow *surface);
+    bool playing() const { return m_status == Playing; }
+    bool paused() const { return m_status == Paused; }
+    bool looping() const;
+    bool autoPageTurn() const;
+    bool autoPageTurnAvailable() const;
+    AppStatus *const m_appStatus;
+    AppModel *const m_model;
+    QQuickItem *m_transport = nullptr;
+    ToolTipFilter *m_hint = nullptr;
     TempoComboBox *m_elTempo = nullptr;
-    QPushButton *m_btnStop = nullptr;
     TimeSignatureComboBox *m_elTimeSignature = nullptr;
-    QPushButton *m_btnPlay = nullptr;
-    QPushButton *m_btnPause = nullptr;
-    QPushButton *m_btnPlayPause = nullptr;
-    QPushButton *m_btnLoop = nullptr;
-    QPushButton *m_btnAutoPageTurn = nullptr;
     TimeComboBox *m_elTime = nullptr;
+    QList<QPointer<QShortcut>> m_presentationShortcuts;
+    QMetaObject::Connection m_windowChanged;
 
     double m_tempo = 120;
     int m_numerator = 4;
@@ -83,9 +88,6 @@ private:
     int m_tick = 0;
     PlaybackStatus m_status = Stopped;
     bool m_engineBuffering = false;
-
-    int m_contentHeight = 28;
-    QSize m_iconSize = QSize(16, 16);
 
     // Format the transport readout currently uses (persisted appearance option).
     [[nodiscard]] AppearanceOption::TimecodeFormat timecodeFormat() const;
@@ -103,10 +105,6 @@ private:
     void updateTempoView();
     void updateTimeSignatureView();
     void updateTimeView();
-    void updatePlaybackControlView();
-    void updateLoopButtonView();
-    void updateAutoPageTurnButtonView();
-    void updatePlayButtonTooltip();
 };
 
 #endif // PLAYBACKVIEW_H

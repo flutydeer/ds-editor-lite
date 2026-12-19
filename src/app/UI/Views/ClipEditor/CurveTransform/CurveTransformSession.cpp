@@ -31,22 +31,6 @@ namespace {
                    : before + CurveTransform::SampleStep;
     }
 
-    std::optional<int> valueAt(const DrawCurve &curve, const int tick) {
-        if (curve.isEmpty() || curve.step <= 0 || tick < curve.localStart() ||
-            tick >= curve.localEndTick())
-            return std::nullopt;
-        const auto offset = tick - curve.localStart();
-        const auto leftIndex = offset / curve.step;
-        if (leftIndex >= curve.values().size() - 1)
-            return curve.values().last();
-        const auto remainder = offset % curve.step;
-        if (remainder == 0)
-            return curve.values().at(leftIndex);
-        const auto left = curve.values().at(leftIndex);
-        const auto right = curve.values().at(leftIndex + 1);
-        return qRound(left + (right - left) * static_cast<double>(remainder) / curve.step);
-    }
-
     void copyNormalizedCurves(const QList<DrawCurve *> &source, QList<DrawCurve *> &target) {
         AppModelUtils::copyCurves(source, target);
         for (auto *curve : target) {
@@ -60,8 +44,7 @@ namespace {
             values.reserve(std::max((endTick - startTick) / CurveTransform::SampleStep, 0));
             for (auto tick = startTick; tick + CurveTransform::SampleStep <= endTick;
                  tick += CurveTransform::SampleStep) {
-                if (const auto sample = valueAt(*curve, tick))
-                    values.append(*sample);
+                values.append(AppModelUtils::curveValueAt(*curve, tick));
             }
             curve->step = CurveTransform::SampleStep;
             curve->setLocalStart(startTick);
@@ -88,7 +71,7 @@ namespace {
         values.reserve((right.localEndTick() - left.localStart()) / result->step);
         for (auto tick = left.localStart(); tick < right.localEndTick(); tick += result->step) {
             const auto &source = tick < right.localStart() ? left : right;
-            values.append(valueAt(source, tick).value());
+            values.append(AppModelUtils::curveValueAt(source, tick));
         }
         result->setValues(values);
         return result;
@@ -187,9 +170,6 @@ namespace CurveTransform {
             const auto start = alignedAtOrAfter(curve->localStart());
             const auto end = alignedAtOrBefore(curve->localEndTick() - 1);
             for (auto tick = start; tick <= end; tick += SampleStep) {
-                const auto sample = valueAt(*curve, tick);
-                if (!sample)
-                    continue;
                 const auto partition = partitionAt(tick);
                 if (!m_config.partitions.isEmpty() && partition < 0) {
                     previousPartition = -1;
@@ -199,7 +179,7 @@ namespace CurveTransform {
                     m_components.last().endTick() != tick) {
                     m_components.append(Component{tick, {}});
                 }
-                m_components.last().values.append(*sample);
+                m_components.last().values.append(AppModelUtils::curveValueAt(*curve, tick));
                 previousPartition = partition;
             }
         }

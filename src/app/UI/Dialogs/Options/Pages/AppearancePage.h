@@ -1,39 +1,18 @@
-#ifndef APPEARANCEPAGE_H
-#define APPEARANCEPAGE_H
+#pragma once
 
-#include "IOptionPage.h"
+#include "../OptionPageModel.h"
+#include "Bootstrap/AppEnvironment.h"
 
-
-class SwitchButton;
-class ComboBox;
-class LineEdit;
-
-class AppearancePage : public IOptionPage {
+class AppearancePage final : public OptionPageModel {
     Q_OBJECT
-
 public:
-    explicit AppearancePage(QWidget *parent = nullptr);
-
-protected:
-    void modifyOption() override;
-    QWidget *createContentWidget() override;
+    AppearancePage(AppOptionsDialog *host,
+                   const AppEnvironment::GraphicsBackendOverrides &graphics);
+    OptionValues values() const override;
+    OptionChoices choices() const override;
+    bool commit(Setting::Key key, const QVariant &value) override;
 
 private:
-    bool applyOptions();
-    void changeTheme(int index);
-    void changeInterfaceFont(int index);
-
-    SwitchButton *m_swUseNativeFrame;
-    ComboBox *m_cbxTheme;
-    ComboBox *m_cbxInterfaceFont;
-    SwitchButton *m_swAnimationEnabled;
-    LineEdit *m_leAnimationTimeScale;
-    SwitchButton *m_swShowGhostNotes;
-    SwitchButton *m_swShowTempoLane;
-    SwitchButton *m_swShowTimeSignatureLane;
-    SwitchButton *m_swShowTimeLane;
     QStringList m_fontFamilies;
+    const AppEnvironment::GraphicsBackendOverrides m_graphics;
 };
-
-
-#endif // APPEARANCEPAGE_H

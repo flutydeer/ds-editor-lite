@@ -4,7 +4,8 @@
 #include "Model/AppOptions/Options/AppearanceOption.h"
 #include "UI/Views/Common/PopupInlineEditLabel.h"
 
-class TimePopupWidget;
+class TimecodePopup;
+class AppModel;
 
 // Transport timecode field. The text is the current position in the configured
 // readout; a single click opens the time popup, a double click edits the field
@@ -13,7 +14,7 @@ class TimeComboBox : public PopupInlineEditLabel {
     Q_OBJECT
 
 public:
-    explicit TimeComboBox(QWidget *parent = nullptr);
+    explicit TimeComboBox(QObject *parent = nullptr);
     ~TimeComboBox() override = default;
 
     void setPosition(int tick);
@@ -26,12 +27,15 @@ signals:
 
 protected:
     void preparePopup() override;
+    void submitText(const QString &text) override;
     void presentPopup(const QPoint &globalPos) override;
 
 private:
     void updateText();
 
-    TimePopupWidget *m_popup = nullptr;
+    TimecodePopup *m_popup = nullptr;
+    AppModel *const m_model;
+    AppearanceOption::TimecodeFormat m_editFormat = AppearanceOption::TimecodeFormat::BarBeatTick;
     int m_tick = 0;
     // Last tick announced through positionSubmitted, so re-committing the same
     // text does not move the playhead again.

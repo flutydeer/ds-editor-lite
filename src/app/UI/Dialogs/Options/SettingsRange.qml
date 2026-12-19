@@ -1,0 +1,256 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import QtQuick.Shapes
+import DsEditor.Controls
+import DsEditor.Theme
+import QtQuick.Controls.Basic as Basic
+import "qrc:/ui" as Controls
+
+Item {
+    id: range
+    required property Item form
+    required property var setting
+    property real spinEndMargin: 0
+    readonly property real factor: Math.pow(10, setting.decimals || 0)
+    readonly property real saved: Number(form.settingValues.get(setting.key))
+    readonly property real current: slider.pointerDown ? slider.displayValue : saved
+    readonly property bool logarithmic: !!setting.decibels
+    function sliderPosition(value) { return logarithmic ? form.controller.decibelsToSlider(value) : value }
+    function sliderReading(value) { return logarithmic ? form.controller.sliderToDecibels(value) : value }
+    function formatNumber(value, locale) {
+        const number = Number(value).toLocaleString(locale, "f", setting.decimals || 0)
+        return locale.groupSeparator ? number.split(locale.groupSeparator).join("") : number
+    }
+    implicitWidth: (setting.spinOnly ? 0 : slider.implicitWidth + 6) + spin.implicitWidth
+    implicitHeight: setting.stacked ? 52 : 28
+    function save(value) {
+        form.errorText = ""
+        form.controller.commit(setting.key, value)
+    }
+    Basic.Slider {
+        id: slider
+        DialogFocus.tabStop: true
+        objectName: range.setting.name + "Slider"
+        anchors.left: parent.left
+        anchors.right: range.setting.stacked ? parent.right : spin.left
+        anchors.rightMargin: range.setting.stacked ? 0 : 6
+        y: range.setting.stacked ? 32 : (parent.height - height) / 2
+        implicitWidth: range.setting.sliderWidth || 256
+        height: 20
+        visible: !range.setting.spinOnly
+        hoverEnabled: true
+        property bool pointerDown: false
+        function setFromPointer(x) {
+            const pos = Math.max(0, Math.min(1, (x - leftPadding) / availableWidth))
+            const raw = from + pos * (to - from)
+            value = stepSize > 0 ? from + Math.round((raw - from) / stepSize) * stepSize : raw
+            if (range.setting.live)
+                range.form.controller.preview(range.setting.key, displayValue)
+        }
+        leftPadding: height / 2
+        rightPadding: height / 2
+        readonly property real displayValue: range.sliderReading(value)
+        readonly property color trackInactiveColor: Theme.sliderTrackInactive
+        from: range.sliderPosition(range.setting.min)
+        to: range.sliderPosition(range.setting.max)
+        stepSize: range.logarithmic ? 0 : range.setting.step
+        snapMode: Basic.Slider.SnapAlways
+        value: range.sliderPosition(range.saved)
+        Accessible.name: range.setting.label
+        onActiveFocusChanged: if (activeFocus) range.form.revealControl(range)
+        function applyPosition() {
+            range.save(displayValue)
+            value = Qt.binding(() => range.sliderPosition(range.saved))
+        }
+        onMoved: applyPosition()
+        Keys.onPressed: function(event) {
+            switch (event.key) {
+            case Qt.Key_Home: value = from; break
+            case Qt.Key_End: value = to; break
+            case Qt.Key_PageUp: value = Math.min(to, value + 10); break
+            case Qt.Key_PageDown: value = Math.max(from, value - 10); break
+            case Qt.Key_Return:
+            case Qt.Key_Space: value = range.sliderPosition(range.setting.defaultValue || 0); break
+            default: return
+            }
+            applyPosition()
+            event.accepted = true
+        }
+        MouseArea {
+            anchors.fill: parent
+            acceptedButtons: Qt.LeftButton
+            property real startX: 0
+            onPressed: function(mouse) {
+                slider.forceActiveFocus(Qt.MouseFocusReason)
+                startX = mouse.x
+                slider.pointerDown = true
+                const thumb = slider.leftPadding + slider.visualPosition * slider.availableWidth
+                if (Math.abs(mouse.x - thumb) > slider.height / 2)
+                    slider.setFromPointer(mouse.x)
+            }
+            onPositionChanged: mouse => { if (pressed && mouse.x !== startX) slider.setFromPointer(mouse.x) }
+            onReleased: {
+                slider.pointerDown = false
+                slider.applyPosition()
+            }
+            onCanceled: {
+                slider.pointerDown = false
+                if (range.setting.live) range.form.controller.preview(range.setting.key, range.saved)
+                slider.value = Qt.binding(() => range.sliderPosition(range.saved))
+            }
+            onDoubleClicked: function(mouse) {
+                const thumb = slider.leftPadding + slider.visualPosition * slider.availableWidth
+                if (Math.abs(mouse.x - thumb) <= slider.height / 2) {
+                    slider.value = range.sliderPosition(range.setting.defaultValue || 0)
+                    slider.applyPosition()
+                }
+            }
+        }
+        background: Shape {
+            id: track
+            readonly property real start: (range.sliderPosition(range.setting.activeStart ?? 0) - slider.from)
+                                          / (slider.to - slider.from)
+            readonly property real thumbX: slider.leftPadding + Math.trunc(slider.visualPosition * slider.availableWidth)
+            preferredRendererType: Shape.CurveRenderer
+            component Rail: ShapePath {
+                strokeWidth: Math.floor(slider.height / 3)
+                capStyle: ShapePath.RoundCap
+                startY: slider.height / 2
+            }
+            Rail {
+                strokeColor: slider.trackInactiveColor
+                startX: slider.leftPadding
+                PathLine { x: slider.width - slider.rightPadding - 1; y: slider.height / 2 }
+            }
+            Rail {
+                strokeColor: Theme.sliderTrackActive
+                startX: slider.leftPadding + Math.trunc(track.start * slider.availableWidth)
+                PathLine { x: track.thumbX; y: slider.height / 2 }
+            }
+        }
+        handle: Shape {
+            id: thumb
+            preferredRendererType: Shape.CurveRenderer
+            // A thinner ring exposes more of the fill on hover, keeping the centre fixed.
+            property real ringWidth: slider.height / 2 * (slider.pointerDown ? 0.45 : slider.hovered ? 0.3 : 0.4)
+            x: track.thumbX - width / 2
+            y: (slider.height - height) / 2
+            width: slider.height
+            height: width
+            ShapePath {
+                strokeWidth: thumb.ringWidth
+                strokeColor: slider.visualFocus ? Theme.controlBorderFocus : Theme.sliderThumbBorder
+                fillColor: Theme.sliderThumbFill
+                PathAngleArc {
+                    centerX: thumb.width / 2
+                    centerY: thumb.height / 2
+                    radiusX: centerX - thumb.ringWidth
+                    radiusY: radiusX
+                    sweepAngle: 360
+                }
+            }
+            Behavior on ringWidth {
+                enabled: range.form.panel.animationScale > 0
+                NumberAnimation { duration: Math.round(150 * range.form.panel.animationScale); easing.type: Easing.OutCubic }
+            }
+        }
+    }
+    Basic.SpinBox {
+        id: spin
+        DialogFocus.tabStop: true
+        objectName: range.setting.name
+        readonly property real numericValue: value / range.factor
+        readonly property bool editingFocus: activeFocus || editContext.visible
+        anchors.right: parent.right
+        anchors.rightMargin: range.spinEndMargin
+        width: implicitWidth
+        implicitWidth: range.setting.spinWidth || Math.ceil(96 + Math.max(
+            spinMetrics.advanceWidth(range.formatNumber(range.setting.min, locale)),
+            spinMetrics.advanceWidth(range.formatNumber(range.setting.max, locale)),
+            spinMetrics.advanceWidth(range.setting.special || "")))
+        implicitHeight: 28
+        editable: true
+        wheelEnabled: false
+        hoverEnabled: true
+        from: Math.round(range.setting.min * range.factor)
+        to: Math.round(range.setting.max * range.factor)
+        stepSize: Math.max(1, Math.round(range.setting.step * range.factor))
+        value: Math.round(range.current * range.factor)
+        font: range.form.panel.controlFont
+        Accessible.name: range.setting.label
+        leftPadding: range.setting.spinWidth ? 8 : 10
+        rightPadding: 52
+        topPadding: 0
+        bottomPadding: 0
+        textFromValue: (value, locale) => range.setting.special && value === from
+                                         ? range.setting.special
+                                         : range.formatNumber(value / range.factor, locale)
+        function parseValue(text) {
+            const value = range.form.controller.evaluateExpression(text)
+            return Number.isFinite(value) ? Math.round(value * range.factor) : spin.value
+        }
+        // SpinBox attempts to commit when its focus scope passes focus to the menu.
+        valueFromText: (text, locale) => editContext.ownsFocus() ? value : parseValue(text)
+        validator: RegularExpressionValidator { regularExpression: /[^\n]*/ }
+        onActiveFocusChanged: if (activeFocus) range.form.revealControl(range)
+        function saveValue() {
+            if (value !== Math.round(range.current * range.factor))
+                range.save(value / range.factor)
+            value = Qt.binding(() => Math.round(range.current * range.factor))
+        }
+        onValueModified: saveValue()
+        function finishEdit(steps) {
+            value = parseValue(number.text) + steps * stepSize
+            saveValue()
+            number.text = Qt.binding(() => spin.displayText)
+        }
+        Controls.TextEditContext {
+            id: editContext
+            editor: number
+            hitArea: spin
+            step: steps => spin.finishEdit(steps)
+            onFocusLost: spin.finishEdit(0)
+        }
+        contentItem: TextInput {
+            id: number
+            objectName: spin.objectName + "Edit"
+            text: spin.displayText
+            font: spin.font
+            color: Theme.textPrimary
+            selectionColor: Theme.selectionTextFill
+            selectedTextColor: Theme.selectionText
+            verticalAlignment: Text.AlignVCenter
+            selectByMouse: true
+            validator: spin.validator
+            readOnly: !spin.editable
+        }
+        FontMetrics { id: spinMetrics; font: spin.font }
+        component StepArrow: Item {
+            required property string icon
+            required property bool increase
+            readonly property var step: increase ? spin.up : spin.down
+            width: 24
+            height: 24
+            x: spin.width - width - (increase ? 28 : 4)
+            y: Math.floor((spin.height - height) / 2)
+            Rectangle {
+                anchors.fill: parent
+                radius: 4
+                color: parent.step.pressed ? Theme.controlFillPressed
+                       : parent.step.hovered ? Theme.controlFillHover : "transparent"
+            }
+            Controls.EditorIcon {
+                anchors.centerIn: parent
+                glyph: parent.icon
+                tint: spin.enabled ? Theme.controlForegroundDefault : Theme.controlForegroundDisabled
+            }
+        }
+        up.indicator: StepArrow { increase: true; icon: "chevron_up_16_regular" }
+        down.indicator: StepArrow { increase: false; icon: "chevron_down_16_regular" }
+        background: Controls.FieldBackground {
+            radius: 4
+            fill: spin.editingFocus ? Theme.surfaceInput : Theme.controlFillDefault
+            editing: spin.editingFocus
+        }
+    }
+}

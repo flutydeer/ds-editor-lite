@@ -1,4 +1,5 @@
 #include "tst_document_io.h"
+#include "ReplacementBlocker.h"
 
 #include "Modules/AutoRecover/AutoRecoverStore.h"
 
@@ -82,6 +83,13 @@ void DocumentIOTests::unnamedBackupIsRecoverableWithoutPath() {
     const auto metadata = metadataFor(newBackupId(), {});
     storeBackup(metadata, content);
 
+#ifdef Q_OS_WIN
+    {
+        ReplacementBlocker exclusive(AutoRecover::metadataPath(metadata.backupId), 0);
+        QVERIFY(exclusive.valid());
+        QCOMPARE(AutoRecover::scan({}, AutoRecover::kDefaultRetentionDays).unreadable, 1);
+    }
+#endif
     const auto report = AutoRecover::scan({}, AutoRecover::kDefaultRetentionDays);
     QCOMPARE(report.candidates.size(), 1);
     const auto &candidate = report.candidates.first();
@@ -336,9 +344,21 @@ void DocumentIOTests::expiredBackupIsRemoved() {
     metadata.writtenAt = QDateTime::currentDateTime().addDays(-40);
     storeBackup(metadata, content);
 
+#ifdef Q_OS_WIN
+    {
+        const auto path = AutoRecover::contentPath(metadata.backupId);
+        ReplacementBlocker lock(path);
+        QVERIFY(lock.valid());
+        const auto blocked = AutoRecover::scan({}, AutoRecover::kDefaultRetentionDays);
+        QCOMPARE(blocked.expired, 0);
+        QCOMPARE(blocked.removalFailures, QStringList{path});
+        QVERIFY(QFileInfo::exists(AutoRecover::metadataPath(metadata.backupId)));
+    }
+#endif
     const auto report = AutoRecover::scan({}, AutoRecover::kDefaultRetentionDays);
     QVERIFY(report.candidates.isEmpty());
     QCOMPARE(report.expired, 1);
+    QVERIFY(report.removalFailures.isEmpty());
     QVERIFY(!QFileInfo::exists(AutoRecover::contentPath(metadata.backupId)));
 }
 

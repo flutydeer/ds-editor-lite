@@ -1,8 +1,9 @@
 #include "WindowChromeCapture.h"
 
 #include "Model/AppOptions/AppOptions.h"
-#include "UI/Views/MainTitleBar/MainTitleBar.h"
-#include <lite/GUI/Utils/WindowFrameUtils.h>
+#include "UI/Window/DocumentWindowManager.h"
+#include "UI/Window/EditorWorkspaceHost.h"
+#include <QQuickItem>
 #include <lite/GUI/Theme/ThemeManager.h>
 
 #include <QCoreApplication>
@@ -10,18 +11,20 @@
 #include <QFileInfo>
 #include <QLoggingCategory>
 #include <QTimer>
-#include <QWidget>
-#include <QFile>
 #include <QSaveFile>
 #include <QGuiApplication>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QWindow>
+#include <QCursor>
+#include <QEventLoop>
+#include <QPointer>
+#include <QRegion>
+#include <QScreen>
 
 namespace {
-    // Long enough for the first paint, the theme style sheet and the initial
-    // document to settle on a cold CI runner.
+    // Let the first paint and initial document settle on a cold CI runner.
     constexpr int kDefaultDelayMs = 6000;
 
     QJsonArray rectJson(const QRect &rect) {
@@ -33,7 +36,89 @@ namespace {
     }
 } // namespace
 
-void WindowChromeCapture::armIfRequested(QWidget &window) {
+void WindowChromeCapture::movePointerAway(QQuickWindow &window) {
+    const QPointer<QQuickWindow> target(&window);
+    QRegion occupied;
+    for (const auto *topLevel : QGuiApplication::topLevelWindows()) {
+        if (topLevel->isVisible())
+            occupied += topLevel->frameGeometry().adjusted(-4, -4, 4, 4);
+    }
+    if (occupied.contains(QCursor::pos()) && window.screen()) {
+        QRect largest;
+        for (const auto *screen : QGuiApplication::screens()) {
+            const auto desktop = QRegion(screen->availableGeometry()).subtracted(occupied);
+            for (const auto &area : desktop) {
+                if (qint64(area.width()) * area.height() >
+                    qint64(largest.width()) * largest.height())
+                    largest = area;
+            }
+        }
+        const auto screen = window.screen()->availableGeometry();
+        // A full-screen window can cover the desktop. Keep the native pointer off the title bar.
+        QCursor::setPos(largest.isEmpty() ? QPoint(screen.right(), screen.center().y())
+                                         : largest.center());
+        QGuiApplication::sync();
+    }
+    // Synthetic test input can leave Quick's last hover position inside the window
+    // even when the system pointer is already elsewhere.
+    QEvent leave(QEvent::Leave);
+    if (target)
+        QCoreApplication::sendEvent(target, &leave);
+}
+
+bool WindowChromeCapture::prepareFrame(QQuickWindow &window) {
+    const QPointer<QQuickWindow> target(&window);
+    movePointerAway(window);
+    if (!target || !target->isExposed())
+        return false;
+    QEventLoop loop;
+    bool synchronized = false;
+    bool presented = false;
+    QTimer timeout;
+    timeout.setSingleShot(true);
+    QObject::connect(&timeout, &QTimer::timeout, &loop, &QEventLoop::quit);
+    QObject::connect(target, &QObject::destroyed, &loop, &QEventLoop::quit);
+    // Both notifications arrive on the GUI thread in render order.
+    QObject::connect(target, &QQuickWindow::afterSynchronizing, &loop, [&] { synchronized = true; },
+                     Qt::QueuedConnection);
+    QObject::connect(target, &QQuickWindow::frameSwapped, &loop, [&] {
+        if (synchronized) {
+            presented = true;
+            loop.quit();
+        }
+    }, Qt::QueuedConnection);
+    // An exposed window can skip a requested frame while its surface is changing.
+    QTimer retry;
+    QObject::connect(&retry, &QTimer::timeout, &loop, [&] {
+        if (target && target->isExposed())
+            target->update();
+        else
+            loop.quit();
+    });
+    retry.start(250);
+    timeout.start(5000);
+    window.update();
+    loop.exec();
+    if (!presented && target && target->isExposed())
+        qWarning() << "Capture did not receive" << (synchronized ? "a frame swap" : "a scene sync")
+                   << "for" << target->title() << target->size();
+    return presented && target && target->isExposed();
+}
+
+bool WindowChromeCapture::save(QQuickWindow &window, const QString &filePath, QString &captureMethod,
+                               WindowFrameUtils::CaptureBounds bounds) {
+    const QPointer<QQuickWindow> target(&window);
+    if (QGuiApplication::platformName() == QStringLiteral("cocoa")) {
+        // Cocoa frame capture observes the marker appear and disappear in the native pixels.
+        movePointerAway(window);
+    } else if (!prepareFrame(window)) {
+        return false;
+    }
+    return target && target->isExposed() &&
+           WindowFrameUtils::captureWindowChrome(*target, filePath, &captureMethod, bounds);
+}
+
+void WindowChromeCapture::armIfRequested(EditorWorkspaceHost &window, DocumentWindowManager &documents) {
     const auto directory = qEnvironmentVariable("LITE_CHROME_CAPTURE").trimmed();
     if (directory.isEmpty())
         return;
@@ -49,7 +134,29 @@ void WindowChromeCapture::armIfRequested(QWidget &window) {
         QDir(directory).filePath(QStringLiteral("modules/01-workspace/title-bar-%1").arg(mode));
 
     qInfo("Chrome capture armed: %s.png in %d ms", qPrintable(basePath), delay);
-    QTimer::singleShot(delay, &window, [&window, basePath, mode, nativeFrame] {
+    QTimer::singleShot(0, &window, [&window] {
+        window.raise();
+        window.requestActivate();
+        movePointerAway(window);
+    });
+    QTimer::singleShot(delay, &window, [&window, &documents, basePath, directory, mode, nativeFrame] {
+        if (!window.isActive()) {
+            QEventLoop activation;
+            QObject::connect(&window, &QWindow::activeChanged, &activation, [&] {
+                if (window.isActive())
+                    activation.quit();
+            });
+            QTimer::singleShot(3000, &activation, &QEventLoop::quit);
+            window.raise();
+            window.requestActivate();
+            if (!window.isActive())
+                activation.exec(QEventLoop::ExcludeUserInputEvents);
+            if (!window.isActive()) {
+                qCritical("Main window did not activate for the screenshot");
+                QCoreApplication::exit(2);
+                return;
+            }
+        }
         if (!QDir().mkpath(QFileInfo(basePath).absolutePath())) {
             qCritical("Cannot create chrome capture directory: %s", qPrintable(basePath));
             QCoreApplication::exit(2);
@@ -57,32 +164,27 @@ void WindowChromeCapture::armIfRequested(QWidget &window) {
         }
         // Observe the production window without merging or relaying it out here.
         // In particular, the native-frame reference must keep its native title bar.
-        const auto *handle = window.windowHandle();
-        const auto *titleBar = window.findChild<MainTitleBar *>();
-        const auto titleBarRect =
-            titleBar ? QRect(titleBar->mapTo(&window, QPoint()), titleBar->size()) : QRect();
+        const auto *titleBar = window.titlePane();
+        const auto titleBarRect = titleBar->mapRectToScene(titleBar->boundingRect()).toAlignedRect();
+        const QRect client(QPoint(), window.size());
         QJsonObject geometry{
-            {QStringLiteral("mode"),             mode                                      },
-            {QStringLiteral("themeId"),          ThemeManager::instance()->currentThemeId()},
-            {QStringLiteral("platform"),         QGuiApplication::platformName()           },
-            {QStringLiteral("devicePixelRatio"), window.devicePixelRatioF()                },
-            {QStringLiteral("fullScreen"),       window.isFullScreen()                     },
-            {QStringLiteral("maximized"),        window.isMaximized()                      },
-            {QStringLiteral("widgetRect"),       rectJson(window.rect())                   },
-            {QStringLiteral("contentsRect"),     rectJson(window.contentsRect())           },
-            {QStringLiteral("contentsMargins"),  marginsJson(window.contentsMargins())     },
-            {QStringLiteral("respectsSafeArea"),
-             window.testAttribute(Qt::WA_ContentsMarginsRespectsSafeArea)                  },
-            {QStringLiteral("safeAreaMargins"),
-             marginsJson(handle ? handle->safeAreaMargins() : QMargins())                  },
-            {QStringLiteral("frameMargins"),
-             marginsJson(handle ? handle->frameMargins() : QMargins())                     },
-            {QStringLiteral("titleBarRect"),     rectJson(titleBarRect)                    }
+            {QStringLiteral("mode"), mode},
+            {QStringLiteral("themeId"), ThemeManager::instance()->currentThemeId()},
+            {QStringLiteral("platform"), QGuiApplication::platformName()},
+            {QStringLiteral("devicePixelRatio"), window.devicePixelRatio()},
+            {QStringLiteral("fullScreen"), window.visibility() == QWindow::FullScreen},
+            {QStringLiteral("maximized"), window.visibility() == QWindow::Maximized},
+            {QStringLiteral("widgetRect"), rectJson(client)},
+            {QStringLiteral("contentsRect"), rectJson(client)},
+            {QStringLiteral("contentsMargins"), marginsJson({})},
+            {QStringLiteral("respectsSafeArea"), false},
+            {QStringLiteral("safeAreaMargins"), marginsJson(window.safeAreaMargins())},
+            {QStringLiteral("frameMargins"), marginsJson(window.frameMargins())},
+            {QStringLiteral("titleBarRect"), rectJson(titleBarRect)}
         };
         const auto imagePath = basePath + QStringLiteral(".png");
         QString captureMethod;
-        const bool captured =
-            WindowFrameUtils::captureWindowChrome(&window, imagePath, &captureMethod);
+        const bool captured = save(window, imagePath, captureMethod);
         if (!captured) {
             qCritical("Chrome capture failed: %s", qPrintable(imagePath));
             QCoreApplication::exit(2);
@@ -103,13 +205,18 @@ void WindowChromeCapture::armIfRequested(QWidget &window) {
 
         // Keep the image and report on failure so CI artifacts explain the gap.
         if (QGuiApplication::platformName() == QStringLiteral("cocoa") && !nativeFrame &&
-            !window.isFullScreen() &&
-            (!handle || !titleBar || window.contentsRect().top() != 0 || titleBarRect.top() != 0 ||
-             handle->frameMargins().top() != 0)) {
+            window.visibility() != QWindow::FullScreen &&
+            (titleBarRect.top() != 0 || window.frameMargins().top() != 0)) {
             qCritical("Frameless chrome still reserves space above the custom title bar");
             QCoreApplication::exit(3);
             return;
         }
-        QCoreApplication::quit();
+        // Subsequent captures reopen the same profile in another frame mode.
+        // Closing the document window persists its normal geometry before the process exits.
+        if (documents.terminate(TerminationMode::Exit, TerminationSavePolicy::RejectUnsaved) !=
+            TerminationRequestResult::Accepted) {
+            qCritical("Could not finish the captured document session");
+            QCoreApplication::exit(2);
+        }
     });
 }

@@ -1,5 +1,5 @@
 # MIDI 与音频拖放导入分阶段实施方案
-> 状态：🔵 进行中（Phase 1–4 已实现并提交：虚拟追加槽、文件分类器、批量 MIDI 解析、混合队列/统一历史；Phase 5 部分完成：追加槽相关路径已有 legacy/RHI 测试，其余回归项仍待补；落点偏移 Open Question 待讨论，2026-08-06 暂缓决策）
+> Phase 1–4 已完成虚拟追加槽、文件分类器、批量 MIDI 解析、混合队列和统一历史。Phase 5 已覆盖追加槽相关路径，其余回归项仍待补充。落点偏移问题于 2026-08-06 暂缓决策。
 
 ## Summary
 
@@ -20,7 +20,7 @@
 ### Changes
 
 - 轨道画布底部永久增加一条与普通轨道等高的虚拟追加槽，但不写入 `AppModel`。
-- Legacy 场景高度和 RHI 纵向内容均使用 `trackCount + 1`，使轨道填满视口后仍可滚动到追加槽。
+- 轨道画布按 `trackCount + 1` 计算纵向内容高度，使轨道填满视口后仍可滚动到追加槽。
 - `TrackListView` 增加禁用、不可选择、不可拖动的同步占位行；内部轨道排序、选择和计数全部排除该行。
 - 保留现有 `trackIndexAt()` 仅命中真实轨道，新增拖放专用命中结果：
 
@@ -33,7 +33,7 @@ struct TrackDropSlot {
 };
 ```
 
-- Legacy/RHI 同时实现拖入、移动、离开和放下事件，并提供轨道高亮、垂直时间线以及上下边缘自动滚动。
+- 轨道画布处理拖入、移动、离开和放下事件，并提供轨道高亮、垂直时间线以及上下边缘自动滚动。
 - 落在追加槽时返回 `Append`；落在真实轨道时返回对应索引。
 
 ### Acceptance
@@ -150,7 +150,7 @@ Phase 4 已实现并提交，包含以下关键文件：
 
 已覆盖：
 
-- 追加槽落点：`TestApplicationGui` 的 `droppingAudioFilesCommitsOneBatchToTheSelectedTracks`（legacy）与 `TestNativeDesktop` 的 `rhiTrackFileDropImportsAtTheChosenSlot`（RHI），都带 `existing-track`、`append-after-existing-track`、`below-the-append-slot` 三个数据行。
+- `TestApplicationGui` 的 `droppingAudioFilesCommitsOneBatchToTheSelectedTracks` 验证批量导入，`TestNativeDesktop` 的 `trackFileDropImportsAtTheChosenSlot` 验证原生窗口中的文件拖放。两者覆盖已有轨道、追加槽及其下方空白。
 - 拖放预览的副作用边界：同一用例断言拖拽/预览期间模型快照与文档版本不变。
 - 一次撤销恢复新建轨道与剪辑：`historyManager->undo()` 后轨道数与剪辑位置复原。
 
@@ -163,14 +163,14 @@ Phase 4 已实现并提交，包含以下关键文件：
 - 时间位置：MIDI 原 tick、画布音频吸附 tick、画布外播放 tick。
 - 失败处理：损坏 MIDI、损坏音频、目标轨道删除、部分取消、全部失败。
 - 历史：一次撤销/重做完整恢复原曲速和拍号。
-- Legacy/RHI 对相同坐标产生一致的 `TrackDropSlot`。
+- 拖动预览与放下操作对相同坐标产生一致的 `TrackDropSlot`。
 
 ### Verification
 
 - 使用 debug preset 构建测试和 `DsEditorLite`。
 - 执行完整相关测试集。
 - 使用 Windows 资源管理器分别验证单文件、批量、混合文件、虚拟追加槽和边缘自动滚动。
-- 在 Legacy 与 RHI 后端各执行一次 GUI 冒烟测试。
+- 在轨道画布上执行文件拖放的 GUI 冒烟测试。
 
 ## Assumptions
 

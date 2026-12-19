@@ -1,85 +1,82 @@
 #ifndef DS_EDITOR_LITE_SPEAKERMIXBAR_H
 #define DS_EDITOR_LITE_SPEAKERMIXBAR_H
 
-#include <QWidget>
+#include <QQuickItem>
 #include <QVector>
 #include <QString>
 #include <QColor>
 
-class SpeakerMixBar : public QWidget {
+struct SpeakerMixSegment {
+    Q_GADGET
+    Q_PROPERTY(QRect bounds MEMBER bounds)
+    Q_PROPERTY(QColor color MEMBER color)
+    Q_PROPERTY(QString name MEMBER name)
+    Q_PROPERTY(int percentage MEMBER percentage)
+    Q_PROPERTY(bool dragging MEMBER dragging)
+public:
+    QRect bounds;
+    QColor color;
+    QString name;
+    int percentage;
+    bool dragging;
+};
+
+class SpeakerMixBar : public QQuickItem {
     Q_OBJECT
-    Q_PROPERTY(QColor trackColor READ trackColor WRITE setTrackColor)
-    Q_PROPERTY(QColor segmentTextColor READ segmentTextColor WRITE setSegmentTextColor)
-    Q_PROPERTY(QColor dividerColor READ dividerColor WRITE setDividerColor)
-    Q_PROPERTY(QColor dividerDraggingColor READ dividerDraggingColor WRITE setDividerDraggingColor)
+    Q_PROPERTY(QList<SpeakerMixSegment> segments READ segments NOTIFY segmentsChanged)
+    Q_PROPERTY(int trackInset READ trackInset CONSTANT)
 
 public:
-    explicit SpeakerMixBar(QWidget *parent = nullptr);
-    void setValues(const QVector<int> &values);
+    struct Source {
+        QString name;
+        QColor color;
+    };
+
+    explicit SpeakerMixBar(QQuickItem *parent = nullptr);
+    void setSources(QList<Source> sources, const QVector<double> &values);
     void setDoubleValues(const QVector<double> &values);
-    void setLabels(const QVector<QString> &labels);
     QVector<int> getValues() const;
     QVector<double> getDoubleValues() const;
-    void setReadOnly(bool readOnly);
-    bool isReadOnly() const;
 
-    static int getTotal() {
-        return 100;
+    double segmentStartPercent(int index) const {
+        return m_dividers.value(index);
     }
 
-    void setSegmentColors(const QVector<QColor> &colors);
-
-    QVector<QColor> getSegmentColors() const {
-        return m_segmentColors;
+    static constexpr int trackInset() {
+        return 1;
     }
 
 signals:
+    void segmentsChanged();
     void valuesChanged(const QVector<double> &values);
 
 protected:
-    void paintEvent(QPaintEvent *event) override;
+    void hoverMoveEvent(QHoverEvent *event) override;
+    void mouseUngrabEvent() override;
     void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
 
 private:
     void updateDividers();
-    void setInternalValues(const QVector<double> &values);
-    QVector<int> roundedValues() const;
+    int trackWidth() const;
+    int trackHeight() const;
     QRect getHandleRect(int dividerIndex) const;
     int findHandleAtPosition(const QPoint &position) const;
     int valueToPixel(double value) const;
     double pixelToSnappedValue(int pixel) const;
-    [[nodiscard]] QColor trackColor() const;
-    void setTrackColor(const QColor &color);
-    [[nodiscard]] QColor segmentTextColor() const;
-    void setSegmentTextColor(const QColor &color);
-    [[nodiscard]] QColor dividerColor() const;
-    void setDividerColor(const QColor &color);
-    [[nodiscard]] QColor dividerDraggingColor() const;
-    void setDividerDraggingColor(const QColor &color);
+    QList<SpeakerMixSegment> segments() const;
 
     QVector<double> m_values;
-    QVector<QString> m_labels;
+    QList<Source> m_sources;
     QVector<double> m_dividers;
     QVector<double> m_dragStartValues;
-    QVector<QColor> m_segmentColors;
-    // Theme colors (QSS-overridable via qproperty-*); the segment text color
-    // draws on top of speaker colors from AppColorPalette
-    QColor m_trackColor = QColor("#2A2E38");
-    QColor m_segmentTextColor = QColor("#111318");
-    QColor m_dividerColor = QColor("#21242B");
-    QColor m_dividerDraggingColor = QColor("#FFFFFF");
-    int m_draggingIndex;
-    int m_dragOffset;
-    bool m_isDragging;
-    bool m_dragSplitResolved;
-    bool m_readOnly;
+    int m_draggingIndex = -1;
+    int m_dragOffset = 0;
+    bool m_dragSplitResolved = false;
 
-    const int m_trackHeight = 40;
-    const int m_handleWidth = 6;
-    const int m_margin = 1;
-    const int m_handleTouchMargin = 3;
+    static constexpr int handleWidth = 6;
+    static constexpr int handleTouchMargin = 3;
 };
 
 #endif

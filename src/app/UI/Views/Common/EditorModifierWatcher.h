@@ -8,11 +8,8 @@
 
 // Reports momentary modifier-key changes while a pointer gesture is in flight,
 // including the presses and releases that arrive with no pointer movement at all.
-// Qt delivers key events to the focus widget only, so a canvas whose gesture owns
-// the pointer but not the focus would otherwise miss them; watching the whole
-// application keeps the gesture preview correct regardless of who holds focus.
-// The watcher only observes: the events it inspects reach shortcuts and text
-// input untouched.
+// A canvas may hold the pointer grab while another item has keyboard focus.
+// Observe application events without consuming shortcuts or text input.
 class EditorModifierWatcher final : public QObject {
 public:
     explicit EditorModifierWatcher(QObject *owner,

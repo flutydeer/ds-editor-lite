@@ -1,0 +1,182 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import DsEditor.Controls
+import DsEditor.Theme
+import QtQml.Models
+import QtQuick.Controls.Basic as Basic
+import "qrc:/ui" as Ui
+
+FocusScope {
+    id: form
+    objectName: "audioResourceView"
+    focus: true
+    required property var controller
+    readonly property font controlFont: ControlStyle.controlFont
+    readonly property int spacing: 6
+    readonly property color surface: Theme.surfaceWindow
+    readonly property int cellPadding: 7
+    readonly property var initialWidths: controller.columnWidths(
+        controlFont, ControlStyle.tableHeaderTextInsets(), 2 * cellPadding)
+    readonly property int rowHeight: Math.ceil(metrics.height) + 10
+    // The table's preferred size includes its header and scroll bars.
+    implicitWidth: Math.max(256, buttons.implicitWidth)
+    implicitHeight: 192 + spacing + buttons.implicitHeight
+
+    FontMetrics { id: metrics; font: form.controlFont }
+
+    component Label: Ui.ThemedLabel {
+        font: form.controlFont
+        elide: Qt.ElideRight
+    }
+
+    component Action: Ui.ThemedTextButton {
+        font: form.controlFont
+        outlined: false
+    }
+
+    Basic.HorizontalHeaderView {
+        id: header
+        objectName: "audioResourceHeader"
+        anchors.top: parent.top
+        width: table.width
+        height: ControlStyle.tableHeaderHeight()
+        clip: true
+        focusPolicy: Qt.NoFocus
+        syncView: table
+        movableColumns: true
+        delegate: Ui.TableHeaderCell {
+            required property int column
+            topLeftRadius: column === 0 ? 4 : 0
+            topRightRadius: column === table.columns - 1 ? 4 : 0
+        }
+    }
+
+    TableView {
+        id: table
+        objectName: "audioResourceTable"
+        anchors.left: parent.left
+        anchors.right: parent.right
+        anchors.rightMargin: verticalBar.gutter
+        anchors.top: header.bottom
+        anchors.bottom: buttons.top
+        anchors.bottomMargin: form.spacing + horizontalBar.gutter
+        model: form.controller
+        selectionModel: ItemSelectionModel {}
+        selectionBehavior: TableView.SelectRows
+        selectionMode: TableView.SingleSelection
+        focusPolicy: Qt.StrongFocus
+        focus: true
+        keyNavigationEnabled: false
+        boundsBehavior: Flickable.StopAtBounds
+        flickableDirection: Flickable.HorizontalAndVerticalFlick
+        clip: true
+        Accessible.role: Accessible.Table
+        onCurrentRowChanged: {
+            form.controller.selectRow(currentRow)
+            if (currentRow >= 0 && !activeFocus)
+                forceActiveFocus(Qt.MouseFocusReason)
+        }
+        onWidthChanged: forceLayout()
+
+        function baseWidth(column: int): real {
+            const explicit = explicitColumnWidth(column)
+            if (explicit >= 0)
+                return Math.max(24, explicit)
+            const modelColumn = index(0, column).column
+            return form.initialWidths[modelColumn >= 0 ? modelColumn : column]
+        }
+
+        columnWidthProvider: column => {
+            const natural = baseWidth(column)
+            if (column !== columns - 1)
+                return natural
+            let otherWidth = 0
+            for (let c = 0; c < column; ++c)
+                otherWidth += baseWidth(c)
+            return Math.max(natural, width - otherWidth)
+        }
+        rowHeightProvider: () => form.rowHeight
+
+        function select(row: int) {
+            if (row < 0 || row >= rows)
+                return
+            selectionModel.setCurrentIndex(index(row, Math.max(0, currentColumn)),
+                                           ItemSelectionModel.ClearAndSelect | ItemSelectionModel.Rows)
+            positionViewAtRow(row, TableView.Contain)
+        }
+
+        Ui.RowNavigation {
+            id: navigation
+            view: table
+            rowCount: table.rows
+            currentRow: table.currentRow
+            rowHeight: form.rowHeight
+            startAtFirst: true
+            search: Ui.RowSearch { model: table.model }
+            onNavigate: row => table.select(row)
+        }
+        Keys.onPressed: event => navigation.handle(event)
+
+        readonly property int hoveredRow: bodyHover.hovered
+            ? cellAtPosition(Qt.point(bodyHover.point.position.x + contentX,
+                                      bodyHover.point.position.y + contentY), false).y : -1
+        HoverHandler { id: bodyHover }
+        delegate: Rectangle {
+            id: cell
+            required property int row
+            required property int column
+            required property string display
+            readonly property bool selected: row === table.currentRow
+            readonly property bool hovered: row === table.hoveredRow
+            objectName: "audioResourceCell" + row + "_" + column
+            // Keep the hover background under the cell tint, including for translucent themes.
+            readonly property color underlay: hovered
+                ? Qt.tint(form.surface, Theme.controlFillHover) : form.surface
+            color: Qt.tint(underlay, selected
+                ? (hovered ? Theme.selectionHoverFill : Theme.selectionFill)
+                : hovered ? Theme.controlFillHover : "transparent")
+            Accessible.role: Accessible.Cell
+            Accessible.name: display
+            Accessible.selected: selected
+            Accessible.onPressAction: table.select(row)
+            Label {
+                anchors.fill: parent
+                anchors.leftMargin: form.cellPadding
+                anchors.rightMargin: form.cellPadding
+                text: cell.display
+                color: cell.selected ? Theme.textAccent : Theme.textPrimary
+            }
+        }
+        Basic.ScrollBar.vertical: Ui.ScrollAreaBar {
+            id: verticalBar
+            viewport: table
+            headerItem: header
+            needed: table.contentHeight > buttons.y - form.spacing - table.y
+                    - (table.contentWidth > form.width ? horizontalBar.extent : 0)
+        }
+        Basic.ScrollBar.horizontal: Ui.ScrollAreaBar {
+            id: horizontalBar
+            viewport: table
+            needed: table.contentWidth > table.width
+        }
+    }
+
+    Row {
+        id: buttons
+        anchors.left: parent.left
+        anchors.bottom: parent.bottom
+        spacing: form.spacing
+        Action {
+            objectName: "audioResourceRelink"
+            text: qsTranslate("AudioResourcePage", "Relink...")
+            enabled: form.controller.canRelink
+            onClicked: form.controller.relink()
+        }
+        Action {
+            objectName: "audioResourceConfirm"
+            text: qsTranslate("AudioResourcePage", "Confirm")
+            enabled: form.controller.canConfirm
+            onClicked: form.controller.confirm()
+        }
+    }
+}

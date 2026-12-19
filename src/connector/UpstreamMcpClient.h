@@ -41,7 +41,7 @@ namespace DsConnector {
         ~UpstreamMcpClient() override;
 
         bool setEndpoint(const QString &endpoint, QString *error = nullptr);
-        void clearEndpoint(const QString &reason);
+        void clearEndpoint(const QString &reason, bool drainTerminationReplies = false);
         QUrl endpoint() const;
         bool setProtocolVersion(const QString &protocolVersion);
         bool adoptNegotiatedProtocolVersion(const QString &protocolVersion);
@@ -54,7 +54,6 @@ namespace DsConnector {
                                 const QHash<QByteArray, QByteArray> &parameterHeaders = {});
         bool cancel(qint64 requestToken,
                     const QString &reason = QStringLiteral("request_cancelled"));
-        void abortAll(const QString &reason);
         qsizetype pendingCount() const;
 
     signals:
@@ -72,6 +71,7 @@ namespace DsConnector {
             bool forcedOutcomeUnknown = false;
             bool notification = false;
             bool sessionIdUsed = false;
+            bool terminationRequest = false;
             QByteArray responseBody;
         };
 
@@ -80,6 +80,7 @@ namespace DsConnector {
                     const QHash<QByteArray, QByteArray> &parameterHeaders);
         bool cancelInternal(qint64 requestToken, const QString &reason, bool notifyPeer,
                             bool outcomeUnknown);
+        void abortAll(const QString &reason, bool drainTerminationReplies = false);
         void finish(qint64 token);
         static std::optional<QJsonObject> decodeResponseBody(const QByteArray &body,
                                                              const QByteArray &contentType,

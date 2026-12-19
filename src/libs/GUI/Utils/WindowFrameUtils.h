@@ -2,9 +2,13 @@
 #define WINDOWFRAMEUTILS_H
 
 #include <QString>
+#include <QVariant>
 #include <QtGlobal>
+#include <QWindow>
+#include <functional>
 
-class QWidget;
+class QQuickWindow;
+class QImage;
 
 class WindowFrameUtils {
 public:
@@ -24,47 +28,48 @@ public:
 #endif
     }
 
-    static void applyFrameEffects(QWidget *widget);
-    static void applyPopupEffects(QWidget *widget,
+    // Suppress initial activation without making the window permanently unfocusable.
+    static void setShowWithoutActivating(QWindow &window) {
+        window.setProperty("_q_showWithoutActivating", true);
+    }
+
+    static void applyFrameEffects(QWindow &window);
+    static void applyPopupEffects(QWindow &window,
                                   CornerPreference cornerPreference = CornerPreference::Round);
     // macOS: extends the content view under the title bar and hides the title,
     // so a custom title bar can reclaim that row and the traffic lights can be
     // moved inside it. Idempotent, safe to call on every show.
-    static void mergeTitleBarIntoContent(QWidget *widget);
+    static void mergeTitleBarIntoContent(QWindow &window);
     // Screenshot harness only, called on the GUI thread. macOS 14.4+ first uses
     // own-process ScreenCaptureKit window capture (native corners and shadows).
     // AppKit frame caching is a fallback, not a system-compositor screenshot.
     // Windows/X11 can opt into isolated desktop pixel capture, including native
     // decorations actually supplied by the runner. Windows can also render the
-    // nonclient frame with PrintWindow and combine it with an unscaled QWidget
+    // nonclient frame with PrintWindow and combine it with an unscaled Qt Quick
     // client grab (windows-printwindow-frame-qt-client) when desktop capture is
     // unavailable. This mixed-source image does not guarantee DWM effects. The
     // final fallback is Qt client content. captureMethod reports the source.
-    // WindowsVisibleFrame crops a Windows desktop capture to the DWM frame bounds.
+    // WindowsVisibleFrame captures the on-screen DWM frame and requires the complete client.
     // No screen-recording permission is requested.
-    [[nodiscard]] static bool captureWindowChrome(QWidget *widget, const QString &filePath,
-                                                  QString *captureMethod = nullptr,
-                                                  CaptureBounds bounds = CaptureBounds::Default);
+    [[nodiscard]] static bool captureWindowChrome(QQuickWindow &window, const QString &filePath,
+                                                 QString *captureMethod = nullptr,
+                                                 CaptureBounds bounds = CaptureBounds::Default);
+
+private:
+    static bool captureChrome(QQuickWindow *window, const std::function<QImage()> &client,
+                              const QString &filePath, QString *captureMethod, CaptureBounds bounds);
 };
 
 #if !defined(Q_OS_WIN) && !defined(Q_OS_MAC)
-inline void WindowFrameUtils::applyFrameEffects(QWidget *widget) {
-    Q_UNUSED(widget);
-}
+inline void WindowFrameUtils::applyFrameEffects(QWindow &) {}
 #endif
 
 #if !defined(Q_OS_MAC)
-inline void WindowFrameUtils::mergeTitleBarIntoContent(QWidget *widget) {
-    Q_UNUSED(widget);
-}
+inline void WindowFrameUtils::mergeTitleBarIntoContent(QWindow &) {}
 #endif
 
 #if !defined(Q_OS_WIN)
-inline void WindowFrameUtils::applyPopupEffects(QWidget *widget,
-                                                CornerPreference cornerPreference) {
-    Q_UNUSED(widget);
-    Q_UNUSED(cornerPreference);
-}
+inline void WindowFrameUtils::applyPopupEffects(QWindow &, CornerPreference) {}
 #endif
 
 #endif // WINDOWFRAMEUTILS_H

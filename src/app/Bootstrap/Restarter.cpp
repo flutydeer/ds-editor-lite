@@ -5,12 +5,24 @@
 #include <QtCore/QProcess>
 #include <QVariant>
 
+namespace {
+    constexpr auto restartKey = "restart";
+}
+
 Restarter::Restarter(const QString &workingDir) : m_workingDir(workingDir) {
 }
 
-int Restarter::restartOrExit(int exitCode) const {
+void Restarter::requestRestart() {
+    QCoreApplication::instance()->setProperty(restartKey, true);
+}
+
+bool Restarter::restartRequested() {
     const auto *application = QCoreApplication::instance();
-    return application && application->property("restart").toBool() ? restart(exitCode) : exitCode;
+    return application && application->property(restartKey).toBool();
+}
+
+int Restarter::restartOrExit(int exitCode) const {
+    return restartRequested() ? restart(exitCode) : exitCode;
 }
 
 int Restarter::restart(int exitCode) const {

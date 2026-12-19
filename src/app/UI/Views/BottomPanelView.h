@@ -9,7 +9,7 @@ class BottomPanelView : public TabPanelView {
     Q_OBJECT
 
 public:
-    explicit BottomPanelView(QWidget *parent = nullptr);
+    explicit BottomPanelView(QObject *parent = nullptr);
     ~BottomPanelView() override;
     [[nodiscard]] ClipEditorView *clipEditorView() const;
 

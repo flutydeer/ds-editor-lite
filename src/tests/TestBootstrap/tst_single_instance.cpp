@@ -13,7 +13,6 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QLocalServer>
-#include <QRegularExpression>
 #include <QTimer>
 #include <QLocalSocket>
 #include <QScopeGuard>
@@ -1230,38 +1229,90 @@ void BootstrapTests::handoffExpiredTerminalQueryReturnsUnknown() {
 void BootstrapTests::handoffPollsHeartbeatWhilePending() {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
-    const auto serverName = uniqueServerName();
-    SingleInstanceCoordinator primary(directory.path(), serverName);
-    QCOMPARE(primary.start(), SingleInstanceCoordinator::StartResult::Primary);
+    const struct {
+        qint64 heartbeatAgeMs;
+        QString statusFragment;
+    } scenarios[] = {{3000, QStringLiteral("is starting")},
+                     {3001, QStringLiteral("not responding")}};
 
-    // A stalled main thread: the IPC worker stays alive, admission never opens
-    // and no new heartbeat is published. The secondary must still notice the
-    // heartbeat ageing out instead of reporting "starting" forever.
-    for (auto *timer : primary.findChildren<QTimer *>())
-        timer->stop();
-    primary.noteMainThreadHeartbeat();
+    for (const auto &scenario : scenarios) {
+        const auto serverName = uniqueServerName();
+        const auto request = handoffRequest({directory.filePath("stalled.dspx")});
+        QSemaphore listening;
+        bool answeredPolls = false;
+        const auto serverThread = std::unique_ptr<QThread>(QThread::create([&] {
+            QLocalServer server;
+            if (!server.listen(serverName))
+                return;
+            listening.release();
 
-    SecondaryHandoffOptions options;
-    options.interactive = false;
-    options.connectTimeoutMs = 1000;
-    options.progressDelayMs = 20;
-    options.recoveryDelayMs = 100000;
-    options.totalBudgetMs = 4200;
-    SecondaryHandoffController secondary(serverName, directory.path(), AppHostMode::Gui);
-    const auto result =
-        secondary.run(handoffRequest({directory.filePath("stalled.dspx")}), options);
+            const auto reply = [&](SingleInstanceCommand command, HandoffRequestState state,
+                                   qint64 age) -> QLocalSocket * {
+                if (!server.waitForNewConnection(5000))
+                    return nullptr;
+                auto *peer = server.nextPendingConnection();
+                QByteArray buffer;
+                QByteArray payload;
+                QString error;
+                SingleInstanceRequest received;
+                if (!peer || !SingleInstanceProtocol::readFrame(*peer, buffer, payload, error, 1000) ||
+                    !SingleInstanceProtocol::decodeRequest(payload, received, error) ||
+                    received.command != command) {
+                    return nullptr;
+                }
+                const auto &target = command == SingleInstanceCommand::ApplicationHandoff
+                                         ? received.requestId
+                                         : received.targetRequestId;
+                if (target != request.requestId)
+                    return nullptr;
 
-    expect(result.outcome == HandoffOutcome::Unknown,
-           "a primary that never takes the request must not report success");
-    expect(result.heartbeatAgeMs > 3000,
-           "polling must refresh the heartbeat age past the stalled threshold");
-    expect(result.status.contains(QStringLiteral("not responding"), Qt::CaseInsensitive),
-           "the status text must report an unresponsive main thread");
-    const QRegularExpression pollCount(QStringLiteral("statusPollCount=(\\d+)"));
-    const auto match = pollCount.match(secondary.diagnostics());
-    expect(match.hasMatch() && match.captured(1).toInt() >= 2,
-           "the pending handoff must be polled repeatedly");
-    primary.shutdown();
+                SingleInstanceHandoffResponse response;
+                response.requestId = received.requestId;
+                response.state = state;
+                response.heartbeatAgeMs = age;
+                response.handoffVersion = SingleInstanceProtocol::handoffVersion;
+                const auto message = SingleInstanceProtocol::frame(
+                    SingleInstanceProtocol::encodeHandoffResponse(response));
+                if (peer->write(message) != message.size() ||
+                    (peer->bytesToWrite() > 0 && !peer->waitForBytesWritten(1000))) {
+                    return nullptr;
+                }
+                return peer;
+            };
+
+            auto *handoff = reply(SingleInstanceCommand::ApplicationHandoff,
+                                  HandoffRequestState::Received, 0);
+            if (!handoff || !reply(SingleInstanceCommand::ApplicationQuery,
+                                   HandoffRequestState::Pending, 1999)) {
+                return;
+            }
+            auto *lastPoll = reply(SingleInstanceCommand::ApplicationQuery,
+                                   HandoffRequestState::Pending, scenario.heartbeatAgeMs);
+            if (!lastPoll || (lastPoll->state() != QLocalSocket::UnconnectedState &&
+                              !lastPoll->waitForDisconnected(2000))) {
+                return;
+            }
+            answeredPolls = true;
+            // End the handoff after the secondary consumes the last poll. A recovery query
+            // cannot overwrite the observed status when the listener has already closed.
+            server.close();
+            handoff->disconnectFromServer();
+        }));
+        serverThread->start();
+        QVERIFY(listening.tryAcquire(1, 3000));
+
+        SecondaryHandoffOptions options;
+        options.interactive = false;
+        options.totalBudgetMs = 10000;
+        SecondaryHandoffController secondary(serverName, directory.path(), AppHostMode::Gui);
+        const auto result = secondary.run(request, options);
+        QVERIFY(serverThread->wait(3000));
+        QVERIFY2(answeredPolls, qPrintable(result.diagnostics));
+        QCOMPARE(result.outcome, HandoffOutcome::Unknown);
+        QVERIFY(result.diagnostics.split(u'\n').contains(QStringLiteral("heartbeatAgeMs=0")));
+        QCOMPARE(result.heartbeatAgeMs, scenario.heartbeatAgeMs);
+        QVERIFY2(result.status.contains(scenario.statusFragment), qPrintable(result.status));
+    }
 }
 
 void BootstrapTests::handoffControlResponseSurvivesSplitFrames() {

@@ -3,18 +3,18 @@
 .SYNOPSIS
     Check that a payload built for another test binary is described and staged consistently.
 .DESCRIPTION
-    Builds a real payload from the debug test output with -EntryExecutable and asserts that
+    Builds a real payload from the selected test output with -EntryExecutable and asserts that
     every generated field and the staged build tree follow that choice. The payload is
     discarded afterwards, and no Sandbox or guest entry point is started.
 #>
 [CmdletBinding()]
-param()
+param([string]$Preset = 'debug')
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version 2.0
 
 $repo = [IO.Path]::GetFullPath((Join-Path $PSScriptRoot '..\..\..\..'))
 $payloadScript = Join-Path $PSScriptRoot '..\scripts\New-SandboxGuiPayload.ps1'
-$binSource = Join-Path $repo 'build\debug\out\bin'
+$binSource = Join-Path $repo "build\$Preset\out\bin"
 $results = [pscustomobject]@{ Passed = 0; Failures = @() }
 
 function Assert-True {
@@ -34,16 +34,16 @@ function Invoke-TestCase {
 }
 
 if (-not (Test-Path -LiteralPath (Join-Path $binSource 'TestApplicationGui.exe'))) {
-    Write-Host "SKIP: build the debug test targets first; $binSource has no TestApplicationGui.exe."
+    Write-Host "SKIP: $binSource has no TestApplicationGui.exe. Build the $Preset test targets first."
     return
 }
 
 $outputRoot = Join-Path $repo ('build\SandboxGuiTrial\payload-entry-' + [guid]::NewGuid().ToString('N'))
 Invoke-TestCase 'Every generated field and the staged tree follow the selected executable' {
     # A payload only has to name its entry point correctly, so one selector is enough.
-    & $payloadScript -Preset debug -EntryExecutable 'TestApplicationGui.exe' `
+    & $payloadScript -Preset $Preset -EntryExecutable 'TestApplicationGui.exe' `
         -FixtureExecutable 'TestApplicationWorkflows.exe' `
-        -Selectors 'rhiPianoNavigationInputsReachTheActiveViewport' `
+        -Selectors 'audioViewTakesTouchGestures' `
         -OutputRoot $outputRoot -UseHardLinks -Force | Out-Null
     $planPath = Join-Path $outputRoot 'payload\plan.json'
     $manifestPath = Join-Path $outputRoot 'payload\manifest.json'

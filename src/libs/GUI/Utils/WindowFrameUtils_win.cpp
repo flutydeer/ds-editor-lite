@@ -4,7 +4,8 @@
 #include <lite/GUI/Utils/UxThemeDarkMode.h>
 
 #ifdef Q_OS_WIN
-#  include <QWidget>
+#  include <QGuiApplication>
+#  include <QWindow>
 #  include <dwmapi.h>
 
 namespace {
@@ -35,35 +36,8 @@ namespace {
 
 }
 
-// ReSharper disable once CppParameterMayBeConstPtrOrRef
-void WindowFrameUtils::applyFrameEffects(QWidget *widget) {
-    if (!widget || !widget->winId())
-        return;
-
-    HWND hwnd = reinterpret_cast<HWND>(widget->winId());
-
-    bool micaOn = false;
-    const auto version = QSysInfo::productVersion();
-    if (micaOn && version == "11") {
-        // Enable Mica background
-        auto backDropType = DWMSBT_MAINWINDOW;
-        DwmSetWindowAttribute(hwnd, DWMWA_SYSTEMBACKDROP_TYPE, &backDropType, sizeof(backDropType));
-        // Extend title bar blur effect into client area
-        constexpr int mgn = -1;
-        MARGINS margins = {mgn, mgn, mgn, mgn};
-        DwmExtendFrameIntoClientArea(hwnd, &margins);
-    }
-
-    // Keep the default DWM border on the main window in both schemes — top-level rounded
-    // windows conventionally have one. Borderless is popup-only for now.
-    applyTheme(hwnd, kDwmColorDefault);
-}
-
-void WindowFrameUtils::applyPopupEffects(QWidget *widget, const CornerPreference cornerPreference) {
-    if (!widget || !widget->winId())
-        return;
-
-    HWND hwnd = reinterpret_cast<HWND>(widget->winId());
+static void applyPopupEffects(HWND hwnd,
+                              const WindowFrameUtils::CornerPreference cornerPreference) {
     DWMNCRENDERINGPOLICY renderingPolicy = DWMNCRP_ENABLED;
     DwmSetWindowAttribute(hwnd, DWMWA_NCRENDERING_POLICY, &renderingPolicy,
                           sizeof(renderingPolicy));
@@ -75,15 +49,23 @@ void WindowFrameUtils::applyPopupEffects(QWidget *widget, const CornerPreference
 
     const INT corner = static_cast<INT>(cornerPreference);
     DwmSetWindowAttribute(hwnd, kWindowCornerPreference, &corner, sizeof(corner));
-    // Match the menu (CMenu) border behaviour: in dark mode DWM draws a 1px light border so
-    // the popup outline stays visible against the dark backdrop; in light mode it is suppressed
-    // and the QSS border stands alone. Do not suppress the DWM border unconditionally.
+    // Keep the DWM border in dark mode so the popup stays visible against the backdrop.
     const bool dark = ThemeManager::instance()->colorType() != ThemeManager::ThemeColorType::Light;
     // Popup windows can be shown before any frame window registers with
     // ThemeManager, so mirror the app-mode push here as well. The uxtheme side
     // is idempotent per color type, so double pushes are cheap.
     UxThemeDarkMode::updateFromColorType(dark);
     applyTheme(hwnd, dark ? kDwmColorDefault : kDwmColorNone);
+}
+
+void WindowFrameUtils::applyFrameEffects(QWindow &window) {
+    if (QGuiApplication::platformName() == QStringLiteral("windows") && window.handle())
+        applyTheme(reinterpret_cast<HWND>(window.winId()), kDwmColorDefault);
+}
+
+void WindowFrameUtils::applyPopupEffects(QWindow &window, const CornerPreference preference) {
+    if (QGuiApplication::platformName() == QStringLiteral("windows") && window.handle())
+        ::applyPopupEffects(reinterpret_cast<HWND>(window.winId()), preference);
 }
 
 #endif

@@ -567,7 +567,7 @@ UI 按目标 voice context 预检两种提交选项，显示冲突集合与实�
 - [ClipController.cpp](../../src/app/Controller/ClipController.cpp)：`onFillLyric` 用 `dominantLanguage` 从选中音符推导初值，回写时把未知结果映射为未指定，不持久化任何片段语种。
 - [ClipEditorToolBarView.cpp](../../src/app/UI/Views/ClipEditor/ToolBar/ClipEditorToolBarView.cpp)：删除语种下拉与 latch。指定歌手与使用轨道歌手共用预检及确认逻辑。
 - `TrackControlView`：删除语种下拉与 latch。
-- [PianoRollGraphicsViewHelper.cpp](../../src/app/UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsViewHelper.cpp)：使用共享创建策略同时填充 draft 的语种与默认歌词，不无条件读取歌手默认语种。音符诊断展示转换冲突与独立的音素错误。
+- [PianoRollUtils.cpp](../../src/app/UI/Views/ClipEditor/PianoRoll/PianoRollUtils.cpp)：使用共享创建策略同时填充 draft 的语种与默认歌词，不无条件读取歌手默认语种。音符诊断展示转换冲突与独立的音素错误。
 - `PhonemeView`：`noteLanguage` 改用 `resolvedLanguage()`。
 - `PhonemeEditorDialog`：`original` 为空时禁用重置。
 - `PianoRollContextMenuController`：语种子菜单增加两个批量动作。

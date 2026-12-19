@@ -1,4 +1,5 @@
 #include <lite/GUI/Utils/WindowFrameUtils.h>
+#include <lite/GUI/Utils/PresentationMarker.h>
 
 #include <lite/GUI/Theme/ThemeManager.h>
 
@@ -9,9 +10,10 @@
 #  endif
 
 #  include <QWindow>
-#  include <QWidget>
-#  include <QStyle>
+#  include <QQuickWindow>
 #  include <QGuiApplication>
+#  include <QImage>
+#  include <QPointer>
 #  include <QFile>
 #  include <QElapsedTimer>
 
@@ -44,6 +46,14 @@ namespace {
         if (@available(macOS 14.4, *)) {
             const auto state = std::make_shared<WindowCaptureState>();
             const auto windowId = static_cast<CGWindowID>(window.windowNumber);
+            // The capture filter can still report an empty content rectangle just after a
+            // dialog is shown. Snapshot its actual AppKit frame on the GUI thread.
+            const NSSize frameSize = window.frame.size;
+            const CGFloat scale = window.backingScaleFactor;
+            if (frameSize.width <= 0 || frameSize.height <= 0 || scale <= 0) {
+                reason = QStringLiteral("The Cocoa window has no drawable frame");
+                return {};
+            }
             // Unlike global shareable-content enumeration, this API is limited
             // to our process and does not ask for Screen Recording permission.
             [SCShareableContent getCurrentProcessShareableContentWithCompletionHandler:^(
@@ -73,12 +83,32 @@ namespace {
                     auto config = [[[SCStreamConfiguration alloc] init] autorelease];
                     // Leave space for the compositor's real shadow. This is
                     // capture padding, not a synthesized border or shadow.
-                    const auto scale = filter.pointPixelScale;
                     constexpr double shadowPadding = 64.0;
-                    config.width = static_cast<size_t>(
-                        std::ceil((filter.contentRect.size.width + 2 * shadowPadding) * scale));
-                    config.height = static_cast<size_t>(
-                        std::ceil((filter.contentRect.size.height + 2 * shadowPadding) * scale));
+                    const auto extent = filter.contentRect.size;
+                    const auto pixelScale = filter.pointPixelScale;
+                    if (extent.width <= 0 || extent.height <= 0 || pixelScale <= 0) {
+                        state->error = QStringLiteral("ScreenCaptureKit has no drawable content rectangle");
+                        state->finished.store(true, std::memory_order_release);
+                        return;
+                    }
+                    // A newly enumerated filter can still describe the previous size after a resize.
+                    // Configuring an output of that size would resample the current window into it.
+                    const auto pixels = [pixelScale](CGFloat points) {
+                        return std::ceil(points * pixelScale);
+                    };
+                    if (pixels(extent.width) != pixels(frameSize.width) ||
+                        pixels(extent.height) != pixels(frameSize.height)) {
+                        state->error =
+                            QStringLiteral("ScreenCaptureKit frame %1x%2 differs from AppKit %3x%4")
+                                .arg(extent.width).arg(extent.height)
+                                .arg(frameSize.width).arg(frameSize.height);
+                        state->finished.store(true, std::memory_order_release);
+                        return;
+                    }
+                    config.width = static_cast<size_t>(pixels(extent.width + 2 * shadowPadding));
+                    config.height = static_cast<size_t>(pixels(extent.height + 2 * shadowPadding));
+                    const size_t requestedWidth = config.width;
+                    const size_t requestedHeight = config.height;
                     config.captureResolution = SCCaptureResolutionBest;
                     config.scalesToFit = NO;
                     config.preservesAspectRatio = YES;
@@ -96,6 +126,14 @@ namespace {
                                  @autoreleasepool {
                                      if (state->abandoned.load())
                                          return;
+                                     if (image && !captureError &&
+                                         (CGImageGetWidth(image) != requestedWidth ||
+                                          CGImageGetHeight(image) != requestedHeight)) {
+                                         state->error = QStringLiteral(
+                                             "ScreenCaptureKit returned an unexpected image size");
+                                         state->finished.store(true, std::memory_order_release);
+                                         return;
+                                     }
                                      if (image && !captureError) {
                                          auto rep = [[[NSBitmapImageRep alloc]
                                              initWithCGImage:image] autorelease];
@@ -123,8 +161,7 @@ namespace {
             QElapsedTimer timer;
             timer.start();
             // Do not block the main dispatch queue: native callbacks and drawing
-            // may need it. No QWidget or caller stack is captured by callbacks,
-            // and a late callback never writes a screenshot after the timeout.
+            // may need it. Callbacks retain shared state and may outlive the waiting caller.
             while (!state->finished.load(std::memory_order_acquire) && timer.elapsed() < 3000) {
                 @autoreleasepool {
                     [[NSRunLoop currentRunLoop] runMode:NSDefaultRunLoopMode
@@ -151,57 +188,40 @@ namespace {
 }
 
 // ReSharper disable once CppParameterMayBeConstPtrOrRef
-void WindowFrameUtils::applyFrameEffects(QWidget *widget) {
-    if (QGuiApplication::platformName() != QStringLiteral("cocoa"))
-        return;
-
-    auto frame = NSMakeRect(widget->x(), widget->y(), widget->width(), widget->height());
-    auto view = reinterpret_cast<NSView *>(widget->winId());
-
-    auto visualEffectView = [[NSVisualEffectView alloc] init];
-    visualEffectView.autoresizingMask = NSViewWidthSizable | NSViewHeightSizable;
-    visualEffectView.wantsLayer = YES;
-    visualEffectView.frame = frame;
-    visualEffectView.state = NSVisualEffectStateActive;
-    const bool dark = ThemeManager::instance()->colorType() != ThemeManager::ThemeColorType::Light;
-    visualEffectView.material =
-        dark ? NSVisualEffectMaterialUltraDark : NSVisualEffectMaterialWindowBackground;
-    visualEffectView.blendingMode = NSVisualEffectBlendingModeBehindWindow;
-    visualEffectView.wantsLayer = YES;
-
-    auto containerWindow = QWindow::fromWinId(0);
-    auto containerWidget = QWidget::createWindowContainer(containerWindow, widget);
-    containerWidget->setAttribute(Qt::WA_NativeWindow);
-    containerWidget->lower();
-
-    auto window = [view window];
-    auto content = [window contentView];
-    [content addSubview:visualEffectView positioned:NSWindowBelow relativeTo:nullptr];
-
+static void applyWindowAppearance(NSWindow *window, bool dark) {
     window.titlebarAppearsTransparent = YES;
     window.appearance =
         [NSAppearance appearanceNamed:(dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua)];
 }
 
-void WindowFrameUtils::mergeTitleBarIntoContent(QWidget *widget) {
-    if (!widget || QGuiApplication::platformName() != QStringLiteral("cocoa"))
+void WindowFrameUtils::applyFrameEffects(QWindow &window) {
+    if (QGuiApplication::platformName() != QStringLiteral("cocoa") || !window.handle())
+        return;
+    auto *view = reinterpret_cast<NSView *>(window.winId());
+    applyWindowAppearance([view window],
+                          ThemeManager::instance()->colorType() != ThemeManager::ThemeColorType::Light);
+}
+
+void WindowFrameUtils::mergeTitleBarIntoContent(QWindow &surface) {
+    if (QGuiApplication::platformName() != QStringLiteral("cocoa"))
         return;
 
-    auto view = reinterpret_cast<NSView *>(widget->winId());
+    auto view = reinterpret_cast<NSView *>(surface.winId());
     auto window = [view window];
     if (!window) {
         qInfo("Title bar merge deferred: the NSView has no NSWindow yet");
         return;
     }
 
-    // QWindowKit also maintains FullSizeContentView when the NSView attaches
-    // to its NSWindow. This is an idempotent native-state safeguard, not a
-    // replacement for the QWidget safe-area policy.
+    // Keep FullSizeContentView after the NSView attaches to its native window.
     const auto before = window.styleMask;
     const auto contentBefore = window.contentLayoutRect;
-    window.styleMask |= NSWindowStyleMaskFullSizeContentView;
-    window.titlebarAppearsTransparent = YES;
-    window.titleVisibility = NSWindowTitleHidden;
+    if (!(before & NSWindowStyleMaskFullSizeContentView))
+        window.styleMask = before | NSWindowStyleMaskFullSizeContentView;
+    if (!window.titlebarAppearsTransparent)
+        window.titlebarAppearsTransparent = YES;
+    if (window.titleVisibility != NSWindowTitleHidden)
+        window.titleVisibility = NSWindowTitleHidden;
     qInfo(
         "Title bar merge applied: styleMask 0x%lx -> 0x%lx, content layout %.0fx%.0f -> %.0fx%.0f",
         static_cast<unsigned long>(before), static_cast<unsigned long>(window.styleMask),
@@ -209,14 +229,15 @@ void WindowFrameUtils::mergeTitleBarIntoContent(QWidget *widget) {
         window.contentLayoutRect.size.height);
 }
 
-bool WindowFrameUtils::captureWindowChrome(QWidget *widget, const QString &filePath,
-                                           QString *captureMethod, CaptureBounds) {
+bool WindowFrameUtils::captureChrome(QQuickWindow *target, const std::function<QImage()> &client,
+                                     const QString &filePath, QString *captureMethod,
+                                     CaptureBounds) {
     if (captureMethod)
         *captureMethod = QStringLiteral("failed");
-    if (!widget)
+    if (!target)
         return false;
     if (QGuiApplication::platformName() != QStringLiteral("cocoa")) {
-        const bool saved = widget->grab().save(filePath);
+        const bool saved = client().save(filePath);
         if (saved && captureMethod)
             *captureMethod = QStringLiteral("qt-client-fallback");
         qInfo("Window capture: %s (Qt client area only)", saved ? "qt-client-fallback" : "failed");
@@ -227,21 +248,48 @@ bool WindowFrameUtils::captureWindowChrome(QWidget *widget, const QString &fileP
         return false;
     }
 
-    auto view = reinterpret_cast<NSView *>(widget->winId());
+    const QPointer<QWindow> live(target);
+    const auto nativeId = target->winId();
+    auto view = reinterpret_cast<NSView *>(nativeId);
     NSWindow *window = [view window];
     if (!window) {
         qWarning("Chrome capture has no NSWindow");
         return false;
     }
+    const auto sameWindow = [&] {
+        return live && live->handle() && live->winId() == nativeId && view.window == window;
+    };
     QString fallbackReason;
 #  if __MAC_OS_X_VERSION_MAX_ALLOWED >= 140400
-    const auto compositedPng = captureCompositedWindow(window, fallbackReason);
-    if (!compositedPng.isEmpty()) {
-        const bool saved = writePng(compositedPng, filePath);
-        if (saved && captureMethod)
-            *captureMethod = QStringLiteral("screencapturekit-window");
-        qInfo("Window capture: %s", saved ? "screencapturekit-window" : "failed to write PNG");
-        return saved;
+    constexpr int attempts = 3;
+    for (int attempt = 0; attempt < attempts; ++attempt) {
+        if (attempt) {
+            auto *next = [NSDate dateWithTimeIntervalSinceNow:0.15 * attempt];
+            [[NSRunLoop currentRunLoop] runUntilDate:next];
+        }
+        if (!sameWindow())
+            return false;
+        const auto frameSize = window.frame.size;
+        const auto png = WindowCapture::capturePresentedFrame(*target, [&]() -> QByteArray {
+            if (!sameWindow()) {
+                fallbackReason = QStringLiteral("Window changed during ScreenCaptureKit capture");
+                return {};
+            }
+            return captureCompositedWindow(window, fallbackReason);
+        }, fallbackReason);
+        if (!sameWindow())
+            return false;
+        if (!NSEqualSizes(frameSize, window.frame.size)) {
+            fallbackReason = QStringLiteral("The window resized during compositor capture");
+            continue;
+        }
+        if (!png.isEmpty()) {
+            const bool saved = writePng(png, filePath);
+            if (saved && captureMethod)
+                *captureMethod = QStringLiteral("screencapturekit-window");
+            qInfo("Window capture: %s", saved ? "screencapturekit-window" : "failed to write PNG");
+            return saved;
+        }
     }
 #  else
     fallbackReason = QStringLiteral("built without the macOS 14.4 capture API");
@@ -266,19 +314,34 @@ bool WindowFrameUtils::captureWindowChrome(QWidget *widget, const QString &fileP
           bounds.size.width, bounds.size.height, clientRect.size.width, clientRect.size.height,
           topInset, view.safeAreaInsets.top, window.screen.safeAreaInsets.top,
           static_cast<unsigned long>(window.styleMask));
-    NSBitmapImageRep *rep = [frameView bitmapImageRepForCachingDisplayInRect:bounds];
-    if (!rep) {
-        qWarning("Chrome capture could not allocate an AppKit bitmap");
+    QString cacheError;
+    const auto bytes = WindowCapture::capturePresentedFrame(*target, [&]() -> QByteArray {
+        @autoreleasepool {
+            if (!sameWindow() || [[window contentView] superview] != frameView ||
+                !NSEqualRects(frameView.bounds, bounds)) {
+                cacheError = QStringLiteral("Window changed during AppKit frame capture");
+                return {};
+            }
+            NSBitmapImageRep *rep = [frameView bitmapImageRepForCachingDisplayInRect:bounds];
+            if (!rep) {
+                cacheError = QStringLiteral("Could not allocate an AppKit frame bitmap");
+                return {};
+            }
+            [frameView cacheDisplayInRect:bounds toBitmapImageRep:rep];
+            NSData *png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+            if (!png) {
+                cacheError = QStringLiteral("Could not encode the AppKit frame bitmap");
+                return {};
+            }
+            return QByteArray(static_cast<const char *>(png.bytes),
+                              static_cast<qsizetype>(png.length));
+        }
+    }, cacheError);
+    if (bytes.isEmpty()) {
+        qWarning("AppKit frame capture failed: %s", qPrintable(cacheError));
         return false;
     }
-    [frameView cacheDisplayInRect:bounds toBitmapImageRep:rep];
-    NSData *png = [rep representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
-    if (!png)
-        return false;
-
-    const bool saved = writePng(
-        QByteArray(static_cast<const char *>(png.bytes), static_cast<qsizetype>(png.length)),
-        filePath);
+    const bool saved = writePng(bytes, filePath);
     if (saved && captureMethod)
         *captureMethod = QStringLiteral("appkit-frame-fallback");
     qInfo("Window capture: %s", saved ? "appkit-frame-fallback" : "failed to write PNG");

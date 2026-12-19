@@ -1,8 +1,10 @@
 add_library(EditorPreferencesCore STATIC
+    ../../Global/SettingKey.h
     Options/AutomationOption.cpp
     Options/GeneralOption.cpp
     Options/InferenceOption.cpp
     Options/AppearanceOption.cpp
+    Options/DeveloperOption.cpp
     Options/WindowOption.cpp
     ../../Automation/Mcp/McpClientConfiguration.cpp
     ../../Utils/ApplicationLocale.cpp

@@ -74,6 +74,7 @@ namespace Automation {
             const auto *value = options->appearance();
             return {
                 .useNativeFrame = value->useNativeFrame,
+                .graphicsBackend = value->graphicsBackend,
                 .animationEnabled = value->animationEnabled,
                 .animationTimeScale = value->animationTimeScale,
                 .themeId = value->themeId,
@@ -95,6 +96,7 @@ namespace Automation {
         void restoreAppearance(AppOptions *options, const AppearanceSettingsDto &value) {
             auto *target = options->appearance();
             target->useNativeFrame = value.useNativeFrame;
+            target->graphicsBackend = value.graphicsBackend;
             target->animationEnabled = value.animationEnabled;
             target->animationTimeScale = value.animationTimeScale;
             target->themeId = value.themeId;
@@ -146,37 +148,11 @@ namespace Automation {
         }
 
         DeveloperSettingsDto captureDeveloper(AppOptions *options) {
-            const auto *value = options->developer();
-            return {
-                .enableDiagnostics = value->enableDiagnostics,
-                .showLogWindow = value->showLogWindow,
-                .showTimelineDebugInfo = value->showTimelineDebugInfo,
-                .showClipDebugInfo = value->showClipDebugInfo,
-                .logTouchEvents = value->logTouchEvents,
-                .enablePanelDetach = value->enablePanelDetach,
-                .hideMainMenuInWindow = value->hideMainMenuInWindow,
-                .editorRenderBackend = value->editorRenderBackend ==
-                                               DeveloperOption::EditorRenderBackend::RhiExperimental
-                                           ? EditorRenderBackend::RhiExperimental
-                                           : EditorRenderBackend::Legacy,
-                .autoRecoveryRetentionDays = value->autoRecoveryRetentionDays,
-            };
+            return *options->developer();
         }
 
         void restoreDeveloper(AppOptions *options, const DeveloperSettingsDto &value) {
-            auto *target = options->developer();
-            target->enableDiagnostics = value.enableDiagnostics;
-            target->showLogWindow = value.showLogWindow;
-            target->showTimelineDebugInfo = value.showTimelineDebugInfo;
-            target->showClipDebugInfo = value.showClipDebugInfo;
-            target->logTouchEvents = value.logTouchEvents;
-            target->enablePanelDetach = value.enablePanelDetach;
-            target->hideMainMenuInWindow = value.hideMainMenuInWindow;
-            target->editorRenderBackend =
-                value.editorRenderBackend == EditorRenderBackend::RhiExperimental
-                    ? DeveloperOption::EditorRenderBackend::RhiExperimental
-                    : DeveloperOption::EditorRenderBackend::Legacy;
-            target->autoRecoveryRetentionDays = value.autoRecoveryRetentionDays;
+            *options->developer() = value;
         }
 
         G2pLanguageSettingsDto captureG2pLanguage(AppOptions *options) {

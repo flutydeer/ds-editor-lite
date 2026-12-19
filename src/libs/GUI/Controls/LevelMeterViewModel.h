@@ -8,6 +8,7 @@ class QVariantAnimation;
 
 class LevelMeterViewModel : public QObject {
     Q_OBJECT
+    Q_PROPERTY(double peakValue READ peakValue NOTIFY peakValueChanged)
     Q_PROPERTY(double levelL READ levelL NOTIFY levelChanged)
     Q_PROPERTY(double levelR READ levelR NOTIFY levelChanged)
     Q_PROPERTY(double displayedPeakL READ displayedPeakL NOTIFY peakChanged)
@@ -43,13 +44,11 @@ private:
         double displayedPeak = 0;
         QTimer *peakHoldTimer = nullptr;
         QVariantAnimation *decayAnimation = nullptr;
-        bool isDecaying = false;
         bool clipped = false;
     };
 
     void startDecayAnimation(ChannelData &channel);
-    void updatePeakValue(ChannelData &channel);
-    void cancelDecayAnimation(ChannelData &channel);
+    bool updatePeakValue(ChannelData &channel);
     void handleAnimationUpdate(const QVariant &value, ChannelData &channel);
 
     void notifyDisplayedPeakChange();

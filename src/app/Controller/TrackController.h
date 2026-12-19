@@ -10,12 +10,13 @@
 #include <lite/Core/Singleton.h>
 
 #include <QObject>
+#include <QPointer>
 
 
 class SingingClip;
 class AudioClip;
 class ComputeAudioHashTask;
-class QWidget;
+class QWindow;
 
 namespace talcs {
     class AbstractAudioFormatIO;
@@ -41,7 +42,7 @@ public:
     Q_DISABLE_COPY_MOVE(TrackController)
 
 public:
-    void setParentWidget(QWidget *view);
+    void setPresentationWindow(QWindow *window);
 
 public slots:
     static void onNewTrack();
@@ -97,8 +98,7 @@ private:
     void handleDecodeAudioTaskFinished(DecodeAudioTask *task);
     void handleComputeAudioHashTaskFinished(ComputeAudioHashTask *task);
 
-    // TODO: refactor
-    QWidget *m_parentWidget = nullptr;
+    QPointer<QWindow> m_presentationWindow;
 };
 
 #endif // TRACKCONTROLLER_H

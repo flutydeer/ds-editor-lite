@@ -48,6 +48,7 @@ public slots:
 
 protected:
     void handleModelChanged() override;
+    void handleStructureChanged(const Clip *changedClip) override;
     void handleTempoChanged() override;
     void handleTrackInserted(Track *track) override;
     void handleTrackRemoved(Track *track) override;

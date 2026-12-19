@@ -18,22 +18,6 @@ namespace {
         return remainder == 0 ? tick : tick + step - remainder;
     }
 
-    int curveValueAt(const DrawCurve &curve, const int tick) {
-        const auto offset = tick - curve.localStart();
-        const auto leftIndex = offset / curve.step;
-        if (leftIndex >= curve.values().size() - 1)
-            return curve.values().last();
-
-        const auto remainder = offset % curve.step;
-        if (remainder == 0)
-            return curve.values().at(leftIndex);
-
-        const auto leftValue = curve.values().at(leftIndex);
-        const auto rightValue = curve.values().at(leftIndex + 1);
-        return qRound(leftValue +
-                      (rightValue - leftValue) * static_cast<double>(remainder) / curve.step);
-    }
-
     DrawCurve *resampleCurve(const DrawCurve &curve, const int startTick, const int endTick,
                              const int step) {
         if (curve.localStart() == startTick && curve.localEndTick() == endTick &&
@@ -47,7 +31,7 @@ namespace {
         QList<int> values;
         values.reserve((endTick - startTick) / step);
         for (int tick = startTick; tick < endTick; tick += step)
-            values.append(curveValueAt(curve, tick));
+            values.append(AppModelUtils::curveValueAt(curve, tick));
         result->setValues(values);
         return result;
     }
@@ -56,6 +40,19 @@ namespace {
         return resampleCurve(curve, curve.localStart(), curve.localEndTick(), step);
     }
 
+}
+
+int AppModelUtils::curveValueAt(const DrawCurve &curve, const int tick) {
+    Q_ASSERT(curve.step > 0 && tick >= curve.localStart() && tick < curve.localEndTick());
+    const auto offset = tick - curve.localStart();
+    const auto index = offset / curve.step;
+    const auto &values = curve.values();
+    const auto remainder = offset % curve.step;
+    if (!remainder || index == values.size() - 1)
+        return values.at(index);
+    const auto left = values.at(index);
+    const auto right = values.at(index + 1);
+    return qRound(left + (right - left) * static_cast<double>(remainder) / curve.step);
 }
 
 void AppModelUtils::copyNotes(const NoteList &source, NoteList &target) {

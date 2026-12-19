@@ -1,49 +1,23 @@
-# QWidget 覆盖层就地编辑 — 行为约定
+# Qt Quick 行内编辑
 
-## 背景
+轨道名、剪辑名、钢琴卷帘歌词和发音，以及播放栏与混音器的数值编辑，都在所属 Qt Quick 场景内编辑。`QuickInlineTextEdit` 管理文本会话，`InlineTextEdit.qml` 中的 `TextField` 处理键盘、选区、剪贴板和输入法。宿主负责定位字段、验证输入及提交到当前工程。
 
-编辑器内所有就地编辑（轨道名、剪辑名与轨道窗画布里的剪辑标题、钢琴卷帘歌词/发音、速度/拍号/播放位置/声像/增益数值入口）统一由 `InlineTextEditOverlay`（普通子 `QWidget` 覆盖层 + 专用 `QLineEdit`）+ `InlineEditLabel` 实现，不使用顶层窗口标志、不使用 `QGraphicsProxyWidget`。
+## 会话
 
-## 固定行为约定
-
-- 编辑器内部文本操作、输入法和自身右键菜单**不属于**"外部事件"。
-- 滚动、缩放、选择/工具/数据上下文变化、目标移动或删除、宿主隐藏或换父、最小化（`WindowStateChange`）都属于**外部事件**：立即提交并退出编辑。
-- 窗口尺寸/位置变化与窗口失活**不属于**外部事件：Windows 弹出触摸键盘时会 resize 前台窗口（本机实测无失活事件），失活也可能来自键盘宿主短暂夺焦点，编辑必须存活；Qt 在 resize 时保持滚动值不变，锚点不会脱离目标。取证与细节见 `touch-and-pen-input-design.md` 第十七节。
-- 普通重绘和 QSS 刷新不触发提交。
-- 目标已失效且无法提交时安全取消。
-- 提交前执行 `trimmed()`；无变化不提交；一次有效修改只产生一次 action。
-- **轨道名和剪辑名允许为空**；空歌词恢复语言默认歌词；空发音恢复原始发音。
-- 非法或不完整输入关闭覆盖层并保持当前模型值，不转换为 `0`，不发送业务修改。
-- Enter 提交、Esc 取消、FocusOut 提交（reason 为 `ActiveWindowFocusReason` 的失活失焦除外）、重复结束保护（`m_submitted`）。
-- 编辑会话绑定开始编辑时的目标 id（如 clip id / note id）；切换活动剪辑和外部属性刷新前先提交，禁止写入错误目标。
-- 数值入口验证规则：速度仅接受有限正数；拍号接受正整数 `分子/分母` 且分母为 2 的幂；播放位置验证合法 `小节:拍:tick` 范围；声像支持 `Lxx/Rxx/C` 和数值百分比；增益支持有限数值及 `-∞`，提交后沿用滑块范围截断并规范化显示。
-
-## 关键实现
-
-- `InlineTextEditOverlay` / `InlineEditLabel`：`src/libs/GUI/Controls/`
-- 钢琴卷帘共享覆盖层宿主：`PianoRollGraphicsView`（viewport 覆盖编辑器 + 稳定目标 note id）与 `PianoRollRhiWidget`
-- 轨道窗剪辑标题共享会话：`ClipTitleInlineEdit`（`src/app/UI/Views/Common/`），Legacy 的 `TracksGraphicsView` 与 RHI 的 `TracksRhiWidget` 各持有一个，后端只提供视口坐标下的标题带矩形
-- 编辑态 QSS：`clip-editor.qss` 等主题文件中的 `InlineEditLabel` / overlay 角色样式
-- FillLyric 模块自己的同名 `EditLabel` 控件保留，不在统一范围内
+- Enter 提交，Escape 取消。钢琴卷帘字段支持 Tab 和 Shift+Tab 提交后导航相邻音符。文本菜单打开或窗口暂时失活时保留草稿。关闭文本菜单后，仍在原宿主内编辑。
+- 宿主决定外部操作怎样结束会话。例如轨道窗视口滚动会提交剪辑标题，剪辑工具栏在切换剪辑或将名称移入移出溢出菜单前会提交，播放栏所在窗口隐藏时会提交当前输入。
+- 字段仍跟随活动宿主时，纯窗口缩放保留编辑。目标被删除或文档被替换时取消旧会话。提交只作用于开始编辑时选定的目标，一次有效模型修改对应一次可撤销操作。
+- 空剪辑标题允许保存。空歌词恢复该语言的默认歌词，空发音恢复原发音。数值入口按各自的格式验证输入，非法草稿保留现有模型值。
+- 播放栏的速度要求有限正数，拍号的分母为 2 的幂。播放位置编辑按当前时间格式解析。混音器声像支持 `Lxx/Rxx/C` 或数值百分比，增益支持有限数值及 `-∞`。
 
 ## 轨道窗剪辑标题
 
-剪辑标题的就地重命名由双击触发，两套编排后端共用同一套判定与提交：
+- `TrackCanvasItem` 将标题带内的双击交给 `ClipTitleInlineEdit`。剪辑在垂直方向缩小到用居中标题时，双击仍进入剪辑编辑器。
+- 标题带位置及是否可编辑由 `EditorItemGeometry` 计算。标题带高 20 逻辑像素，下方至少保留 32 逻辑像素预览区。
+- 输入框随文本增减宽度。它最多 320 逻辑像素，通常限制在标题带内。当标题带窄于 96 逻辑像素时，仍保留可输入的最小宽度。
+- 会话按剪辑 ID 查找目标。提交前去除名称两端空白，值发生变化时通过剪辑属性命令记录撤销。
 
-- **命中区是标题带**，不是整条剪辑。带高 `EditorItemGeometry::clipTitleHeight`（20 逻辑像素），从剪辑绘制矩形上沿算起，横向取整条可见宽度。双击标题带**以外**的剪辑实体仍是原有手势（切到剪辑编辑器并把钢琴卷帘居中到落点）。
-- **输入框跟着文本走，不铺满标题带**：宽度按当前文本的 `QFontMetricsF` 宽度加固定内边距算，下限 `ClipTitleInlineEdit::minimumEditorWidth`（96）、上限 `maximumEditorWidth`（320），并且不超过所在标题带的宽度，除非标题带本身窄到放不下下限（此时保留下限、允许溢出）。打字过程中宽度随内容实时增减。规则是静态纯函数 `ClipTitleInlineEdit::editorWidthFor(text, font, bandWidth)`，可脱离会话单测。
-- **只有标题被画成独立标题条时才接管双击**，即 `EditorItemGeometry::clipHasTitleStrip`（底部预览高 ≥ `clipTitleStripMinPreviewHeight`，32 逻辑像素）。竖缩小到标题改为居中绘制时没有标题带，双击整条剪辑仍走导航，否则短剪辑上导航手势会彻底失联。
-- 标题带的几何、标题高与阈值只允许来自 `EditorItemGeometry`。Legacy 的 `AbstractClipView::paint` 与 RHI 的 `TracksRhiWidget::appendClip` / `clipPreviewRect` 都从这两个常量推导，物理像素与逻辑像素之间用 `EditorItemGeometry::scaledRect` 换算。
-- **会话只记剪辑 id**，提交前重新 `findClipById`。目标已删则静默丢弃，文档换代时取消而不是提交（新工程可能复用同一个 id），RHI 回退 Legacy 前先提交。
-- 提交体与剪辑编辑器工具条同一条路：`Clip::ClipCommonProperties args(*clip)` 改 `name` 后调 `trackController->onClipPropertyChanged(args)`，一次修改一条 undo。名称 `trimmed()` 后与当前值相同则不产生 action，空名允许。
-- 编辑期间后端不再绘制该剪辑的标题（Legacy `setTitleEditing`、RHI `ClipSnapshot::titleEditing`），覆盖层是旧名的唯一显示位置。
+## 触摸
 
-## 触摸行为
-
-落在激活覆盖层上的触摸流由**画布触摸控制器持有并转发**，覆盖层不自行接管投递（Qt 隐式触摸抓取对非画布控件不持久化，三种自接管形态实测全部丢失 update/end——机制与取证见 `touch-and-pen-input-design.md` 第十五节）：
-
-- `EditorTouchTarget::touchRelayTextBegin/Move/End/Cancel`：控制器在手势机分派 Pressed 前逐点询问，编辑器上的点整条流转发，对手势机不可见。
-- 覆盖层 `relayTouchBegin/Move/End/Cancel(globalPos)` 把流转译为发给 line edit 的鼠标事件：点按定位光标、拖动选择；点按编辑器外照常触发"点击外部提交"。
-- 触摸长按 450 ms（12 px 漂移取消）**松手时**弹出行内编辑菜单，与画布长按菜单同一时序；流被平台吞掉则不弹。
-- 新流开始时若上一条流未收到 End，先补发 release 再接管（自愈）。
-- 真机回归清单见 `touch-and-pen-input-design.md` 第十五节。
+- 已打开的文本字段处理命中自身的触摸。画布收到命中该字段的起始触点时，通过 `EditorTouchTarget::touchRelayTextBegin/Move/End/Cancel` 将该触点转交给编辑器。
+- 轻触定位光标，拖动选择文本。长按时长和拖动阈值使用平台样式设置。合格的长按在抬手时打开文本菜单，取消的触点结束输入流。

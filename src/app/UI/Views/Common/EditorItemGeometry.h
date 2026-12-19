@@ -14,13 +14,17 @@ namespace EditorItemGeometry {
     inline constexpr float clipVerticalPadding = 1.2f;
     inline constexpr int clipCornerRadius = 4;
     inline constexpr float clipMinimumVisualWidth = 1.0f;
-    // Height of the band that carries a clip title, in logical pixels. Both
-    // backends read it from here so the painted title, the preview area below
-    // it and the inline rename anchor share one number.
+    // The title, preview and inline rename field share this height in logical pixels.
     inline constexpr float clipTitleHeight = 20.0f;
     // Preview height below which the title is no longer drawn as its own strip
     // but centred over the whole clip, so the clip has no title band to target.
     inline constexpr float clipTitleStripMinPreviewHeight = 32.0f;
+
+    // The note body and its text are laid out inside the bounds of a rect item
+    // with a one-logical-pixel pen. Timing and hit geometry use the model rect.
+    inline QRectF noteItemBounds(const QRectF &modelRect) {
+        return modelRect.isEmpty() ? QRectF{} : modelRect.adjusted(-0.5, -0.5, 0.5, 0.5);
+    }
 
     inline QRectF paintRect(const QRectF &modelRect, const double horizontalPadding,
                             const double verticalPadding, const double minimumVisualWidth) {

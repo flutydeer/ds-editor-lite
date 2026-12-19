@@ -10,6 +10,21 @@
 
 #include <QObject>
 
+struct ParameterLabel {
+    Q_GADGET
+    Q_PROPERTY(QString text MEMBER text CONSTANT)
+    Q_PROPERTY(int value READ value CONSTANT)
+public:
+    ParamInfo::Name name = ParamInfo::Unknown;
+    QString text;
+
+    int value() const {
+        return int(name);
+    }
+
+    bool operator==(const ParameterLabel &) const = default;
+};
+
 class ParamUtils final : public QObject {
     Q_OBJECT
 
@@ -22,18 +37,12 @@ public:
     Q_DISABLE_COPY_MOVE(ParamUtils)
 
 public:
-    [[nodiscard]] QStringList names() const;
+    [[nodiscard]] QList<ParameterLabel> labels() const;
     [[nodiscard]] QString nameFromType(ParamInfo::Name name) const;
     [[nodiscard]] const ParamProperties *getPropertiesByName(ParamInfo::Name name) const;
     [[nodiscard]] bool isSupportedBySinger(ParamInfo::Name name, const SingerInfo &singer) const;
 
 private:
-    // Names and keys
-    const QStringList m_keys = {"pitch",    "expressiveness", "energy",        "breathiness",
-                                "voicing",  "tension",        "mouth_opening", "gender",
-                                "velocity", "tone_shift",     "speaker_mix"};
-
-    // Properties
     const ParamProperties defaultProperties;
     const PitchParamProperties pitchProperties;
     const ExprParamProperties exprProperties;

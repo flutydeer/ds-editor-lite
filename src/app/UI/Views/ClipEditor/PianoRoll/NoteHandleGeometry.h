@@ -24,13 +24,8 @@
 // clearly heavier than the horizontal lines). The horizontal bands only close the
 // frame and should reach into the neighbouring rows as little as possible.
 //
-// Coordinate system: the modelRect the caller passes is the note's model rectangle
-// (Legacy: item coordinates of NoteView::rect(); RHI: viewport logical pixels), and
-// both are device-independent pixels, so the constants here need no scaling. The
-// scale parameter is used the same way as EditorItemGeometry::notePaintRect — it
-// only scales the constants proportionally, and the rectangle must already be in
-// that same unit (RHI painting passes the dpr-multiplied physical rectangle, hit
-// testing passes the logical one).
+// Hit tests pass logical viewport rectangles. Painting passes physical rectangles
+// and the device pixel ratio so the bands use the same units as the rectangle.
 namespace NoteHandleGeometry {
     // Thickness of the left/right vertical bands — the finger's handle width
     inline constexpr double sideBandWidth = 16.0;
@@ -105,9 +100,7 @@ namespace NoteHandleGeometry {
         return {bandCenterX - width * 0.5, outer.center().y() - height * 0.5, width, height};
     }
 
-    // Note tools: with these tools a click selects a note and moving/resizing is
-    // allowed, so the ring is worth drawing. RHI's noteEditingEnabled() keeps the
-    // same set.
+    // Show handles only for tools that can move and resize a note.
     inline bool toolAllowsHandles(const EditorViewGlobal::PianoRollEditMode mode) {
         return mode == EditorViewGlobal::Select || mode == EditorViewGlobal::IntervalSelect ||
                mode == EditorViewGlobal::DrawNote;

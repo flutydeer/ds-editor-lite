@@ -635,7 +635,7 @@ void DocumentWorkflowController::createSession() {
         ProjectLoadRequest request{m_pending.filePath, purpose, m_pending.requestId};
         m_session = handler->createSession(request, m_ui, this);
         if (m_session && m_ui)
-            m_session->setDialogParent(m_ui->documentWorkflowParentWidget());
+            m_session->setDialogParent(m_ui->documentWorkflowOwner());
     }
     if (!m_session) {
         m_error = {tr("Unsupported file"), tr("This operation is not supported.")};
@@ -692,7 +692,7 @@ void DocumentWorkflowController::commitPreparedProject() {
 
     if (m_progressDialog) {
         m_progressDialog->setCancellationEnabled(false);
-        m_progressDialog->setMessage(tr("Applying project..."));
+        m_progressDialog->setDescription(tr("Applying project..."));
         m_progressDialog->setProgressIndeterminate(true);
     }
 
@@ -747,16 +747,16 @@ void DocumentWorkflowController::cleanSession() {
 void DocumentWorkflowController::ensureProgressDialog(const ProjectLoadProgress &progress) {
     if (!m_progressDialog) {
         m_progressDialog =
-            new ProgressDialog(true, false, m_ui ? m_ui->documentWorkflowParentWidget() : nullptr);
+            new ProgressDialog(true, false, m_ui ? m_ui->documentWorkflowOwner() : nullptr);
         connect(m_progressDialog, &ProgressDialog::canceled, this,
                 &DocumentWorkflowController::cancelCurrentOperation);
-        m_progressDialog->show();
     }
-    m_progressDialog->setTitle(progress.title);
-    m_progressDialog->setMessage(progress.message);
-    m_progressDialog->setProgressRange(progress.minimum, progress.maximum);
-    m_progressDialog->setProgressValue(progress.value);
-    m_progressDialog->setProgressIndeterminate(progress.indeterminate);
+    m_progressDialog->setHeading(progress.title);
+    m_progressDialog->setDescription(progress.message);
+    m_progressDialog->setProgress(progress.minimum, progress.maximum, progress.value,
+                                  progress.indeterminate);
+    if (!m_progressDialog->isVisible())
+        m_progressDialog->show();
 }
 
 void DocumentWorkflowController::closeProgressDialog() {

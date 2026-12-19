@@ -3,7 +3,7 @@
 
 #include <QPointingDevice>
 
-class QWidget;
+class QQuickItem;
 
 // Precision touchpad navigation for the editor views.
 //
@@ -16,12 +16,11 @@ class QWidget;
 // input.
 //
 // The other platforms deliver a pad's contacts or its pinch themselves, so
-// there is nothing to translate there and addWidget does nothing.
+// there is nothing to translate there.
 namespace EditorTouchpadPointerSource {
 
-    // Registers one editor view. Idempotent, and safe to call before the widget
-    // has a native window: the registration follows the window on show.
-    void addWidget(QWidget *widget);
+    // Registration follows the canvas between the main and detached windows.
+    void addSurface(QQuickItem *surface);
 
     // The device every synthesized event is stamped with. A controller that sees
     // this identity is handling a gesture from this source rather than a real

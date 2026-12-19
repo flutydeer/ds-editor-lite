@@ -37,12 +37,12 @@
 订阅者（15 个类全部只做 `updateAnimationSettings()`/`updateAnimationDuration()`，无特判分支）：
 
 - App 层：`DialogTitleBar`、`MainTitleBar`、`TabPanelTitleBar`、`EditorViewportAnimation`、`TimeGraphicsView`
-- GUI Controls：`WheelInputController`、`OverlayScrollBar`、`OverlaySplitter`、`ProgressIndicator`（inline）、`SeekBar`、`SvsSeekbar`、`SwitchButton`、`TapTempoButton`、`Toast`、`ToolTip`
+- GUI Controls：`WheelInputController`、`OverlayScrollBar`、`ProgressIndicator`（inline）、`SeekBar`、`SvsSeekbar`、`SwitchButton`、`TapTempoButton`、`Toast`、`ToolTip`
 
 `getEffectiveAnimationTime` 调用点（17 处）：
 
 - 传了 `minimumLevel=Full` 需删第二参数：`TimeGraphicsView.cpp:549`、`EditorViewportAnimation.cpp:61`、`ProgressIndicator.cpp:530`、`WheelInputController.cpp:291,327,357`、`SwitchButton.cpp:172`、`TapTempoButton.cpp:117`、`Toast.cpp:197`
-- 用默认参数不用动：`DialogTitleBar.cpp:131`、`MainTitleBar.cpp:228`、`TabPanelTitleBar.cpp:390`、`OverlaySplitter.cpp:250`、`SvsSeekbar.cpp:550`、`SeekBar.cpp:270`、`OverlayScrollBar.cpp:209,240,282`、`SwitchButton.cpp:173`、`Toast.cpp:195`、`ToolTip.cpp:222`
+- 用默认参数不用动：`DialogTitleBar.cpp:131`、`MainTitleBar.cpp:228`、`TabPanelTitleBar.cpp:390`、`SvsSeekbar.cpp:550`、`SeekBar.cpp:270`、`OverlayScrollBar.cpp:209,240,282`、`SwitchButton.cpp:173`、`Toast.cpp:195`、`ToolTip.cpp:222`
 - 测试 `src/tests/TestAnimationSettings/main.cpp:37`
 
 i18n 现状（translation_zh_CN.ts）：
@@ -209,7 +209,6 @@ theme->setAnimationSettings(appearance->animationEnabled, appearance->animationT
 | `src/app/UI/Views/Common/TimeGraphicsView.{h,cpp}` | h:117 / cpp:579 |
 | `src/libs/GUI/Controls/WheelInputController.{h,cpp}` | h:83 / cpp:209 |
 | `src/libs/GUI/Controls/OverlayScrollBar.{h,cpp}` | h:44 / cpp:292 |
-| `src/libs/GUI/Controls/OverlaySplitter.{h,cpp}` | h:61 / cpp:263 |
 | `src/libs/GUI/Controls/ProgressIndicator.h` | inline 161 |
 | `src/libs/GUI/Controls/SeekBar.{h,cpp}` | h:41 / cpp:245 |
 | `src/libs/GUI/Controls/SvsSeekbar.{h,cpp}` | h:86 / cpp:523 |

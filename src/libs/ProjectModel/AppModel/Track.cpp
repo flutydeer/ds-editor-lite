@@ -3,7 +3,6 @@
 #include <lite/ProjectModel/AppModel/Track.h>
 #include <lite/ProjectModel/AppModel/Clip.h>
 #include <lite/ProjectModel/AppModel/SingingClip.h>
-#include <lite/Support/MathUtils.h>
 
 #include <QJsonArray>
 
@@ -36,7 +35,7 @@ void Track::setControl(const TrackControl &control) {
     emit propertyChanged();
 }
 
-OverlappableSerialList<Clip> Track::clips() const {
+const OverlappableSerialList<Clip> &Track::clips() const {
     return m_clips;
 }
 
@@ -143,7 +142,7 @@ void Track::notifyClipChanged(const ClipChangeType type, Clip *clip) {
 }
 
 Clip *Track::findClipById(const int id) const {
-    return MathUtils::findItemById<Clip *>(m_clips, id);
+    return m_clips.findById(id);
 }
 
 Track::TrackProperties::TrackProperties(const ITrack &track) {

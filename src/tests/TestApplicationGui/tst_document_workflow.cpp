@@ -11,10 +11,10 @@
 #include "UI/Dialogs/Base/ProgressDialog.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
 #include "../TestSupport/MainWindowFixture.h"
+#include "../TestSupport/WindowDialogs.h"
 #include "../TestSupport/ThreadPoolBarrier.h"
 #include "../TestSupport/WaveFixture.h"
 
-#include <lite/GUI/Controls/Button.h>
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectConverters/DspxProjectConverter.h>
 #include <lite/ProjectModel/AppModel/Track.h>
@@ -27,20 +27,19 @@
 #include <QFileInfo>
 #include <QScopeGuard>
 #include <QSignalSpy>
-#include <QAbstractButton>
 #include <QPointer>
 #include <QSemaphore>
-#include <QTimer>
 #include <QtTest>
 
 #include <functional>
+#include <optional>
 #include <atomic>
 #include <algorithm>
 
 namespace {
     class WorkflowPrompt final : public IDocumentWorkflowUi {
     public:
-        QWidget *documentWorkflowParentWidget() override {
+        WindowDialogs::Owner documentWorkflowOwner() override {
             return nullptr;
         }
 
@@ -59,6 +58,7 @@ namespace {
         }
 
         bool confirmOpenWithoutPackageMetadata() override {
+            ++metadataCalls;
             return false;
         }
 
@@ -77,6 +77,7 @@ namespace {
         int decisionCalls = 0;
         int pathCalls = 0;
         int busyCalls = 0;
+        int metadataCalls = 0;
         bool promptsWereBusy = true;
         std::function<void()> duringPrompt;
     };
@@ -94,10 +95,14 @@ void ApplicationGuiTests::projectOpenWaitsForPackageMetadata() {
     QFETCH(QString, completion);
     QTRY_COMPARE(appStatus->packageModuleStatus.get(), AppStatus::ModuleStatus::Ready);
     QTRY_VERIFY(taskManager->tasks().isEmpty());
-    TestSupport::MainWindowFixture host;
-    host.show();
-    if (QTest::currentTestFailed())
-        return;
+    const bool scanFailed =
+        completion == QStringLiteral("accept") || completion == QStringLiteral("reject");
+    std::optional<TestSupport::MainWindowFixture> host;
+    if (scanFailed) {
+        host.emplace().show();
+        if (QTest::currentTestFailed())
+            return;
+    }
     auto &runtime = *context->m_coreRuntime;
     QVERIFY(runtime.documents().commitNewDocument(
         commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false)));
@@ -115,6 +120,9 @@ void ApplicationGuiTests::projectOpenWaitsForPackageMetadata() {
     QVERIFY2(converter.save(path, &imported, error), qPrintable(error));
 
     auto *workflow = documentWorkflowController;
+    WorkflowPrompt prompt;
+    if (!scanFailed)
+        workflow->setUi(&prompt);
     QSignalSpy failures(workflow, &DocumentWorkflowController::operationFailed);
     const auto previousStatus = appStatus->packageModuleStatus.get();
     const auto restore = qScopeGuard([&] {
@@ -136,20 +144,8 @@ void ApplicationGuiTests::projectOpenWaitsForPackageMetadata() {
                     ++parseStarts;
             });
     int metadataCalls = 0;
-    QTimer answer;
-    answer.setInterval(10);
-    connect(&answer, &QTimer::timeout, host.window.get(), [&] {
-        QPointer<QDialog> dialog = qobject_cast<QDialog *>(QApplication::activeModalWidget());
-        if (!dialog || qobject_cast<ProgressDialog *>(dialog.data()))
-            return;
-        const auto dismissOnFailure = qScopeGuard([&] {
-            if (QTest::currentTestFailed() && dialog) {
-                answer.stop();
-                dialog->reject();
-            }
-        });
-        QVERIFY(qobject_cast<MessageDialog *>(dialog.data()));
-        QVERIFY(completion == QStringLiteral("accept") || completion == QStringLiteral("reject"));
+    TestSupport::ModalDialogResponse<MessageDialog> answer([&](MessageDialog &dialog) {
+        QVERIFY(scanFailed);
         QCOMPARE(metadataCalls, 0);
         QVERIFY(workflow->busy());
         QCOMPARE(parseStarts, 0);
@@ -157,24 +153,18 @@ void ApplicationGuiTests::projectOpenWaitsForPackageMetadata() {
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
         const auto label = completion == QStringLiteral("accept") ? MainWindow::tr("Open Anyway")
                                                                   : MainWindow::tr("Cancel");
-        Button *choice = nullptr;
-        for (auto *button : dialog->findChildren<Button *>()) {
-            if (button->text() == label)
-                choice = button;
-        }
-        QVERIFY(choice && choice->isVisible() && choice->isEnabled());
         ++metadataCalls;
-        answer.stop();
-        QTest::mouseClick(choice, Qt::LeftButton);
+        QVERIFY(TestSupport::clickDialogButton(dialog, label));
     });
-    answer.start();
     appStatus->packageModuleStatus = AppStatus::ModuleStatus::Loading;
     workflow->requestOpen(path);
+    QPointer<ProgressDialog> progress;
     QTRY_VERIFY(([&] {
-        for (auto *window : QApplication::topLevelWidgets()) {
-            if (auto *progress = qobject_cast<ProgressDialog *>(window);
-                progress && progress->isVisible())
+        for (auto *window : QGuiApplication::topLevelWindows()) {
+            if (auto *dialog = qobject_cast<ProgressDialog *>(window); dialog && dialog->isVisible()) {
+                progress = dialog;
                 return true;
+            }
         }
         return false;
     })());
@@ -183,7 +173,7 @@ void ApplicationGuiTests::projectOpenWaitsForPackageMetadata() {
     QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
     if (completion == QStringLiteral("cancel")) {
-        workflow->cancelCurrentOperation();
+        QTest::keyClick(progress.data(), Qt::Key_Escape);
         QTRY_VERIFY(!workflow->busy());
         appStatus->packageModuleStatus = AppStatus::ModuleStatus::Ready;
     } else {
@@ -192,9 +182,8 @@ void ApplicationGuiTests::projectOpenWaitsForPackageMetadata() {
                                              : AppStatus::ModuleStatus::Error;
     }
     QTRY_VERIFY_WITH_TIMEOUT(!workflow->busy(), 10000);
-    QCOMPARE(metadataCalls,
-             completion == QStringLiteral("accept") || completion == QStringLiteral("reject") ? 1
-                                                                                              : 0);
+    QCOMPARE(metadataCalls, scanFailed ? 1 : 0);
+    QCOMPARE(prompt.metadataCalls, 0);
     QVERIFY(failures.isEmpty());
     const bool opened =
         completion == QStringLiteral("ready") || completion == QStringLiteral("accept");
@@ -606,7 +595,7 @@ void ApplicationGuiTests::pendingProjectLoadCanCancelOrRequestExit() {
     if (cancelFromProgress) {
         QPointer<ProgressDialog> progress;
         QTRY_VERIFY(([&] {
-            for (auto *window : QApplication::topLevelWidgets()) {
+            for (auto *window : QGuiApplication::topLevelWindows()) {
                 if (auto *dialog = qobject_cast<ProgressDialog *>(window);
                     dialog && dialog->isVisible()) {
                     progress = dialog;
@@ -615,16 +604,10 @@ void ApplicationGuiTests::pendingProjectLoadCanCancelOrRequestExit() {
             }
             return false;
         })());
-        QAbstractButton *cancel = nullptr;
-        for (auto *button : progress->findChildren<QAbstractButton *>()) {
-            if (button->text() == ProgressDialog::tr("Cancel"))
-                cancel = button;
-        }
-        QVERIFY(cancel && cancel->isEnabled());
         if (action == QStringLiteral("close"))
             progress->close();
         else
-            QTest::mouseClick(cancel, Qt::LeftButton);
+            QVERIFY(TestSupport::clickDialogButton(*progress, ProgressDialog::tr("Cancel")));
         QTRY_VERIFY(progress.isNull());
     } else if (action == QStringLiteral("edit")) {
         QVERIFY(runtime.project().renameTrack(

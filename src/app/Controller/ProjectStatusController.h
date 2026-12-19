@@ -17,7 +17,7 @@ public:
 
 private:
     void handleTempoChanged() override;
-    void handleClipInserted(Clip *clip) override;
+    void handleStructureChanged(const Clip *changedClip) override;
     void handleClipRemoved(Clip *clip) override;
     void handleClipPropertyChanged(Clip *clip) override;
     static void updateProjectEditableLength();

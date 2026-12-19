@@ -1,6 +1,6 @@
 #include "EditorModifierWatcher.h"
 
-#include <QApplication>
+#include <QGuiApplication>
 #include <QEvent>
 #include <QKeyEvent>
 

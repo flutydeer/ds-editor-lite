@@ -8,7 +8,7 @@
 #include <memory>
 
 class ToolTip;
-class QWidget;
+class QObject;
 
 // Tooltip explaining why a note is excluded from inference. The title carries
 // the error category, the body the specific one-line explanation. Anchored
@@ -17,7 +17,7 @@ class QWidget;
 // out of the shared ToolTip, while a tap on the badge shows immediately
 class NoteErrorToolTipController final {
 public:
-    explicit NoteErrorToolTipController(QWidget *parent);
+    explicit NoteErrorToolTipController(QObject *parent);
     ~NoteErrorToolTipController();
 
     // Show without delay: an explicit tap on the badge is intent, not hover
@@ -29,6 +29,7 @@ public:
     // would never raise the card
     void hoverFor(int noteId, const QString &title, const QString &message,
                   const QRect &screenAnchor);
+    [[nodiscard]] bool isOverVisibleBadge(const QPoint &screenPosition) const;
     void hide();
 
 private:
@@ -37,6 +38,7 @@ private:
     std::unique_ptr<ToolTip> m_toolTip;
     QTimer m_hoverTimer;
     int m_noteId = -1;
+    QRect m_visibleAnchor;
     QString m_title;
     QString m_message;
     int m_pendingNoteId = -1;

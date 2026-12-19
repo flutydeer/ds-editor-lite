@@ -175,11 +175,10 @@ namespace Automation {
         }
 
         AutomationResult<AutomationUnit> validateDeveloper(const DeveloperSettingsDto &settings) {
-            if (settings.editorRenderBackend != EditorRenderBackend::Legacy &&
-                settings.editorRenderBackend != EditorRenderBackend::RhiExperimental) {
+            if (settings.autoRecoveryRetentionDays < 0) {
                 return AutomationError::invalidArgument(
-                    QStringLiteral("editor_render_backend"),
-                    QStringLiteral("Editor render backend is invalid"));
+                    QStringLiteral("auto_recovery_retention_days"),
+                    QStringLiteral("Automatic recovery retention cannot be negative"));
             }
             return AutomationUnit{};
         }

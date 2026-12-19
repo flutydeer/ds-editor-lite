@@ -10,6 +10,7 @@
 #include <QJsonArray>
 
 #include <algorithm>
+#include <utility>
 
 namespace {
     bool intersectsTempoChange(const QList<TempoChangeRange> &ranges, const Clip &clip) {
@@ -364,13 +365,15 @@ int AppModel::projectLengthInTicks() const {
 void AppModelPrivate::reset() {
     m_timeline = Timeline();
     m_masterControl = TrackControl();
-    m_previousTracks = m_tracks;
-    m_tracks.clear();
+    // A shared QList retains its spare capacity on clear. Start each document
+    // with fresh storage so repeated front insertions cannot compound that capacity.
+    m_previousTracks = std::exchange(m_tracks, {});
 }
 
 void AppModelPrivate::updateAudioClipTickCaches() const {
     for (const auto track : m_tracks) {
-        for (const auto clip : track->clips()) {
+        // Reindexing removes and reinserts clips while traversing this track.
+        for (const auto clip : track->clips().toList()) {
             if (clip->clipType() != IClip::Audio)
                 continue;
             const auto audioClip = static_cast<AudioClip *>(clip);

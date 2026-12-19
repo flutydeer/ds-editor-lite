@@ -1,5 +1,6 @@
 #include "UpstreamMcpClient.h"
 
+#include <lite/AutomationWire/PublicToolNames.h>
 #include <lite/ProductMetadata.h>
 
 #include <QJsonDocument>
@@ -195,10 +196,10 @@ namespace DsConnector {
         return m_protocolVersion;
     }
 
-    void UpstreamMcpClient::clearEndpoint(const QString &reason) {
-        abortAll(reason);
+    void UpstreamMcpClient::clearEndpoint(const QString &reason, const bool drainTerminationReplies) {
         m_endpoint.clear();
         m_sessionId.clear();
+        abortAll(reason, drainTerminationReplies);
     }
 
     qint64 UpstreamMcpClient::send(const QString &method, QJsonObject params, Callback callback,
@@ -233,6 +234,11 @@ namespace DsConnector {
         if (legacy && method == QString::fromLatin1(AutomationWire::Mcp::InitializeMethod))
             m_sessionId.clear();
         const auto sessionId = legacy ? m_sessionId : QByteArray{};
+        const auto toolCall = method == QString::fromLatin1(AutomationWire::Mcp::ToolsCallMethod);
+        const auto toolName = toolCall ? params.value(QStringLiteral("name")).toString() : QString();
+        const auto terminationRequest =
+            toolName == AutomationWire::PublicToolNames::application_request_exit ||
+            toolName == AutomationWire::PublicToolNames::application_request_restart;
         auto message = AutomationWire::Mcp::makeRequest(
             method, std::move(params),
             requestContext(m_connectorInstanceId, m_connectorVersion, protocolVersion), upstreamId);
@@ -255,13 +261,9 @@ namespace DsConnector {
             request.setRawHeader("MCP-Session-Id", sessionId);
         if (modern)
             request.setRawHeader("Mcp-Method", method.toUtf8());
-        if (modern && method == QString::fromLatin1(AutomationWire::Mcp::ToolsCallMethod)) {
-            request.setRawHeader("Mcp-Name", AutomationWire::Mcp::encodeHeaderValue(
-                                                 message.value(QStringLiteral("params"))
-                                                     .toObject()
-                                                     .value(QStringLiteral("name"))
-                                                     .toString())
-                                                 .toUtf8());
+        if (modern && toolCall) {
+            request.setRawHeader("Mcp-Name",
+                                 AutomationWire::Mcp::encodeHeaderValue(toolName).toUtf8());
         }
         for (auto it = parameterHeaders.constBegin(); it != parameterHeaders.constEnd(); ++it)
             request.setRawHeader(it.key(), it.value());
@@ -280,6 +282,7 @@ namespace DsConnector {
                                     .callback = std::move(callback),
                                     .notification = notification,
                                     .sessionIdUsed = !sessionId.isEmpty(),
+                                    .terminationRequest = terminationRequest,
                                 });
         connect(timer, &QTimer::timeout, this, [this, token] {
             cancelInternal(token, QStringLiteral("upstream_timeout"), true, true);
@@ -336,10 +339,14 @@ namespace DsConnector {
         return true;
     }
 
-    void UpstreamMcpClient::abortAll(const QString &reason) {
+    void UpstreamMcpClient::abortAll(const QString &reason, const bool drainTerminationReplies) {
         const auto tokens = m_pending.keys();
-        for (const auto token : tokens)
-            cancelInternal(token, reason, false, true);
+        for (const auto token : tokens) {
+            const auto pending = m_pending.constFind(token);
+            if (pending != m_pending.constEnd() &&
+                !(drainTerminationReplies && pending->terminationRequest))
+                cancelInternal(token, reason, false, true);
+        }
     }
 
     qsizetype UpstreamMcpClient::pendingCount() const {
@@ -434,7 +441,7 @@ namespace DsConnector {
             }
         }
         pending.reply->deleteLater();
-        if (expiredSession)
+        if (expiredSession && !m_endpoint.isEmpty())
             emit sessionExpired();
         if (pending.callback)
             pending.callback(std::move(outcome));

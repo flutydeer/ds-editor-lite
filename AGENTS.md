@@ -2,7 +2,7 @@
 
 ## Project overview
 
-DS Editor Lite is a C++20 / Qt 6 Widgets desktop application (singing voice editor). The build target is `DsEditorLite`. Docs are written in Chinese; code comments and commit messages are in English.
+DS Editor Lite is a C++20 singing voice editor with a Qt Quick desktop interface. The build target is `DsEditorLite`. Docs are written in Chinese. Code comments and commit messages are in English.
 
 ## Build system
 
@@ -218,7 +218,7 @@ Write for readers who have no knowledge of the conversation or implementation pr
 
 ## Key dependencies
 
-Qt 6 (Widgets, Core5Compat, Concurrent, StateMachine, OpenGLWidgets), talcs (audio), opendspx (file format), QWindowKit (frameless window), dsinfer (DNN inference), libsndfile, yaml-cpp, language-manager/LangCore (G2p/linguistics).
+Qt Quick provides the editor scene graph and controls. TALCS supplies audio I/O and format options. QWindowKit handles frameless windows. See the CMake targets and vcpkg manifest for the required components.
 
 ## Gotchas
 

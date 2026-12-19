@@ -5,6 +5,7 @@
 #include <lite/ProjectModel/AppModel/DrawCurve.h>
 #include <lite/ProjectModel/AppModel/Note.h>
 #include <lite/ProjectModel/AppModel/SingingClip.h>
+#include <lite/ProjectModel/Utils/AppModelUtils.h>
 
 #include <algorithm>
 #include <array>
@@ -42,19 +43,6 @@ namespace Automation {
             return nodes.isEmpty() ? curve.localStart() : nodes.last()->pos();
         }
 
-        int drawValueAt(const DrawCurve &curve, const int tick) {
-            const auto offset = tick - curve.localStart();
-            const auto leftIndex = offset / curve.step;
-            if (leftIndex >= curve.values().size() - 1)
-                return curve.values().last();
-            const auto remainder = offset % curve.step;
-            if (remainder == 0)
-                return curve.values().at(leftIndex);
-            const auto left = curve.values().at(leftIndex);
-            const auto right = curve.values().at(leftIndex + 1);
-            return qRound(left + (right - left) * static_cast<double>(remainder) / curve.step);
-        }
-
         std::optional<CurveDraftDto> sliceDrawCurve(const DrawCurve &curve, const int start,
                                                     const int end, bool *sampleLimitExceeded) {
             if (sampleLimitExceeded)
@@ -88,7 +76,7 @@ namespace Automation {
             }
             result.values.reserve(static_cast<qsizetype>(pointCount));
             for (qint64 tick = clippedStart; tick < clippedEnd; tick += commonStep)
-                result.values.append(drawValueAt(curve, static_cast<int>(tick)));
+                result.values.append(AppModelUtils::curveValueAt(curve, static_cast<int>(tick)));
             return result;
         }
 

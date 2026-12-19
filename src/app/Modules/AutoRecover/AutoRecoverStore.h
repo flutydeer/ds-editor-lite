@@ -1,11 +1,13 @@
 #ifndef AUTORECOVERSTORE_H
 #define AUTORECOVERSTORE_H
 
+#include "Global/AppOptionsGlobal.h"
 #include <QByteArray>
 #include <QDateTime>
 #include <QList>
 #include <QSet>
 #include <QString>
+#include <QStringList>
 
 #include <optional>
 
@@ -19,7 +21,7 @@
 namespace AutoRecover {
 
     inline constexpr int kMetadataSchema = 1;
-    inline constexpr int kDefaultRetentionDays = 30;
+    inline constexpr int kDefaultRetentionDays = AppOptionsGlobal::defaultRecoveryRetentionDays;
 
     // Hard cap applied after the retention rule, so "keep forever" still has a bound.
     inline constexpr qint64 kQuotaBytes = 200LL * 1024 * 1024;
@@ -65,10 +67,13 @@ namespace AutoRecover {
 
     struct ScanReport {
         QList<RecoveryCandidate> candidates;
+        // Failed paths are reported separately from completed removals.
+        QStringList removalFailures;
         // Leftovers of an interrupted write: no usable backup ever existed here.
         int discarded = 0;
         // Backups whose content already equals the project file on disk.
         int unchanged = 0;
+        // Temporary sharing failures are retried. Invalid project data is kept but hidden.
         int unreadable = 0;
         int expired = 0;
         // Same-session snapshots replaced by a newer one and removed.
@@ -87,7 +92,8 @@ namespace AutoRecover {
     bool writeBackup(const BackupMetadata &metadata, const QByteArray &content, QString *error);
     bool writeMetadata(const BackupMetadata &metadata, QString *error);
     [[nodiscard]] std::optional<BackupMetadata> readMetadata(const QString &filePath);
-    void removeBackup(const QString &backupId);
+    // Returns the path of the first file that could not be removed, if any.
+    QString removeBackup(const QString &backupId);
 
     // Backups that still hold content, used by the automatic recovery switch before it deletes
     // everything.
@@ -95,7 +101,8 @@ namespace AutoRecover {
     // Everything removeAll() would delete, including entries hidden because their content could not
     // be parsed. Interrupted writes are not counted: nothing was ever readable there.
     [[nodiscard]] int storedBackupCount();
-    void removeAll();
+    // Returns entries that could not be removed.
+    QStringList removeAll();
 
     // Classifies every backup on disk, removes leftovers, unchanged copies, superseded snapshots
     // of one editor session and expired backups, and returns the entries the user still has to

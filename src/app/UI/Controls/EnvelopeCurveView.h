@@ -1,26 +1,41 @@
 #ifndef ENVELOPECURVEVIEW_H
 #define ENVELOPECURVEVIEW_H
 
+#include "UI/Quick/PixelAlignment.h"
+
 #include <QColor>
 #include <QElapsedTimer>
 #include <QHash>
 #include <QPointF>
 #include <QPolygonF>
 #include <QTimer>
-#include <QWidget>
 
 #include <functional>
 
 class QPainter;
 
+struct EnvelopeDot {
+    Q_GADGET
+    Q_PROPERTY(QPointF center MEMBER center)
+    Q_PROPERTY(double opacity MEMBER opacity)
+public:
+    QPointF center;
+    double opacity;
+};
+
 /// Editable ADSR envelope of the MIDI synthesizer. The curve is laid out in a
 /// fixed time window so different settings stay comparable, and three handles
 /// edit it: the attack time, the decay time together with the sustain level,
-/// and the release time. The widget can also play the envelope back for
+/// and the release time. The item can also play the envelope back for
 /// sounding notes, which draws a dot that follows the same curve the
 /// synthesizer shapes.
-class EnvelopeCurveView : public QWidget {
+class EnvelopeCurveView : public PixelAlignedPaintedItem {
     Q_OBJECT
+    Q_PROPERTY(QList<EnvelopeDot> voiceDots READ voiceDots NOTIFY voiceDotsChanged)
+    Q_PROPERTY(int attack READ attack WRITE setAttack NOTIFY attackChanged)
+    Q_PROPERTY(int decay READ decay WRITE setDecay NOTIFY decayChanged)
+    Q_PROPERTY(double sustain READ sustain WRITE setSustain NOTIFY sustainChanged)
+    Q_PROPERTY(int release READ release WRITE setRelease NOTIFY releaseChanged)
     Q_PROPERTY(QColor panelColor READ panelColor WRITE setPanelColor)
     Q_PROPERTY(QColor curveColor READ curveColor WRITE setCurveColor)
     Q_PROPERTY(QColor gridColor READ gridColor WRITE setGridColor)
@@ -39,10 +54,7 @@ public:
     static constexpr int kMaxDecayMsec = 1000;
     static constexpr int kMaxReleaseMsec = 100;
 
-    explicit EnvelopeCurveView(QWidget *parent = nullptr);
-
-    [[nodiscard]] QSize sizeHint() const override;
-    [[nodiscard]] QSize minimumSizeHint() const override;
+    explicit EnvelopeCurveView(QQuickItem *parent = nullptr);
 
     [[nodiscard]] int attack() const;
     [[nodiscard]] int decay() const;
@@ -54,18 +66,18 @@ public:
 
     /// Plays the envelope of a note that starts now. Calling it again for the
     /// same key restarts the dot, matching a repeated key press.
-    void noteOn(int key);
+    Q_INVOKABLE void noteOn(int key);
     /// Plays the release segment of a note. A note released before its decay
     /// reached the sustain level keeps following the drawn decay curve and
     /// fades out instead of jumping to the sustain node.
-    void noteOff(int key);
-    void allNotesOff();
-    /// Centre of the playhead dot of \p key in widget coordinates, or a null
+    Q_INVOKABLE void noteOff(int key);
+    Q_INVOKABLE void allNotesOff();
+    /// Centre of the playhead dot of \p key in item coordinates, or a null
     /// point when the note is not sounding.
     [[nodiscard]] QPointF voicePosition(int key) const;
 
-    /// Position of an envelope handle in widget coordinates, or a null point
-    /// while the widget has no area to lay the curve out in.
+    /// Position of an envelope handle in item coordinates, or a null point
+    /// while the item has no area to lay the curve out in.
     [[nodiscard]] QPointF handlePosition(Handle handle) const;
 
     /// Replaces the elapsed milliseconds the playhead reads, so a test can step
@@ -97,18 +109,22 @@ public slots:
     void setRelease(int msec);
 
 signals:
+    void voiceDotsChanged();
     void attackChanged(int msec);
     void decayChanged(int msec);
     void sustainChanged(double ratio);
     void releaseChanged(int msec);
 
 protected:
-    void paintEvent(QPaintEvent *event) override;
+    void paint(QPainter *painter) override;
+    void hoverMoveEvent(QHoverEvent *event) override;
+    void hoverEnterEvent(QHoverEvent *event) override;
+    void mouseUngrabEvent() override;
     void mousePressEvent(QMouseEvent *event) override;
     void mouseMoveEvent(QMouseEvent *event) override;
     void mouseReleaseEvent(QMouseEvent *event) override;
     void mouseDoubleClickEvent(QMouseEvent *event) override;
-    void leaveEvent(QEvent *event) override;
+    void hoverLeaveEvent(QHoverEvent *event) override;
 
 private:
     struct Layout {
@@ -135,6 +151,7 @@ private:
     [[nodiscard]] Layout layout() const;
     [[nodiscard]] Handle handleAt(const QPointF &pos) const;
     [[nodiscard]] QPolygonF curvePoints() const;
+    [[nodiscard]] QPointF voicePosition(const Voice &voice, const Layout &geo, qint64 now) const;
     [[nodiscard]] double voiceLevel(const Voice &voice, qint64 now) const;
     [[nodiscard]] double voiceX(const Voice &voice, qint64 now) const;
     [[nodiscard]] double voiceOpacity(const Voice &voice, qint64 now) const;
@@ -146,7 +163,7 @@ private:
     void paintCurve(QPainter &painter, const QPolygonF &points, const Layout &layout) const;
     void paintLabels(QPainter &painter, const Layout &layout) const;
     void paintHandles(QPainter &painter) const;
-    void paintVoices(QPainter &painter) const;
+    [[nodiscard]] QList<EnvelopeDot> voiceDots() const;
 
     int m_attack = 10;
     int m_decay = 1000;

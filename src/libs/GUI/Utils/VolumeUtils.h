@@ -2,9 +2,28 @@
 #define VOLUMEUTILS_H
 
 #include <QtGlobal>
+#include <QLocale>
+#include <cmath>
 
 class VolumeUtils {
 public:
+    static constexpr double minGain = -54.0;
+    static constexpr double maxGain = 6.0;
+
+    static QString gainText(double gain) {
+        if (gain <= minGain)
+            return QStringLiteral("-∞");
+        const QLocale locale;
+        if (qAbs(gain) < 0.05)
+            return locale.toString(0.0, 'f', 1);
+        const auto value = locale.toString(qAbs(gain), 'f', 1);
+        if (gain > 0.05)
+            return u'+' + value;
+        if (gain < -0.05)
+            return u'-' + value;
+        return value;
+    }
+
     static double linearTodB(const double volume) {
         if (volume > 0)
             return qMax(20 * std::log10(volume), -70.0);

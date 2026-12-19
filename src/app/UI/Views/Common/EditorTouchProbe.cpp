@@ -15,17 +15,7 @@
 #  include <windows.h>
 #endif
 
-namespace {
-
-    QString describe(const QObject *object) {
-        if (!object)
-            return QStringLiteral("(none)");
-        const auto *name = object->metaObject()->className();
-        if (object->objectName().isEmpty())
-            return QLatin1String(name);
-        return QStringLiteral("%1(%2)").arg(QLatin1String(name), object->objectName());
-    }
-
+namespace EditorTouchProbe {
     const char *stateName(const QEventPoint::State state) {
         switch (state) {
             case QEventPoint::State::Pressed:
@@ -56,8 +46,18 @@ namespace {
         }
     }
 
-    // Sees every touch event on its way to any object, so a TouchCancel that no
-    // widget is a target of still shows up here.
+} // namespace EditorTouchProbe
+
+namespace {
+    QString describe(const QObject *object) {
+        if (!object)
+            return QStringLiteral("(none)");
+        const auto *name = object->metaObject()->className();
+        if (object->objectName().isEmpty())
+            return QLatin1String(name);
+        return QStringLiteral("%1(%2)").arg(QLatin1String(name), object->objectName());
+    }
+
     class ApplicationFilter final : public QObject {
     public:
         explicit ApplicationFilter(QObject *parent) : QObject(parent) {
@@ -81,11 +81,12 @@ namespace {
             for (const auto &point : touch->points()) {
                 points.append(QStringLiteral("%1:%2")
                                   .arg(point.id())
-                                  .arg(QLatin1String(stateName(point.state()))));
+                                  .arg(QLatin1String(EditorTouchProbe::stateName(point.state()))));
             }
-            qDebug().noquote() << QStringLiteral("qt touch %1 -> %2 [%3]")
-                                      .arg(QLatin1String(eventName(event->type())),
-                                           describe(watched), points.join(u' '));
+            qDebug().noquote()
+                << QStringLiteral("qt touch %1 -> %2 [%3]")
+                       .arg(QLatin1String(EditorTouchProbe::eventName(event->type())),
+                            describe(watched), points.join(u' '));
             return false;
         }
     };
@@ -176,8 +177,7 @@ void EditorTouchProbe::install() {
 
     app->installEventFilter(new ApplicationFilter(app));
 #ifdef Q_OS_WIN
-    // Never removed: it has to outlive every widget, and it does nothing at all
-    // while the option is off.
+    // The native filter must outlive every window.
     app->installNativeEventFilter(new NativeFilter);
 #endif
 }

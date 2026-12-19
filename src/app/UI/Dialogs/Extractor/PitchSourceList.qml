@@ -1,0 +1,108 @@
+pragma ComponentBehavior: Bound
+import QtQuick
+import DsEditor.Controls
+import DsEditor.Theme
+import QtQuick.Controls.Basic as Basic
+
+FocusScope {
+    id: form
+    focus: true
+    implicitWidth: 256
+    implicitHeight: 192
+    required property var controller
+    required property list<string> labels
+    Component.onCompleted: controller.setContentMinimum(0, rowHeight)
+    Connections {
+        target: form.controller
+        function onRejected() { sources.currentIndex = -1 }
+    }
+    readonly property font controlFont: ControlStyle.controlFont
+    property alias currentIndex: sources.currentIndex
+    readonly property int rowHeight: Math.ceil(metrics.height) + 8
+    readonly property int longest: Math.ceil(labels.reduce(
+        (width, label) => Math.max(width, metrics.advanceWidth(label)), 0)) + 22
+    readonly property bool needsVertical: labels.length * rowHeight >
+        height - (longest > width ? horizontal.extent : 0)
+    FontMetrics { id: metrics; font: form.controlFont }
+
+    ListView {
+        id: sources
+        objectName: "pitchSourceList"
+        width: Math.max(0, form.width - vertical.gutter)
+        height: Math.max(0, form.height - horizontal.gutter)
+        clip: true
+        focus: true
+        activeFocusOnTab: true
+        boundsBehavior: Flickable.StopAtBounds
+        flickableDirection: Flickable.HorizontalAndVerticalFlick
+        model: form.labels
+        contentWidth: Math.max(width, form.longest)
+        currentIndex: -1
+        keyNavigationEnabled: true
+        onCurrentIndexChanged: form.controller.selectSource(currentIndex)
+        Accessible.role: Accessible.List
+        Accessible.name: qsTranslate("ExtractPitchParamDialog", "Select an audio clip")
+        function select(row: int) {
+            if (row >= 0 && row < count) {
+                currentIndex = row
+                positionViewAtIndex(row, ListView.Contain)
+                forceActiveFocus()
+            }
+        }
+        RowNavigation {
+            id: navigation
+            view: sources
+            rowHeight: form.rowHeight
+            search: RowSearch { model: form.labels }
+            onNavigate: row => sources.select(row)
+        }
+        Keys.onPressed: function(event) {
+            if (event.key === Qt.Key_Escape) {
+                form.controller.reject()
+                event.accepted = true
+            } else if ((event.key === Qt.Key_Enter || event.key === Qt.Key_Return) && currentIndex >= 0) {
+                form.controller.accept()
+                event.accepted = true
+            } else {
+                navigation.handle(event)
+            }
+        }
+        delegate: Item {
+            id: row
+            required property string modelData
+            required property int index
+            width: sources.contentWidth
+            height: form.rowHeight
+            readonly property bool selected: ListView.isCurrentItem
+            readonly property color backgroundColor: selected ? Theme.selectionInactiveFill
+                : hover.hovered ? Theme.controlFillDefault : "transparent"
+            Accessible.role: Accessible.ListItem
+            Accessible.name: modelData
+            Accessible.selected: selected
+            Accessible.onPressAction: sources.select(index)
+            Rectangle { anchors.fill: parent; radius: 6; color: row.backgroundColor }
+            ThemedLabel {
+                x: 11
+                y: 1 / Screen.devicePixelRatio
+                width: parent.width - 22
+                height: parent.height
+                text: row.modelData
+                elide: Qt.ElideNone
+                font: form.controlFont
+                color: Theme.textPrimary
+            }
+            HoverHandler { id: hover }
+            TapHandler { onTapped: sources.select(row.index) }
+        }
+        Basic.ScrollBar.vertical: ScrollAreaBar {
+            id: vertical
+            viewport: sources
+            needed: form.needsVertical
+        }
+        Basic.ScrollBar.horizontal: ScrollAreaBar {
+            id: horizontal
+            viewport: sources
+            needed: form.longest > sources.width
+        }
+    }
+}

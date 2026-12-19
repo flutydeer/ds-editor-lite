@@ -157,10 +157,11 @@ EditorTouchGesture::Events EditorTouchGesture::moved(const int id, const QPointF
             if (travelled <= m_config.tapSlopPx)
                 break;
             m_phase = Phase::Single;
+            m_pendingDoubleTap = false;
+            m_lastTapTimestamp = 0;
             Event begin;
             begin.type = Event::Type::SingleBegin;
             begin.position = m_pressPosition;
-            begin.doubleTap = m_pendingDoubleTap;
             events.append(begin);
             Event move;
             move.type = Event::Type::SingleMove;

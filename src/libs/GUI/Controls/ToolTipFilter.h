@@ -2,48 +2,43 @@
 #define TOOLTIPFILTER_H
 
 #include <QTimer>
+#include <QPointer>
+#include <QStringList>
 
 class ToolTip;
+class QQuickItem;
+class QWindow;
+Q_MOC_INCLUDE(<QQuickItem>)
 
 class ToolTipFilter : public QObject {
-
+    Q_OBJECT
 public:
-    explicit ToolTipFilter(QWidget *parent, int showDelay = 1000, bool followCursor = false,
-                           bool animation = true);
+    explicit ToolTipFilter(QObject *parent, int showDelay = 1000, bool animation = true);
     ~ToolTipFilter() override;
 
-    [[nodiscard]] int showDelay() const;
-    void setShowDelay(int delay);
-    [[nodiscard]] bool followCursor() const;
-    void setFollowCursor(bool on);
-    [[nodiscard]] bool animation() const;
-    void setAnimation(bool on);
-    [[nodiscard]] QString title() const;
-    void setTitle(const QString &text) const;
-    [[nodiscard]] QString shortcutKey() const;
+    void setTitle(const QString &text);
+    void setHovered(bool hovered, QQuickItem *source = nullptr);
     void setShortcutKey(const QString &text);
-    [[nodiscard]] QList<QString> message() const;
-    void setMessage(const QList<QString> &text);
-    void appendMessage(const QString &text);
-    void clearMessage();
+    void setMessage(const QStringList &text);
+    void cancelHover(QQuickItem *source = nullptr);
+
+public slots:
+    void updateHint(const QString &title, QQuickItem *source);
 
 protected:
-    QTimer m_timer;
-    ToolTip *m_tooltip;
-    QWidget *m_parent;
-    int m_showDelay;
-    bool m_followCursor;
-    bool m_animationEnabled;
-    bool mouseInParent = false;
-    QString m_shortcutKey;
-    QList<QString> m_message;
-
-    void showToolTip();
-    void hideToolTip();
-
     bool eventFilter(QObject *object, QEvent *event) override;
+
+private:
+    void showToolTip();
+
+    QTimer m_timer;
+    QPointer<ToolTip> m_tooltip;
+    QPointer<QQuickItem> m_hoverItem;
+    QPointer<QWindow> m_hoverWindow;
+    QString m_title;
+    QString m_shortcutKey;
+    QStringList m_message;
+    const bool m_animationEnabled;
 };
-
-
 
 #endif // TOOLTIPFILTER_H

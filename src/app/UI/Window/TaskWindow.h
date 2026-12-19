@@ -1,34 +1,20 @@
 #ifndef TASKWINDOW_H
 #define TASKWINDOW_H
 
-#include "Base/Window.h"
-#include <lite/Tasking/TaskManager.h>
+#include <QQuickView>
 
-
-class QListWidgetItem;
-class QListWidget;
-class TaskView;
-
-class TaskWindow : public Window {
+class TaskWindow final : public QQuickView {
     Q_OBJECT
 
 public:
-    explicit TaskWindow(QWidget *parent = nullptr);
-
-public slots:
-    void onTaskChanged(TaskManager::TaskChangeType type, Task *task, qsizetype index);
+    explicit TaskWindow(QWindow *owner = nullptr);
 
 protected:
-    void changeEvent(QEvent *event) override;
+    bool event(QEvent *event) override;
+    void showEvent(QShowEvent *event) override;
 
 private:
     void retranslateUi();
-    QListWidget *m_taskList{};
-
-    void addTaskToView(Task *task);
-    void removeTaskFromView(qsizetype index);
 };
-
-
 
 #endif // TASKWINDOW_H

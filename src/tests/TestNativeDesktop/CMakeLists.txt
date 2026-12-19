@@ -3,8 +3,8 @@ find_package(RtMidi CONFIG REQUIRED)
 find_package(Qt6 REQUIRED COMPONENTS GuiPrivate)
 
 lite_add_test(${PROJECT_NAME} SOURCES
-    test_main.cpp tst_native_desktop.h tst_splitter.cpp tst_animation_settings.cpp tst_rhi_editor.cpp
-    ../TestSupport/GuiAppFixture.h tst_rhi_tracks.cpp tst_devices.cpp tst_lifecycle.cpp
+    test_main.cpp tst_native_desktop.h tst_splitter.cpp tst_animation_settings.cpp tst_editor.cpp
+    ../TestSupport/GuiAppFixture.h tst_tracks.cpp tst_devices.cpp tst_lifecycle.cpp
 )
 target_link_libraries(${PROJECT_NAME} PRIVATE
     EditorRuntime AutomationTestSupport RtMidi::rtmidi Qt6::GuiPrivate)
@@ -24,5 +24,11 @@ if(APPLE)
         LITE_TEST_APPLICATION_PLUGIN_ROOT="$<TARGET_BUNDLE_DIR:DsEditorLite>/Contents/PlugIns")
 endif()
 # The suite shares one desktop and starts a fresh process for each isolated lifecycle case.
-# CTest's timeout covers all of those cases together.
-lite_register_test(${PROJECT_NAME} CATEGORY gui NATIVE_GUI TIMEOUT 300)
+if(WIN32)
+    # The hosted Windows desktop can take over five minutes across all cases.
+    lite_register_test(${PROJECT_NAME} CATEGORY gui NATIVE_GUI TIMEOUT 420 FUNCTION_TIMEOUT 120)
+    # Desktop input and the render thread need concurrent CPU time throughout this suite.
+    set_tests_properties(${PROJECT_NAME} PROPERTIES PROCESSORS 2)
+else()
+    lite_register_test(${PROJECT_NAME} CATEGORY gui NATIVE_GUI TIMEOUT 300)
+endif()

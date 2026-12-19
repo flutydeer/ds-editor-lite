@@ -2,6 +2,7 @@
 #define STARTUPARGUMENTS_H
 
 #include "AppHostMode.h"
+#include "Global/AppOptionsGlobal.h"
 #include "Model/AppOptions/Options/AutomationOption.h"
 
 #include <QStringList>
@@ -37,6 +38,7 @@ namespace StartupArguments {
     struct ParsedArguments {
         AppHostMode hostMode = AppHostMode::Gui;
         QStringList projectFilePaths;
+        std::optional<AppOptionsGlobal::GraphicsBackend> graphicsBackend;
         AutomationOverrides automation;
         std::optional<ParseError> error;
 

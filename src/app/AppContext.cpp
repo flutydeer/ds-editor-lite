@@ -1,6 +1,7 @@
 #include "AppContext.h"
 #include <lite/GUI/Utils/WindowDialogs.h>
 
+#include "Bootstrap/Restarter.h"
 #include "Bootstrap/ShutdownMonitor.h"
 #include "Automation/CoreRuntime.h"
 #include "Automation/AppOptionsAutomationAdapter.h"
@@ -423,7 +424,7 @@ AppContext::AppContext(std::unique_ptr<AppOptions> options, AppHostMode hostMode
             commitShutdown();
             QTimer::singleShot(0, application, [application, restart] {
                 if (restart)
-                    application->setProperty("restart", true);
+                    Restarter::requestRestart();
                 application->quit();
             });
             return Automation::ApplicationTerminationRequestResult::Accepted;

@@ -3,13 +3,13 @@
 
 #include "UI/Views/Common/PopupInlineEditLabel.h"
 
-class TimeSignaturePopupWidget;
+class TimeSignaturePopup;
 
 class TimeSignatureComboBox : public PopupInlineEditLabel {
     Q_OBJECT
 
 public:
-    explicit TimeSignatureComboBox(QWidget *parent = nullptr);
+    explicit TimeSignatureComboBox(QObject *parent = nullptr);
     ~TimeSignatureComboBox() override = default;
 
     void setTimeSignature(int numerator, int denominator);
@@ -19,10 +19,11 @@ signals:
 
 protected:
     void preparePopup() override;
+    void submitText(const QString &text) override;
     void presentPopup(const QPoint &globalPos) override;
 
 private:
-    TimeSignaturePopupWidget *m_popup = nullptr;
+    TimeSignaturePopup *m_popup = nullptr;
     int m_numerator = 4;
     int m_denominator = 4;
 };

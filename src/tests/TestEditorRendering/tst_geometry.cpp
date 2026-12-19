@@ -2,12 +2,13 @@
 
 #include <QtTest/QTest>
 #include "UI/Views/Common/AudioLoadHint.h"
-#include "UI/Views/Common/EditorRhiGeometry.h"
+#include "UI/Views/Common/EditorGeometry.h"
 #include "UI/Views/Common/EditorItemGeometry.h"
+#include "UI/Views/Common/EditorCanvasFrame.h"
+#include "UI/Views/Common/EditorCanvasRaster.h"
+#include "UI/Views/TrackEditor/TrackClipPaintCache.h"
 
 #include <QCoreApplication>
-#include <QImage>
-#include <QPainter>
 #include <QTextStream>
 
 #include <algorithm>
@@ -16,19 +17,18 @@
 
 namespace {
 
-    bool equalVertex(const EditorRhiSolidVertex &lhs, const EditorRhiSolidVertex &rhs) {
+    bool equalVertex(const EditorSolidVertex &lhs, const EditorSolidVertex &rhs) {
         return lhs.x == rhs.x && lhs.y == rhs.y && lhs.r == rhs.r && lhs.g == rhs.g &&
                lhs.b == rhs.b && lhs.a == rhs.a && lhs.coverage == rhs.coverage;
     }
 
-    double twiceTriangleArea(const EditorRhiSolidVertex &a, const EditorRhiSolidVertex &b,
-                             const EditorRhiSolidVertex &c) {
+    double twiceTriangleArea(const EditorSolidVertex &a, const EditorSolidVertex &b,
+                             const EditorSolidVertex &c) {
         return std::abs((b.x - a.x) * (c.y - a.y) - (b.y - a.y) * (c.x - a.x));
     }
 }
 
-// The title band is shared by both arrangement backends: the legacy item, the
-// RHI glyph layout and the inline rename all read these numbers.
+// The title band determines the painted strip and the inline rename target.
 void EditorRenderingTests::clipTitleBandGeometry() {
     using namespace EditorItemGeometry;
 
@@ -108,61 +108,56 @@ void EditorRenderingTests::minimumItemGeometry() {
               EditorItemGeometry::adaptiveCornerRadius(QRectF(0.0, 0.0, 4.0, 20.0), 6.0) == 2.0),
              "rounded item corners must adapt to the available width and height");
 
-    QVector<EditorRhiSolidVertex> minimumRoundedClip;
-    EditorRhiGeometry::appendRoundedRect(minimumRoundedClip, minimumClipRect,
-                                         EditorItemGeometry::adaptiveCornerRadius(
-                                             minimumClipRect, EditorItemGeometry::clipCornerRadius),
-                                         QColor(255, 255, 255));
+    QVector<EditorSolidVertex> minimumRoundedClip;
+    EditorGeometry::appendRoundedRect(minimumRoundedClip, minimumClipRect,
+                                      EditorItemGeometry::adaptiveCornerRadius(
+                                          minimumClipRect, EditorItemGeometry::clipCornerRadius),
+                                      QColor(255, 255, 255));
     QVERIFY2((minimumRoundedClip.size() > 6),
              "a narrow rounded item must not fall back to a square rectangle");
-    QVERIFY2(
-        (std::any_of(minimumRoundedClip.cbegin(), minimumRoundedClip.cend(),
-                     [](const EditorRhiSolidVertex &value) { return value.coverage == 0.0f; })),
-        "a narrow rounded item must retain antialiased corner coverage");
+    QVERIFY2((std::any_of(minimumRoundedClip.cbegin(), minimumRoundedClip.cend(),
+                          [](const EditorSolidVertex &value) { return value.coverage == 0.0f; })),
+             "a narrow rounded item must retain antialiased corner coverage");
 
-    QImage legacyClipImage(32, 80, QImage::Format_ARGB32_Premultiplied);
-    legacyClipImage.fill(Qt::transparent);
-    const auto legacyClipRect = EditorItemGeometry::clipPaintRect(QRectF(14.0, 4.0, 0.25, 72.0));
-    const auto legacyClipRadius = EditorItemGeometry::adaptiveCornerRadius(
-        legacyClipRect, EditorItemGeometry::clipCornerRadius);
-    {
-        QPainter painter(&legacyClipImage);
-        painter.setRenderHint(QPainter::Antialiasing);
-        painter.setPen(QPen(Qt::white, EditorItemGeometry::clipBorderWidth));
-        painter.setBrush(Qt::white);
-        painter.drawRoundedRect(legacyClipRect, legacyClipRadius, legacyClipRadius);
-    }
-    QRect legacyClipPixels;
-    for (auto y = 0; y < legacyClipImage.height(); ++y) {
-        for (auto x = 0; x < legacyClipImage.width(); ++x) {
-            if (qAlpha(legacyClipImage.pixel(x, y)) != 0)
-                legacyClipPixels |= QRect(x, y, 1, 1);
-        }
-    }
-    QVERIFY2((legacyClipPixels.width() >= 2 && legacyClipPixels.width() <= 4),
-             "the Legacy narrow clip must remain visible without overlapping corner flares");
+    TrackClipPaintCache cache;
+    EditorCanvasFrame frame;
+    frame.clearColor = Qt::black;
+    const QSize viewport(32, 80);
+    const auto narrow = EditorItemGeometry::clipPaintRect(QRectF(14, 4, 0.25, 72));
+    cache.append(frame.solidVertices, narrow, {}, QRectF(QPointF(), viewport),
+                 {Qt::white, {}, Qt::white,
+                  EditorItemGeometry::adaptiveCornerRadius(narrow, EditorItemGeometry::clipCornerRadius),
+                  0, EditorItemGeometry::clipBorderWidth});
+    frame.drawList.finish(frame.solidVertices.size());
+    const auto narrowClip = rasterizeEditorCanvas(frame, viewport);
+    QRect ink;
+    for (int y = 0; y < narrowClip.height(); ++y)
+        for (int x = 0; x < narrowClip.width(); ++x)
+            if (qRed(narrowClip.pixel(x, y)) > 0)
+                ink |= QRect(x, y, 1, 1);
+    QVERIFY2(ink.width() >= 2 && ink.width() <= 4,
+             "a one-tick clip must remain visible without flaring at the corners");
 
-    QVector<EditorRhiSolidVertex> minimumRoundedNote;
-    EditorRhiGeometry::appendRoundedRect(minimumRoundedNote, minimumNoteRect,
-                                         EditorItemGeometry::adaptiveCornerRadius(
-                                             minimumNoteRect, EditorItemGeometry::noteCornerRadius),
-                                         Qt::white);
-    QVERIFY2(
-        (minimumRoundedNote.size() > 6 &&
-         std::any_of(minimumRoundedNote.cbegin(), minimumRoundedNote.cend(),
-                     [](const EditorRhiSolidVertex &value) { return value.coverage == 0.0f; })),
-        "a minimum-width RHI note must retain antialiased rounded corners");
+    QVector<EditorSolidVertex> minimumRoundedNote;
+    EditorGeometry::appendRoundedRect(minimumRoundedNote, minimumNoteRect,
+                                      EditorItemGeometry::adaptiveCornerRadius(
+                                          minimumNoteRect, EditorItemGeometry::noteCornerRadius),
+                                      Qt::white);
+    QVERIFY2((minimumRoundedNote.size() > 6 &&
+              std::any_of(minimumRoundedNote.cbegin(), minimumRoundedNote.cend(),
+                          [](const EditorSolidVertex &value) { return value.coverage == 0.0f; })),
+             "a minimum-width note must retain antialiased rounded corners");
 }
 
 void EditorRenderingTests::triangleClipping() {
     const QRectF clipRect(0.0, 0.0, 10.0, 10.0);
-    const QVector<EditorRhiSolidVertex> inside{
+    const QVector<EditorSolidVertex> inside{
         {1.0f, 1.0f, 0.1f, 0.2f, 0.3f, 0.4f, 0.5f},
         {8.0f, 1.0f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f},
         {1.0f, 8.0f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f},
     };
-    QVector<EditorRhiSolidVertex> accepted;
-    EditorRhiGeometry::appendClippedTriangles(accepted, inside, clipRect);
+    QVector<EditorSolidVertex> accepted;
+    EditorGeometry::appendClippedTriangles(accepted, inside, clipRect);
     QVERIFY2((accepted.size() == inside.size()), "fully visible triangles must be appended intact");
     if (accepted.size() == inside.size()) {
         for (qsizetype index = 0; index < inside.size(); ++index)
@@ -170,22 +165,22 @@ void EditorRenderingTests::triangleClipping() {
                      "the clipping fast path must preserve every vertex attribute");
     }
 
-    const QVector<EditorRhiSolidVertex> outside{
+    const QVector<EditorSolidVertex> outside{
         {-8.0f, 1.0f, 0.1f, 0.2f, 0.3f, 0.4f, 0.5f},
         {-2.0f, 1.0f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f},
         {-3.0f, 8.0f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f},
     };
-    QVector<EditorRhiSolidVertex> rejected;
-    EditorRhiGeometry::appendClippedTriangles(rejected, outside, clipRect);
+    QVector<EditorSolidVertex> rejected;
+    EditorGeometry::appendClippedTriangles(rejected, outside, clipRect);
     QVERIFY2((rejected.isEmpty()), "fully hidden triangles must be rejected as a batch");
 
-    const QVector<EditorRhiSolidVertex> intersecting{
+    const QVector<EditorSolidVertex> intersecting{
         {-2.0f, 2.0f, 0.1f, 0.2f, 0.3f, 0.4f, 0.5f},
         {5.0f,  2.0f, 0.2f, 0.3f, 0.4f, 0.5f, 0.6f},
         {2.0f,  8.0f, 0.3f, 0.4f, 0.5f, 0.6f, 0.7f},
     };
-    QVector<EditorRhiSolidVertex> clipped;
-    EditorRhiGeometry::appendClippedTriangles(clipped, intersecting, clipRect);
+    QVector<EditorSolidVertex> clipped;
+    EditorGeometry::appendClippedTriangles(clipped, intersecting, clipRect);
     QVERIFY2((clipped.size() == 6), "a triangle crossing one clip edge must become two triangles");
     for (const auto &value : clipped) {
         QVERIFY2((clipRect.contains(QPointF(value.x, value.y))),
@@ -197,32 +192,31 @@ void EditorRenderingTests::triangleClipping() {
 
 void EditorRenderingTests::roundedStrokeClipping() {
     const QRectF clipRect(0.0, 0.0, 10.0, 10.0);
-    QVector<EditorRhiSolidVertex> roundedStroke;
-    EditorRhiGeometry::appendRoundedRectStroke(roundedStroke, QRectF(2.0, -2.0, 6.0, 8.0), 2.0, 1.2,
-                                               QColor(255, 255, 255));
-    QVector<EditorRhiSolidVertex> clippedRoundedStroke;
-    EditorRhiGeometry::appendClippedTriangles(clippedRoundedStroke, roundedStroke, clipRect);
+    QVector<EditorSolidVertex> roundedStroke;
+    EditorGeometry::appendRoundedRectStroke(roundedStroke, QRectF(2.0, -2.0, 6.0, 8.0), 2.0, 1.2,
+                                            QColor(255, 255, 255));
+    QVector<EditorSolidVertex> clippedRoundedStroke;
+    EditorGeometry::appendClippedTriangles(clippedRoundedStroke, roundedStroke, clipRect);
     QVERIFY2((!clippedRoundedStroke.isEmpty()),
              "a partially visible rounded stroke must retain visible geometry");
     for (const auto &value : clippedRoundedStroke) {
         QVERIFY2((clipRect.contains(QPointF(value.x, value.y))),
                  "clipped rounded-stroke vertices must stay inside the clip rectangle");
     }
-    QVERIFY2(
-        (std::any_of(clippedRoundedStroke.cbegin(), clippedRoundedStroke.cend(),
-                     [](const EditorRhiSolidVertex &value) { return value.coverage == 0.0f; })),
-        "clipping must preserve rounded-stroke antialiasing coverage");
+    QVERIFY2((std::any_of(clippedRoundedStroke.cbegin(), clippedRoundedStroke.cend(),
+                          [](const EditorSolidVertex &value) { return value.coverage == 0.0f; })),
+             "clipping must preserve rounded-stroke antialiasing coverage");
 }
 
 void EditorRenderingTests::hairlineDeduplication() {
     const QRectF clipRect(0.0, 0.0, 10.0, 10.0);
-    QVector<EditorRhiSolidVertex> hairline;
-    EditorRhiGeometry::appendAntialiasedHairline(hairline,
-                                                 {
-                                                     {2.0, 5.0},
-                                                     {8.0, 5.0}
+    QVector<EditorSolidVertex> hairline;
+    EditorGeometry::appendAntialiasedHairline(hairline,
+                                              {
+                                                  {2.0, 5.0},
+                                                  {8.0, 5.0}
     },
-                                                 QColor(255, 255, 255));
+                                              QColor(255, 255, 255));
     QVERIFY2((!hairline.isEmpty() && hairline.size() % 3 == 0),
              "a single hairline segment must omit zero-area stroke and cap triangles");
     for (qsizetype index = 0; index + 2 < hairline.size(); index += 3) {
@@ -231,14 +225,14 @@ void EditorRenderingTests::hairlineDeduplication() {
             "hairline geometry must not contain degenerate triangles");
     }
 
-    QVector<EditorRhiSolidVertex> joinedHairline;
-    EditorRhiGeometry::appendAntialiasedHairline(joinedHairline,
-                                                 {
-                                                     {2.0, 5.0},
-                                                     {5.0, 3.0},
-                                                     {8.0, 5.0}
+    QVector<EditorSolidVertex> joinedHairline;
+    EditorGeometry::appendAntialiasedHairline(joinedHairline,
+                                              {
+                                                  {2.0, 5.0},
+                                                  {5.0, 3.0},
+                                                  {8.0, 5.0}
     },
-                                                 QColor(255, 255, 255));
+                                              QColor(255, 255, 255));
     QVERIFY2((!joinedHairline.isEmpty() && joinedHairline.size() % 3 == 0),
              "a joined hairline must produce complete triangles");
     for (qsizetype index = 0; index + 2 < joinedHairline.size(); index += 3) {
@@ -247,14 +241,14 @@ void EditorRenderingTests::hairlineDeduplication() {
                  "joined hairline geometry must not contain degenerate triangles");
     }
 
-    QVector<EditorRhiSolidVertex> deduplicatedHairline;
-    EditorRhiGeometry::appendAntialiasedHairline(deduplicatedHairline,
-                                                 {
-                                                     {2.0, 5.0},
-                                                     {2.0, 5.0},
-                                                     {8.0, 5.0}
+    QVector<EditorSolidVertex> deduplicatedHairline;
+    EditorGeometry::appendAntialiasedHairline(deduplicatedHairline,
+                                              {
+                                                  {2.0, 5.0},
+                                                  {2.0, 5.0},
+                                                  {8.0, 5.0}
     },
-                                                 QColor(255, 255, 255));
+                                              QColor(255, 255, 255));
     QVERIFY2((deduplicatedHairline.size() == hairline.size()),
              "duplicate hairline points must be removed before tessellation");
     if (deduplicatedHairline.size() == hairline.size()) {
@@ -277,14 +271,14 @@ void EditorRenderingTests::shortStrokeEndCaps() {
         {2.0, 5.0},
         {8.0, 5.0}
     };
-    QVector<EditorRhiSolidVertex> adjustedFlatCap;
-    EditorRhiGeometry::appendAntialiasedStroke(adjustedFlatCap, shortEndpointSegments, 1.5,
-                                               QColor(255, 255, 255), 1.0, 3.0, Qt::FlatCap,
-                                               Qt::RoundJoin);
-    QVector<EditorRhiSolidVertex> simplifiedFlatCap;
-    EditorRhiGeometry::appendAntialiasedStroke(simplifiedFlatCap, simplifiedEndpointSegments, 1.5,
-                                               QColor(255, 255, 255), 1.0, 3.0, Qt::FlatCap,
-                                               Qt::RoundJoin);
+    QVector<EditorSolidVertex> adjustedFlatCap;
+    EditorGeometry::appendAntialiasedStroke(adjustedFlatCap, shortEndpointSegments, 1.5,
+                                            QColor(255, 255, 255), 1.0, 3.0, Qt::FlatCap,
+                                            Qt::RoundJoin);
+    QVector<EditorSolidVertex> simplifiedFlatCap;
+    EditorGeometry::appendAntialiasedStroke(simplifiedFlatCap, simplifiedEndpointSegments, 1.5,
+                                            QColor(255, 255, 255), 1.0, 3.0, Qt::FlatCap,
+                                            Qt::RoundJoin);
     QVERIFY2((adjustedFlatCap.size() == simplifiedFlatCap.size()),
              "flat caps must merge endpoint joins inside their antialiasing region");
     if (adjustedFlatCap.size() == simplifiedFlatCap.size()) {
@@ -294,14 +288,14 @@ void EditorRenderingTests::shortStrokeEndCaps() {
         }
     }
 
-    QVector<EditorRhiSolidVertex> shortSquareCap;
-    EditorRhiGeometry::appendAntialiasedStroke(shortSquareCap, shortEndpointSegments, 1.5,
-                                               QColor(255, 255, 255), 1.0, 3.0, Qt::SquareCap,
-                                               Qt::RoundJoin);
-    QVector<EditorRhiSolidVertex> simplifiedSquareCap;
-    EditorRhiGeometry::appendAntialiasedStroke(simplifiedSquareCap, simplifiedEndpointSegments, 1.5,
-                                               QColor(255, 255, 255), 1.0, 3.0, Qt::SquareCap,
-                                               Qt::RoundJoin);
+    QVector<EditorSolidVertex> shortSquareCap;
+    EditorGeometry::appendAntialiasedStroke(shortSquareCap, shortEndpointSegments, 1.5,
+                                            QColor(255, 255, 255), 1.0, 3.0, Qt::SquareCap,
+                                            Qt::RoundJoin);
+    QVector<EditorSolidVertex> simplifiedSquareCap;
+    EditorGeometry::appendAntialiasedStroke(simplifiedSquareCap, simplifiedEndpointSegments, 1.5,
+                                            QColor(255, 255, 255), 1.0, 3.0, Qt::SquareCap,
+                                            Qt::RoundJoin);
     QVERIFY2((shortSquareCap.size() > simplifiedSquareCap.size()),
              "square caps must preserve endpoint joins outside their antialiasing region");
 }
@@ -309,9 +303,9 @@ void EditorRenderingTests::shortStrokeEndCaps() {
 void EditorRenderingTests::subpixelOverlayCoverage() {
     const QRectF clipRect(0.0, 0.0, 10.0, 10.0);
     const QColor overlayColor(12, 34, 56, 192);
-    QVector<EditorRhiOverlayRect> overlayRects;
-    EditorRhiGeometry::appendAntialiasedVerticalOverlay(overlayRects, 4.25, 2.0, 12.0, 1.0,
-                                                        overlayColor);
+    QVector<EditorOverlayRect> overlayRects;
+    EditorGeometry::appendAntialiasedVerticalOverlay(overlayRects, 4.25, 2.0, 12.0, 1.0,
+                                                     overlayColor);
     QVERIFY2((overlayRects.size() == 2),
              "a subpixel vertical overlay must split coverage across adjacent pixels");
     if (overlayRects.size() == 2) {
@@ -322,18 +316,18 @@ void EditorRenderingTests::subpixelOverlayCoverage() {
                   overlayRects[1].color == overlayColor && overlayRects[1].coverage == 0.75f),
                  "the trailing overlay pixel must preserve its rectangle, color, and coverage");
     }
-    QVector<EditorRhiOverlayRect> hiddenOverlayRects;
-    EditorRhiGeometry::appendAntialiasedVerticalOverlay(hiddenOverlayRects, 4.25, 2.0, 12.0, 1.0,
-                                                        Qt::transparent);
+    QVector<EditorOverlayRect> hiddenOverlayRects;
+    EditorGeometry::appendAntialiasedVerticalOverlay(hiddenOverlayRects, 4.25, 2.0, 12.0, 1.0,
+                                                     Qt::transparent);
     QVERIFY2((hiddenOverlayRects.isEmpty()),
              "transparent overlays must not produce draw rectangles");
 }
 
 void EditorRenderingTests::antialiasedCircle() {
     const QRectF clipRect(0.0, 0.0, 10.0, 10.0);
-    QVector<EditorRhiSolidVertex> circle;
+    QVector<EditorSolidVertex> circle;
     const QPointF circleCenter(4.0, 5.0);
-    EditorRhiGeometry::appendAntialiasedCircle(circle, circleCenter, 3.0, QColor(255, 255, 255));
+    EditorGeometry::appendAntialiasedCircle(circle, circleCenter, 3.0, QColor(255, 255, 255));
     QVERIFY2((!circle.isEmpty() && circle.size() % 3 == 0),
              "a circle must produce complete antialiased triangles");
     for (qsizetype index = 0; index + 2 < circle.size(); index += 3) {
@@ -363,12 +357,12 @@ void EditorRenderingTests::audioLoadHintRing() {
     QVERIFY2((block.textLeft > block.ringCenter.x() + block.ringRadius),
              "the text must start clear of the ring stroke");
 
-    // A physical-pixel layout is the logical one scaled, so both backends agree on the proportions
+    // Scaling to physical pixels must preserve the proportions of the ring.
     const auto scaled = AudioLoadHint::layout(QRectF(0.0, 0.0, 400.0, 80.0), textWidth * 2.0, 2.0);
     QCOMPARE(scaled.ringRadius, block.ringRadius * 2.0);
     QCOMPARE(scaled.ringCenter.x(), block.ringCenter.x() * 2.0);
 
-    // The arc keeps the sweep of the ProgressIndicator ring, its points sit on the layout's circle,
+    // The arc's points sit on the layout's circle,
     // and it ends where headDegrees() says, measured clockwise from twelve o'clock
     const QPointF center(30.0, 30.0);
     constexpr double radius = 5.0;

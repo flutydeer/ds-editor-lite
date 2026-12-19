@@ -4,26 +4,27 @@
 #include "EditorTouchpadGestureLock.h"
 #include "EditorTouchpadMotion.h"
 
-#include <QList>
-#include <QPointer>
-#include <QWidget>
-
 #ifdef Q_OS_WIN
 #  include <QAbstractNativeEventFilter>
-#  include <QAbstractScrollArea>
-#  include <QApplication>
 #  include <QCursor>
 #  include <QDebug>
 #  include <QElapsedTimer>
+#  include <QGuiApplication>
+#  include <QHash>
 #  include <QNativeGestureEvent>
+#  include <QPlatformSurfaceEvent>
+#  include <QPointer>
 #  include <QPointingDevice>
+#  include <QQuickItem>
+#  include <QQuickWindow>
+#  include <QSet>
 #  include <QWheelEvent>
-#  include <QWindow>
 
 #  include <windows.h>
 
 #  include <interactioncontext.h>
 
+#  include <algorithm>
 #  include <cmath>
 
 namespace {
@@ -108,18 +109,21 @@ namespace {
             // Frame timestamps are measured from here, and an unstarted
             // QElapsedTimer has no defined value.
             m_clock.start();
-            QApplication::instance()->installNativeEventFilter(this);
+            qGuiApp->installNativeEventFilter(this);
         }
 
-        void addWidget(QWidget *widget) {
-            if (!widget || m_widgets.contains(widget))
+        ~Source() override { releaseInteraction(); }
+
+        void addSurface(QQuickItem *surface) {
+            if (!surface || m_surfaces.contains(surface))
                 return;
-            m_widgets.append(widget);
-            widget->installEventFilter(this);
-            QWidget *window = widget->window();
-            if (window != widget)
-                window->installEventFilter(this);
-            registerWindow(window);
+            m_surfaces.insert(surface);
+            connect(surface, &QQuickItem::windowChanged, this, &Source::watchWindow);
+            connect(surface, &QObject::destroyed, this, [this, surface] {
+                m_surfaces.remove(surface);
+                refreshRegistrations();
+            });
+            watchWindow(surface->window());
         }
 
         bool nativeEventFilter(const QByteArray &eventType, void *message,
@@ -131,7 +135,11 @@ namespace {
                 case WM_POINTERDOWN:
                 case WM_POINTERUPDATE:
                 case WM_POINTERUP:
-                    return handlePointer(msg);
+                    if (!handlePointer(msg))
+                        return false;
+                    if (result)
+                        *result = 0;
+                    return true;
                 default:
                     return false;
             }
@@ -139,9 +147,13 @@ namespace {
 
     protected:
         bool eventFilter(QObject *watched, QEvent *event) override {
-            if (event->type() == QEvent::Show || event->type() == QEvent::WinIdChange) {
-                if (auto *widget = qobject_cast<QWidget *>(watched))
-                    registerWindow(widget->window());
+            if (event->type() == QEvent::PlatformSurface) {
+                auto *window = static_cast<QWindow *>(watched);
+                const auto type = static_cast<QPlatformSurfaceEvent *>(event)->surfaceEventType();
+                if (type == QPlatformSurfaceEvent::SurfaceCreated)
+                    refreshRegistrations();
+                else
+                    m_windows[window] = nullptr;
             }
             return false;
         }
@@ -160,7 +172,8 @@ namespace {
 
         struct Stroke {
             bool active = false;
-            QPointer<QWidget> target;
+            QPointer<QQuickItem> target;
+            HWND window = nullptr;
             EditorTouchpadMotion motion;
             EditorTouchpadGestureLock::Lock lock;
             // Frames the recogniser reported on. A stroke that moves the contacts
@@ -178,51 +191,84 @@ namespace {
             UINT32 lastFrameId = 0;
         };
 
-        // The pad reports its two-finger frames only to windows that asked for
-        // them. Everything not consumed in that window is passed through, so
-        // the platform's own scrolling of the rest of it is unchanged.
-        void registerWindow(QWidget *window) {
-            const auto function = registerTouchpadCapableWindowFn();
-            if (!function || !window)
-                return;
-            const QWindow *handle = window->windowHandle();
-            if (!handle)
-                return;
-            const HWND hwnd = reinterpret_cast<HWND>(handle->winId());
-            if (!hwnd || m_registered.contains(hwnd))
-                return;
-            if (function(hwnd, TRUE))
-                m_registered.append(hwnd);
+        void watchWindow(QQuickWindow *window) {
+            if (window && !m_windows.contains(window)) {
+                m_windows.insert(window, nullptr);
+                window->installEventFilter(this);
+                connect(window, &QObject::destroyed, this, [this, window] {
+                    m_windows.remove(window);
+                });
+            }
+            refreshRegistrations();
         }
 
-        // The view under the cursor. Resolving through the widget tree covers
-        // both a native view widget and a plain scroll area whose contacts
-        // arrive on the top level window.
-        // Returns the widget that receives the synthesized events, or null when
-        // the gesture is not over an editor view.
-        //
-        // The registered view is only the gate: wheel and native gesture events
-        // reach it through the child that owns the input surface. For a scroll
-        // area that child is the viewport, everywhere else it is the widget under
-        // the cursor. Sending to the registered view directly leaves the event
-        // ignored, which is why the delivery target is resolved separately.
-        QWidget *targetWidget() const {
-            QWidget *underCursor = QApplication::widgetAt(QCursor::pos());
-            QWidget *owner = underCursor;
-            while (owner && !m_widgets.contains(owner))
-                owner = owner->parentWidget();
-            if (!owner)
-                return nullptr;
-            if (auto *area = qobject_cast<QAbstractScrollArea *>(owner)) {
-                if (QWidget *viewport = area->viewport())
-                    return viewport;
+        void refreshRegistrations() {
+            QSet<QWindow *> needed;
+            for (const auto *surface : m_surfaces)
+                needed.insert(surface->window());
+            for (auto it = m_windows.begin(); it != m_windows.end(); ++it) {
+                auto *window = it.key();
+                HWND &registered = it.value();
+                if (!needed.contains(window) && registered) {
+                    registerTouchpadCapableWindowFn()(registered, FALSE);
+                    registered = nullptr;
+                } else if (needed.contains(window) && !registered && window->handle()) {
+                    const HWND hwnd = reinterpret_cast<HWND>(window->winId());
+                    if (registerTouchpadCapableWindowFn()(hwnd, TRUE))
+                        registered = hwnd;
+                }
             }
-            return underCursor;
+        }
+
+        QQuickItem *inputItemAt(QQuickItem *item, const QPointF &scene) const {
+            if (!item->isVisible() || !item->isEnabled())
+                return nullptr;
+            const bool inside = item->contains(item->mapFromScene(scene));
+            if (!inside && item->clip())
+                return nullptr;
+            if (inside && m_surfaces.contains(item))
+                return item;
+            const bool accepts = inside && (item->acceptedMouseButtons() || item->acceptTouchEvents());
+            auto children = item->childItems();
+            std::stable_sort(children.begin(), children.end(),
+                             [](auto *a, auto *b) { return a->z() < b->z(); });
+            for (auto child = children.crbegin(); child != children.crend(); ++child) {
+                if (accepts && (*child)->z() < 0)
+                    break;
+                if (auto *hit = inputItemAt(*child, scene))
+                    return hit;
+            }
+            return accepts ? item : nullptr;
+        }
+
+        QQuickItem *targetSurface(HWND hwnd) const {
+            const QPoint global = QCursor::pos();
+            auto *window = qobject_cast<QQuickWindow *>(QGuiApplication::topLevelAt(global));
+            if (!window || m_windows.value(window) != hwnd || !IsWindowEnabled(hwnd))
+                return nullptr;
+            // Decorative items can cover a canvas without owning pointer input.
+            const auto scene = window->mapFromGlobal(global);
+            // Most of an editor window is controls outside any canvas.
+            if (std::none_of(m_surfaces.cbegin(), m_surfaces.cend(), [&](const QQuickItem *item) {
+                    return item->window() == window && item->isVisible() && item->isEnabled() &&
+                           item->contains(item->mapFromScene(scene));
+                }))
+                return nullptr;
+            auto *hit = inputItemAt(window->contentItem(), scene);
+            return m_surfaces.contains(hit) ? hit : nullptr;
+        }
+
+        QQuickItem *strokeTarget() const {
+            auto *target = m_stroke.target.data();
+            if (!target || !target->isVisible() || !target->isEnabled() ||
+                m_windows.value(target->window()) != m_stroke.window)
+                return nullptr;
+            return target;
         }
 
         bool handlePointer(const MSG *msg) {
             const auto frameFunction = getPointerFrameTouchpadInfoFn();
-            if (!frameFunction)
+            if (!msg->hwnd || !m_windows.key(msg->hwnd))
                 return false;
 
             const UINT32 pointerId = GET_POINTERID_WPARAM(msg->wParam);
@@ -232,7 +278,7 @@ namespace {
 
             POINTER_TOUCH_INFO contacts[kMaxContacts] = {};
             UINT32 count = kMaxContacts;
-            if (!frameFunction(pointerId, &count, contacts))
+            if (!frameFunction(pointerId, &count, contacts) || count == 0 || count > kMaxContacts)
                 return false;
 
             const UINT32 frameId = contacts[0].pointerInfo.frameId;
@@ -277,26 +323,24 @@ namespace {
                 return true;
             }
 
-            QWidget *target = targetWidget();
-            if (!target) {
-                // The gesture did not start over an editor view, so the platform
-                // keeps ownership of it.
-                endStroke();
-                return false;
-            }
-
             const POINTER_INFO &first = contacts[firstIndex].pointerInfo;
             const POINTER_INFO &second = contacts[secondIndex].pointerInfo;
             const QPointF &firstPosition = frameContacts[firstIndex].position;
             const QPointF &secondPosition = frameContacts[secondIndex].position;
 
             const qint64 timestamp = m_clock.elapsed();
-            if (m_stroke.active && timestamp - m_stroke.lastFrameMs > kStrokeGapMs)
+            if (m_stroke.active &&
+                (timestamp - m_stroke.lastFrameMs > kStrokeGapMs ||
+                 m_stroke.window != msg->hwnd || !strokeTarget()))
                 endStroke();
             if (!m_stroke.active) {
+                auto *target = targetSurface(msg->hwnd);
+                if (!target)
+                    return false;
                 m_stroke = Stroke{};
                 m_stroke.active = true;
                 m_stroke.target = target;
+                m_stroke.window = msg->hwnd;
                 m_stroke.startFirst = firstPosition;
                 m_stroke.startSecond = secondPosition;
                 beginStrokeInteraction();
@@ -469,7 +513,7 @@ namespace {
         }
 
         void sendWheel(const QPointF &pixelDelta, const Qt::ScrollPhase phase) {
-            QWidget *target = m_stroke.target.data();
+            auto *target = strokeTarget();
             if (!target)
                 return;
             const QPoint global = QCursor::pos();
@@ -481,18 +525,18 @@ namespace {
         }
 
         void sendGesture(const Qt::NativeGestureType type, const double value) {
-            QWidget *target = m_stroke.target.data();
+            auto *target = strokeTarget();
             if (!target)
                 return;
             const QPoint global = QCursor::pos();
             const QPointF local(target->mapFromGlobal(global));
-            QNativeGestureEvent event(type, touchpadDevice(), 2, local, local, QPointF(global),
-                                      value, QPointF());
+            QNativeGestureEvent event(type, touchpadDevice(), 2, local, target->mapToScene(local),
+                                      QPointF(global), value, QPointF());
             QCoreApplication::sendEvent(target, &event);
         }
 
-        QList<QPointer<QWidget>> m_widgets;
-        QList<HWND> m_registered;
+        QSet<QQuickItem *> m_surfaces;
+        QHash<QWindow *, HWND> m_windows;
         QElapsedTimer m_clock;
         // Frame that ended the last stroke this source owned. The remaining
         // messages of that frame are consumed with it. Zero is no frame, since
@@ -507,19 +551,21 @@ namespace {
     };
 
     Source *source() {
-        static auto *instance = new Source;
-        return instance;
+        static Source instance;
+        return &instance;
     }
 } // namespace
 #endif // Q_OS_WIN
 
 namespace EditorTouchpadPointerSource {
 
-    void addWidget(QWidget *widget) {
+    void addSurface(QQuickItem *surface) {
 #ifdef Q_OS_WIN
-        source()->addWidget(widget);
+        if (qGuiApp && QGuiApplication::platformName() == QStringLiteral("windows") &&
+            registerTouchpadCapableWindowFn() && getPointerFrameTouchpadInfoFn())
+            source()->addSurface(surface);
 #else
-        Q_UNUSED(widget)
+        Q_UNUSED(surface)
 #endif
     }
 

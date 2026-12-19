@@ -1,64 +1,21 @@
 #include "tst_editor_interaction.h"
+#include "../TestSupport/QuickItems.h"
 
 #include <QtTest/QTest>
-#include <lite/GUI/Controls/Button.h>
-#include <lite/GUI/Controls/ComboBox.h>
-#include <lite/GUI/Controls/OverlayScrollBar.h>
 #include <lite/GUI/Controls/WheelInputController.h>
 
-#include "UI/Views/Common/EditorRhiScrollBarController.h"
-#include "UI/Views/Common/TimeGraphicsScene.h"
+#include "UI/Views/Common/EditorScrollBars.h"
 
-#include <QGraphicsRectItem>
-#include <QGraphicsView>
-#include <QScrollBar>
-#include <QTextStream>
-#include <QApplication>
+#include <QGuiApplication>
 #include <QWheelEvent>
-#include <QWidget>
+#include <QQuickWindow>
 #include <QPointingDevice>
+#include <QAccessible>
+#include <QContextMenuEvent>
 
 #include <algorithm>
 
-// Verify overlay metrics after deferred scene/range initialization.
 namespace {
-
-    int g_capturedWarningCount = 0;
-
-    class WheelProbe final : public QWidget {
-    public:
-        int receivedWheelEvents = 0;
-
-    protected:
-        void wheelEvent(QWheelEvent *event) override {
-            ++receivedWheelEvents;
-            event->accept();
-        }
-    };
-
-    bool sendWheelEvent(QWidget *target) {
-        const QPointF position(target->rect().center());
-        const QPointF globalPosition(target->mapToGlobal(position.toPoint()));
-        QWheelEvent event(position, globalPosition, {}, QPoint(0, -120), Qt::NoButton,
-                          Qt::NoModifier, Qt::NoScrollPhase, false);
-        QApplication::sendEvent(target, &event);
-        return event.isAccepted();
-    }
-
-    class SceneAwareScalableItem final : public QGraphicsRectItem, public IScalableItem {
-    public:
-        bool scaleInitializedInScene = false;
-        bool visibleRectInitializedInScene = false;
-
-    protected:
-        void afterSetScale() override {
-            scaleInitializedInScene = scene() != nullptr;
-        }
-
-        void afterSetVisibleRect() override {
-            visibleRectInitializedInScene = scene() != nullptr;
-        }
-    };
 
     void configureScrollTarget(WheelInputController &controller, const Qt::Orientation orientation,
                                double &value, const double maximum, const double step) {
@@ -73,115 +30,148 @@ namespace {
                 .canScroll = [] { return true; },
             });
     }
-} // namespace
 
-namespace {
     void flush() {
         QCoreApplication::sendPostedEvents();
         QCoreApplication::processEvents();
     }
-}
+} // namespace
 
-void EditorInteractionTests::sceneAttachment() {
-    g_capturedWarningCount = 0;
-    TimeGraphicsScene timeScene;
-    SceneAwareScalableItem sceneAwareItem;
-    timeScene.addCommonItem(&sceneAwareItem);
-    QVERIFY2(
-        (sceneAwareItem.scaleInitializedInScene && sceneAwareItem.visibleRectInitializedInScene),
-        "scene-dependent item geometry must initialize after scene attachment");
-    timeScene.removeCommonItem(&sceneAwareItem);
-    const auto previousMessageHandler = qInstallMessageHandler(
-        [](const QtMsgType type, const QMessageLogContext &, const QString &) {
-            if (type == QtWarningMsg)
-                ++g_capturedWarningCount;
-        });
-    timeScene.removeCommonItem(nullptr);
-    qInstallMessageHandler(previousMessageHandler);
-    QVERIFY2((g_capturedWarningCount == 0),
-             "removing an absent optional graphics item must not emit a Qt warning");
-}
-
-void EditorInteractionTests::overlayStartupAndZoom() {
-    QGraphicsView view;
-    view.setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-    view.setVerticalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
-
-    auto *bar = OverlayScrollBar::install(&view, Qt::Horizontal);
-    bar->setFixedHeight(16);
-    QScrollBar *source = view.horizontalScrollBar();
-
-    const auto flush = [] {
-        QCoreApplication::sendPostedEvents();
-        QCoreApplication::processEvents();
-        QCoreApplication::sendPostedEvents();
-        QCoreApplication::processEvents();
-    };
-
-    // Scene ~2x the viewport, so the startup handle is ~50% and value is 0.
-    const int sceneW = 1800, sceneH = 480;
-    const int viewW = 900, viewH = 500;
-    QGraphicsScene scene;
-    scene.setSceneRect(0, 0, sceneW, sceneH);
-    view.setScene(&scene);
-    view.resize(viewW, viewH);
-    view.show();
-    flush();
-
-    QVERIFY2((bar->maximum() > 0), "a scrolled view must show a range");
-    QVERIFY2((bar->maximum() == source->maximum()), "bar range must mirror the view range");
-    QVERIFY2((bar->pageStep() == source->pageStep()),
-             "bar pageStep must copy the source after the recompute");
-    QVERIFY2((bar->value() == source->value()), "bar value must follow the source");
-    const double handleFraction =
-        double(source->pageStep()) / (source->maximum() + source->pageStep());
-    QVERIFY2((handleFraction > 0.4 && handleFraction < 0.6),
-             "source handle length must be ~50% of the track, got " +
-                 QString::number(handleFraction).toUtf8());
-
-    // Subsequent zoom keeps the copy in sync, and the value follows Qt.
-    view.scale(1.4, 1.4);
-    flush();
-    QVERIFY2((bar->maximum() == source->maximum()), "bar range must follow a zoom");
-    QVERIFY2((bar->pageStep() == source->pageStep()), "bar pageStep must follow a zoom");
-}
-
-void EditorInteractionTests::rhiScrollbars() {
-    QWidget rhiViewport;
-    rhiViewport.resize(900, 500);
-    EditorRhiScrollBarController rhiBars(&rhiViewport, &rhiViewport);
+void EditorInteractionTests::editorScrollBars() {
+    QQuickWindow window;
+    window.resize(900, 500);
+    EditorScrollBars bars(*window.contentItem());
     QPointF requestedOffset(-1, -1);
-    QObject::connect(&rhiBars, &EditorRhiScrollBarController::offsetChangeRequested, &rhiViewport,
+    QObject::connect(&bars, &EditorScrollBars::offsetChangeRequested, &window,
                      [&requestedOffset](const QPointF &offset) { requestedOffset = offset; });
-    rhiBars.setMetrics(QSizeF(1800, 1000), QPointF(0, 0), QSizeF(90, 50));
-    rhiViewport.show();
+    bars.setMetrics(QSizeF(1800, 1000), QPointF(0, 0), QSizeF(90, 50));
+    window.show();
     flush();
 
-    auto *rhiHorizontal = rhiBars.horizontalBar();
-    auto *rhiVertical = rhiBars.verticalBar();
-    QVERIFY2((rhiHorizontal->maximum() == 900 && rhiHorizontal->pageStep() == 900),
-             "RHI horizontal metrics must describe one visible page");
-    QVERIFY2((rhiVertical->maximum() == 500 && rhiVertical->pageStep() == 500),
-             "RHI vertical metrics must describe one visible page");
-    QVERIFY2((rhiHorizontal->isVisible() && rhiVertical->isVisible()),
-             "RHI bars with overflow must be visible");
-    QVERIFY2((rhiHorizontal->width() == 884 && rhiVertical->height() == 484),
-             "companion RHI bars must leave the bottom-right corner unobstructed");
+    auto *horizontalBar = bars.horizontalBar();
+    auto *verticalBar = bars.verticalBar();
+    QVERIFY2((horizontalBar->maximum() == 900 && horizontalBar->pageStep() == 900),
+             "horizontal metrics must describe one visible page");
+    QVERIFY2((verticalBar->maximum() == 500 && verticalBar->pageStep() == 500),
+             "vertical metrics must describe one visible page");
+    QVERIFY2((horizontalBar->isVisible() && verticalBar->isVisible()),
+             "scroll bars with overflow must be visible");
+    QVERIFY2((horizontalBar->width() == 884 && verticalBar->height() == 484),
+             "scroll bars must leave the bottom-right corner unobstructed");
 
-    QTest::keyClick(rhiHorizontal, Qt::Key_End);
+    horizontalBar->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(&window, Qt::Key_End);
     flush();
     QVERIFY2((requestedOffset == QPointF(900, 0)),
-             "keyboard input on an RHI bar must request the corresponding camera offset");
+             "keyboard input on a scroll bar must request the corresponding camera offset");
 
-    rhiBars.setMetrics(QSizeF(900, 500), QPointF(0, 0));
-    flush();
-    QVERIFY2((!rhiHorizontal->isVisible() && !rhiVertical->isVisible()),
-             "RHI bars without overflow must be hidden");
+    bars.setMetrics({1350, 750}, {50, 50});
+    QCOMPARE(horizontalBar->maximum(), 450);
+    QCOMPARE(verticalBar->maximum(), 250);
+    QCOMPARE(horizontalBar->pageStep(), 900);
+    QCOMPARE(verticalBar->pageStep(), 500);
+    QTest::keyClick(&window, Qt::Key_End);
+    QTRY_COMPARE(requestedOffset.x(), 450.0);
 
-    rhiBars.setMetrics(QSizeF(900.4, 500.4), QPointF(0, 0));
+    bars.setMetrics({1800, 1000}, {0, 0}, {90, 50});
+    const auto start = horizontalBar->mapToScene({12, 12}).toPoint();
+    QTest::mousePress(&window, Qt::LeftButton, {}, start);
+    QTest::mouseMove(&window, start + QPoint(320, -40));
+    QVERIFY(requestedOffset.x() > 500 && requestedOffset.x() < 900);
+    // Leaving the bar while dragging keeps its thumb visible through the idle timeout.
+    QTRY_COMPARE_WITH_TIMEOUT(verticalBar->handleVisibility(), 0.0, 5000);
+    QCOMPARE(horizontalBar->handleVisibility(), 1.0);
+    QTest::mouseRelease(&window, Qt::LeftButton, {}, start + QPoint(320, -40));
+    QCOMPARE(requestedOffset.y(), 0.0);
+    QTRY_COMPARE_WITH_TIMEOUT(horizontalBar->handleVisibility(), 0.0, 5000);
+
+    auto *accessible = QAccessible::queryAccessibleInterface(horizontalBar);
+    QVERIFY(accessible);
+    QCOMPARE(accessible->role(), QAccessible::ScrollBar);
+    QVERIFY(!accessible->text(QAccessible::Name).isEmpty());
+    auto *values = accessible->valueInterface();
+    QVERIFY(values);
+    QCOMPARE(values->maximumValue().toInt(), 900);
+    values->setCurrentValue(280);
+    QCOMPARE(requestedOffset, QPointF(280, 0));
+
+    auto *touchDevice = QTest::createTouchDevice();
+    const QPoint verticalStart = verticalBar->mapToScene({12, 12}).toPoint();
+    auto touch = QTest::touchEvent(&window, touchDevice);
+    touch.press(0, verticalStart, &window).commit();
+    touch.move(0, verticalStart + QPoint(-50, 160), &window).commit();
+    touch.release(0, verticalStart + QPoint(-50, 160), &window).commit();
+    QCOMPARE(requestedOffset.x(), 280.0);
+    QVERIFY(requestedOffset.y() > 250 && requestedOffset.y() < 450);
+
+    const auto previousY = requestedOffset.y();
+    const QPointF wheelPoint = horizontalBar->mapToScene({20, 10});
+    QWheelEvent trackpad(wheelPoint, window.mapToGlobal(wheelPoint), {0, -30}, {}, Qt::NoButton,
+                         Qt::NoModifier, Qt::ScrollUpdate, false);
+    QCoreApplication::sendEvent(&window, &trackpad);
+    QCOMPARE(requestedOffset, QPointF(310, previousY));
+
+    {
+        QContextMenuEvent menuEvent(QContextMenuEvent::Mouse, start, window.mapToGlobal(start));
+        QCoreApplication::sendEvent(&window, &menuEvent);
+        auto *menu = horizontalBar->property("activeMenu").value<QObject *>();
+        QVERIFY(menu);
+        QTRY_VERIFY(menu->property("opened").toBool());
+        auto *menuContent = menu->property("contentItem").value<QQuickItem *>();
+        QVERIFY(menuContent);
+        QTRY_VERIFY(menuContent->window());
+        QVERIFY(menuContent->width() >= QFontMetrics(QGuiApplication::font())
+                                            .horizontalAdvance(QCoreApplication::translate(
+                                                "OverlayScrollBar", "Scroll here")));
+        QTest::keyClick(menuContent->window(), Qt::Key_Down);
+        QTRY_VERIFY(menu->property("currentIndex").toInt() >= 0);
+        QTest::keyClick(menuContent->window(), Qt::Key_Return);
+        QTRY_VERIFY(requestedOffset.x() < 40);
+        QCOMPARE(requestedOffset.y(), previousY);
+        QTRY_VERIFY(!menu->property("visible").toBool());
+
+        bars.setMetrics({2400, 1600}, requestedOffset, {90, 50});
+        for (auto *bar : {horizontalBar, verticalBar}) {
+            const bool horizontal = bar == horizontalBar;
+            const auto position = TestSupport::quickCenter(bar);
+            const auto choose = [&](const char *text) {
+                QContextMenuEvent event(QContextMenuEvent::Mouse, position,
+                                        window.mapToGlobal(position));
+                QCoreApplication::sendEvent(&window, &event);
+                auto *popup = bar->property("activeMenu").value<QObject *>();
+                QVERIFY(popup);
+                QTRY_VERIFY(popup->property("opened").toBool());
+                auto *contents = popup->property("contentItem").value<QQuickItem *>();
+                const auto label = QCoreApplication::translate("OverlayScrollBar", text);
+                auto *action = TestSupport::findQuickItem(contents, [&](QQuickItem *item) {
+                    return item->isVisible() && item->property("text").toString() == label;
+                });
+                QVERIFY(action && action->isEnabled() && action->window());
+                QTest::mouseClick(action->window(), Qt::LeftButton, {},
+                                  TestSupport::quickCenter(action));
+                QTRY_VERIFY(!popup->property("visible").toBool());
+            };
+            const auto offset = [&] {
+                return horizontal ? requestedOffset.x() : requestedOffset.y();
+            };
+            choose(horizontal ? "Right edge" : "Bottom");
+            QCOMPARE(offset(), horizontal ? 1500.0 : 1100.0);
+            choose(horizontal ? "Page left" : "Page up");
+            QCOMPARE(offset(), 600.0);
+            choose(horizontal ? "Scroll left" : "Scroll up");
+            QCOMPARE(offset(), horizontal ? 510.0 : 550.0);
+        }
+    }
+
+    bars.setMetrics(QSizeF(900, 500), QPointF(0, 0));
     flush();
-    QVERIFY2((!rhiHorizontal->isVisible() && !rhiVertical->isVisible()),
-             "subpixel layout noise must not create a false RHI scroll range");
+    QVERIFY2((!horizontalBar->isVisible() && !verticalBar->isVisible()),
+             "scroll bars without overflow must be hidden");
+
+    bars.setMetrics(QSizeF(900.4, 500.4), QPointF(0, 0));
+    flush();
+    QVERIFY2((!horizontalBar->isVisible() && !verticalBar->isVisible()),
+             "subpixel layout noise must not create a false scroll range");
 }
 
 void EditorInteractionTests::touchpadAndWheelDelta() {
@@ -223,8 +213,7 @@ void EditorInteractionTests::discreteWheelWithPixelDelta() {
     configureScrollTarget(combinedScroll, Qt::Vertical, combinedValue, 1000.0, 28.0);
     combinedScroll.handleWheel(&combinedWheel, WheelInputController::Action::VerticalScroll,
                                Qt::Vertical);
-    QVERIFY2((combinedValue == 128.0),
-             "one mouse wheel event must retain the legacy viewport-relative distance");
+    QVERIFY2((combinedValue == 128.0), "one wheel notch must scroll by the configured step");
     WheelInput::DeviceState combinedInputState;
     QVERIFY2((combinedInputState.isDiscrete(&combinedWheel)),
              "a discrete mouse wheel must not be reclassified by an auxiliary pixel delta");
@@ -383,6 +372,13 @@ void EditorInteractionTests::wheelMotionSettingsAndExternalInputPreserveDestinat
         configureScrollTarget(controller, orientation, value, 100.0, 20.0);
     }
 
+    const auto initial = value;
+    QVERIFY(controller.handleWheel(&forward));
+    QVERIFY(controller.handleWheel(&reverse));
+    controller.setAnimationEnabled(false);
+    QCOMPARE(value, initial);
+    controller.setAnimationEnabled(true);
+
     QVERIFY(controller.handleWheel(&forward));
     QTRY_VERIFY(qFuzzyCompare(value, zoom ? 1.4 : 70.0));
     if (zoom)
@@ -405,13 +401,10 @@ void EditorInteractionTests::wheelMotionSettingsAndExternalInputPreserveDestinat
     controller.stop();
     const auto externalValue = zoom ? 0.75 : 25.0;
     value = externalValue;
-    QTest::qWait(300);
+    controller.setAnimationEnabled(false);
     QCOMPARE(value, externalValue);
     if (!zoom)
         QVERIFY(!controller.logicalScrollValue(orientation).has_value());
-
-    controller.setAnimationEnabled(false);
-    QCOMPARE(value, externalValue);
     QVERIFY(controller.handleWheel(&forward));
     QVERIFY(qFuzzyCompare(value, zoom ? 1.05 : 45.0));
     if (zoom)
@@ -476,48 +469,4 @@ void EditorInteractionTests::wheelAndNativeZoomAnchors() {
     QTRY_VERIFY_WITH_TIMEOUT(qFuzzyCompare(clampedScale, 1.0 / 1.4 / 1.4), 1000);
     QVERIFY2(peakOffset <= 1.0, "consecutive zoom-out gestures must keep the clamped edge pinned");
     clampedZoom.stop();
-}
-
-void EditorInteractionTests::controlWheelPolicies() {
-    WheelProbe wheelParent;
-    wheelParent.resize(300, 240);
-    QWidget wheelContainer(&wheelParent);
-    wheelContainer.setGeometry(0, 0, 300, 240);
-    Button wheelButton(&wheelContainer);
-    wheelButton.setGeometry(10, 10, 80, 30);
-    wheelButton.setWheelEventPolicy(WheelEventPolicy::Consume);
-    ComboBox wheelComboBox(WheelEventPolicy::Consume, &wheelContainer);
-    wheelComboBox.setGeometry(10, 50, 120, 30);
-    wheelComboBox.addItems({"First", "Second"});
-    ComboBox defaultWheelComboBox(&wheelContainer);
-    defaultWheelComboBox.setGeometry(10, 90, 120, 30);
-    defaultWheelComboBox.addItems({"First", "Second"});
-    ComboBox passWheelComboBox(WheelEventPolicy::Pass, &wheelContainer);
-    passWheelComboBox.setGeometry(10, 130, 120, 30);
-    passWheelComboBox.addItems({"First", "Second"});
-    ComboBox handleWheelComboBox(WheelEventPolicy::Handle, &wheelContainer);
-    handleWheelComboBox.setGeometry(10, 170, 120, 30);
-    handleWheelComboBox.addItems({"First", "Second"});
-    wheelParent.show();
-    flush();
-    const auto buttonIgnored = !sendWheelEvent(&wheelButton);
-    const auto comboBoxIgnored = !sendWheelEvent(&wheelComboBox);
-    const auto defaultComboBoxIgnored = !sendWheelEvent(&defaultWheelComboBox);
-    QVERIFY2((wheelParent.receivedWheelEvents == 0 && buttonIgnored && comboBoxIgnored &&
-              defaultComboBoxIgnored && wheelComboBox.currentIndex() == 0 &&
-              defaultWheelComboBox.currentIndex() == 0),
-             "default and consume policies must preserve ignored wheel input without changing "
-             "selection");
-    wheelButton.setWheelEventPolicy(WheelEventPolicy::Pass);
-    const auto buttonPassed = sendWheelEvent(&wheelButton);
-    QVERIFY2((wheelParent.receivedWheelEvents == 1 && buttonPassed),
-             "buttons must support forwarding wheel input to their parent");
-    const auto comboBoxPassed = sendWheelEvent(&passWheelComboBox);
-    QVERIFY2((wheelParent.receivedWheelEvents == 2 && comboBoxPassed &&
-              passWheelComboBox.currentIndex() == 0),
-             "combo boxes must support forwarding wheel input to their parent");
-    const auto comboBoxHandled = sendWheelEvent(&handleWheelComboBox);
-    QVERIFY2((wheelParent.receivedWheelEvents == 2 && comboBoxHandled &&
-              handleWheelComboBox.currentIndex() == 1),
-             "combo boxes must retain explicit wheel selection handling");
 }
