@@ -15,7 +15,12 @@ lite_add_test(${PROJECT_NAME} SOURCES
     tst_parameter_editing.cpp
     tst_anchor_editing.cpp
     tst_audio_export.cpp
+    SettingsPageInputs.h SettingsPageInputs.cpp
     tst_settings_pages.cpp
+    tst_settings_paths.cpp
+    tst_automation_settings.cpp
+    tst_inference_settings.cpp
+    tst_recovery_settings.cpp
     tst_public_settings.cpp
     tst_project_import.cpp
     tst_fill_lyric.cpp
@@ -30,7 +35,13 @@ lite_add_test(${PROJECT_NAME} SOURCES
     EditorFrameProfile.cpp
     tst_dialog_button_layout.cpp
     tst_resources.cpp
+    MainWindowInputs.h MainWindowInputs.cpp
     tst_main_window.cpp
+    tst_window_dialogs.cpp
+    tst_editor_commands.cpp
+    tst_history_navigation.cpp
+    tst_project_files.cpp
+    tst_detached_panel.cpp
     tst_window_placement.cpp
     tst_log_window.cpp
     tst_document_workflow.cpp
