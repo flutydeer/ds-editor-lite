@@ -17,7 +17,9 @@ lite_add_test(${PROJECT_NAME} SOURCES
     tst_parameter_editing.cpp
     tst_parameter_panel.cpp
     tst_anchor_editing.cpp
+    AudioExportInputs.h AudioExportInputs.cpp
     tst_audio_export.cpp
+    tst_export_progress.cpp
     SettingsPageInputs.h SettingsPageInputs.cpp
     tst_settings_pages.cpp
     tst_settings_paths.cpp
