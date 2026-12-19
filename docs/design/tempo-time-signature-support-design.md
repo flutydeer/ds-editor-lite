@@ -49,14 +49,11 @@
 - `timeToTick` 对负分量直接返回 -1（未沿用 svscraft 的负 beat 归一化循环）；beat 溢出按该小节拍长向后顺延
 - 同位置多点由 Timeline 归一化（保留第一个并 warn）
 
-## AppModel 收敛（纯重构，行为不变）
+## 工程时间轴
 
-- `src/app/Model/AppModel/AppModel.h` / `AppModel_p.h`：`m_tempo` + `m_timeSignature` → 单个 `Timeline`（此时仍只有一个点）
-- 信号 `tempoChanged(double)` + `timeSignatureChanged(int,int)` → **收敛为单个 `timelineChanged()`**；`ModelChangeHandler` 内部对曲速侧做 diff，改拍号不会误触推理重建。`setTempo` / `setTimeSignature` 是位置 0 锚点的兼容入口，标题栏按播放头当前区段编辑
-- 21 处 `appModel->tempo()` / 9 处 `appModel->timeSignature()` 全部改走 Timeline API
-- 播放、波形采样、音素对齐与标题栏使用 `Timeline` 快照，按具体位置换算时间。
-- **两条音频刷新链路都要改接** `timelineChanged`：`AudioContext::handleTimeChanged`（音频 clip）与 `TrackSynthesizer`（演唱 clip 与 note）——漏一个就静默失效
-- `ProjectModelData.h` 的 `tempo` + `timeSignature` → `Timeline`
+[AppModel](../../src/libs/ProjectModel/AppModel/AppModel.h) 和 `ProjectModelData` 使用 `Timeline` 保存曲速和拍号序列。改变任一序列都会发出 `timelineChanged()`。`ModelChangeHandler` 单独比较曲速，避免仅修改拍号就重建推理结果。
+
+播放、波形采样、音素对齐与标题栏按对应位置换算时间。音频剪辑和演唱剪辑都要响应时间轴变化，保证音频位置、音符和波形对齐。
 
 ## 序列化贯通（多点可读可存）
 
@@ -69,21 +66,13 @@
 
 # 拍号线
 
-## 网格重写
+## 网格与标尺
 
-`src/app/UI/Utils/ITimelinePainter.cpp` 有三处**结构性**失效，需换骨架：
+[ITimelinePainter](../../src/app/UI/Utils/ITimelinePainter.cpp) 按小节号遍历可见范围，通过 `Timeline::barToTick()` 找到每小节的起点。拍长和小节长度取决于该小节生效的拍号。拍号变化后，重新计算拍线与细分线的间距和不透明度。
 
-| 现状 | 改法 |
-|---|---|
-| `for (tick += barTicks)` 假设小节等宽 | 外层按**小节号**迭代，`timeline.barToTick(bar)` 反查 |
-| `tick % barTicks == 0` 判层级 | 用 `MusicTime::tick() == 0` / `beat() == 0` 判层级 |
-| `logicalGridStepForScale(ticksPerPixel)` 返回单一全局 step | 签名改为 `(ticksPerPixel, atTick)`，**每小节各算一次** |
-
-每小节迭代骨架（参照 scopicflow）：每小节取自己的拍号，`ticksPerBeat`/`ticksPerBar` 由本小节拍号算出，ratio 逐级降 2 的幂直到间距 ≥ 阈值，段内均匀步进。
-
-**保留 lite 现有的 opacity 淡入淡出**（`spacingVisibility` / `smoothStep` / `buildSubdivisionLevels`）——只换迭代骨架，不换视觉分层。同步更新继承者：`TimelineView.cpp`、`TimeGridView.cpp`。
-
-标尺顺带加拍号标签：仅当 `nearestBarWithTimeSignatureTo(bar) == bar` 时，在小节号右侧多画一个 "n/d"；复用 `TextPixmapCache`（`src/libs/GUI/Utils/`），加一种 key 即可。
+- `spacingVisibility()` 根据屏幕间距决定淡入淡出程度。细分层级以节拍和量化步长为依据。三连音步长不能整除拍长时，按小节起点铺设细分线，避免叠加不对齐的拍线。
+- `logicalGridStepForScale(ticksPerPixel, atTick)` 根据目标位置的拍号和当前缩放，选择可见度达到吸附阈值的网格间隔。
+- [TimelineLineEmitter](../../src/app/UI/Views/Common/TimelineLineEmitter.cpp) 将同一网格规则用于画布。[TimelineItem](../../src/app/UI/Views/Common/TimelineItem.cpp) 绘制小节号和标尺刻度，拍号变化在拍号轨上显示。
 
 ## 吸附与 Bar:Beat 双向
 
@@ -190,10 +179,10 @@ clipLen'   = f⁻¹( f(P) + L · sr ) − P // L = 播放时长（实时秒）
 |---|---|
 | Timeline 核心 | `src/libs/MusicBase/Timeline.h/.cpp`、`MusicTime.h`、`TimeSignature.h`、`TimelineSnapUtils.h` |
 | 模型 | `src/libs/ProjectModel/AppModel/AppModel.h/.cpp`、`AudioClip.h`、`Clip.h`、`ProjectModelData.h` |
-| 序列化 | `src/app/Modules/ProjectConverters/DspxProjectConverter.cpp`、`MidiConverter.cpp`、`src/app/Controller/Actions/AppModel/ImportProjectActions.cpp` |
+| 序列化 | [DSPX](../../src/libs/ProjectConverters/DspxProjectConverter.cpp)、[MIDI](../../src/libs/ProjectConverters/MidiConverter.cpp)、[导入操作](../../src/app/Controller/Actions/AppModel/ImportProjectActions.cpp) |
 | 网格与吸附 | `ITimelinePainter`、`TimelineItem`、`PlaybackView` |
 | 信息轨 | `InfoLaneItem`、`InfoLaneActions`、`TimelineMarkerEditor`、`TimelineMarkerForm.qml` |
 | 拍号与曲速 | `TimeSignatureActions`、`TempoActions`、`TimeSignatureComboBox`、`TempoComboBox` |
 | 音频 | `AudioContext`、`TrackSynthesizer`、`AudioWaveformSampler` |
 | 推理 | `src/app/Modules/Inference/Tasks/InferAcousticTask.cpp`、`InferPitchTask.cpp`、`src/libs/Support/MathUtils.h` |
-| 测试 | `src/tests/TestMusicTimeline`、`TestAudioAnchor`、`TestParamResample` |
+| 测试 | [时间轴](../../src/tests/TestMusicTime/tst_music_timeline.cpp)、[音频锚点](../../src/tests/TestMusicTime/tst_audio_anchor.cpp)、[参数重采样](../../src/tests/TestParameters/tst_param_resample.cpp) |

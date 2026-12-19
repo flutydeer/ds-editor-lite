@@ -151,4 +151,4 @@ fallback `SingerInfo` 构造逻辑保留，仅作为**降级路径**：包扫描
 | 歌手选择 | `TrackSidebar.qml` 和 `ClipEditorToolbar.qml` |
 | 包管理 | `src/libs/PackageManager/PackageManager.h` |
 | 推理 | `src/app/Modules/Inference/InferController.cpp/.h`、`InferEngine.cpp` |
-| 转换 | `src/app/Modules/ProjectConverters/DspxProjectConverter.cpp` |
+| 转换 | [DSPX 工程转换](../../src/libs/ProjectConverters/DspxProjectConverter.cpp) |

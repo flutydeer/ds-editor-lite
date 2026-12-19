@@ -168,7 +168,7 @@ edited offset，让自动结果重新生效；相关 Action 在撤销时恢复�
 - `src/app/Modules/Inference/Tasks/InferDurationTask.cpp`
 - `src/app/Model/AppModel/SingingClipPhonemeNormalizer.cpp`
 - [音素布局和偏移提交](../../src/app/UI/Views/ClipEditor/PianoRoll/PhonemeItem.cpp)
-- `src/app/UI/Views/Common/TimelineView.cpp`
+- [时间标尺与分片状态](../../src/app/UI/Views/Common/TimelineItem.cpp)
 
 ## 验证建议
 

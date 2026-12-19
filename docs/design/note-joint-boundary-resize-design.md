@@ -52,7 +52,7 @@
 
 `PianoRollNoteEditor` 在按下时先判定所点边缘的邻接关系，再更新选择。合法的共享边界会记录邻居 id，以普通单选开始本次拖动。间隙或重叠处保留原选择，`PianoRollController` 在悬停时显示禁止光标。
 
-移动时按两条音符的最小长度计算允许的位移。`noteDrawSceneRect()` 与 `publishNoteEditPreview()` 分别更新钢琴卷帘和轨道缩略图中的两条预览。松开时调用 `ClipController::onResizeNotesSharedBoundary`，取消则丢弃这两条预览。
+移动时按两条音符的最小长度计算允许的位移。钢琴卷帘和轨道缩略图使用同一组临时音符位置。松开时调用 `ClipController::onResizeNotesSharedBoundary`，取消则丢弃两条音符的预览。
 
 ### 提交命令链
 
@@ -63,7 +63,4 @@
 
 ## 测试
 
-`src/tests/TestPianoRollInteractions`：
-
-- `clampJointBoundaryDelta`：约束交集、无效最小长度退化为 1 tick、倒置区间返回 0
-- 邻接查找：严格相邻（含跨琴键）、间隙、重叠、首尾无邻居、时间序不受音高影响
+[钢琴卷帘交互测试](../../src/tests/TestEditorInteraction/tst_piano_roll.cpp) 验证最小长度的约束交集、无效最小长度回退到 1 tick、倒置区间返回 0，以及跨琴键邻接、间隙、重叠和首尾无邻居时的判定。

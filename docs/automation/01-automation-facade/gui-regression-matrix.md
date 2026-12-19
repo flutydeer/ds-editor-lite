@@ -668,7 +668,7 @@ buffer/sample-rate 的安全恢复。若某控件按已装备条件本应出现�
 
 | 能力 | GUI 路径 | 静态审阅锚点 |
 |---|---|---|
-| Recent 单项删除 | 标题栏文件按钮 → Recent 项 → `⋮` → Remove；当前工程禁用 Remove | `src/app/UI/Views/MainTitleBar/FilePopupWidget.cpp` |
+| Recent 单项删除 | 标题栏文件按钮 → Recent 项 → 更多 → Remove。当前工程禁用 Remove | [工程弹层](../../../src/app/UI/Quick/ProjectPopup.qml) |
 | Recent 全清 | File → Recent Projects → Clear Recent Projects | `src/app/UI/Views/MainTitleBar/MainMenuView.cpp` |
 | Fill Lyric 规则 | 选中音符 → Edit → Fill lyrics... → Lyric/Splitter/Tagger/Test | `src/app/UI/Dialogs/FillLyric/LyricDialog.cpp`、`src/app/Modules/FillLyric/Views/` |
 | 音频路径确认 | Check Project Resources → Audio Files → 选中 Unconfirmed 行 → Confirm | `src/app/UI/Dialogs/ResourceCheck/AudioResourcePage.cpp`、`src/app/Controller/Tasks/ResolveAudioPathTask.cpp`、`src/app/Controller/TrackController.cpp` |
@@ -677,7 +677,7 @@ buffer/sample-rate 的安全恢复。若某控件按已装备条件本应出现�
 | Audio 设置 | Options → Audio → driver/device/buffer/sample rate/hot plug/Test | `src/app/UI/Dialogs/Options/Pages/AudioPage.cpp` |
 | Inference 设置 | Options → Inference → Device/Render/Singer Session Retention/Cache | `src/app/UI/Dialogs/Options/Pages/InferencePage.cpp` |
 | Appearance/Developer | Options → Appearance 或 Developer Options | `src/app/UI/Dialogs/Options/Pages/AppearancePage.cpp`、`src/app/UI/Dialogs/Options/Pages/DeveloperPage.cpp` |
-| 每 clip 推理状态/波形 | 激活唱段 → Clip Editor timeline 底部状态条、音高/音素/波形 | `src/app/UI/Views/Common/TimelineView.cpp`、`src/app/UI/Views/ClipEditor/PianoRoll/PhonemeView.cpp` |
+| 剪辑推理状态与波形 | 激活唱段后检查剪辑编辑器标尺下方的状态条、音高、音素与波形 | [时间标尺](../../../src/app/UI/Views/Common/TimelineItem.cpp)、[音素与波形](../../../src/app/UI/Views/ClipEditor/PianoRoll/PhonemeItem.cpp) |
 | MIDI 导出 | File → Export → MIDI file... | `src/app/UI/Views/MainTitleBar/MainMenuView.cpp` |
 
 ## 6. 域到稳定场景组的追踪摘要

@@ -24,9 +24,11 @@
 
 `TrackCanvasItem` 管理视口与输入分发。`TrackClipGesture` 持有选择、拖动、复制和裁剪中的临时位置。`TrackClipLayer` 从当前模型和手势计算剪辑布局，按显示顺序绘制、按相反顺序命中。即使下一帧尚未绘制，查询也应反映刚完成的编辑或撤销。
 
+粘贴音频时，菜单预览复用当前工程中路径、引用目录和内容摘要都匹配的已加载音源。找不到匹配项时仍显示剪辑位置与范围，悬停不会触发新音源的解码。
+
 ### 参数编辑器
 
-`ParamEditorItem` 维护视口、播放位置和公共输入入口。`ParamEditorTarget` 定义编辑操作与中断契约。`ParamCurveEditor` 处理参数曲线，`SpeakerMixEditorView` 处理音色混合。切换编辑目标时应先结束原目标的临时操作，避免正在进行的笔画写入另一种参数。
+`ParamEditorItem` 维护视口、播放位置和公共输入入口。`ParamEditorTarget` 定义编辑操作与中断契约。`ParamCurveEditor` 处理参数曲线，`SpeakerMixEditorView` 处理[声线混合](speaker-mix-editor.md)。切换编辑目标时丢弃原目标未完成的操作，避免正在进行的笔画写入另一种参数。
 
 ## 共用呈现规则
 

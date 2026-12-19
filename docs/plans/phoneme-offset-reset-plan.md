@@ -149,12 +149,9 @@ R 首音素（original 值）< L 词尾：
 
 ### 6. 测试
 
-- 新增 `src/tests/TestPhonemeOffsetReset/`（沿用 `tests/TestSyllabification/main.cpp`
-  手工构造 Note/Timeline 的风格）。
-- 覆盖：单词根清空；多选词根清空；无缝相邻 B 侵入 A → 级联清 B；三级链 A→B→C 级联；
-  有 gap 不级联；slur/syllabification 成员链 word-end 计算（含 `++++` 分字）；
-  original 为空不还原；undo 恢复；dspx 往返后还原基线仍在。
-- 加入 `src/tests/CMakeLists.txt`，构建时拾取（注意 GLOB_RECURSE 需 reconfigure）。
+[工程编辑测试](../../src/tests/TestProjectEditing/tst_project.cpp) 验证还原预览、级联清除和撤销。[音素区交互测试](../../src/tests/TestApplicationGui/tst_phoneme_lane.cpp) 覆盖界面操作。
+
+验证时应区分单个词根、多选词根、相邻词根需要级联清除和中间有间隙的情况。还应检查三级连锁、延音与分字链的词尾计算、缺少原始偏移时的行为，以及 DSPX 往返后的原始基线。
 
 ### 待拍板点
 
