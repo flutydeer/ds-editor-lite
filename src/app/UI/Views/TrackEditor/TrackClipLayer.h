@@ -4,7 +4,6 @@
 #include "TrackClipRenderer.h"
 
 #include <QHash>
-#include <QSet>
 #include <memory>
 
 class TrackClipGesture;
@@ -73,6 +72,5 @@ private:
     int m_editingTitle = -1;
     double m_leftMarginPx = 0.0;
     QHash<int, std::shared_ptr<AudioWaveformSampler>> m_samplers;
-    QSet<int> m_waveforms;
     QVector<PasteClip> m_paste;
 };

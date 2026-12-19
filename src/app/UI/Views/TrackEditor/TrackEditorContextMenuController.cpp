@@ -1,6 +1,7 @@
 #include "TrackEditorContextMenuController.h"
 
 #include "TrackEditorView.h"
+#include "Controller/AudioDecodingController.h"
 #include "Controller/TrackController.h"
 #include "Controller/PlaybackController.h"
 #include "Global/ControllerGlobal.h"
@@ -19,6 +20,7 @@
 #include <lite/ProjectModel/AppModel/AudioClip.h>
 #include <lite/ProjectModel/AppModel/Note.h>
 #include <lite/ProjectModel/AppModel/SingingClip.h>
+#include <lite/ProjectModel/AppModel/Track.h>
 
 #include "UI/Utils/AudioFilePicker.h"
 #include <TalcsFormat/AbstractAudioFormatIO.h>
@@ -26,12 +28,14 @@
 #include <QAction>
 #include <QClipboard>
 #include <QGuiApplication>
+#include <QHash>
 #include <QJsonDocument>
 #include <QJsonParseError>
 #include <QMimeData>
 #include <QWindow>
 
 #include <memory>
+#include <optional>
 
 namespace {
 
@@ -52,8 +56,25 @@ namespace {
         return payload;
     }
 
+    using AudioSources = QHash<QString, const AudioClip *>;
+
+    AudioSources loadedAudioSources() {
+        AudioSources sources;
+        for (const auto *track : appModel->tracks()) {
+            for (const auto *clip : track->clips()) {
+                const auto *audio = qobject_cast<const AudioClip *>(clip);
+                if (audio && !audio->path().isEmpty() && audio->audioInfo().frames > 0 &&
+                    audioDecodingController->loadState(audio) ==
+                        AppGlobal::AudioClipLoadState::Loaded)
+                    sources.insert(audio->path(), audio);
+            }
+        }
+        return sources;
+    }
+
     TrackPastePreviewData makePreviewData(const ClipsInfo &info) {
         TrackPastePreviewData data;
+        std::optional<AudioSources> sources;
         data.clips.reserve(info.clips.size());
         for (int index = 0; index < info.clips.size(); ++index) {
             const auto *clip = info.clips.at(index);
@@ -71,8 +92,16 @@ namespace {
                                                                note->keyIndex()});
                 }
             } else if (const auto *audio = qobject_cast<const AudioClip *>(clip)) {
-                preview.audioPath = audio->path();
-                preview.audioInfo = audio->audioInfo();
+                // The clipboard omits peak caches. Reuse a matching project source so hover
+                // never starts a decode or follows an unknown path from the clipboard.
+                if (!sources)
+                    sources = loadedAudioSources();
+                const auto *source = sources->value(audio->path());
+                if (source && source->referenceDirectory() == audio->referenceDirectory() &&
+                    source->pathInfo().sha512 == audio->pathInfo().sha512) {
+                    preview.audioPath = source->path();
+                    preview.audioInfo = source->audioInfo();
+                }
             }
             data.clips.append(std::move(preview));
         }

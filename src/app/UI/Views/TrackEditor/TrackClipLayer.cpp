@@ -16,6 +16,7 @@
 #include <lite/ProjectModel/AppModel/Track.h>
 
 #include <QLocale>
+#include <QSet>
 #include <algorithm>
 #include <utility>
 
@@ -182,8 +183,7 @@ TrackClipLayer::ClipPresentation TrackClipLayer::presentationOf(const ClipSnapsh
             titleBandViewportRect(clip, dpr),
             clip.selected,
             clip.active,
-            clip.titleEditing,
-            m_waveforms.contains(clip.id)};
+            clip.titleEditing};
 }
 
 std::optional<TrackClipLayer::ClipPresentation> TrackClipLayer::presentation(int id,
@@ -229,9 +229,6 @@ void TrackClipLayer::prepareClip(ClipSnapshot &result, const Clip &clip, int sou
             sampler = std::make_shared<AudioWaveformSampler>();
         sampler->setPath(audio->path());
         result.waveform = sampleAudioWaveform(*sampler, audio->audioInfo(), result, dpr);
-        if (!result.pastePreview &&
-            result.waveform.geometry != AudioWaveformSampler::Geometry::None)
-            m_waveforms.insert(result.id);
     } else if (const auto *singing = qobject_cast<const SingingClip *>(&clip)) {
         result.title += voiceTitle(*singing);
         result.notes = previewNotes(*singing, result.active);
@@ -257,7 +254,6 @@ bool TrackClipLayer::append(const TrackClipRenderer &renderer) {
     const auto area = drawArea(dpr);
     QVector<ClipSnapshot> ghosts;
     QSet<int> sampledIds;
-    m_waveforms.clear();
     bool loading = false;
     const auto &tracks = appModel->tracks();
     for (int row = 0; row < tracks.size(); ++row) {
@@ -300,7 +296,6 @@ bool TrackClipLayer::append(const TrackClipRenderer &renderer) {
 void TrackClipLayer::invalidateAudio(int id) {
     if (const auto sampler = m_samplers.value(id))
         sampler->invalidate();
-    m_waveforms.remove(id);
 }
 
 void TrackClipLayer::invalidateTimeline() {
@@ -309,7 +304,6 @@ void TrackClipLayer::invalidateTimeline() {
     for (const auto &clip : std::as_const(m_paste))
         if (clip.sampler)
             clip.sampler->invalidate();
-    m_waveforms.clear();
 }
 
 AudioWaveformSampler::Result TrackClipLayer::sampleAudioWaveform(AudioWaveformSampler &sampler,
@@ -345,7 +339,7 @@ void TrackClipLayer::setPastePreview(const TrackPastePreviewData &data, int tick
     for (const auto &source : data.clips) {
         PasteClip clip{source, std::clamp(row + source.trackIndexOffset, 0, last), {}};
         clip.source.properties.start += tick - firstStart;
-        if (source.type == IClip::Audio) {
+        if (source.type == IClip::Audio && !source.audioPath.isEmpty()) {
             clip.sampler = std::make_shared<AudioWaveformSampler>();
             clip.sampler->setPath(source.audioPath);
         }

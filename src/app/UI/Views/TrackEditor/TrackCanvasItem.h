@@ -73,7 +73,6 @@ public:
         bool selected;
         bool active;
         bool titleEditing;
-        bool hasWaveform;
     };
 
     [[nodiscard]] std::optional<ClipPresentation> clipPresentation(int id) const;

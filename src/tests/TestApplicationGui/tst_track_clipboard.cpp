@@ -9,6 +9,7 @@
 #include "UI/Views/TrackEditor/TrackEditorContextMenuController.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
 #include "../TestSupport/QuickTrackCanvas.h"
+#include "../TestSupport/RenderedColors.h"
 
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
@@ -24,10 +25,39 @@
 #include <QContextMenuEvent>
 #include <QCursor>
 #include <QMimeData>
+#include <QQuickItemGrabResult>
 #include <QScopeGuard>
+#include <QSignalSpy>
 #include <QTemporaryDir>
+#include <QTransform>
 #include <QWindow>
 #include <QtTest/QTest>
+
+namespace {
+    void verifyMiddleBurst(TrackCanvasItem &canvas, const TrackCanvasItem::ClipPresentation &clip) {
+        // Capture just the canvas so an embedded paste menu cannot obscure the preview.
+        const auto frame = canvas.grabToImage();
+        QVERIFY(frame);
+        QSignalSpy ready(frame.get(), &QQuickItemGrabResult::ready);
+        QTRY_VERIFY(!ready.isEmpty());
+        const QImage image = frame->image();
+        QVERIFY(!image.isNull());
+        auto bounds = clip.viewportRect;
+        bounds.setTop(clip.titleViewportRect.bottom());
+        bounds.adjust(bounds.width() * 0.1, bounds.height() * 0.2, -bounds.width() * 0.1,
+                      -bounds.height() * 0.2);
+        const auto scale =
+            QTransform::fromScale(image.width() / canvas.width(), image.height() / canvas.height());
+        const auto region = scale.mapRect(bounds).toAlignedRect();
+        QVERIFY(!region.isEmpty() && image.rect().contains(region));
+        // Compare average colors across the burst and its two silent neighbors.
+        const auto bands =
+            image.copy(region).scaled(3, 1, Qt::IgnoreAspectRatio, Qt::SmoothTransformation);
+        const auto burst = bands.pixelColor(1, 0);
+        QVERIFY(!TestSupport::nearColor(bands.pixelColor(0, 0).rgb(), burst, 12));
+        QVERIFY(!TestSupport::nearColor(bands.pixelColor(2, 0).rgb(), burst, 12));
+    }
+}
 
 void ApplicationGuiTests::trackContextMenuPastePreviewCancelsAndMatchesCommittedClip_data() {
     QTest::addColumn<bool>("audio");
@@ -85,7 +115,11 @@ void ApplicationGuiTests::trackContextMenuPastePreviewCancelsAndMatchesCommitted
     if (audio) {
         clip.type = Automation::ClipDraftDto::Type::Audio;
         clip.audioPath = files.filePath(QStringLiteral("paste.wav"));
-        QVERIFY(TestSupport::writeWave(clip.audioPath, QVector<float>(48000, 0.125f)));
+        // The trimmed interval is 125-875 ms. Only its middle third contains sound.
+        QVector<float> samples(48000, 0.0f);
+        for (int i = 18000; i < 30000; ++i)
+            samples[i] = (i / 16) % 2 ? 0.9f : -0.9f;
+        QVERIFY(TestSupport::writeWave(clip.audioPath, samples));
         clip.hasRealTimeAnchor = true;
         clip.properties.trimStartMs = 125;
         clip.properties.playLengthMs = 750;
@@ -180,6 +214,7 @@ void ApplicationGuiTests::trackContextMenuPastePreviewCancelsAndMatchesCommitted
                 QCOMPARE(runtime.documentVersion(), before);
                 QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeContents);
                 if (audio) {
+                    verifyMiddleBurst(*canvas, preview);
                     QEvent leave(QEvent::Leave);
                     QCoreApplication::sendEvent(menu.window(), &leave);
                     QVERIFY(previewItems().isEmpty());
@@ -212,6 +247,7 @@ void ApplicationGuiTests::trackContextMenuPastePreviewCancelsAndMatchesCommitted
         QCOMPARE(pastedAudio->trimStartMs(), sourceAudio->trimStartMs());
         QCOMPARE(pastedAudio->playLengthMs(), sourceAudio->playLengthMs());
         QCOMPARE(pastedAudio->materialLengthMs(), sourceAudio->materialLengthMs());
+        QTRY_COMPARE(pastedAudio->audioInfo().frames, 48000);
     } else {
         const auto *pastedSinging = qobject_cast<const SingingClip *>(pasted);
         QVERIFY(pastedSinging);
@@ -224,7 +260,7 @@ void ApplicationGuiTests::trackContextMenuPastePreviewCancelsAndMatchesCommitted
     QVERIFY(pastedItem);
     QCOMPARE(pastedItem->bounds(), previewRect);
     if (audio)
-        QTRY_VERIFY(pastedItem->presentation().hasWaveform);
+        verifyMiddleBurst(*canvas, pastedItem->presentation());
     QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
     QVERIFY(runtime.history().undo(commandContext()));
     QCOMPARE(destination->clips().count(), 0);
