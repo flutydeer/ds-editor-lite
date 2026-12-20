@@ -18,6 +18,7 @@
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollCanvasItem.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollView.h"
+#include "UI/Views/ClipEditor/ClipEditorView.h"
 #include "UI/Views/ClipEditor/ToolBar/ClipEditorToolBarView.h"
 #include "UI/Window/MainWindow.h"
 
@@ -100,7 +101,7 @@ void ApplicationGuiTests::openPianoRoll() {
 }
 
 PianoRollCanvasItem *ApplicationGuiTests::pianoCanvas() const {
-    return TestSupport::pianoCanvas(pianoWindow->view());
+    return pianoWindow->view().canvas();
 }
 
 QPoint ApplicationGuiTests::pointFor(double tick, double key) const {
@@ -161,8 +162,9 @@ void ApplicationGuiTests::selectionToolsDeleteOnlyTheChosenTimeAndKeyRange() {
     // Keep the drag clear of the vertical auto-scroll edges while its preview frame is captured.
     QVERIFY(window.setEditorPanelVisibility(false, true));
     QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
-    auto *canvas = window.findChild<PianoRollCanvasItem *>();
-    auto *toolbar = window.findChild<ClipEditorToolBarView *>();
+    auto *editor = window.editor()->clipEditorView();
+    auto *canvas = editor->pianoRollView()->canvas();
+    auto *toolbar = editor->toolbarView();
     QVERIFY(canvas);
     QVERIFY(toolbar);
     QVERIFY(canvas->isVisible());

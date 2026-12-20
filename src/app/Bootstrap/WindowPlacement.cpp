@@ -7,6 +7,7 @@
 #include <QDataStream>
 #include <QIODevice>
 #include <QWindow>
+#include <QWindowStateChangeEvent>
 #ifdef Q_OS_WIN
 #  include <qt_windows.h>
 #endif
@@ -42,6 +43,20 @@ namespace {
         return available.isValid() ? available : screen->geometry();
     }
 
+    enum class Visibility { Outside, Partial, Inside };
+
+    Visibility visibility(const QRect &geometry, int caption) {
+        auto result = Visibility::Outside;
+        for (const auto *screen : QGuiApplication::screens()) {
+            const auto area = availableGeometry(screen).adjusted(0, caption, 0, 0);
+            if (area.contains(geometry))
+                return Visibility::Inside;
+            if (area.intersects(geometry))
+                result = Visibility::Partial;
+        }
+        return result;
+    }
+
     qint64 intersectionArea(const QRect &first, const QRect &second) {
         const auto intersection = first.intersected(second);
         if (intersection.isEmpty())
@@ -60,7 +75,7 @@ WindowPlacement::WindowPlacement(QWindow &window) : m_window(window) {
     });
     connect(qApp, &QGuiApplication::screenRemoved, this, [this](QScreen *screen) {
         QObject::disconnect(screen, nullptr, this, nullptr);
-        m_connectedScreens.remove(screen);
+        m_workAreas.remove(screen);
         syncScreens();
         scheduleCorrection();
     });
@@ -78,8 +93,8 @@ void WindowPlacement::restoreOrPlace(const QByteArray &geometry, const QSize &pr
         placeDefault(preferredSize);
         m_normalGeometry = m_window.geometry();
     }
-    ensureVisible();
     scheduleCorrection();
+    ensureVisible();
 }
 
 bool WindowPlacement::restoreGeometry(const QByteArray &geometry) {
@@ -162,64 +177,111 @@ bool WindowPlacement::eventFilter(QObject *watched, QEvent *event) {
         if ((event->type() == QEvent::Move || event->type() == QEvent::Resize) &&
             isNormalWindow(m_window) && m_window.geometry().isValid())
             m_normalGeometry = m_window.geometry();
-        if (event->type() == QEvent::Show || event->type() == QEvent::WindowStateChange)
-            scheduleCorrection();
+        if (event->type() == QEvent::WindowStateChange &&
+            m_window.windowStates().testFlag(Qt::WindowMinimized)) {
+            const auto previous = static_cast<QWindowStateChangeEvent *>(event)->oldState();
+            if (!previous.testFlag(Qt::WindowMinimized)) {
+                const bool normal =
+                    !previous.testAnyFlags(Qt::WindowMaximized | Qt::WindowFullScreen);
+                const int caption = qMax(0, m_window.frameMargins().top());
+                m_beforeMinimize =
+                    normal && visibility(m_normalGeometry, caption) == Visibility::Partial
+                        ? m_normalGeometry
+                        : QRect{};
+            }
+            m_correctionTimer.stop();
+        } else if (event->type() == QEvent::Show || event->type() == QEvent::WindowStateChange) {
+            // Cocoa can move the client after reporting the normal state. Keep the
+            // saved rectangle until the first update, after native exposure and moves.
+            if (m_beforeMinimize.isValid() && !m_fitPending &&
+                m_window.windowStates() == Qt::WindowNoState) {
+                m_window.requestUpdate();
+            } else {
+                m_correctionTimer.start(0);
+            }
+        } else if (event->type() == QEvent::UpdateRequest && m_beforeMinimize.isValid() &&
+                   m_window.windowStates() == Qt::WindowNoState && !m_correctionTimer.isActive()) {
+            m_correctionTimer.start(0);
+        }
     }
     return QObject::eventFilter(watched, event);
 }
 
 void WindowPlacement::connectScreen(QScreen *screen) {
-    if (!screen || m_connectedScreens.contains(screen))
+    if (!screen || m_workAreas.contains(screen))
         return;
 
-    m_connectedScreens.insert(screen);
+    m_workAreas.insert(screen, availableGeometry(screen));
     connect(screen, &QScreen::geometryChanged, this, [this] { scheduleCorrection(); });
-    connect(screen, &QScreen::availableGeometryChanged, this, [this] { scheduleCorrection(); });
+    connect(screen, &QScreen::availableGeometryChanged, this, [this] {
+        // The Dock can resize while a window is minimized. A pending restore
+        // compares the final work areas after the window has been exposed.
+        if (!m_beforeMinimize.isValid())
+            m_correctionTimer.start(0);
+    });
     connect(screen, &QObject::destroyed, this, [this, screen] {
-        m_connectedScreens.remove(screen);
+        m_workAreas.remove(screen);
         scheduleCorrection();
     });
 }
 
 void WindowPlacement::syncScreens() {
     const auto screens = QGuiApplication::screens();
-    const QSet<QScreen *> currentScreens(screens.cbegin(), screens.cend());
-    const auto connectedScreens = m_connectedScreens;
-
-    for (auto *screen : connectedScreens) {
-        if (currentScreens.contains(screen))
+    for (auto *screen : m_workAreas.keys()) {
+        if (screens.contains(screen))
             continue;
         QObject::disconnect(screen, nullptr, this, nullptr);
-        m_connectedScreens.remove(screen);
+        m_workAreas.remove(screen);
     }
     for (auto *screen : screens)
         connectScreen(screen);
 }
 
 void WindowPlacement::scheduleCorrection() {
+    m_fitPending = true;
     m_correctionTimer.start(0);
 }
 
 void WindowPlacement::ensureVisible() {
     syncScreens();
-    if (m_window.windowStates().testFlag(Qt::WindowMinimized)) {
+    if (m_window.windowStates().testFlag(Qt::WindowMinimized))
         return;
-    }
 
     const auto geometry = placementGeometry();
     if (!geometry.isValid())
         return;
 
-    const bool expanded = m_window.windowStates().testAnyFlags(Qt::WindowMaximized | Qt::WindowFullScreen);
+    // Fit the window on first display and after work area changes. A normal restore
+    // must respect a user's placement across screen edges, including between monitors.
+    bool fit = m_fitPending;
+    for (auto [screen, previous] : m_workAreas.asKeyValueRange()) {
+        const auto current = availableGeometry(screen);
+        if (previous != current) {
+            previous = current;
+            fit = true;
+        }
+    }
+    if (m_window.isVisible())
+        m_fitPending = false;
+    const bool expanded =
+        m_window.windowStates().testAnyFlags(Qt::WindowMaximized | Qt::WindowFullScreen);
     // A newly created native window may only report its frame margins after show.
     const int caption = expanded ? 0 : qMax(0, m_window.frameMargins().top());
-    for (auto *screen : QGuiApplication::screens()) {
-        // An expanded window is positioned by the window manager. Its restore rectangle can
-        // exceed the available area when the screen is smaller than its minimum size.
-        if (availableGeometry(screen).adjusted(0, caption, 0, 0).contains(geometry) ||
-            (expanded && m_window.isVisible() &&
-             screen->geometry().intersects(m_window.frameGeometry())))
-            return;
+    const auto before = std::exchange(m_beforeMinimize, QRect{});
+    if (!fit && !expanded && before.isValid() && before != geometry) {
+        m_normalGeometry = before;
+        m_window.setGeometry(before);
+        return;
+    }
+    const auto current = visibility(geometry, caption);
+    if (current == Visibility::Inside || (!fit && current == Visibility::Partial))
+        return;
+    // Expanded windows can exceed the available area on small screens.
+    if (expanded && m_window.isVisible()) {
+        for (const auto *screen : QGuiApplication::screens()) {
+            if (screen->geometry().intersects(m_window.frameGeometry()))
+                return;
+        }
     }
 
     auto *screen = screenForGeometry(geometry);

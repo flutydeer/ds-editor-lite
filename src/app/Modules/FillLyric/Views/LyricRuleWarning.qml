@@ -5,6 +5,7 @@ import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import "qrc:/ui" as Ui
+import "qrc:/lite/gui/QtCatalog.js" as QtCatalog
 
 FocusScope {
     id: warning
@@ -40,7 +41,7 @@ FocusScope {
         Ui.ThemedTextButton {
             objectName: "dismissLyricRuleWarning"
             Layout.alignment: Qt.AlignRight
-            text: qsTranslate("QPlatformTheme", "OK")
+            text: QtCatalog.button("OK")
             font: warning.controlFont
             minimumLabelWidth: 60
             focus: true

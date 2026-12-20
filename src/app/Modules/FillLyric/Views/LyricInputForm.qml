@@ -130,7 +130,7 @@ FocusScope {
         Column {
             id: options
             x: 9; y: 9
-            width: parent.width - 18; spacing: 6
+            width: parent.width - 18; spacing: UiMetrics.controlSpacing
             Item {
                 width: parent.width
                 height: mode.height
@@ -157,7 +157,7 @@ FocusScope {
                 }
             }
             Row {
-                spacing: 6
+                spacing: UiMetrics.controlSpacing
                 Label { anchors.top: parent.top; anchors.bottom: parent.bottom; text: qsTranslate("LyricInputItem", "Lyric Language :") }
                 Choice {
                     id: language

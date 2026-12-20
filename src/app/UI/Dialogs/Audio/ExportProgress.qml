@@ -39,8 +39,8 @@ ExportForm {
                 checkable: true
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
-                width: 28
-                height: 28
+                width: UiMetrics.controlHeight
+                height: UiMetrics.controlHeight
                 padding: 6
                 Accessible.name: form.exporter.warningCountText
                 contentItem: Image { source: form.warningIcon; fillMode: Image.PreserveAspectFit }
@@ -63,7 +63,7 @@ ExportForm {
             width: parent.width
             height: 4
             anchors.top: phaseRow.bottom
-            anchors.topMargin: 12
+            anchors.topMargin: UiMetrics.sectionSpacing
             progressValue: form.exporter.progress
             taskStatus: form.exporter.taskStatus
             motionDuration: form.motionDuration
@@ -74,7 +74,7 @@ ExportForm {
             objectName: "audioExportWarnings"
             visible: warningToggle.checked && warningToggle.visible
             anchors.top: bar.bottom
-            anchors.topMargin: 12
+            anchors.topMargin: UiMetrics.sectionSpacing
             anchors.bottom: parent.bottom
             width: Math.max(0, parent.width - warningBar.gutter)
             clip: true
@@ -86,7 +86,7 @@ ExportForm {
             delegate: RowLayout {
                 required property string modelData
                 width: warnings.width
-                spacing: 4
+                spacing: UiMetrics.tightSpacing
                 Image { source: form.warningIcon; Layout.preferredWidth: 16; Layout.preferredHeight: 16 }
                 ThemedLabel {
                     Layout.fillWidth: true

@@ -3,6 +3,7 @@ import QtQuick
 import DsEditor.Controls
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
+import "qrc:/lite/gui/QtCatalog.js" as QtCatalog
 
 ThemedMenu {
     id: menu
@@ -62,7 +63,7 @@ ThemedMenu {
         horizontalPadding: 6
     }
     Entry {
-        label: qsTranslate("QLineEdit", "&Undo")
+        label: QtCatalog.lineEdit("&Undo")
         glyph: "arrow_undo_16_regular"
         shortcutText: menu.commandTarget.shortcut(StandardKey.Undo)
         offered: menu.editable
@@ -70,7 +71,7 @@ ThemedMenu {
         onTriggered: menu.editor.undo()
     }
     Entry {
-        label: qsTranslate("QLineEdit", "&Redo")
+        label: QtCatalog.lineEdit("&Redo")
         glyph: "arrow_redo_16_regular"
         shortcutText: menu.commandTarget.shortcut(StandardKey.Redo)
         offered: menu.editable
@@ -79,7 +80,7 @@ ThemedMenu {
     }
     Divider { offered: menu.editable }
     Entry {
-        label: qsTranslate("QLineEdit", "Cu&t")
+        label: QtCatalog.lineEdit("Cu&t")
         glyph: "cut_16_regular"
         shortcutText: menu.commandTarget.shortcut(StandardKey.Cut)
         offered: menu.editable
@@ -87,14 +88,14 @@ ThemedMenu {
         onTriggered: menu.editor.cut()
     }
     Entry {
-        label: qsTranslate("QLineEdit", "&Copy")
+        label: QtCatalog.lineEdit("&Copy")
         glyph: "copy_16_regular"
         shortcutText: menu.commandTarget.shortcut(StandardKey.Copy)
         enabled: menu.canCopy
         onTriggered: menu.editor.copy()
     }
     Entry {
-        label: qsTranslate("QLineEdit", "&Paste")
+        label: QtCatalog.lineEdit("&Paste")
         glyph: "clipboard_paste_16_regular"
         shortcutText: menu.commandTarget.shortcut(StandardKey.Paste)
         offered: menu.editable
@@ -102,7 +103,7 @@ ThemedMenu {
         onTriggered: menu.editor.paste()
     }
     Entry {
-        label: qsTranslate("QLineEdit", "Delete")
+        label: QtCatalog.lineEdit("Delete")
         glyph: "delete_16_regular"
         offered: menu.editable
         enabled: menu.editable && menu.hasSelection
@@ -110,7 +111,7 @@ ThemedMenu {
     }
     Divider {}
     Entry {
-        label: qsTranslate("QLineEdit", "Select All")
+        label: QtCatalog.lineEdit("Select All")
         glyph: "select_all_on_16_regular"
         shortcutText: menu.commandTarget.shortcut(StandardKey.SelectAll)
         enabled: menu.editor.length > 0 && menu.editor.selectionEnd - menu.editor.selectionStart !== menu.editor.length

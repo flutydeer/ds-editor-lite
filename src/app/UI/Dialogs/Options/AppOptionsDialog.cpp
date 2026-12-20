@@ -186,7 +186,7 @@ OptionPageModel *AppOptionsDialog::ensurePage(const int index) {
                     return;
                 auto *dialog = new MessageDialog(title, message, this);
                 dialog->setModality(Qt::WindowModal);
-                dialog->addAccentButton(QCoreApplication::translate("QPlatformTheme", "OK"),
+                dialog->addAccentButton(MessageDialog::standardButtonText("OK"),
                                         DialogCommand::Ok, DialogCommand::AcceptRole);
                 connect(this, &QuickDialogWindow::closed, dialog, &MessageDialog::reject);
                 connect(dialog, &QuickDialogWindow::closed, dialog, &QObject::deleteLater);

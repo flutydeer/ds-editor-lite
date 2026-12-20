@@ -217,7 +217,7 @@ void NativeDesktopTests::closingMainWindowWaitsForBackgroundTasks() {
     const auto model = TestSupport::projectSnapshot(*fixture.context->m_appModel);
     QVERIFY(!historyManager->isOnSavePoint());
     QVERIFY(window.showBottomPanelPage(QStringLiteral("MixConsole")));
-    auto *bottom = window.findChild<BottomPanelView *>();
+    auto *bottom = window.editor();
     QVERIFY(bottom);
     TestSupport::clickPanelButton(*bottom, "btnPanelDetach");
     auto *detached = window.detachedPanelWindow();
@@ -527,7 +527,7 @@ void NativeDesktopTests::detachedPanelDiesWithItsMainWindow() {
     TestSupport::placeWindowOnScreen(*window, {1100, 800});
     window->show();
     QVERIFY(QTest::qWaitForWindowExposed(window.get()));
-    QPointer<BottomPanelView> bottom = window->findChild<BottomPanelView *>();
+    QPointer<BottomPanelView> bottom = window->editor();
     QVERIFY(bottom);
     TestSupport::clickPanelButton(*bottom, "btnPanelDetach");
     if (QTest::currentTestFailed())

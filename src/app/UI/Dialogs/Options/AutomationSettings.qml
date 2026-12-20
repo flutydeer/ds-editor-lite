@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Options
 import DsEditor.Theme
 import "qrc:/ui" as Controls
@@ -106,10 +107,10 @@ FocusScope {
         selectByMouse: true
         Controls.TextEditContext { editor: value }
         color: Theme.textSecondary
-        font: access.labelFont(12)
+        font: access.labelFont(UiMetrics.captionPixels)
         verticalAlignment: Text.AlignVCenter
         horizontalAlignment: Text.AlignRight
-        height: 28
+        height: UiMetrics.controlHeight
         Accessible.role: Accessible.StaticText
     }
     Component {
@@ -123,7 +124,7 @@ FocusScope {
     Component {
         id: port
         Row {
-            spacing: 6
+            spacing: UiMetrics.controlSpacing
             CopyAction { objectName: "automationRandomizePort"; operation: Setting.Randomize; text: qsTranslate("AutomationPage", "Randomize") }
             SettingsRange {
                 form: access
@@ -134,7 +135,7 @@ FocusScope {
     Component {
         id: http
         Row {
-            spacing: 6
+            spacing: UiMetrics.controlSpacing
             CopyAction { objectName: "automationStreamableHttpEndpointCopyButton"; operation: Setting.HttpEndpoint; text: qsTranslate("AutomationPage", "Copy Endpoint") }
             CopyAction { objectName: "automationStreamableHttpConfigurationCopyButton"; operation: Setting.HttpConfig; text: qsTranslate("AutomationPage", "Copy Configuration") }
         }
@@ -142,7 +143,7 @@ FocusScope {
     Component {
         id: rpc
         Row {
-            spacing: 6
+            spacing: UiMetrics.controlSpacing
             CopyAction { objectName: "automationJsonRpcEndpointCopyButton"; operation: Setting.RpcEndpoint; text: qsTranslate("AutomationPage", "Copy Endpoint") }
             CopyAction { objectName: "automationOpenRpcUrlCopyButton"; operation: Setting.Description; text: qsTranslate("AutomationPage", "Copy API Description URL") }
         }
@@ -150,7 +151,7 @@ FocusScope {
     Component {
         id: toolset
         Row {
-            spacing: 6
+            spacing: UiMetrics.controlSpacing
             CopyAction {
                 objectName: "automationImportControlLevelButton"
                 text: qsTranslate("AutomationPage", "Import Control Level")

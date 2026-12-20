@@ -86,7 +86,7 @@ void EditorInteractionTests::speakerMixDragKeepsWeightsWithTheirSources() {
     dialog.show();
     dialog.requestActivate();
     QTRY_VERIFY(dialog.isActive());
-    auto *list = dialog.findChild<SpeakerMixList *>();
+    auto *list = dialog.sources();
     QVERIFY(list);
     QCOMPARE(list->getLabels(), labels);
     QCOMPARE(list->getValues(), values);
@@ -167,7 +167,7 @@ void EditorInteractionTests::speakerMixDragKeepsWeightsWithTheirSources() {
         explicitWeights.append(expectedValues.at(i) / 100.0);
     QCOMPARE(result.fixedWeights, explicitWeights);
     SpeakerMixDialog reopened(singer, result);
-    auto *reopenedList = reopened.findChild<SpeakerMixList *>();
+    auto *reopenedList = reopened.sources();
     QVERIFY(reopenedList);
     QCOMPARE(reopenedList->getLabels(), expectedLabels);
     QCOMPARE(reopenedList->getValues(), expectedValues);
@@ -192,7 +192,7 @@ void EditorInteractionTests::speakerMixSourceChoicePreservesWeightsAndUpdatesTag
     dialog.show();
     dialog.requestActivate();
     QTRY_VERIFY(dialog.isActive());
-    auto *list = dialog.findChild<SpeakerMixList *>();
+    auto *list = dialog.sources();
     QVERIFY(list && list->rowCount() == 2);
     auto *choice = SpeakerMixInput::item(dialog, QStringLiteral("mixChoice-warm"));
     QVERIFY(choice && choice->isEnabled());
@@ -276,7 +276,7 @@ void EditorInteractionTests::trackListDragReordersOrCancels() {
         document.tracks.append(draft);
     }
     QVERIFY(runtime.documents().commitNewDocument(commandContext(), document));
-    auto *list = editor.findChild<TrackListView *>();
+    auto *list = editor.editor().trackList();
     QVERIFY(list);
     editor.resize(1200, 550);
     editor.show();

@@ -21,11 +21,13 @@
         <file alias="ui/TaggerRuleConfig.qml">../Modules/FillLyric/Views/TaggerRuleConfig.qml</file>
         <file alias="ui/RuleSection.qml">../Modules/FillLyric/Views/RuleSection.qml</file>
         <file alias="ui/RuleTextArea.qml">../Modules/FillLyric/Views/RuleTextArea.qml</file>
+        <file alias="ui/RuleHint.qml">../Modules/FillLyric/Views/RuleHint.qml</file>
         <file alias="ui/LyricPreview.qml">../Modules/FillLyric/Views/LyricPreview.qml</file>
         <file alias="ui/SpeakerMixForm.qml">../UI/Dialogs/SpeakerMix/SpeakerMixForm.qml</file>
         <file alias="ui/SpeakerMixRow.qml">../UI/Dialogs/SpeakerMix/SpeakerMixRow.qml</file>
         <file alias="ui/TimelineMarkerForm.qml">../UI/Quick/TimelineMarkerForm.qml</file>
         <file alias="ui/ExpressionField.qml">../UI/Quick/ExpressionField.qml</file>
+        <file alias="ui/options/SettingsBinding.qml">../UI/Dialogs/Options/SettingsBinding.qml</file>
         <file alias="ui/options/SettingsSwitch.qml">../UI/Dialogs/Options/SettingsSwitch.qml</file>
         <file alias="ui/options/SettingsIconButton.qml">../UI/Dialogs/Options/SettingsIconButton.qml</file>
         <file alias="ui/ScrollAreaBar.qml">../UI/Quick/ScrollAreaBar.qml</file>
@@ -73,6 +75,7 @@
         <file alias="ui/WindowCaption.qml">../UI/Quick/WindowCaption.qml</file>
         <file alias="ui/SystemWindowButton.qml">../UI/Quick/SystemWindowButton.qml</file>
         <file alias="ui/WindowTitleLayout.qml">../UI/Quick/WindowTitleLayout.qml</file>
+        <file alias="ui/InlineEntry.qml">../UI/Quick/InlineEntry.qml</file>
         <file alias="ui/InlineTextEdit.qml">../UI/Quick/InlineTextEdit.qml</file>
         <file alias="ui/TransportButtons.qml">../UI/Quick/TransportButtons.qml</file>
         <file alias="ui/EditorWorkspace.qml">../UI/Window/EditorWorkspace.qml</file>
@@ -82,6 +85,8 @@
         <file alias="ui/ParameterToolbar.qml">../UI/Views/ClipEditor/ParamEditor/ParameterToolbar.qml</file>
         <file alias="ui/Viewport.js">../UI/Quick/Viewport.js</file>
         <file alias="ui/LevelMeter.qml">../UI/Quick/LevelMeter.qml</file>
+        <file alias="ui/metrics/UiMetrics.qml">../UI/Quick/UiMetrics.qml</file>
+        <file alias="ui/ToolbarIconButton.qml">../UI/Quick/ToolbarIconButton.qml</file>
         <file alias="ui/ControlSurface.qml">../UI/Quick/ControlSurface.qml</file>
         <file alias="ui/FieldBackground.qml">../UI/Quick/FieldBackground.qml</file>
         <file alias="ui/EditorIcon.qml">../UI/Quick/EditorIcon.qml</file>
@@ -140,6 +145,8 @@
         <file alias="ui/MenuEntry.qml">../UI/Quick/MenuEntry.qml</file>
         <file alias="ui/ChoiceOption.qml">../UI/Quick/ChoiceOption.qml</file>
         <file alias="ui/RowNavigation.qml">../UI/Quick/RowNavigation.qml</file>
+        <file alias="ui/ReorderGrip.qml">../UI/Quick/ReorderGrip.qml</file>
+        <file alias="ui/RowTapHandler.qml">../UI/Quick/RowTapHandler.qml</file>
         <file alias="ui/RowDropIndicator.qml">../UI/Quick/RowDropIndicator.qml</file>
         <file alias="ui/RowSearch.qml">../UI/Quick/RowSearch.qml</file>
         <file alias="ui/ParameterTextButton.qml">../UI/Views/ClipEditor/ParamEditor/ParameterTextButton.qml</file>

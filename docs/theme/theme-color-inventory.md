@@ -1,4 +1,6 @@
-# 主题颜色基线盘点
+# 历史盘点 · Widget 主题颜色基线
+
+以下数据记录 Widget 主题迁移期间的颜色用法。维护 Qt Quick 控件和画布时请查阅[主题语义映射](theme-token-map.md)与[主题开发工作流](theme-development.md)。
 
 > 状态：迁移后审计。统计对象为 `src/app/Resources/theme/lite-dark/*.qss`。数字保留为历史
 > 快照，用于衡量迁移规模。Phase 3 已将领域 QSS 中的普通颜色和 `qproperty-*` 颜色属性

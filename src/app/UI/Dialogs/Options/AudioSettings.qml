@@ -10,7 +10,7 @@ OptionsForm {
     minimumPageWidth: horizontalInsets + labelSpacing + Math.ceil(labelMetrics.advanceWidth(playheadLabel))
         + (playheadChoices.length
            ? controller.choiceWidth(Setting.Playhead, playheadChoices, panel.controlFont) : 0)
-    FontMetrics { id: labelMetrics; font: audioForm.labelFont(13) }
+    FontMetrics { id: labelMetrics; font: audioForm.labelFont(UiMetrics.labelPixels) }
     function audioLabel(text) { return ControlStyle.mnemonicText(text) }
     sections: [
         {title: qsTranslate("AudioPage", "Audio Driver and Device"), rows: [
@@ -33,7 +33,7 @@ OptionsForm {
     Component {
         id: deviceRow
         Row {
-            spacing: 6
+            spacing: UiMetrics.controlSpacing
             SettingsChoice {
                 form: audioForm
                 setting: ({name: "audioDevice", key: Setting.Device, label: audioForm.audioLabel(qsTranslate("AudioPage", "Audio &device"))})

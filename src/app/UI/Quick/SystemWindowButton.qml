@@ -6,6 +6,9 @@ import QtQuick.Controls.Basic as Basic
 
 Basic.AbstractButton {
     id: button
+    // Finish pointer delivery before the window can hide or destroy its title bar.
+    signal invoked(bool checkedState)
+    onClicked: Qt.callLater(button.invoked, checked)
     readonly property string label: closeControl ? qsTr("Close")
         : !checkable ? qsTr("Minimize") : checked ? qsTr("Restore") : qsTr("Maximize")
     readonly property string symbol: Qt.platform.os !== "windows" ? ""

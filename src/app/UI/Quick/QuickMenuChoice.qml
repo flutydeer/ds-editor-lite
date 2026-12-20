@@ -40,7 +40,7 @@ MenuEntry {
         tint: choice.ink
     }
     background: Rectangle {
-        radius: 4
+        radius: UiMetrics.fieldRadius
         color: choice.enabled && choice.highlighted ? Theme.controlFillHover : "transparent"
     }
 }

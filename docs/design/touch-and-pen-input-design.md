@@ -47,7 +47,7 @@
 
 Qt 平台插件另有 `-platform windows:nomousefromtouch` 可以全局关掉系统合成。没有采用：按设备种类吞掉已把重复流限制在编辑器控件内，而全局开关会改变整个应用的触摸菜单行为（对话框与文本框的长按菜单仍依赖平台那份右键，见第十二节），收益不抵回归面。
 
-被吞掉的只有鼠标事件。Windows 长按转右键补的那一份 `QContextMenuEvent` 要放行，它正是长按菜单的来源，见第三节。
+手指手势由编辑器决定是否弹出菜单。对平台随后合成的重复菜单事件单独去重，详见第三节。
 
 ## 二、分层结构
 
@@ -69,25 +69,15 @@ EditorSystemGestureSuppressor
                         WM_TABLET_QUERYSYSTEMGESTURESTATUS，其他平台空实现）
 ```
 
-`EditorTouchTarget` 与 `EditorPenTarget` 由同一批视图实现，因此两套后端各只有一处策略表：
+各画布实现 `EditorTouchTarget` 和 `EditorPenTarget`，在 Qt Quick 的事件入口将输入交给控制器，处理后再决定是否继续传递。
 
-| 实现者 | 说明 |
-| --- | --- |
-| `TimeGraphicsView` | Legacy 后端的公共实现。触摸的导航部分对全部子类通用；钢笔层在基类回答"不响应" |
-| `PianoRollGraphicsView` | 覆盖触摸的命中三态判定与空白拖动策略；覆盖笔的工具策略表 |
-| `TracksGraphicsView` | 覆盖空白拖动策略与中止逻辑，命中三态沿用基类 |
-| `ParamEditorCanvas` | 触摸永远工具驱动；笔的工具策略表 |
-| `PianoRollRhiWidget` | RHI 钢琴卷帘，两类都覆盖 |
-| `TracksRhiWidget` | RHI 轨道编排区，两类都是"不响应" |
-
-接入点一一对应，共四处：
-
-| 位置 | 文件 | 说明 |
+| 入口 | 触摸策略 | 触控笔策略 |
 | --- | --- | --- |
-| Legacy 全部视图 | `TimeGraphicsView.cpp:141`（构造）、`:392`（`viewportEvent()`） | 两个控制器都装在这里，因此钢琴卷帘、参数编辑器、轨道编排区一次覆盖 |
-| RHI 钢琴卷帘 | `PianoRollRhiWidget.cpp:3064` | RHI 侧逐个控件构造 |
-| RHI 轨道编排区 | `TracksRhiWidget.cpp:162` | 同上 |
-| RHI 基类入口 | `EditorRhiWidget.cpp:722`（`event()`） | 与触摸一致，在子类 `event()` 里分发 |
+| `PianoRollCanvasItem::routePointerInput()` | 音符选择状态和当前工具决定拖动含义 | `PianoRollScene` 提供当前工具的橡皮行为 |
+| `TrackCanvasItem::routePointerInput()` | 通过 `TrackClipLayer` 命中剪辑，空白处平移 | 编排区不执行笔擦除 |
+| `ParamEditorCanvas::event()` | 由当前 `ParamEditorTarget` 决定单指能否编辑 | `ParamCurveEditor` 按工具选择擦除策略，`SpeakerMixEditorView` 不执行笔擦除 |
+
+画布在所属窗口变化时更新事件监听。窗口失活、画布隐藏或输入被阻止时需要中断正在进行的操作。
 
 ### 触摸：手势状态机
 
@@ -104,7 +94,7 @@ EditorSystemGestureSuppressor
 
 单指编辑不改动任何既有交互状态机，而是翻译成 `QMouseEvent` 发给控件。事件携带原始触摸设备指针，因此代码可以通过 `EditorPointer::isTouchDevice()` 反查来源。
 
-`QGraphicsView` 的鼠标事件从 viewport 进入，所以 Legacy 后端的合成事件发给 `viewport()`，RHI 后端发给控件自身。钢笔层的合成事件目标与此完全一致。
+触摸和笔控制器把合成事件发给对应的画布项，事件位置使用画布本地坐标。内联文本的触摸转发见第十五节。
 
 ## 三、触摸手势定义
 
@@ -160,7 +150,7 @@ EditorSystemGestureSuppressor
 
 第一个版本把这里读成了"细框线 + 两根把手"，画出来的线正好落在音符内侧，被近白的选中音符填充吃掉，看上去只剩两根贴在音符两端的套子。真机截图逐像素核对后改成现在的环。**深色主题的选中音符填充接近白色**（`#E3ECFF`，浅色系底色调亮 0.15），任何压在它上面的白色装饰都不可读，这也是"框必须整体落在音符之外"的硬理由。
 
-几何、可见性判定与命中判定集中在 `src/app/UI/Views/ClipEditor/PianoRoll/NoteHandleGeometry.h`，两套后端共用同一份纯函数，`TestPianoRollInteractions` 直接断言它。环的上下两条横带**只负责好看，不参与命中**：它们探到音符所在行之外，若算进命中区，手指按在音符正上方的横带里就会命中这个音符，而按下位置解析出的行是上一行，拖动会先让音符整行跳一格。左右两条竖带的横向范围本来就落在缩放容差里，命中它必定解析成左/右缩放。
+`NoteHandleGeometry` 提供把手的几何、可见性和命中规则，绘制和输入使用同一套计算。
 
 **只在触摸下画。** 鼠标与笔的悬停光标已经说明了同一件事，多一层常驻装饰只会妨碍阅读。这需要一个新的进程级状态——`EditorPointerUtils` 里的**触摸编辑提示态**（`touchAffordanceActive()` / `latchTouchAffordance()` / `clearTouchAffordance()`）：
 
@@ -168,15 +158,15 @@ EditorSystemGestureSuppressor
 | --- | --- |
 | `EditorTouchController::sendSyntheticMouse()` 发出合成按下 | 置位。发出**之前**置位，所以这一次按下引起的选中变化就已经带着环 |
 | 同层收到非触摸设备的鼠标事件（`swallowForeignMouseEvent`） | 清除 |
-| 同层收到 `HoverMove` / `HoverEnter` / `HoverLeave` | 清除，且从不消费（QGraphicsView 的图元悬停与钢笔层都要它） |
+| 同层收到 `HoverMove`、`HoverEnter` 或 `HoverLeave` | 清除提示并保留悬停事件供画布和笔控制器处理 |
 
-置位的是**合成按下这一刻**而不是手势结束，长按被消费掉的手指从不发合成按下，因此不会为一份上下文菜单凭空画出环。清除只看设备类型，鼠标、触控板与笔的合成鼠标流都算精确指针。清除本身不触发重绘，两个后端在各自的鼠标事件入口比对一次状态再补重绘（Legacy 同步叠加层，RHI 补一次快照）。
+手指合成按下时才显示把手。长按弹出上下文菜单不会产生合成按下。鼠标、触控板或笔接管后清除把手，画布在可见性变化时请求刷新。
 
-**其余可见性规则**（`NoteHandleGeometry::frameVisible()`）：恰好选中一个音符（多选沿用既有选中高亮，现有缩放本来也只作用于按下那一个音符）、当前是音符类工具（选择 / 区间选择 / 画音符，与 RHI 的 `noteEditingEnabled()` 同一集合）、目标音符没有打开内联歌词编辑。
+`NoteHandleGeometry::frameVisible()` 要求恰好选中一个音符，当前工具为选择、区间选择或画音符，且目标音符没有打开内联歌词编辑器。
 
 **命中优先级是环带在前，音符本体在后（提示态下）。** 环带是画出来的抓手：相邻音符一旦压住环带，本体扫描总会先命中未选中的邻居，排在后面的环带兜底就永远轮不到，抓手会退化成平移画布。因此压在环带上的邻居让位，改由环带之外的本体部分选中——代价是邻居被环带盖住的那 16 像素选不中，手指得落在它自己的本体上。环带只在提示态为真时参与命中，所以鼠标与笔的命中结果与加环之前逐点相同。
 
-两套后端的落点：Legacy 是 `NoteHandleOverlay`（顶层场景图元，z=3.5，只持有音符的模型矩形，音符删除不会留下悬垂引用，环用一条奇偶填充路径一次画成），RHI 是 `appendNoteHandles()`（用带宽等于环厚的一次 `appendRoundedRectStroke` 画带，再用一次细描边画外沿），排在 `appendClipMask()` 之后、播放头指示之前画进快照。
+`PianoRollNoteEditor` 提供选中音符和把手可见性，`PianoRollRenderer` 在帧中绘制把手。`PianoRollCanvasItem::touchContentAt()` 优先检查左右抓取区域。
 
 ### 手指只做导航（「用手指绘制参数」关闭时）
 
@@ -193,7 +183,7 @@ EditorSystemGestureSuppressor
 
 范围限定在"画参数/音高曲线"这件事上：
 
-- 参数编辑器只在**非说话人混音**时生效（`m_speakerMixMode` 下手指仍按工具操作，那是另一套编辑面）；
+- `ParamCurveEditor` 依据设置决定单指编辑策略。`SpeakerMixEditorView` 保留单指调节混合比例的行为。
 - 钢琴卷帘只覆盖五个音高工具，音符类工具（画音符、擦音符、切割）与区间选择**一律不变**——它们存在的意义就是被拖拽；
 - 笔与鼠标不走这条链路，任何情况下都照旧使用当前工具。
 
@@ -202,11 +192,11 @@ EditorSystemGestureSuppressor
 实现上有两点不能想当然：
 
 1. **只改 `touchBlankDragAction()` 挡不住全部路径。** `EditorTouchController::onSingleBegin()` 里"轻点"与"长按"两条路本来就绕过它（`tap` 一律直通交互层，见上一节），而钢琴卷帘在显式工具下 `touchContentAt()` 对任何落在音符上的位置都返回 `Selected`，同样会绕过它。所以新增了更强的判据 `EditorTouchTarget::touchFingerEdits()`（默认 `true`），只有它返回 `false` 才把整条单指流降级为导航。
-2. **分流被抽成了纯函数。** `EditorTouchTarget::fingerStreamFor()` 是五值决策表（`Consumed` / `Pan` / `DeferredPan` / `Synthetic` / `DeferredSynthetic`），输入是 `touchFingerEdits()`、`tap`、`fromLongPress`、`touchContentAt()`、`touchBlankDragAction()`，由 `src/tests/TestTouchGestures` 无头覆盖——旧策略（手指可编辑）与开关关闭策略都在同一张表里断言，避免回归。
+2. `EditorTouchTarget::fingerStreamFor()` 根据编辑开关、轻点、长按、命中和空白处拖动策略选择 `Consumed`、`Pan`、`DeferredPan`、`Synthetic` 或 `DeferredSynthetic`。两种开关状态共用同一个决策表。
 
 **参数面板的水平分量要转发给钢琴卷帘。** 参数面板的水平位置本来就归钢琴卷帘所有（第 2 节：`PianoRollEditorView` 把 `scaleX` 与 `horizontalBarValue` 同步给参数面板，Shift+滚轮也转发给钢琴卷帘）。手指平移若只写参数面板自己的滚动条，曲线会与上方音符错位，因此水平分量经 `horizontalPanRequested(double)` 交给钢琴卷帘执行、参数面板再跟随；转发的是**增量**而不是值，否则参数面板较小的滚动范围会把钢琴卷帘的可滚动范围夹小。垂直分量仍由参数面板自己处理（该方向本来没有滚动余量）。钢琴卷帘自身的平移不需要转发，它持有这条时间轴的水平位置。
 
-各后端的实现：Legacy 侧 `TimeGraphicsView` 取最上层带 `ItemIsSelectable` 的图元读它的 `isSelected()`，覆盖轨道编排区和其余子类，钢琴卷帘另外把发音标签归到它所属的音符上。RHI 侧钢琴卷帘查 `appStatus->selectedNotes`，轨道编排区查 `ClipSnapshot::selected`。
+钢琴卷帘优先识别选中音符的把手，再按音符和工具决策。轨道编排区查询当前剪辑的选中状态。参数面板将内容命中报告为 `None`，由当前编辑目标确定单指拖动策略。
 
 ### 双指
 
@@ -220,7 +210,7 @@ EditorSystemGestureSuppressor
 
 判定发生的那一帧会用累计对数量补齐（`exp(ln 累计)`），锁定前积累的位移不会被丢掉。
 
-**第二指落下会中止进行中的单指操作**。中止走 `cancelTouchPointerInteraction()`，各后端复用自己已有的"放弃编辑"路径（`discardAction()` / `abortPointerInteractions()` / `discardDrag()`），不会提交半截编辑。
+**第二指落下会中止正在进行的单指操作。** `cancelTouchPointerInteraction()` 调用各画布的取消路径，清理拖动和预览，避免提交半截编辑。
 
 **双指在任何状态下都能起手，包括手上还留着上一次手势的手指。** 手势结束后剩下的那根手指处于 `Settling`，它自己不能再发起编辑（否则抬手的过程会变成一次拖动），但只要第二根手指落下就立刻进入导航。少了这一条，一次被消费掉的长按或者上一次捏合残留的手指会把后续所有双指手势堵死，直到整只手离开屏幕。
 
@@ -250,9 +240,9 @@ EditorSystemGestureSuppressor
 
 垫片**只应答触摸层认领的编辑器窗口**：查询送到触点所在窗口，垫片用 `GetAncestor(hwnd, GA_ROOT)` 取根窗口与已认领控件当时的 `window()` 比对，编辑器窗口的原生子窗口覆盖得到，对话框与服务窗不在其中，面板拖出成浮动窗口也跟着走。理由是这个应答会同时拿走"长按弹右键菜单"这条在别处唯一的长按入口（文本框的复制粘贴靠它），不能全应用生效。
 
-**为什么在抬手时才弹。** 判定的时刻与弹出的时刻分开：判定在 450 毫秒（这时就把手指作废，它不再能拖动对象），弹出在所有手指离开屏幕的那一刻。按住途中弹出会把随后的抬手交给菜单——`QMenu` 带鼠标抓取，抬手落在菜单上就是一次选择，会误触手指底下的那一项。松手再弹也正是系统原来的时序，用户已经习惯。
+**长按判定和菜单弹出分开处理。** 在对象上静止 450 毫秒后，`EditorTouchController` 记下按下位置并停止该触点的对象拖动。最后一根手指抬起后才弹出菜单，以免菜单接管尚未结束的手势，误选触点下方的命令。中途切换为多指导航或取消手势会撤销待弹出的菜单。
 
-**投递用 `QCoreApplication::postEvent()` 而不是 `sendEvent()`**：上下文菜单通过 `exec()` 起嵌套事件循环，在触摸事件派发过程中同步弹出会卡死手势流。
+`EditorPointer::postContextMenu()` 用 `QCoreApplication::postEvent()` 将上下文菜单事件投递给画布。它将画布局部位置转换为场景坐标和全局坐标，让嵌套的 Qt Quick 项在当前触摸事件派发结束后按原位置打开菜单。
 
 平台没有这类手势的地方（非 Windows）不需要任何兜底：判定与弹出都是我们自己的，`EditorSystemGestureSuppressor` 在那里的实现是空的。
 
@@ -297,7 +287,7 @@ Windows 的长按转右键只看它自己的判定，不看我们把这根手指
 
 **`QGuiApplication::mouseButtons()` 在触摸拖动时恒为 `NoButton`。** 边缘自动滚动用它做"按键已松开"的安全网，触摸下会立刻自我解除。改用 `EditorPointer::isPointerPressed()`，它同时看真实鼠标键和活跃的合成触摸流。
 
-**命中容差**。手指的命中精度远低于鼠标，`EditorPointer::resizeTolerance()` 在触摸流活跃期间把 `AppGlobal::resizeTolerance` 放大到 2.5 倍。两套后端的音符和剪辑边缘判定都改用了它。
+**命中容差**。音符和剪辑边缘通过 `EditorPointer::resizeTolerance()` 取得命中容差。触摸流活跃时容差为 `AppGlobal::resizeTolerance` 的 2.5 倍。
 
 ## 五、触控笔
 
@@ -318,7 +308,7 @@ Windows 的长按转右键只看它自己的判定，不看我们把这根手指
 | 侧键悬停按下（未接触） | 光标提示擦除，与 OneNote 的套索提示同理 |
 | 笔尖长按（无侧键） | 什么都不做；系统的圆环动画目前无法消除，见 5.1 第 5 条 |
 
-覆盖范围与触摸一致（见第一节分流表与第二节接入点），Legacy 与 RHI 两套后端。**平台范围：Windows 先落地（只有它有真机数据），macOS/Linux 的代码分支同期写入但标注为未验证、不宣称支持**，见第六节。
+笔和触摸的接入范围见第二节。平台测量来自 Windows 真机，macOS 和 Linux 的笔输入仍需设备验证，见第六节。
 
 ### 5.1 真机实测基线
 
@@ -412,12 +402,12 @@ if (pointerInContact && penInfo->penFlags & PEN_FLAG_BARREL)
 | 各工具是否响应 | 由各视图从当前工具算出，见 5.4 第 6 条的策略表 | 需求来自每类工具的实际用途，不是平台限制 |
 | 悬停期侧键与反端 | 垫片按"接口 + 两份实现"：Windows 读原生 `WM_POINTER` + `GetPointerPenInfo()`，其他平台从悬停的 `QTabletEvent` 取；只读取、不消费消息 | Qt 在悬停期丢弃 `PEN_FLAG_BARREL`/`PEN_FLAG_INVERTED`（5.1 结论 2 与上一小节），Windows 上没有别的入口 |
 | 平台无关性 | 原生类型只出现在垫片的 Windows 实现里，`EditorPenController`、`EditorPenTarget` 与垫片接口不出现任何原生类型 | 触摸层刻意保持平台无关，这一小块做不到，只能隔离（第六节给出各平台差异与验证清单） |
-| 合成事件目标 | 与触摸层一致：Legacy 发 `viewport()`，RHI 发控件自身 | `QGraphicsView` 的鼠标事件从 viewport 进入 |
+| 合成事件目标 | 对应的 Qt Quick 画布项 | 和普通画布输入共用本地坐标与编辑操作 |
 | 触摸路径 | **一行不改** | 笔与触摸的设备、`source` 标记、接受策略三者都不相交 |
 
 ### 5.3 分层与接入点
 
-`EditorPenController` 不做手势识别（笔只有单点），也不需要 `EditorPenGesture` 之类的新状态机——它只是一层状态跟踪加事件翻译。四个件的职责与四处接入点见第二节。`EditorPenTarget` 的实现者与 `EditorTouchTarget` 相同，因此两个后端各只有一处策略表。
+`EditorPenController` 将笔事件交给 `EditorPenStroke` 跟踪接触状态，并依据 `EditorPenTarget` 提供的策略分发笔画。接入点见第二节。
 
 ### 5.4 设计细则
 
@@ -425,7 +415,7 @@ if (pointerInContact && penInfo->penFlags & PEN_FLAG_BARREL)
 
 #### 1. 骨架与接入
 
-`EditorPenController` 与 `EditorPenTarget` 两个件，在四个接入点置入并接进事件链（见第二节）。控制器只做两件事：判定"这次输入要不要接管"，以及把接管后的笔画翻译成合成鼠标事件；工具语义一概不在这里。
+画布将笔事件交给 `EditorPenController`。控制器判定是否接管本次笔画，将接管的输入转换成编辑器操作，并处理操作结束后可能到达的重复平台事件。
 
 #### 2. 悬停保持穿透
 
@@ -449,7 +439,7 @@ if (!claimed && !EditorPenStroke::needsTranslation(sample))
 
 #### 4. 反端 → 擦除意图
 
-`pointerType == Eraser` 时置位擦除意图，并把该笔画合成为**左键**鼠标笔画（与笔尖同一条路径），由各工具按第 6 条的策略表决定响应与否。不合成右键——右键在参数编辑器里另有含义（`CommonParamEditorView.cpp:509-510` 右键即 Erase，但音符类 handler 会直接拒绝右键：`EraseNoteHandler.cpp:18`、`SplitNoteHandler.cpp:44` 都是 `if (event->button() != Qt::LeftButton) return;`）。
+当 `pointerType` 为 `Eraser` 时，控制器设置擦除意图并合成左键笔画。各工具按第 6 条的策略执行。右键在参数、音符和菜单中的用途不同，不能统一表示擦除。
 
 #### 5. 侧键：拖动擦除 / 点击菜单
 
@@ -462,29 +452,20 @@ if (!claimed && !EditorPenStroke::needsTranslation(sample))
 
 **平台自己还有一条右键流**，接受 tablet 事件挡不住它，见 5.5。
 
-#### 6. 各工具接线（两套后端各自一张策略表）
+#### 6. 各工具的橡皮策略
 
-视图侧实现 `EditorPenTarget::penEraserAction()`，从当前工具算出结果：
+`EditorPenTarget::penEraserAction()` 依据当前编辑工具给出橡皮操作。
 
-| 当前工具 | 橡皮行为 | 触点 |
-| --- | --- | --- |
-| 音符选择 `Select` | 擦音符 | `EraseNoteHandler` 的擦除路径 |
-| 擦除音符 `EraseNote` | 擦音符 | 同上（本工具已是擦除） |
-| 画音符 `DrawNote` | 擦音符 | 同上 |
-| 画音高 `DrawPitch` | 擦参数 | `CommonParamEditorView::setEraseMode(true)` 的等价路径 |
-| 手绘橡皮 `ErasePitch` | 擦参数 | 同上 |
-| 描摹音高 `TracePitch` | 擦参数 | 同上 |
-| 音符分割 `SplitNote` | **不响应** | 整段笔画吞掉 |
-| 锚点编辑 `EditPitchAnchor` | **不响应** | 整段笔画吞掉 |
-| 调制音高 `ModulatePitch` | **不响应** | 整段笔画吞掉 |
-| 区间选择 `IntervalSelect` | **不响应** | 整段笔画吞掉 |
-| 参数编辑器 `Draw`/`Erase`/`Trace` | 擦参数 | `ParamEditorItem::beginPenEraserStroke()` |
-| 参数编辑器 `Shape`/`Scale`/`Anchor` | **不响应** | 整段笔画吞掉 |
-| 轨道编排区（两套后端） | **不响应** | 整段笔画吞掉 |
+| 区域和工具 | 橡皮操作 |
+| --- | --- |
+| 钢琴卷帘的 `Select`、`EraseNote`、`DrawNote` | 由 `PianoRollNoteEditor` 擦除音符 |
+| 钢琴卷帘的 `DrawPitch`、`ErasePitch`、`TracePitch` | 由 `PianoRollPitchEditor` 擦除音高 |
+| 参数曲线的 `Draw`、`Erase`、`Trace` | 由 `ParamCurveEditor` 擦除参数 |
+| `SplitNote`、`EditPitchAnchor`、`ModulatePitch`、`IntervalSelect` | 不响应 |
+| 参数曲线的 `Shape`、`Scale`、`Anchor` | 不响应 |
+| 轨道编排区、说话人混合 | 不响应 |
 
-Legacy 侧接入点集中在 `PianoRollGraphicsView` 的 `applyToolPitchEditMode()`（它已经把工具翻译成 `setEraseMode`/`setTraceMode`/`setCurveTransformMode`），以及各 `PianoRollEditHandler` 子类的 `mousePressEvent`。RHI 侧在 `PianoRollRhiWidget` 的 `PitchEditType` 与 `beginPitchEdit()` 附近。
-
-**"不响应"的实现在笔层完成（直接吞掉），不进入工具**——这样"不响应"的工具不需要各自加判断。"不响应"时的悬停表现见 5.7。
+不支持擦除时，笔控制器消费这段橡皮笔画，避免误触当前工具。悬停表现见 5.7。
 
 #### 7. 悬停期侧键与反端：光标反馈
 
@@ -512,10 +493,8 @@ Legacy 侧接入点集中在 `PianoRollGraphicsView` 的 `applyToolPitchEditMode
 
 一条被接管的笔画有两种非正常结束，语义刻意不同：
 
-- **系统中断**（窗口失活、控件隐藏）：走 `EditorPenController::interrupt()`。**不合成任何 release**，改为调 `EditorPenTarget::abortPenEraseStroke()`——视图丢弃这笔擦除已暂存的全部内容并解除 `beginPenEraserStroke()` 的武装，进程级擦除意图与流计数归零。这和触摸被第二指打断（走 `cancelTouchPointerInteraction()`，丢弃）、ESC（Discard）是同一条语义：用户没有确认过的落库会让人惊讶。Legacy 侧武装（handler 换装、pitch/param 擦除模式）只有 `endPenEraserStroke()` 家族能还原，`discardAction()` 不负责还原，所以钩子实现为 `discardAction()`（丢弃）＋ `endPenEraseStroke()`（解除武装），两者均幂等。RHI 侧无 begin/end 武装，其调用点既有的 `abortPointerInteractions()` 覆盖同一职责。
-- **笔离开放大量程**（结束帧没到 widget）：走 `EditorPenController::cancel()`，维持"补一次合成 release"的释放语义。笔画物理上已经结束，已发生的内容照常提交，与鼠标在窗口外松手一致；菜单照旧不弹。
-
-在这次区分之前，失活/隐藏走的也是释放语义，后果是"被系统打断的删除悄悄落库"且与触摸取消不一致。Legacy 后端的 `TimeGraphicsView::event()` 在 `WindowDeactivate` 上对触摸层调 `cancel()`、对笔层调 `interrupt()`，与两个 RHI 调用点对齐。
+- **系统中断**。窗口失活或控件隐藏时，`EditorPenController::interrupt()` 通过 `EditorPenTarget::abortPenEraseStroke()` 放弃未完成的擦除。此时合成释放会误提交中间结果。
+- **笔离开感应范围**。结束帧没有送到画布时，`EditorPenController::cancel()` 补齐释放事件，结束笔画。
 
 ### 5.5 侧键的第二条流：平台自己的右键
 
@@ -544,7 +523,7 @@ win CONTEXTMENU synthesized from touch
 
 ### 5.6 菜单不能吃掉笔的笔画
 
-侧键原地点击弹菜单之后，**菜单开着时再按住侧键拖动，擦不掉东西**：`QMenu` 是带鼠标抓取的弹出窗口，笔的按下被它拿去（按下本身是用来关掉菜单的），钢笔层一行事件都收不到，于是既没有擦除，也不会有任何提示；而平台那条右键流照旧在抬键时发一份，屏幕上就变成"什么都没发生，松手又在原地冒出一个菜单"。
+菜单打开时，点击菜单外部的第一笔用于关闭弹层，编辑器没有收到这次按下。此时仍需过滤系统在抬笔时补发的右键菜单事件。
 
 真机日志长这样（钢笔层完全缺席，只有平台和自己两条菜单）：
 
@@ -569,7 +548,7 @@ win CONTEXTMENU synthesized from touch
 | 反端/侧键在范围内，工具**不能擦** | `Qt::ForbiddenCursor`，并撤回本工具的悬停反馈 |
 | 没有反端/侧键提示 | 各视图自己的光标与提示，照旧 |
 
-撤回走 `PianoRollEditHandler::suppressHoverFeedback()`（分割工具清掉指示器，锚点工具清掉虚线预览且保留 `cursorInView`，笔一离开就能恢复）；两套后端的悬停/移动入口都先问 `EditorPenController::eraseHintRefused(tool)`，问到了就直接返回，不再把这次移动喂给工具。参数编辑器的锚点前景同样处理——它只服务锚点工具，因此任何擦除提示都意味着拒绝。
+`PianoRollController` 在更新光标时先查询 `EditorPenController::eraseHintFor()` 和 `eraseHintRefused()`，防止工具自身的悬停光标覆盖笔的提示。
 
 ### 5.8 悬停期状态垫片
 
@@ -669,14 +648,12 @@ Windows 上所有笔统一走 WM_POINTER（Windows Ink），映射一致，所�
 
 ## 八、测试
 
-两个测试目标都不需要硬件，把可判定的部分做成单测：
+`TestEditorInteraction` 在无硬件环境下验证手势与笔画规则。
 
-- `src/tests/TestTouchGestures/` 覆盖 `EditorTouchGesture` 的全部判定：分流规则、点按与双击、长按两种走向、第二指中止、双指平移不漏缩放、逐点更新不产生伪捏合、两轴锁定与锁定保持、惯性速度估计、三指抬一指的导航交接、丢状态后的触点收养。
-- `src/tests/TestPenInput/` 覆盖 `EditorPenStroke` 与两张策略表：分流规则（哪类输入才接管）、笔画边界由接触状态给出（含抬笔那一帧压力为 0 不误判为悬停、以及抬笔被报成 move 的情形）、中途的侧键假 press/release 既不改语义也不结束笔画、侧键锁定后中途松键不改变本笔画、反端与"侧键+拖动"合成为带擦除意图的左键笔画、侧键 slop 两侧的走向（补发按下 vs 要菜单）、不支持擦除的工具整段吞掉且不会退化成菜单、取消只释放不弹菜单、系统中断（`aborted()`）不产生任何意图且随后笔画照常起笔，以及两张策略表的每一条映射。
+- `tst_touch_gestures.cpp` 覆盖点按、长按、第二指中断、逐点更新时的缩放、轴锁定、惯性和多指交接。
+- `tst_pen_stroke.cpp` 覆盖接触边界、侧键状态锁定、点击和拖动的区分、擦除策略、取消及中断后的新笔画。
 
-指令：`ctest -R "TestTouchGestures|TestPenInput"`，或直接跑 `build/Debug/out/bin/` 下的同名可执行文件。
-
-悬停垫片走 Windows 原生消息，没有单测可写，只能真机验，手段见第九节（`TouchProbe` 与平板上的人工手势序列）。
+原生悬停状态需要 Windows 指针消息和支持悬停的设备。设备验证方法见第九节。
 
 ## 九、探针
 
@@ -783,9 +760,9 @@ pen swallowed platform context menu at (712,190)        吞掉平台给侧键补
 
 ### A. 菜单开着时按侧键只关菜单、不擦除（现状，已被接受）
 
-侧键点击弹出菜单之后，不关菜单直接在菜单外按住侧键拖动：不擦除，松手也不再冒第二份菜单（平台那份已由 5.5 判据二吞掉）。机制：`QMenu` 带鼠标抓取，笔的按下被弹窗拿去关自己，钢笔层一行事件都收不到。这与真鼠标"在菜单外按一下关掉菜单"的语义一致。
+菜单打开时，在外部按下侧键并拖动会关闭菜单。下一笔才能擦除。平台补发的菜单按 5.5 去重。
 
-若要"同一次拖动就擦掉"，这一次按下必须活下来，而触发时机不能用悬停垫片的状态边沿——菜单的 SetCapture 会让 `WM_POINTERLEAVE` → 垫片 `clear()` 归零 → 重新填回，合成出假的"侧键刚按下"。**教训：不要用持续状态量的瞬时变化判断"用户开始了新动作"，这个量会被捕获切换和进出范围搅动。** 可行方向：垫片补报 `inContact` 并加探针行；只在"新接触开始"（此前连续 ≥120 ms 非接触）时同步解除弹窗捕获（`releaseMouse()`，只是平台侧 `ReleaseCapture()`，不会展开 `exec()` 的嵌套循环）、再用排队的 `close()` 关菜单，让 tablet 按下落到编辑器（需真机确认消息目标窗口）；兜底是允许钢笔层接受一个它没看到按下的笔画。改动面大，有明确需求前不做。
+原生菜单捕获变化可能引发 `WM_POINTERLEAVE`，使悬停状态暂时清空后恢复。不能仅按侧键状态的瞬时变化推断用户开始了新的接触。
 
 ### B. 反端受同一机制影响
 
@@ -793,7 +770,7 @@ pen swallowed platform context menu at (712,190)        吞掉平台给侧键补
 
 ### C. 轨道编排区没有禁止光标
 
-`EditorPenPolicy::arrangement()` 恒为"不响应"，但 `TracksRhiWidget` 仍显示它自己的悬停光标。是否改成"橡皮在这里什么都不能做"的禁止光标，等钢琴卷帘的效果定下来再一起拍。
+`EditorPenPolicy::arrangement()` 不提供擦除操作，`TrackCanvasItem` 保留编排区自己的悬停光标。
 
 ### D. 非 Windows 分支未验证
 
@@ -838,40 +815,16 @@ pen swallowed platform context menu at (712,190)        吞掉平台给侧键补
 
 下拉弹层用 Qt Quick `ListView` 显示选项。用笔尖或手指拖动列表时，经过的条目不会改变滚动位置。允许越界滚动的列表在松手后回弹，保留已有选择和弹层。轻点条目后才应用选择并关闭。Esc 关闭弹层并保留原值。键盘或鼠标同样可以浏览并选择条目。
 
-## 十五、钢琴卷帘内联歌词编辑器的触摸转发
+## 十五、内联文本编辑的触摸输入
 
-### 问题
+钢琴卷帘的歌词和轨道上的剪辑标题共用 `QuickInlineTextEdit`。输入框可直接接收触摸，画布取得触点时也可通过 `EditorTouchTarget` 转交给正在编辑的文本框。
 
-双击可打开内联歌词编辑器（`InlineTextEditOverlay`），但手指点击文本框或长按会让编辑器退出。根因：触摸被画布触摸控制器认领并 accept 后 Qt 不再合成鼠标，控制器的合成鼠标直接 `sendEvent` 给画布、绕过子控件解析，lineEdit 永远收不到输入。
+- 控制器在分类轻点、拖动和长按之前调用 `touchRelayTextBegin()`。被文本框接管的触点继续走 `touchRelayTextMove()`、`touchRelayTextEnd()` 或 `touchRelayTextCancel()`。
+- 画布将本地坐标换算为全局坐标。文本框把按下和移动转换为定位光标与拖选文字的输入。
+- `QuickInlineTextEdit` 使用系统的 `mousePressAndHoldInterval()` 和 `startDragDistance()` 判断长按。滑动超出拖动阈值会取消菜单，保持长按到松手时才弹出编辑菜单。
+- 新触点开始、触摸取消或编辑结束时清理上一条触摸流，防止文本框保留按下状态。
 
-### 三种"自接管"形态的实测失败
-
-编辑器试图自己接管落在身上的触摸流，三种形态全部失败（本机触摸屏 + `developer.logTouchEvents` 探针逐层取证）：
-
-1. 事件过滤器装在"最近一个接受触摸的祖先"（legacy=viewport、RHI=RhiWidget）上认领；
-2. 应用级过滤器认领；
-3. 子控件自开 `WA_AcceptTouchEvents` 并在自身 `event()` 认领。
-
-三者共同症状：TouchBegin 能收到并认领，之后整条流的 TouchUpdate/TouchEnd **只投到窗口层、从不下发到任何 widget**（`translateRawTouchEvent` 因点级 target 为空整体丢弃）——长按定时器永远等不到结束。用私有头实测点级 target 证实：认领后 target 始终为 null。
-
-关键机制：**Qt 的隐式触摸抓取（`QApplication::notify` TouchBegin 分支 → `activateImplicitTouchGrab` 写点级 target）只在"投递接收者自身 event() 认领"时持久化**——画布（`EditorTouchController` 在 `PianoRollRhiWidget::event()` / `viewportEvent` 里认领）的流 target 落盘、update/end 全程可达；同一认领挪到过滤器或子控件 event() 均不落盘。`QEventPoint` 用 `QExplicitlySharedDataPointer`、setter 不 detach、`QMutableEventPoint::update` 明确保留 grabbers——丢弃点在投递链更深处，源码静态推演无法解释，以实测为准（Qt 6.11.2）。
-
-### 契约（画布持有流 + 转发）
-
-既然只有画布认领可靠，编辑器不再自接管，改为**画布持有流、原样转发**：
-
-- `EditorTouchTarget` 新增四个带默认实现的虚函数（默认 no-op，只有钢琴卷帘两个后端覆写）：`touchRelayTextBegin/Move/End/Cancel`，坐标为控制器投递坐标（legacy=viewport 本地、RHI=widget 本地），Begin 返回是否接管。
-- `EditorTouchController` 在手势机逐点分派 `Pressed` **之前**询问：落在激活编辑器上的点立即转发并脱离手势机（不进 pressed/moved/released、不计入 `syncActivePoints`）——接管先于 tap/drag/long-press 分类，静止按住也能立即进入编辑。
-- 覆盖层公开 `relayTouchBegin/Move/End/Cancel(globalPos)`，把转发流重放为发给 line edit 的鼠标事件：点按定位光标、拖动选择。
-- **长按菜单归属松手**：覆盖层内 450 ms / 12 px 漂移阈值的定时器只置 pending，观察到 TouchEnd 才 post `QContextMenuEvent`（走 line edit 的 `CustomContextMenu`）——与画布长按菜单同一时序；流被平台吞掉则优雅退化为不弹。
-- **自愈**：新 Begin 遇到上一条未收到 End 的流，先补发 release 再接管。
-- 平台取消（TouchCancel、窗口失活、控件隐藏）经控制器 `cancel()` 走 `touchRelayTextCancel`。
-- 点按编辑器外的画布照常走画布手势，其合成鼠标 press 触发覆盖层既有的"点击外部提交"；转发期间的第二根手指仍归手势机（导航/点击外部语义不变）。
-- 覆盖层的全部提交路径（Enter/Esc/FocusOut/外部事件）不变；`InlineEditLabel`（轨道名/剪辑名等）经同一接口自动受益。
-
-### 真机回归（触摸）
-
-双击打开；快速单击定位光标无菜单；按住 0.6 s / 2 s 松手瞬间弹编辑菜单；按住后拖动选择无菜单；点编辑器外提交退出；长按画布音符菜单照旧；鼠标与笔行为不变。
+真机验证要分别检查轻点定位、拖选、长按松手弹菜单、点外部提交和画布本身的长按行为。
 
 ## 十六、拖拽浮层定位
 
@@ -885,29 +838,6 @@ pen swallowed platform context menu at (712,190)        吞掉平台给侧键补
 
 ## 十七、内联编辑器与 Windows 触摸键盘
 
-### 问题
+Windows 触摸键盘出现时可能压缩前台窗口的可用空间。现场记录中，主窗口收到尺寸变化时应用仍处于前台。窗口尺寸变化本身不应提交编辑。
 
-触摸双击音符打开歌词编辑器后，触摸键盘弹出的瞬间编辑器退出、键盘随之缩回，触摸下无法就地输入。本机取证显示弹出键盘**全程没有失活事件**、应用始终在前台，失活因此不是成因。
-
-### 根因（事件日志取证）
-
-给 `InlineTextEditOverlay::eventFilter` 装临时全事件打点，复现一击命中：
-
-```
-Resize on QWidgetWindow
-Resize on MainWindow
-SUBMIT
-```
-
-Windows 弹出触摸键盘时会把前台窗口 **resize 出键盘空间**（本系统对所有应用如此，且不派发失活），overlay 过滤器把"祖先 `Resize`"当作外部事件提交了编辑。紧随的 `FocusOut(reason=1)` 是关闭的结果，不是原因。
-
-### 契约
-
-- 祖先 `Move`/`Resize` 不再提交编辑：窗口 resize 时 Qt 保持滚动值不变，锚点仍在编辑器下面，不需要重新锚定。键盘引发的 resize 存活；用户主动的滚动/缩放仍经 Wheel 与视图侧信号（scale/visibleRect/size）关闭。
-- 失活类路径同样放行（`WindowDeactivate`、`ApplicationDeactivate`、reason 为 `ActiveWindowFocusReason` 的 FocusOut）：Win10 的 TabTip 确实会夺激活，这段防御对那类设备生效；语义与 item view 编辑器一致。
-- 保留的外部关闭路径：点击其他控件（MouseButtonPress）、Wheel、宿主 Hide/换父、`WindowStateChange`（最小化）、Esc/Enter、目标删除。
-- **`InlineEditLabel` 同契约**：轨道名（TrackControlView）、剪辑工具栏、混音器增益/声像数值的编辑宿主。其 overlayParent 事件过滤器与自身 `resizeEvent` 原本"祖先 Move/Resize 即提交"，混音器真机上触摸双击进编辑后编辑框被键盘弹窗的 resize 秒关（表现即"无法进入编辑"），两处一并移除；保留的外部关闭路径（Wheel、宿主 Hide/换父、`WindowStateChange`、Esc/Enter、点击外部）不变，resize 后锚点可能陈旧为同款取舍。
-
-### 真机回归（触摸）
-
-双击进编辑；键盘弹出后编辑器存活；窗口被压缩后编辑器仍贴在音符上；键盘输入可达；回车提交与点击外部收尾正常。桌面鼠标行为不变之外有一处有意取舍：Alt-Tab 与点击其他应用时编辑器保持打开，回到应用内任意一按即提交——与 item view 编辑器一致。
+内联编辑的焦点、提交和取消由[内联文本编辑契约](inline-text-edit-overlay-design.md)规定。真机验证时双击打开歌词编辑器，打开触摸键盘并输入文字，检查编辑框仍贴合目标音符、回车提交生效、点击外部能正常结束编辑。

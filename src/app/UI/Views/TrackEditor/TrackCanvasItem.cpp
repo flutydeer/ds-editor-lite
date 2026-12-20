@@ -1,14 +1,18 @@
 #include "TrackCanvasItem.h"
+#include "TrackClipGesture.h"
+#include "TrackClipLayer.h"
+#include "TrackClipPaintCache.h"
+#include "UI/Views/Common/EditorGlyphAtlas.h"
+#include "UI/Views/Common/EditorViewportController.h"
+#include "UI/Views/Common/EdgeAutoScroller.h"
+#include <lite/Core/SingletonRegistry.h>
+#include "UI/Views/Common/EditorRoundedRect.h"
 #include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include "UI/Views/Common/EditorScrollBars.h"
 #include <lite/Support/ObjectContext.h>
 
-#include <lite/ProjectModel/Utils/ClipResizeUtils.h>
-#include "SingingClipPreviewLayout.h"
 #include "Controller/AudioDecodingController.h"
 #include "Controller/EditorViewController.h"
-#include "UI/Views/Common/EditorSelectionUtils.h"
-#include "Utils/UiLanguageManager.h"
 #include "Controller/PlaybackController.h"
 #include "Controller/TrackController.h"
 #include "Global/AppGlobal.h"
@@ -19,7 +23,6 @@
 #include "Modules/Import/ExternalFileClassifier.h"
 #include "UI/Utils/AppColorPalette.h"
 #include "UI/Views/Common/TimelineLineEmitter.h"
-#include "UI/Utils/SpeakerMixDisplayUtils.h"
 #include "UI/Views/Common/AutoPageTurnUtils.h"
 #include "UI/Views/Common/EditorItemGeometry.h"
 #include "UI/Views/Common/EditorResizeUtils.h"
@@ -64,66 +67,97 @@
 #include <cmath>
 #include <functional>
 #include <limits>
-#include <numbers>
 
 using namespace TracksEditorGlobal;
 
-namespace {
-    QString commonClipTitle(const Clip::ClipCommonProperties &properties, const int id,
-                            const double scaleX, const double scaleY) {
-        const auto showDebug = appOptions->developer()->showClipDebugInfo;
-        const auto control = (showDebug ? QStringLiteral("id: %1 ").arg(id) : QString()) +
-                             QStringLiteral("%1 %2dB %3 ")
-                                 .arg(properties.name, QLocale().toString(properties.gain),
-                                      properties.mute ? QStringLiteral("M") : QString());
-        if (!showDebug)
-            return control;
-        return control + QStringLiteral("s: %1 l: %2 cs: %3 cl: %4 sx: %5 sy: %6")
-                             .arg(properties.start)
-                             .arg(properties.length)
-                             .arg(properties.clipStart)
-                             .arg(properties.clipLen)
-                             .arg(scaleX)
-                             .arg(scaleY);
+class TrackCanvasItem::Private {
+public:
+    explicit Private(TrackCanvasItem &item)
+        : context(SingletonRegistry::current()), viewport(nullptr),
+          glyphAtlas(QSize(1024, 1024), 4), gesture(item, viewport), clips(viewport, gesture) {
     }
 
-}
+    const SingletonRegistry::Context context;
+    QPointer<QQuickWindow> watched;
+    QMetaObject::Connection visibility, active;
+    bool presentationEnabled = true;
+    EditorViewportController viewport;
+    std::optional<QPointF> pendingCenter;
+    std::unique_ptr<EditorWheelController> wheelController;
+    EditorTouchController *touchController = nullptr;
+    EditorPenController *penController = nullptr;
+    // Last known pointer position in item coordinates. Timer-driven auto
+    // scroll must read this instead of QCursor::pos(), which does not move
+    // with a finger.
+    QPointF lastPointerPosition;
+    EditorGlyphAtlas glyphAtlas;
+    TrackClipPaintCache clipPaint;
+    std::optional<TrackClipRenderer::PianoRollPreview> pianoRollPreview;
+    // Shared inline rename session for clip titles (see ClipTitleInlineEdit).
+    ClipTitleInlineEdit *titleEditor = nullptr;
+    // Viewport offset when the title editor was anchored. Used to tell a real
+    // content move from a host resize, which must keep the editor.
+    QPointF titleEditOffset;
+    // Rebuilds the frame while a visible clip is still loading. The loading ring turns by clock and
+    // the snapshots are rebuilt each frame, so nothing would move without this ticker.
+    QTimer hintTicker;
+    double playbackPosition = 0.0;
+    double lastPlaybackPosition = 0.0;
+    RasterCoordinates pixels;
+    bool autoTurnPage = true;
+    bool autoPageTurnAvailable = false;
+    int baseSceneLength = 0;
+    int sceneLengthExtension = 0;
+    bool externalDragActive = false;
+    std::optional<TrackDropSlot> dropSlot;
+    EdgeAutoScroller edgeAutoScroller;
+    QPointF dropDragStartPos;
+    bool dropScrollDistanceReached = false;
+
+    QColor backgroundColor{30, 32, 36};
+    QColor barLineColor{8, 9, 10};
+    QColor beatLineColor{22, 25, 28};
+    QColor commonLineColor{28, 32, 36};
+    QColor playPosIndicatorColor{200, 200, 200};
+    QColor lastPlayPosIndicatorColor{160, 160, 160};
+    QColor selectedTrackColor{0x31, 0x35, 0x3F};
+    QColor clipSelectedBorderColor{255, 255, 255};
+    QColor rubberBandBorderColor{155, 186, 255, 200};
+    QColor rubberBandFillColor{155, 186, 255, 64};
+    QColor dropHighlightColor{0xA9, 0xC4, 0xFF, 0x50};
+    QColor dropIndicatorColor{200, 200, 200};
+
+    std::optional<TrackSplitPreviewData> splitPreview;
+    TrackClipGesture gesture;
+    TrackClipLayer clips;
+};
 
 TrackCanvasItem::TrackCanvasItem(QQuickItem *parent)
-    : EditorCanvasItem(parent), m_context(SingletonRegistry::current()), m_viewport(nullptr),
-      m_glyphAtlas(QSize(1024, 1024), 4) {
+    : EditorCanvasItem(parent), d(std::make_unique<Private>(*this)) {
     ObjectContext::bind(this);
     setAcceptHoverEvents(true);
     setAcceptTouchEvents(true);
     setAcceptedMouseButtons(Qt::LeftButton | Qt::RightButton);
     setFlag(ItemAcceptsDrops);
     setActiveFocusOnTab(true);
-    m_viewport.setPixelsPerQuarterNote(pixelsPerQuarterNote);
-    m_viewport.setScaleBounds(0.0001, 10000.0, 0.575, 8.0);
-    m_viewport.setEnsureContentFillsViewport(true, false);
-    m_baseSceneLength = std::max(0, appStatus->projectEditableLength.get());
-    m_viewport.setContentTickRange(0.0, effectiveSceneLength());
+    d->viewport.setPixelsPerQuarterNote(pixelsPerQuarterNote);
+    d->viewport.setScaleBounds(0.0001, 10000.0, 0.575, 8.0);
+    d->viewport.setEnsureContentFillsViewport(true, false);
+    d->baseSceneLength = std::max(0, appStatus->projectEditableLength.get());
+    d->viewport.setContentTickRange(0.0, effectiveSceneLength());
     // One extra unit for the virtual append slot at the bottom of the canvas
-    m_viewport.setVerticalContent(appModel->tracks().size() + 1, trackHeight);
-    m_wheelController = std::make_unique<EditorWheelController>(&m_viewport, this, this);
-    m_touchController = new EditorTouchController(this, this);
-    m_penController = new EditorPenController(this, this);
-    // Ctrl pressed or released mid-gesture has to reach the preview even when
-    // the canvas does not hold the keyboard focus. The watcher is enabled only
-    // while a clip gesture owns the pointer, so the session guard is enough.
-    m_modifierWatcher =
-        new EditorModifierWatcher(this, [this](const Qt::KeyboardModifiers modifiers) {
-            if (m_dragSession.active())
-                updateDrag(m_lastPointerPosition, modifiers);
-        });
+    d->viewport.setVerticalContent(appModel->tracks().size() + 1, trackHeight);
+    d->wheelController = std::make_unique<EditorWheelController>(&d->viewport, this, this);
+    d->touchController = new EditorTouchController(this, this);
+    d->penController = new EditorPenController(this, this);
 
     // Inline clip title rename. The session commits itself; the canvas only
     // keeps the snapshot's painted title in step with it.
-    m_titleEditor = new ClipTitleInlineEdit(this);
-    connect(m_titleEditor, &ClipTitleInlineEdit::sessionFinished, this, [this](const int clipId) {
-        if (m_titleEditingClipId != clipId)
+    d->titleEditor = new ClipTitleInlineEdit(this);
+    connect(d->titleEditor, &ClipTitleInlineEdit::sessionFinished, this, [this](const int clipId) {
+        if (d->clips.editingTitle() != clipId)
             return;
-        m_titleEditingClipId = -1;
+        d->clips.setEditingTitle(-1);
         scheduleSnapshot();
     });
     // Every external event that moves the target ends the session. Zoom always
@@ -131,49 +165,50 @@ TrackCanvasItem::TrackCanvasItem(QQuickItem *parent)
     // not: the viewport controller keeps the offset across one, and Windows
     // resizes the foreground window to make room for the touch keyboard, so
     // only an offset that actually moved may close the editor.
-    connect(&m_viewport, &EditorViewportController::scaleChanged, this,
+    connect(&d->viewport, &EditorViewportController::scaleChanged, this,
             &TrackCanvasItem::finishClipTitleEditing);
-    connect(&m_viewport, &EditorViewportController::viewportChanged, this, [this] {
-        if (m_titleEditor && m_titleEditor->isEditing() &&
-            m_viewport.offset() != m_titleEditOffset) {
+    connect(&d->viewport, &EditorViewportController::viewportChanged, this, [this] {
+        if (d->titleEditor && d->titleEditor->isEditing() &&
+            d->viewport.offset() != d->titleEditOffset) {
             finishClipTitleEditing();
         }
-        m_titleEditOffset = m_viewport.offset();
+        d->titleEditOffset = d->viewport.offset();
     });
 
-    connect(&m_viewport, &EditorViewportController::scaleChanged, this,
+    connect(&d->viewport, &EditorViewportController::scaleChanged, this,
             &TrackCanvasItem::scaleChanged);
-    connect(&m_viewport, &EditorViewportController::timeRangeChanged, this,
+    connect(&d->viewport, &EditorViewportController::timeRangeChanged, this,
             &TrackCanvasItem::timeRangeChanged);
-    connect(&m_viewport, &EditorViewportController::timeRangeChanged, this,
+    connect(&d->viewport, &EditorViewportController::timeRangeChanged, this,
             &TrackCanvasItem::updateAutoPageTurnAvailability);
-    connect(&m_viewport, &EditorViewportController::scrollChanged, this,
+    connect(&d->viewport, &EditorViewportController::scrollChanged, this,
             [this](const double, const double vertical) {
                 emit verticalOffsetChanged(vertical);
                 emit visibleRectChanged(logicalVisibleRect());
             });
-    connect(&m_viewport, &EditorViewportController::viewportChanged, this, [this] {
+    connect(&d->viewport, &EditorViewportController::viewportChanged, this, [this] {
         emit scrollMetricsChanged();
         scheduleSnapshot();
     });
-    ObjectContext::connect(&m_edgeAutoScroller, &EdgeAutoScroller::frame, this, [this](const double dtMs) {
-        if (m_externalDragActive)
-            onExternalDropScrollFrame(dtMs);
-        else
-            onDragAutoScrollFrame(dtMs);
-    });
+    ObjectContext::connect(&d->edgeAutoScroller, &EdgeAutoScroller::frame, this,
+                           [this](const double dtMs) {
+                               if (d->externalDragActive)
+                                   onExternalDropScrollFrame(dtMs);
+                               else
+                                   onDragAutoScrollFrame(dtMs);
+                           });
 
     applyTheme();
     ObjectContext::connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
                            &TrackCanvasItem::applyTheme);
     ObjectContext::connect(appModel, &AppModel::modelChanged, this, [this] {
         rebuildModelConnections();
-        m_viewport.setVerticalContent(appModel->tracks().size() + 1, trackHeight);
+        d->viewport.setVerticalContent(appModel->tracks().size() + 1, trackHeight);
         scheduleSnapshot();
     });
     ObjectContext::connect(appModel, &AppModel::trackChanged, this, [this] {
         rebuildModelConnections();
-        m_viewport.setVerticalContent(appModel->tracks().size() + 1, trackHeight);
+        d->viewport.setVerticalContent(appModel->tracks().size() + 1, trackHeight);
         scheduleSnapshot();
     });
     ObjectContext::connect(appModel, &AppModel::trackMoved, this, [this] {
@@ -181,21 +216,21 @@ TrackCanvasItem::TrackCanvasItem(QQuickItem *parent)
         scheduleSnapshot();
     });
     ObjectContext::connect(appModel, &AppModel::timelineChanged, this, [this] {
-        for (const auto &sampler : m_audioWaveformSamplers)
-            sampler->invalidate();
+        d->clips.invalidateTimeline();
         updateAutoPageTurnAvailability();
         scheduleSnapshot();
     });
     connect(appStatus, &AppStatus::selectedTrackIndexChanged, this,
             &TrackCanvasItem::scheduleSnapshot);
     connect(appStatus, &AppStatus::clipSelectionChanged, this, &TrackCanvasItem::scheduleSnapshot);
-    // Anything outside the canvas can replace or clear the selection (delete, cut, undo, select all),
-    // so the range anchor follows the platform selection instead of remembering a clip that is gone.
+    // Anything outside the canvas can replace or clear the selection (delete, cut, undo, select
+    // all), so the range anchor follows the platform selection instead of remembering a clip that
+    // is gone.
     connect(appStatus, &AppStatus::clipSelectionChanged, this,
-            [this](const QList<int> &selected) { m_selectionModel.synchronize(selected); });
+            [this](const QList<int> &selected) { d->gesture.synchronize(selected); });
     connect(appStatus, &AppStatus::activeClipIdChanged, this, &TrackCanvasItem::scheduleSnapshot);
     connect(appStatus, &AppStatus::pianoRollVisibleRectChanged, this, [this] {
-        if (m_pianoRollPreview)
+        if (d->pianoRollPreview)
             requestSceneOverlay();
     });
     connect(appStatus, &AppStatus::pianoRollNoteEditPreviewChanged, this,
@@ -211,27 +246,30 @@ TrackCanvasItem::TrackCanvasItem(QQuickItem *parent)
                                    scheduleSnapshot();
                                }
                            });
+    // Load-state edges can occur without a change to the clip.
+    ObjectContext::connect(audioDecodingController, &AudioDecodingController::loadStateChanged,
+                           this, &TrackCanvasItem::scheduleSnapshot);
     rebuildModelConnections();
-    m_hintTicker.setInterval(16);
-    connect(&m_hintTicker, &QTimer::timeout, this, &TrackCanvasItem::scheduleSnapshot);
+    d->hintTicker.setInterval(16);
+    connect(&d->hintTicker, &QTimer::timeout, this, &TrackCanvasItem::scheduleSnapshot);
     watchWindow(window());
     createScrollBars().bind(*this);
     QTimer::singleShot(0, this, [this] {
-        const SingletonRegistry::Scope scope(m_context);
+        const SingletonRegistry::Scope scope(d->context);
         emit scrollMetricsChanged();
         updateAutoPageTurnAvailability();
     });
 }
 
 TrackCanvasItem::~TrackCanvasItem() {
-    const SingletonRegistry::Scope scope(m_context);
-    finishDragSession(EditSessionEndReason::Discard);
+    const SingletonRegistry::Scope scope(d->context);
+    d->gesture.finishDragSession(EditSessionEndReason::Discard);
 }
 
 TrackPanelViewState TrackCanvasItem::viewState() const {
-    const auto state = m_viewport.state();
-    if (m_pendingCenter) {
-        return {m_pendingCenter->x(), m_pendingCenter->y(), state.horizontalScale,
+    const auto state = d->viewport.state();
+    if (d->pendingCenter) {
+        return {d->pendingCenter->x(), d->pendingCenter->y(), state.horizontalScale,
                 state.verticalScale};
     }
     return {state.centerTick, state.centerUnit - 0.5, state.horizontalScale, state.verticalScale};
@@ -240,13 +278,13 @@ TrackPanelViewState TrackCanvasItem::viewState() const {
 bool TrackCanvasItem::centerAt(const double tick, const double trackIndex) {
     if (!std::isfinite(tick) || !std::isfinite(trackIndex))
         return false;
-    m_wheelController->stop();
+    d->wheelController->stop();
     // Document state can arrive before the workspace slot has been laid out.
-    if (m_viewport.viewportSize().isEmpty()) {
-        m_pendingCenter = QPointF(tick, trackIndex);
+    if (d->viewport.viewportSize().isEmpty()) {
+        d->pendingCenter = QPointF(tick, trackIndex);
         return true;
     }
-    return m_viewport.centerAt(tick, trackIndex + 0.5);
+    return d->viewport.centerAt(tick, trackIndex + 0.5);
 }
 
 bool TrackCanvasItem::setViewScale(const double horizontalScale, const double verticalScale) {
@@ -254,13 +292,14 @@ bool TrackCanvasItem::setViewScale(const double horizontalScale, const double ve
         horizontalScale <= 0.0 || verticalScale <= 0.0) {
         return false;
     }
-    m_wheelController->stop();
+    d->wheelController->stop();
     const auto state = viewState();
-    if (!m_viewport.setScale(horizontalScale, verticalScale,
-                             QPointF(width() * 0.5, height() * 0.5))) {
+    if (!d->viewport.setScale(horizontalScale, verticalScale,
+                              QPointF(width() * 0.5, height() * 0.5))) {
         return false;
     }
-    return m_viewport.viewportSize().isEmpty() || centerAt(state.centerTick, state.centerTrackIndex);
+    return d->viewport.viewportSize().isEmpty() ||
+           centerAt(state.centerTick, state.centerTrackIndex);
 }
 
 HistoryFocusVisibility TrackCanvasItem::focusVisibility(const HistoryFocus &focus) const {
@@ -270,10 +309,10 @@ HistoryFocusVisibility TrackCanvasItem::focusVisibility(const HistoryFocus &focu
     for (const auto id : focus.objectIds) {
         int trackIndex = -1;
         if (const auto *clip = appModel->findClipById(id, trackIndex)) {
-            const auto left = m_viewport.tickToSceneX(clip->start() + clip->clipStart());
+            const auto left = d->viewport.tickToSceneX(clip->start() + clip->clipStart());
             const auto right =
-                m_viewport.tickToSceneX(clip->start() + clip->clipStart() + clip->clipLen());
-            const QRectF rect(left, m_viewport.unitToSceneY(trackIndex),
+                d->viewport.tickToSceneX(clip->start() + clip->clipStart() + clip->clipLen());
+            const QRectF rect(left, d->viewport.unitToSceneY(trackIndex),
                               std::max(1.0, right - left), trackHeight * scaleY());
             focusRect = focusRect.isNull() ? rect : focusRect.united(rect);
         }
@@ -283,14 +322,14 @@ HistoryFocusVisibility TrackCanvasItem::focusVisibility(const HistoryFocus &focu
         appModel->findTrackById(focus.trackId, trackIndex);
     if (focusRect.isNull() && trackIndex >= 0 && trackIndex < appModel->tracks().size()) {
         focusRect =
-            QRectF(m_viewport.tickToSceneX(focus.tickStart), m_viewport.unitToSceneY(trackIndex),
-                   std::max(1.0, m_viewport.tickToSceneX(focus.tickEnd) -
-                                     m_viewport.tickToSceneX(focus.tickStart)),
+            QRectF(d->viewport.tickToSceneX(focus.tickStart), d->viewport.unitToSceneY(trackIndex),
+                   std::max(1.0, d->viewport.tickToSceneX(focus.tickEnd) -
+                                     d->viewport.tickToSceneX(focus.tickStart)),
                    trackHeight * scaleY());
     }
     if (focusRect.isNull())
         return HistoryFocusVisibility::ContextSwitchRequired;
-    return m_viewport.logicalVisibleSceneRect().contains(focusRect)
+    return d->viewport.logicalVisibleSceneRect().contains(focusRect)
                ? HistoryFocusVisibility::Visible
                : HistoryFocusVisibility::ScrollRequired;
 }
@@ -298,16 +337,16 @@ HistoryFocusVisibility TrackCanvasItem::focusVisibility(const HistoryFocus &focu
 bool TrackCanvasItem::revealFocus(const HistoryFocus &focus, const bool animated) {
     if (!focus.isValid() || focus.kind != HistoryFocusKind::TrackClips)
         return false;
-    m_wheelController->stop();
+    d->wheelController->stop();
     const auto focusBounds = [this, &focus] {
         QRectF bounds;
         for (const auto id : focus.objectIds) {
             int trackIndex = -1;
             if (const auto *clip = appModel->findClipById(id, trackIndex)) {
-                const auto left = m_viewport.tickToSceneX(clip->start() + clip->clipStart());
+                const auto left = d->viewport.tickToSceneX(clip->start() + clip->clipStart());
                 const auto right =
-                    m_viewport.tickToSceneX(clip->start() + clip->clipStart() + clip->clipLen());
-                const QRectF rect(left, m_viewport.unitToSceneY(trackIndex),
+                    d->viewport.tickToSceneX(clip->start() + clip->clipStart() + clip->clipLen());
+                const QRectF rect(left, d->viewport.unitToSceneY(trackIndex),
                                   std::max(1.0, right - left), trackHeight * scaleY());
                 bounds = bounds.isNull() ? rect : bounds.united(rect);
             }
@@ -321,9 +360,9 @@ bool TrackCanvasItem::revealFocus(const HistoryFocus &focus, const bool animated
             trackIndex = qRound((focus.valueStart + focus.valueEnd) * 0.5);
         if (trackIndex < 0)
             return QRectF();
-        const auto left = m_viewport.tickToSceneX(focus.tickStart);
-        const auto right = m_viewport.tickToSceneX(focus.tickEnd);
-        return QRectF(left, m_viewport.unitToSceneY(trackIndex), std::max(1.0, right - left),
+        const auto left = d->viewport.tickToSceneX(focus.tickStart);
+        const auto right = d->viewport.tickToSceneX(focus.tickEnd);
+        return QRectF(left, d->viewport.unitToSceneY(trackIndex), std::max(1.0, right - left),
                       trackHeight * scaleY());
     };
 
@@ -331,7 +370,7 @@ bool TrackCanvasItem::revealFocus(const HistoryFocus &focus, const bool animated
     if (!bounds.isValid() || bounds.isNull())
         return false;
     constexpr double margin = 24.0;
-    const auto viewportSize = m_viewport.viewportSize();
+    const auto viewportSize = d->viewport.viewportSize();
     const auto availableWidth = std::max(1.0, viewportSize.width() - margin * 2.0);
     const auto availableHeight = std::max(1.0, viewportSize.height() - margin * 2.0);
     auto targetScaleX = scaleX();
@@ -340,131 +379,131 @@ bool TrackCanvasItem::revealFocus(const HistoryFocus &focus, const bool animated
         targetScaleX *= availableWidth / bounds.width();
     if (bounds.height() > availableHeight)
         targetScaleY *= availableHeight / bounds.height();
-    targetScaleX = m_viewport.boundedScale(Qt::Horizontal, targetScaleX);
-    targetScaleY = m_viewport.boundedScale(Qt::Vertical, targetScaleY);
-    if (!m_viewport.setScale(targetScaleX, targetScaleY,
-                             QPointF(viewportSize.width() * 0.5, viewportSize.height() * 0.5))) {
+    targetScaleX = d->viewport.boundedScale(Qt::Horizontal, targetScaleX);
+    targetScaleY = d->viewport.boundedScale(Qt::Vertical, targetScaleY);
+    if (!d->viewport.setScale(targetScaleX, targetScaleY,
+                              QPointF(viewportSize.width() * 0.5, viewportSize.height() * 0.5))) {
         return false;
     }
     bounds = focusBounds();
-    if (!m_viewport.ensureVisible(bounds, margin, margin, animated))
+    if (!d->viewport.ensureVisible(bounds, margin, margin, animated))
         return false;
-    return m_viewport.logicalVisibleSceneRect().contains(bounds);
+    return d->viewport.logicalVisibleSceneRect().contains(bounds);
 }
 
 QRectF TrackCanvasItem::logicalVisibleRect() const {
-    return m_viewport.logicalVisibleSceneRect();
+    return d->viewport.logicalVisibleSceneRect();
 }
 
 double TrackCanvasItem::scaleX() const {
-    return m_viewport.horizontalScale();
+    return d->viewport.horizontalScale();
 }
 
 double TrackCanvasItem::scaleY() const {
-    return m_viewport.verticalScale();
+    return d->viewport.verticalScale();
 }
 
 double TrackCanvasItem::startTick() const {
-    return m_viewport.startTick();
+    return d->viewport.startTick();
 }
 
 double TrackCanvasItem::endTick() const {
-    return m_viewport.endTick();
+    return d->viewport.endTick();
 }
 
 void TrackCanvasItem::setSceneLength(const int tick) {
-    m_baseSceneLength = std::max(0, tick);
-    m_viewport.setContentTickRange(0.0, effectiveSceneLength());
+    d->baseSceneLength = std::max(0, tick);
+    d->viewport.setContentTickRange(0.0, effectiveSceneLength());
     updateAutoPageTurnAvailability();
 }
 
 int TrackCanvasItem::effectiveSceneLength() const {
-    return m_baseSceneLength + m_sceneLengthExtension;
+    return d->baseSceneLength + d->sceneLengthExtension;
 }
 
 void TrackCanvasItem::setSceneLengthExtension(const int ticks) {
     const auto extension = std::max(0, ticks);
-    if (m_sceneLengthExtension == extension)
+    if (d->sceneLengthExtension == extension)
         return;
-    m_sceneLengthExtension = extension;
-    m_viewport.setContentTickRange(0.0, effectiveSceneLength());
+    d->sceneLengthExtension = extension;
+    d->viewport.setContentTickRange(0.0, effectiveSceneLength());
 }
 
 void TrackCanvasItem::setLeftMarginPx(const double px) {
-    m_leftMarginPx = px;
-    m_viewport.setLeftMarginPx(px);
+    d->clips.setLeftMargin(px);
+    d->viewport.setLeftMarginPx(px);
 }
 
 void TrackCanvasItem::setPlaybackPosition(const double tick) {
-    m_playbackPosition = tick;
+    d->playbackPosition = tick;
     handleAutoPageTurn();
     requestFrame();
 }
 
 void TrackCanvasItem::setLastPlaybackPosition(const double tick) {
-    m_lastPlaybackPosition = tick;
+    d->lastPlaybackPosition = tick;
     scheduleSnapshot();
 }
 
 void TrackCanvasItem::onWheelHorScale(QWheelEvent *event) {
-    m_wheelController->horizontalScale(event);
+    d->wheelController->horizontalScale(event);
 }
 
 void TrackCanvasItem::onWheelVerScale(QWheelEvent *event) {
-    m_wheelController->verticalScale(event);
+    d->wheelController->verticalScale(event);
 }
 
 void TrackCanvasItem::onWheelHorScroll(QWheelEvent *event) {
-    m_wheelController->horizontalScroll(event);
+    d->wheelController->horizontalScroll(event);
 }
 
 void TrackCanvasItem::onWheelVerScroll(QWheelEvent *event) {
-    m_wheelController->verticalScroll(event);
+    d->wheelController->verticalScroll(event);
 }
 
 void TrackCanvasItem::setVerticalOffset(const double value) {
-    m_wheelController->stop();
-    m_viewport.scrollBy({0.0, value - m_viewport.verticalOffset()});
+    d->wheelController->stop();
+    d->viewport.scrollBy({0.0, value - d->viewport.verticalOffset()});
 }
 
 QSizeF TrackCanvasItem::scrollContentSize() const {
-    const SingletonRegistry::Scope scope(m_context);
-    return {m_viewport.tickToSceneX(effectiveSceneLength()),
-            m_viewport.unitToSceneY(appModel->tracks().size() + 1)};
+    const SingletonRegistry::Scope scope(d->context);
+    return {d->viewport.tickToSceneX(effectiveSceneLength()),
+            d->viewport.unitToSceneY(appModel->tracks().size() + 1)};
 }
 
 QPointF TrackCanvasItem::scrollOffset() const {
-    return m_viewport.offset();
+    return d->viewport.offset();
 }
 
 QSizeF TrackCanvasItem::scrollSteps() const {
     return {qreal(std::max(1, qFloor(width() / 10.0))),
-            qreal(std::max(1, qRound(trackHeight * m_viewport.verticalScale())))};
+            qreal(std::max(1, qRound(trackHeight * d->viewport.verticalScale())))};
 }
 
 void TrackCanvasItem::setScrollOffset(const QPointF &offset) {
-    m_wheelController->stop();
-    m_viewport.setOffset(offset);
+    d->wheelController->stop();
+    d->viewport.setOffset(offset);
 }
 
 bool TrackCanvasItem::inlineEditorContains(const QPointF &position) const {
-    return m_titleEditor && m_titleEditor->containsViewportPoint(position);
+    return d->titleEditor && d->titleEditor->containsViewportPoint(position);
 }
 
 void TrackCanvasItem::applyTheme() {
     auto *theme = ThemeManager::instance();
-    theme->applyColor(m_backgroundColor, ThemeToken::EditorCanvasAlternate);
-    theme->applyColor(m_barLineColor, ThemeToken::EditorGridBar);
-    theme->applyColor(m_beatLineColor, ThemeToken::EditorGridBeat);
-    theme->applyColor(m_commonLineColor, ThemeToken::EditorGridSubdivision);
-    theme->applyColor(m_playPosIndicatorColor, ThemeToken::EditorPlayhead);
-    theme->applyColor(m_lastPlayPosIndicatorColor, ThemeToken::EditorLastPlayhead);
-    theme->applyColor(m_selectedTrackColor, ThemeToken::SurfaceRaised);
-    theme->applyColor(m_clipSelectedBorderColor, ThemeToken::EditorSelectedBorder);
-    theme->applyColor(m_rubberBandBorderColor, ThemeToken::EditorSelectionBorder);
-    theme->applyColor(m_rubberBandFillColor, ThemeToken::EditorSelectionFill);
-    theme->applyColor(m_dropHighlightColor, ThemeToken::SelectionHoverFill);
-    theme->applyColor(m_dropIndicatorColor, ThemeToken::EditorPlayhead);
+    theme->applyColor(d->backgroundColor, ThemeToken::EditorCanvasAlternate);
+    theme->applyColor(d->barLineColor, ThemeToken::EditorGridBar);
+    theme->applyColor(d->beatLineColor, ThemeToken::EditorGridBeat);
+    theme->applyColor(d->commonLineColor, ThemeToken::EditorGridSubdivision);
+    theme->applyColor(d->playPosIndicatorColor, ThemeToken::EditorPlayhead);
+    theme->applyColor(d->lastPlayPosIndicatorColor, ThemeToken::EditorLastPlayhead);
+    theme->applyColor(d->selectedTrackColor, ThemeToken::SurfaceRaised);
+    theme->applyColor(d->clipSelectedBorderColor, ThemeToken::EditorSelectedBorder);
+    theme->applyColor(d->rubberBandBorderColor, ThemeToken::EditorSelectionBorder);
+    theme->applyColor(d->rubberBandFillColor, ThemeToken::EditorSelectionFill);
+    theme->applyColor(d->dropHighlightColor, ThemeToken::SelectionHoverFill);
+    theme->applyColor(d->dropIndicatorColor, ThemeToken::EditorPlayhead);
     scheduleSnapshot();
 }
 
@@ -474,11 +513,11 @@ void TrackCanvasItem::scheduleSnapshot() {
 
 void TrackCanvasItem::geometryChange(const QRectF &next, const QRectF &previous) {
     EditorCanvasItem::geometryChange(next, previous);
-    if (next.size() != previous.size() && m_penController) {
-        m_viewport.setViewportSize(next.size());
-        if (m_pendingCenter && !m_viewport.viewportSize().isEmpty()) {
-            const auto target = *m_pendingCenter;
-            m_pendingCenter.reset();
+    if (next.size() != previous.size() && d->penController) {
+        d->viewport.setViewportSize(next.size());
+        if (d->pendingCenter && !d->viewport.viewportSize().isEmpty()) {
+            const auto target = *d->pendingCenter;
+            d->pendingCenter.reset();
             centerAt(target.x(), target.y());
         }
         emit sizeChanged(next.size().toSize());
@@ -486,14 +525,14 @@ void TrackCanvasItem::geometryChange(const QRectF &next, const QRectF &previous)
 }
 
 bool TrackCanvasItem::routePointerInput(QEvent *event) {
-    if (!m_penController)
+    if (!d->penController)
         return false;
-    const SingletonRegistry::Scope scope(m_context);
-    if (m_penController->handleEvent(event) || m_touchController->handleEvent(event) ||
-        m_wheelController->handleTouchpadEvent(event))
+    const SingletonRegistry::Scope scope(d->context);
+    if (d->penController->handleEvent(event) || d->touchController->handleEvent(event) ||
+        d->wheelController->handleTouchpadEvent(event))
         return true;
     if (event->type() == QEvent::NativeGesture &&
-        m_wheelController->handleNativeGesture(static_cast<QNativeGestureEvent *>(event))) {
+        d->wheelController->handleNativeGesture(static_cast<QNativeGestureEvent *>(event))) {
         event->accept();
         return true;
     }
@@ -501,9 +540,9 @@ bool TrackCanvasItem::routePointerInput(QEvent *event) {
 }
 
 bool TrackCanvasItem::event(QEvent *event) {
-    if (!m_penController)
+    if (!d->penController)
         return EditorCanvasItem::event(event);
-    const SingletonRegistry::Scope scope(m_context);
+    const SingletonRegistry::Scope scope(d->context);
     if (routePointerInput(event))
         return true;
     if (event->type() == QEvent::WindowDeactivate)
@@ -514,38 +553,38 @@ bool TrackCanvasItem::event(QEvent *event) {
 }
 
 void TrackCanvasItem::interruptNavigation() {
-    const SingletonRegistry::Scope scope(m_context);
-    m_touchController->cancel();
-    m_penController->interrupt();
-    m_wheelController->cancelGesture();
-    m_viewport.stopAnimation();
-    if (m_dragMode != DragMode::None)
-        discardDrag();
+    const SingletonRegistry::Scope scope(d->context);
+    d->touchController->cancel();
+    d->penController->interrupt();
+    d->wheelController->cancelGesture();
+    d->viewport.stopAnimation();
+    if (d->gesture.active())
+        cancelTouchPointerInteraction();
     else
         disarmDragAutoScroll();
-    if (m_externalDragActive)
+    if (d->externalDragActive)
         endExternalDropOverlay();
 }
 
 void TrackCanvasItem::watchWindow(QQuickWindow *quick) {
-    disconnect(m_visibility);
-    disconnect(m_active);
-    if (m_watched)
-        m_watched->removeEventFilter(this);
-    m_watched = quick;
+    disconnect(d->visibility);
+    disconnect(d->active);
+    if (d->watched)
+        d->watched->removeEventFilter(this);
+    d->watched = quick;
     if (!quick)
         return;
     quick->installEventFilter(this);
     if (auto *display = quickItemWindow(this)) {
-        m_visibility = connect(display, &QWindow::visibleChanged, this, [this](bool visible) {
+        d->visibility = connect(display, &QWindow::visibleChanged, this, [this](bool visible) {
             if (!visible) {
                 interruptNavigation();
-                m_hintTicker.stop();
+                d->hintTicker.stop();
             } else {
                 scheduleSnapshot();
             }
         });
-        m_active = connect(display, &QWindow::activeChanged, this, [this, display] {
+        d->active = connect(display, &QWindow::activeChanged, this, [this, display] {
             if (!display->isActive())
                 interruptNavigation();
         });
@@ -553,33 +592,33 @@ void TrackCanvasItem::watchWindow(QQuickWindow *quick) {
 }
 
 bool TrackCanvasItem::eventFilter(QObject *watched, QEvent *event) {
-    if (watched == m_watched && m_penController) {
+    if (watched == d->watched && d->penController) {
         if (event->type() == QEvent::ApplicationFontChange)
             setCanvasFont(QGuiApplication::font());
         if (event->type() == QEvent::LanguageChange)
             scheduleSnapshot();
-        if (handleScrollBarEvent(event) || m_penController->handleWindowTablet(*this, event))
+        if (handleScrollBarEvent(event) || d->penController->handleWindowTablet(*this, event))
             return true;
     }
     return EditorCanvasItem::eventFilter(watched, event);
 }
 
 void TrackCanvasItem::setPresentationEnabled(bool enabled) {
-    const SingletonRegistry::Scope scope(m_context);
-    m_presentationEnabled = enabled;
+    const SingletonRegistry::Scope scope(d->context);
+    d->presentationEnabled = enabled;
     if (enabled) {
         watchWindow(window());
         scheduleSnapshot();
     } else {
         interruptNavigation();
-        m_hintTicker.stop();
+        d->hintTicker.stop();
     }
     updateAutoPageTurnAvailability();
 }
 
 void TrackCanvasItem::itemChange(ItemChange change, const ItemChangeData &data) {
     EditorCanvasItem::itemChange(change, data);
-    if (!m_penController)
+    if (!d->penController)
         return;
     if (change == ItemSceneChange) {
         interruptNavigation();
@@ -589,10 +628,10 @@ void TrackCanvasItem::itemChange(ItemChange change, const ItemChangeData &data) 
             scheduleSnapshot();
         } else {
             interruptNavigation();
-            m_hintTicker.stop();
+            d->hintTicker.stop();
         }
     } else if (change == ItemDevicePixelRatioHasChanged) {
-        m_glyphAtlas.clear();
+        d->glyphAtlas.clear();
         scheduleSnapshot();
     } else if (change == ItemTransformHasChanged) {
         scheduleSnapshot();
@@ -600,44 +639,39 @@ void TrackCanvasItem::itemChange(ItemChange change, const ItemChangeData &data) 
 }
 
 void TrackCanvasItem::updatePolish() {
-    const SingletonRegistry::Scope scope(m_context);
+    const SingletonRegistry::Scope scope(d->context);
     EditorCanvasItem::updatePolish();
 }
 
 void TrackCanvasItem::wheelEvent(QWheelEvent *event) {
-    if (!m_wheelController->handleWheel(event))
+    if (!d->wheelController->handleWheel(event))
         EditorCanvasItem::wheelEvent(event);
 }
 
 void TrackCanvasItem::mousePressEvent(QMouseEvent *event) {
-    m_lastPointerPosition = event->position();
-    m_wheelController->stop();
+    d->lastPointerPosition = event->position();
+    d->wheelController->stop();
     forceActiveFocus(Qt::MouseFocusReason);
-    m_viewport.stopAnimation();
+    d->viewport.stopAnimation();
     disarmDragAutoScroll();
-    const auto hit = hitTest(event->position());
+    const auto hit = d->clips.hitTest(event->position(), deviceScale());
     if (event->button() != Qt::LeftButton) {
         if (hit) {
             // A right press only decides what the menu acts on: plain semantics, so a group that
             // already contains the clip survives and the menu can edit all of it.
-            updateClipSelection(*hit, Qt::NoModifier);
+            d->gesture.updateClipSelection(*hit, Qt::NoModifier);
             scheduleSnapshot();
         } else {
-            m_selectionModel.cancelPress();
-            syncSelection({});
+            d->gesture.clearSelection();
         }
         EditorCanvasItem::mousePressEvent(event);
         return;
     }
     if (hit) {
-        if (updateClipSelection(*hit, event->modifiers()))
-            beginClipDrag(*hit, event);
+        if (d->gesture.updateClipSelection(*hit, event->modifiers()))
+            d->gesture.beginClipDrag(*hit, event, deviceScale());
     } else {
-        m_selectionModel.cancelPress();
-        syncSelection({});
-        m_dragMode = DragMode::RectSelect;
-        m_rubberBandStart = m_viewport.viewportToScene(event->position());
-        m_rubberBandEnd = m_rubberBandStart;
+        d->gesture.beginRubberBand(event->position());
     }
     prepareDragAutoScroll(event->position());
     scheduleSnapshot();
@@ -645,11 +679,9 @@ void TrackCanvasItem::mousePressEvent(QMouseEvent *event) {
 }
 
 void TrackCanvasItem::mouseMoveEvent(QMouseEvent *event) {
-    m_lastPointerPosition = event->position();
-    if (m_dragMode == DragMode::RectSelect) {
-        updateRubberBandSelection(event->position());
-    } else if (m_dragMode != DragMode::None) {
-        updateDrag(event->position(), event->modifiers());
+    d->lastPointerPosition = event->position();
+    if (d->gesture.active()) {
+        d->gesture.update(event->position(), event->modifiers());
     } else {
         updateCursor(event->position());
     }
@@ -658,15 +690,9 @@ void TrackCanvasItem::mouseMoveEvent(QMouseEvent *event) {
 }
 
 void TrackCanvasItem::mouseReleaseEvent(QMouseEvent *event) {
-    m_lastPointerPosition = event->position();
+    d->lastPointerPosition = event->position();
     if (event->button() == Qt::LeftButton) {
-        if (m_dragMode == DragMode::RectSelect) {
-            m_dragMode = DragMode::None;
-            m_selectionModel.cancelPress();
-            commitRubberBandSelection();
-        } else if (m_dragMode != DragMode::None) {
-            commitDrag();
-        }
+        d->gesture.release();
         disarmDragAutoScroll();
         setSceneLengthExtension(0);
         scheduleSnapshot();
@@ -675,27 +701,27 @@ void TrackCanvasItem::mouseReleaseEvent(QMouseEvent *event) {
 }
 
 void TrackCanvasItem::stopTouchViewportAnimation() {
-    m_wheelController->stop();
-    m_viewport.stopAnimation();
+    d->wheelController->stop();
+    d->viewport.stopAnimation();
 }
 
 void TrackCanvasItem::panTouchViewportBy(const QPointF &deltaPixels) {
     // The content follows the finger, so the scroll offset moves the other way.
-    m_viewport.scrollBy(-deltaPixels);
+    d->viewport.scrollBy(-deltaPixels);
 }
 
 void TrackCanvasItem::zoomTouchViewportBy(const double horizontalFactor,
                                           const double verticalFactor, const QPointF &anchor) {
     const auto horizontal =
-        m_viewport.boundedScale(Qt::Horizontal, m_viewport.horizontalScale() * horizontalFactor);
+        d->viewport.boundedScale(Qt::Horizontal, d->viewport.horizontalScale() * horizontalFactor);
     const auto vertical =
-        m_viewport.boundedScale(Qt::Vertical, m_viewport.verticalScale() * verticalFactor);
-    m_viewport.setScale(horizontal, vertical, anchor);
+        d->viewport.boundedScale(Qt::Vertical, d->viewport.verticalScale() * verticalFactor);
+    d->viewport.setScale(horizontal, vertical, anchor);
 }
 
 EditorTouchTarget::ContentHit
     TrackCanvasItem::touchContentAt(const QPointF &viewportPosition) const {
-    const auto hit = hitTest(viewportPosition);
+    const auto hit = d->clips.hitTest(viewportPosition, deviceScale());
     if (!hit)
         return ContentHit::None;
     // A finger has to select a clip before it can move or resize it, so that
@@ -715,124 +741,83 @@ EditorPenEraser TrackCanvasItem::penEraserAction() const {
 }
 
 void TrackCanvasItem::cancelTouchPointerInteraction() {
-    if (m_dragMode == DragMode::RectSelect)
-        m_dragMode = DragMode::None;
-    else if (m_dragMode != DragMode::None)
-        discardDrag();
+    d->gesture.cancel();
     disarmDragAutoScroll();
     setSceneLengthExtension(0);
     scheduleSnapshot();
 }
 
 bool TrackCanvasItem::touchRelayTextBegin(const QPointF &viewportPosition) {
-    return m_titleEditor && m_titleEditor->relayTouchBegin(viewportPosition);
+    return d->titleEditor && d->titleEditor->relayTouchBegin(viewportPosition);
 }
 
 void TrackCanvasItem::touchRelayTextMove(const QPointF &viewportPosition) {
-    if (m_titleEditor)
-        m_titleEditor->relayTouchMove(viewportPosition);
+    if (d->titleEditor)
+        d->titleEditor->relayTouchMove(viewportPosition);
 }
 
 void TrackCanvasItem::touchRelayTextEnd(const QPointF &viewportPosition) {
-    if (m_titleEditor)
-        m_titleEditor->relayTouchEnd(viewportPosition);
+    if (d->titleEditor)
+        d->titleEditor->relayTouchEnd(viewportPosition);
 }
 
 void TrackCanvasItem::touchRelayTextCancel() {
-    if (m_titleEditor)
-        m_titleEditor->relayTouchCancel();
-}
-
-void TrackCanvasItem::updateRubberBandSelection(const QPointF &position) {
-    m_rubberBandEnd = m_viewport.viewportToScene(position);
-    scheduleSnapshot();
-}
-
-QRectF TrackCanvasItem::rubberBandPhysicalRect(const double dpr) const {
-    return QRectF(m_rubberBandStart * dpr, m_rubberBandEnd * dpr).normalized();
-}
-
-void TrackCanvasItem::commitRubberBandSelection() {
-    const auto dpr = deviceScale();
-    const auto selection = rubberBandPhysicalRect(dpr);
-    QList<int> ids;
-    const auto &tracks = appModel->tracks();
-    for (int trackIndex = 0; trackIndex < tracks.size(); ++trackIndex) {
-        for (const auto *clip : tracks.at(trackIndex)->clips()) {
-            if (selection.intersects(
-                    clipModelPhysicalRect(previewOrModelProperties(clip), trackIndex, dpr))) {
-                ids.append(clip->id());
-            }
-        }
-    }
-    // The first selected clip owns the current track. Both canvases pick front to back.
-    std::reverse(ids.begin(), ids.end());
-    syncSelection(ids);
-}
-
-Qt::Orientations TrackCanvasItem::dragAutoScrollAxes() const {
-    if (m_dragMode == DragMode::Move || m_dragMode == DragMode::RectSelect)
-        return Qt::Horizontal | Qt::Vertical;
-    if (m_dragMode == DragMode::ResizeLeft || m_dragMode == DragMode::ResizeRight)
-        return Qt::Horizontal;
-    return {};
+    if (d->titleEditor)
+        d->titleEditor->relayTouchCancel();
 }
 
 void TrackCanvasItem::prepareDragAutoScroll(const QPointF &pressPosition) {
-    m_edgeAutoScroller.prepareDrag(pressPosition);
+    d->edgeAutoScroller.prepareDrag(pressPosition);
 }
 
 void TrackCanvasItem::disarmDragAutoScroll() {
-    m_edgeAutoScroller.stopDrag();
+    d->edgeAutoScroller.stopDrag();
 }
 
 void TrackCanvasItem::updateDragAutoScrollState(const QPointF &pointerPosition) {
-    const auto axes = dragAutoScrollAxes();
+    const auto axes = d->gesture.autoScrollAxes();
     if (!axes) {
         disarmDragAutoScroll();
         return;
     }
 
     const QRectF viewportRect(QPointF(), size());
-    m_edgeAutoScroller.setDragAxes(axes);
-    m_edgeAutoScroller.updateDragState(pointerPosition, viewportRect,
-                                       QGuiApplication::styleHints()->startDragDistance());
+    d->edgeAutoScroller.setDragAxes(axes);
+    d->edgeAutoScroller.updateDragState(pointerPosition, viewportRect,
+                                        QGuiApplication::styleHints()->startDragDistance());
 }
 
 void TrackCanvasItem::onDragAutoScrollFrame(const double dtMs) {
-    if (!m_edgeAutoScroller.isDragArmed() || !EditorPointer::isPointerPressed() || !isVisible()) {
+    if (!d->edgeAutoScroller.isDragArmed() || !EditorPointer::isPointerPressed() || !isVisible()) {
         disarmDragAutoScroll();
         return;
     }
 
-    const auto pointerPosition = m_lastPointerPosition;
+    const auto pointerPosition = d->lastPointerPosition;
     const QRectF viewportRect(QPointF(), size());
-    const auto step = m_edgeAutoScroller.computeDragStep(pointerPosition, viewportRect, dtMs);
-    if (step.x() > 0 && (m_dragMode == DragMode::Move || m_dragMode == DragMode::ResizeRight)) {
+    const auto step = d->edgeAutoScroller.computeDragStep(pointerPosition, viewportRect, dtMs);
+    if (step.x() > 0 && d->gesture.extendsScene()) {
         const auto maximumOffset =
-            std::max(0.0, m_viewport.tickToSceneX(effectiveSceneLength()) - width());
-        if (m_viewport.horizontalOffset() >= maximumOffset - 1.0) {
+            std::max(0.0, d->viewport.tickToSceneX(effectiveSceneLength()) - width());
+        if (d->viewport.horizontalOffset() >= maximumOffset - 1.0) {
             const auto visibleTicks = std::max(1, qRound(endTick() - startTick()));
-            setSceneLengthExtension(m_sceneLengthExtension + visibleTicks);
+            setSceneLengthExtension(d->sceneLengthExtension + visibleTicks);
         }
     }
     if (!step.isNull())
-        m_viewport.scrollBy(step);
+        d->viewport.scrollBy(step);
 
     const auto clamped = EdgeAutoScroller::clampToRect(pointerPosition, viewportRect);
-    if (m_dragMode == DragMode::RectSelect)
-        updateRubberBandSelection(clamped);
-    else if (m_dragMode != DragMode::None)
-        updateDrag(clamped, m_dragModifiers);
+    d->gesture.continueAfterScroll(clamped);
     updateDragAutoScrollState(pointerPosition);
 }
 
 void TrackCanvasItem::mouseDoubleClickEvent(QMouseEvent *event) {
-    if (const auto hit = hitTest(event->position())) {
+    if (const auto hit = d->clips.hitTest(event->position(), deviceScale())) {
         // The title band renames the clip in place, the body keeps opening it
         // in the clip editor.
         if (event->button() == Qt::LeftButton && !hit->pastePreview &&
-            titleBandViewportRect(*hit).contains(event->position())) {
+            d->clips.titleBandViewportRect(*hit, deviceScale()).contains(event->position())) {
             beginClipTitleEdit(*hit);
             event->accept();
             return;
@@ -844,23 +829,15 @@ void TrackCanvasItem::mouseDoubleClickEvent(QMouseEvent *event) {
         editorViewController->bringPanelWindowToFront(AppGlobal::ClipEditor);
         double targetTick = playbackController->position();
         double targetKey = 60.0;
-        if (hit->type == IClip::Singing && !hit->notes.isEmpty()) {
-            const auto dpr = deviceScale();
-            const auto physicalPosition = m_viewport.viewportToScene(event->position()) * dpr;
-            const auto preview = hit->previewRect(dpr);
-            const auto layout = SingingClipPreview::computeLayout(
-                preview, SingingClipPreview::keyIndices(hit->notes),
-                SingingClipPreview::maximumNoteHeight * dpr);
-            if (preview.contains(physicalPosition) && layout.valid()) {
-                targetTick = tickAt(event->position());
-                targetKey = layout.keyIndexAt(physicalPosition.y());
-            }
+        if (const auto key = d->clips.previewKeyAt(*hit, event->position(), deviceScale())) {
+            targetTick = tickAt(event->position());
+            targetKey = *key;
         }
         editorViewController->centerPianoRollAt(targetTick, targetKey);
     } else {
         // The virtual append row is an add-track affordance of its own: a
         // double click there appends a track instead of creating a clip.
-        if (dragRowAt(event->position()) == appModel->tracks().size()) {
+        if (d->gesture.dragRowAt(event->position()) == appModel->tracks().size()) {
             trackController->onNewTrack();
             event->accept();
             return;
@@ -883,8 +860,8 @@ bool TrackCanvasItem::showContextMenu(QContextMenuEvent *event) {
     context.rawTick = tickAt(position);
     context.snappedTick = TimelineSnapUtils::snapDown(context.rawTick, snapStep(context.rawTick),
                                                       appModel->timeline());
-    if (const auto hit = hitTest(position)) {
-        updateClipSelection(*hit, Qt::NoModifier);
+    if (const auto hit = d->clips.hitTest(position, deviceScale())) {
+        d->gesture.updateClipSelection(*hit, Qt::NoModifier);
         context.trackIndex = hit->trackIndex;
         context.clipId = hit->id;
         context.selectedClipIds = appStatus->selectedClips.get();
@@ -898,7 +875,7 @@ bool TrackCanvasItem::showContextMenu(QContextMenuEvent *event) {
             event->ignore();
             return false;
         }
-        syncSelection({});
+        d->gesture.clearSelection();
         scheduleSnapshot();
         context.target = TrackEditorMenuContext::Target::Background;
     }
@@ -910,12 +887,12 @@ bool TrackCanvasItem::showContextMenu(QContextMenuEvent *event) {
 void TrackCanvasItem::dragEnterEvent(QDragEnterEvent *event) {
     if (event->mimeData()->hasUrls() &&
         !ExternalFileClassifier::classifyDrop(event->mimeData()->urls()).projectsOnly()) {
-        m_wheelController->stop();
+        d->wheelController->stop();
         event->acceptProposedAction();
-        m_edgeAutoScroller.stopDrag();
-        m_externalDragActive = true;
-        m_dropScrollDistanceReached = false;
-        m_dropDragStartPos = event->position();
+        d->edgeAutoScroller.stopDrag();
+        d->externalDragActive = true;
+        d->dropScrollDistanceReached = false;
+        d->dropDragStartPos = event->position();
         updateExternalDropOverlay(event->position());
         return;
     }
@@ -923,7 +900,7 @@ void TrackCanvasItem::dragEnterEvent(QDragEnterEvent *event) {
 }
 
 void TrackCanvasItem::dragMoveEvent(QDragMoveEvent *event) {
-    if (m_externalDragActive && event->mimeData()->hasUrls()) {
+    if (d->externalDragActive && event->mimeData()->hasUrls()) {
         event->acceptProposedAction();
         updateExternalDropOverlay(event->position());
         updateExternalDropScrollState(event->position());
@@ -933,7 +910,7 @@ void TrackCanvasItem::dragMoveEvent(QDragMoveEvent *event) {
 }
 
 void TrackCanvasItem::dragLeaveEvent(QDragLeaveEvent *event) {
-    if (m_externalDragActive) {
+    if (d->externalDragActive) {
         endExternalDropOverlay();
         event->accept();
         return;
@@ -942,7 +919,7 @@ void TrackCanvasItem::dragLeaveEvent(QDragLeaveEvent *event) {
 }
 
 void TrackCanvasItem::dropEvent(QDropEvent *event) {
-    if (m_externalDragActive && event->mimeData()->hasUrls()) {
+    if (d->externalDragActive && event->mimeData()->hasUrls()) {
         if (const auto slot = dropSlotAt(event->position()))
             emit externalDropRequested(*slot, event->mimeData()->urls());
         endExternalDropOverlay();
@@ -953,10 +930,10 @@ void TrackCanvasItem::dropEvent(QDropEvent *event) {
 }
 
 std::optional<TrackDropSlot> TrackCanvasItem::dropSlotAt(const QPointF &viewportPosition) const {
-    const auto scenePos = m_viewport.viewportToScene(viewportPosition);
+    const auto scenePos = d->viewport.viewportToScene(viewportPosition);
     if (scenePos.y() < 0)
         return std::nullopt;
-    const auto unit = m_viewport.sceneYToUnit(scenePos.y());
+    const auto unit = d->viewport.sceneYToUnit(scenePos.y());
     const auto trackIndex = static_cast<int>(std::floor(unit));
     TrackDropSlot slot;
     slot.snappedTick = snapTick(tickAt(viewportPosition));
@@ -976,48 +953,48 @@ std::optional<TrackDropSlot> TrackCanvasItem::dropSlotAt(const QPointF &viewport
 }
 
 void TrackCanvasItem::updateExternalDropOverlay(const QPointF &viewportPosition) {
-    m_dropSlot = dropSlotAt(viewportPosition);
+    d->dropSlot = dropSlotAt(viewportPosition);
     scheduleSnapshot();
 }
 
 void TrackCanvasItem::endExternalDropOverlay() {
-    m_externalDragActive = false;
-    m_dropSlot.reset();
-    m_dropScrollDistanceReached = false;
-    m_edgeAutoScroller.stopDrag();
+    d->externalDragActive = false;
+    d->dropSlot.reset();
+    d->dropScrollDistanceReached = false;
+    d->edgeAutoScroller.stopDrag();
     scheduleSnapshot();
 }
 
 void TrackCanvasItem::updateExternalDropScrollState(const QPointF &viewportPosition) {
-    if (!m_externalDragActive)
+    if (!d->externalDragActive)
         return;
-    if (!m_dropScrollDistanceReached) {
-        if ((viewportPosition - m_dropDragStartPos).manhattanLength() <
+    if (!d->dropScrollDistanceReached) {
+        if ((viewportPosition - d->dropDragStartPos).manhattanLength() <
             QGuiApplication::styleHints()->startDragDistance())
             return;
-        m_dropScrollDistanceReached = true;
+        d->dropScrollDistanceReached = true;
     }
     const QRectF viewportRect(QPointF(0, 0), size());
     const auto velocity = EdgeAutoScroller::velocity(viewportPosition, viewportRect, Qt::Vertical,
-                                                     m_edgeAutoScroller.config());
+                                                     d->edgeAutoScroller.config());
     const bool inHotZone = !velocity.isNull();
-    if (inHotZone && !m_edgeAutoScroller.isRunning())
-        m_edgeAutoScroller.start();
-    else if (!inHotZone && m_edgeAutoScroller.isRunning())
-        m_edgeAutoScroller.stop();
+    if (inHotZone && !d->edgeAutoScroller.isRunning())
+        d->edgeAutoScroller.start();
+    else if (!inHotZone && d->edgeAutoScroller.isRunning())
+        d->edgeAutoScroller.stop();
 }
 
 void TrackCanvasItem::onExternalDropScrollFrame(const double dtMs) {
     // Safety net: stop if the drag ended without us seeing the event
-    if (!m_externalDragActive || QGuiApplication::mouseButtons() == Qt::NoButton || !isVisible()) {
-        m_edgeAutoScroller.stop();
+    if (!d->externalDragActive || QGuiApplication::mouseButtons() == Qt::NoButton || !isVisible()) {
+        d->edgeAutoScroller.stop();
         return;
     }
     const auto pointerPos = QPointF(mapFromGlobal(QCursor::pos()));
     const QRectF viewportRect(QPointF(0, 0), size());
-    const auto step = m_edgeAutoScroller.computeStep(pointerPos, viewportRect, Qt::Vertical, dtMs);
+    const auto step = d->edgeAutoScroller.computeStep(pointerPos, viewportRect, Qt::Vertical, dtMs);
     if (step.y() != 0)
-        m_viewport.scrollBy({0.0, static_cast<double>(step.y())});
+        d->viewport.scrollBy({0.0, static_cast<double>(step.y())});
     const auto clamped = EdgeAutoScroller::clampToRect(pointerPos, viewportRect);
     updateExternalDropOverlay(clamped);
     // Stop the timer once the pointer left the hot zone (it may re-enter later)
@@ -1025,94 +1002,54 @@ void TrackCanvasItem::onExternalDropScrollFrame(const double dtMs) {
 }
 
 void TrackCanvasItem::appendDropOverlay(EditorCanvasFrame &frame, const double dpr) const {
-    if (!m_externalDragActive || !m_dropSlot)
+    if (!d->externalDragActive || !d->dropSlot)
         return;
-    const auto slot = *m_dropSlot;
+    const auto slot = *d->dropSlot;
     const auto trackHeightPx = trackHeight * scaleY();
-    const auto top = slot.trackIndex * trackHeightPx - m_viewport.verticalOffset();
+    const auto top = slot.trackIndex * trackHeightPx - d->viewport.verticalOffset();
     const auto right = width() * dpr;
     EditorGeometry::appendRect(frame.solidVertices,
                                QRectF(0, top * dpr, right, trackHeightPx * dpr),
-                               m_dropHighlightColor);
+                               d->dropHighlightColor);
     EditorGeometry::appendPixelAlignedHorizontalLine(frame.solidVertices, top * dpr, 0.0, right,
-                                                     m_dropIndicatorColor);
+                                                     d->dropIndicatorColor);
     EditorGeometry::appendPixelAlignedHorizontalLine(
-        frame.solidVertices, (top + trackHeightPx) * dpr, 0.0, right, m_dropIndicatorColor);
+        frame.solidVertices, (top + trackHeightPx) * dpr, 0.0, right, d->dropIndicatorColor);
     const auto bottom =
-        ((appModel->tracks().size() + 1) * trackHeightPx - m_viewport.verticalOffset()) * dpr;
+        ((appModel->tracks().size() + 1) * trackHeightPx - d->viewport.verticalOffset()) * dpr;
     EditorGeometry::appendPixelAlignedVerticalLine(frame.solidVertices,
                                                    physicalViewportX(slot.snappedTick, dpr), 0.0,
-                                                   bottom, m_dropIndicatorColor);
+                                                   bottom, d->dropIndicatorColor);
 }
 
 void TrackCanvasItem::appendSplitPreviewOverlay(EditorCanvasFrame &frame, const double dpr) const {
-    if (!m_splitPreviewActive || m_splitPreviewTrackIndex < 0)
+    if (!d->splitPreview)
         return;
 
-    // Same forked-line geometry as the piano roll's split tool indicator
-    constexpr double extensionLength = 8.0;
-    constexpr double forkLength = 6.0;
-    constexpr double forkAngle = 45.0;
-    const auto trackHeightPx = trackHeight * scaleY();
-    const auto x = physicalViewportX(m_splitPreviewTick, dpr);
-    const auto top = m_splitPreviewTrackIndex * trackHeightPx - m_viewport.verticalOffset();
-    const auto lineTop = (top - extensionLength) * dpr;
-    const auto lineBottom = (top + trackHeightPx + extensionLength) * dpr;
-    const auto forkAngleRad = forkAngle * std::numbers::pi / 180.0;
-    const auto forkOffsetX = forkLength * std::sin(forkAngleRad) * dpr;
-    const auto forkOffsetY = forkLength * std::cos(forkAngleRad) * dpr;
-    const QColor color(255, 100, 100);
-
-    const auto appendSegment = [&frame, dpr, &color](const QPointF &from, const QPointF &to) {
-        EditorGeometry::appendAntialiasedStroke(frame.solidVertices, {from, to}, 2.0 * dpr, color);
-    };
-    appendSegment({x, lineTop}, {x, lineBottom});
-    appendSegment({x, lineTop}, {x - forkOffsetX, lineTop - forkOffsetY});
-    appendSegment({x, lineTop}, {x + forkOffsetX, lineTop - forkOffsetY});
-    appendSegment({x, lineBottom}, {x - forkOffsetX, lineBottom + forkOffsetY});
-    appendSegment({x, lineBottom}, {x + forkOffsetX, lineBottom + forkOffsetY});
-}
-
-QColor TrackCanvasItem::dropHighlightColor() const {
-    return m_dropHighlightColor;
-}
-
-void TrackCanvasItem::setDropHighlightColor(const QColor &color) {
-    if (m_dropHighlightColor == color)
-        return;
-    m_dropHighlightColor = color;
-    scheduleSnapshot();
-}
-
-QColor TrackCanvasItem::dropIndicatorColor() const {
-    return m_dropIndicatorColor;
-}
-
-void TrackCanvasItem::setDropIndicatorColor(const QColor &color) {
-    if (m_dropIndicatorColor == color)
-        return;
-    m_dropIndicatorColor = color;
-    scheduleSnapshot();
+    const auto rowHeight = trackHeight * scaleY();
+    const auto top = d->splitPreview->trackIndex * rowHeight - d->viewport.verticalOffset();
+    appendSplitIndicator(frame.solidVertices, physicalViewportX(d->splitPreview->splitTick, dpr),
+                         top * dpr, (top + rowHeight) * dpr);
 }
 
 void TrackCanvasItem::keyPressEvent(QKeyEvent *event) {
     if (event->key() == Qt::Key_Escape) {
-        discardDrag();
+        cancelTouchPointerInteraction();
         event->accept();
         return;
     }
     const auto hasSelection = !appStatus->selectedClips.get().isEmpty();
-    const auto step = event->modifiers() == Qt::AltModifier ? 1 : nudgeStep();
+    const auto step = event->modifiers() == Qt::AltModifier ? 1 : d->gesture.nudgeStep();
     if (hasSelection) {
         switch (event->key()) {
             case Qt::Key_Left:
             case Qt::Key_Right:
-                nudgeSelection(event->key() == Qt::Key_Left ? -step : step, 0);
+                d->gesture.nudgeSelection(event->key() == Qt::Key_Left ? -step : step, 0);
                 event->accept();
                 return;
             case Qt::Key_Up:
             case Qt::Key_Down:
-                nudgeSelection(0, event->key() == Qt::Key_Up ? -1 : 1);
+                d->gesture.nudgeSelection(0, event->key() == Qt::Key_Up ? -1 : 1);
                 event->accept();
                 return;
             default:
@@ -1124,7 +1061,7 @@ void TrackCanvasItem::keyPressEvent(QKeyEvent *event) {
 
 void TrackCanvasItem::hoverMoveEvent(QHoverEvent *event) {
     // Scene updates can deliver mouse hover while a stationary finger owns an edge drag.
-    if (m_dragMode == DragMode::None && !m_touchController->isGestureActive())
+    if (!d->gesture.active() && !d->touchController->isGestureActive())
         updateCursor(event->position());
     event->accept();
 }
@@ -1135,7 +1072,7 @@ void TrackCanvasItem::hoverLeaveEvent(QHoverEvent *event) {
 }
 
 void TrackCanvasItem::mouseUngrabEvent() {
-    if (m_dragMode != DragMode::None)
+    if (d->gesture.active())
         cancelTouchPointerInteraction();
     EditorCanvasItem::mouseUngrabEvent();
 }
@@ -1146,179 +1083,128 @@ void TrackCanvasItem::rebuildSnapshot(EditorCanvasFrame &frame) {
     frame.drawList.clear();
     frame.clearColor = Qt::transparent;
     // Subtract the camera in double precision before packing viewport geometry into GPU floats.
-    m_pixels = rasterCoordinates();
-    frame.physicalCameraOffset = m_pixels.sceneGraphCamera;
-    m_glyphAtlas.beginFrame();
+    d->pixels = rasterCoordinates();
+    frame.physicalCameraOffset = d->pixels.sceneGraphCamera;
+    d->glyphAtlas.beginFrame();
     const QRectF canvas(QPointF(), size() * dpr);
-    m_clipPaint.append(frame.solidVertices, canvas, m_pixels.rasterCamera,
-                       canvas.adjusted(-1, -1, 1, 1),
-                       {m_backgroundColor, {}, {}, 6.0 * dpr, 0.0, 0.0});
+    d->clipPaint.append(frame.solidVertices, canvas, d->pixels.rasterCamera,
+                        canvas.adjusted(-1, -1, 1, 1),
+                        {d->backgroundColor, {}, {}, 6.0 * dpr, 0.0, 0.0});
     appendGrid(frame, dpr);
-    appendClips(frame, dpr);
-    // The loading ring turns on its own, so the ticker runs only while a visible clip still has no
-    // waveform to draw.
-    const bool hintAnimated = m_presentationEnabled && quickItemWindowVisible(this) && std::any_of(
-        m_clipSnapshots.cbegin(), m_clipSnapshots.cend(), [](const ClipSnapshot &snapshot) {
-            return snapshot.loadState == AppGlobal::AudioClipLoadState::Loading;
-        });
-    if (hintAnimated && !m_hintTicker.isActive())
-        m_hintTicker.start();
-    else if (!hintAnimated && m_hintTicker.isActive())
-        m_hintTicker.stop();
-    appendPreviousPlayhead(frame.solidVertices, physicalViewportX(m_lastPlaybackPosition, dpr), {},
-                           m_lastPlayPosIndicatorColor);
+    d->pianoRollPreview.reset();
+    const TrackClipRenderer renderer{frame,
+                                     d->glyphAtlas,
+                                     d->clipPaint,
+                                     d->viewport,
+                                     *AppColorPalette::instance(),
+                                     dpr,
+                                     size() * dpr,
+                                     d->pixels.rasterCamera,
+                                     d->pixels.windowPixelOrigin,
+                                     d->pianoRollPreview,
+                                     d->clipSelectedBorderColor,
+                                     canvasFont()};
+    const bool loading = d->clips.append(renderer);
+    const bool hintAnimated = loading && d->presentationEnabled && quickItemWindowVisible(this);
+    if (hintAnimated && !d->hintTicker.isActive())
+        d->hintTicker.start();
+    else if (!hintAnimated && d->hintTicker.isActive())
+        d->hintTicker.stop();
+    appendPreviousPlayhead(frame.solidVertices, physicalViewportX(d->lastPlaybackPosition, dpr), {},
+                           d->lastPlayPosIndicatorColor);
     appendDropOverlay(frame, dpr);
     appendSplitPreviewOverlay(frame, dpr);
-    if (m_dragMode == DragMode::RectSelect) {
-        const auto rect = rubberBandPhysicalRect(dpr).translated(-m_viewport.offset() * dpr);
-        const auto radius = EditorItemGeometry::adaptiveCornerRadius(rect, 6.0 * dpr);
-        m_clipPaint.append(frame.solidVertices, rect, m_pixels.rasterCamera,
-                           QRectF(QPointF(), physicalViewportSize()).adjusted(-1, -1, 1, 1),
-                           {m_rubberBandFillColor, {}, m_rubberBandBorderColor, radius, 0.0,
-                            1.5 * dpr});
+    if (const auto selection = d->gesture.selectionRect()) {
+        const auto rect =
+            EditorItemGeometry::scaledRect(selection->translated(-d->viewport.offset()), dpr);
+        d->clipPaint.append(frame.solidVertices, rect, d->pixels.rasterCamera,
+                            QRectF(QPointF(), physicalViewportSize()).adjusted(-1, -1, 1, 1),
+                            {d->rubberBandFillColor,
+                             {},
+                             d->rubberBandBorderColor,
+                             EditorRoundedRect::selectionRadius * dpr,
+                             0.0,
+                             EditorRoundedRect::selectionWidth * dpr});
     }
     frame.drawList.finish(frame.solidVertices.size());
-    m_glyphAtlas.populateTextureBatches(frame.textureBatches);
+    d->glyphAtlas.populateTextureBatches(frame.textureBatches);
 }
 
 void TrackCanvasItem::rebuildModelConnections() {
     for (const auto *track : appModel->tracks()) {
         disconnect(track, nullptr, this, nullptr);
-        ObjectContext::connect(track, &Track::propertyChanged, this, &TrackCanvasItem::scheduleSnapshot);
-        ObjectContext::connect(track, &Track::clipChanged, this, [this](Track::ClipChangeType, Clip *) {
-            rebuildModelConnections();
-            scheduleSnapshot();
-        });
+        ObjectContext::connect(track, &Track::propertyChanged, this,
+                               &TrackCanvasItem::scheduleSnapshot);
+        ObjectContext::connect(track, &Track::clipChanged, this,
+                               [this](Track::ClipChangeType, Clip *) {
+                                   rebuildModelConnections();
+                                   scheduleSnapshot();
+                               });
         for (const auto *clip : track->clips()) {
             disconnect(clip, nullptr, this, nullptr);
             ObjectContext::connect(clip, &Clip::propertyChanged, this, [this, clip] {
-                if (const auto sampler = m_audioWaveformSamplers.value(clip->id()))
-                    sampler->invalidate();
+                d->clips.invalidateAudio(clip->id());
                 // A property write moves or repaints the target, which ends an
                 // open rename. The commit path has already closed the session,
                 // so this only fires for changes coming from elsewhere.
-                if (clip->id() == m_titleEditingClipId)
+                if (clip->id() == d->clips.editingTitle())
                     finishClipTitleEditing();
                 scheduleSnapshot();
             });
             if (const auto *singing = qobject_cast<const SingingClip *>(clip)) {
                 ObjectContext::connect(singing, &SingingClip::noteChanged, this,
-                        &TrackCanvasItem::scheduleSnapshot);
+                                       &TrackCanvasItem::scheduleSnapshot);
                 ObjectContext::connect(singing, &SingingClip::voiceContextChanged, this,
-                        &TrackCanvasItem::scheduleSnapshot);
+                                       &TrackCanvasItem::scheduleSnapshot);
             }
             if (const auto *audio = qobject_cast<const AudioClip *>(clip)) {
                 ObjectContext::connect(audio, &AudioClip::pathStatusChanged, this,
-                        &TrackCanvasItem::scheduleSnapshot);
+                                       &TrackCanvasItem::scheduleSnapshot);
             }
         }
-    }
-    // Load-state edges carry no model signal: a resolution starts without touching the clip and a
-    // decode ends by writing audioInfo, so the canvas listens to the controller directly.
-    if (!m_loadStateConnected) {
-        m_loadStateConnected = true;
-        ObjectContext::connect(audioDecodingController, &AudioDecodingController::loadStateChanged, this,
-                &TrackCanvasItem::scheduleSnapshot);
     }
 }
 
 double TrackCanvasItem::physicalViewportX(const double tick, const double dpr) const {
-    return (m_viewport.tickToSceneX(tick) - m_viewport.horizontalOffset()) * dpr;
+    return (d->viewport.tickToSceneX(tick) - d->viewport.horizontalOffset()) * dpr;
 }
 
 void TrackCanvasItem::appendGrid(EditorCanvasFrame &frame, const double dpr) const {
     const auto physicalSize = physicalViewportSize();
     const auto right = physicalSize.width();
     if (appStatus->selectedTrackIndex >= 0) {
-        const auto top = appStatus->selectedTrackIndex * trackHeight * scaleY() -
-                         m_viewport.verticalOffset();
+        const auto top =
+            appStatus->selectedTrackIndex * trackHeight * scaleY() - d->viewport.verticalOffset();
         EditorGeometry::appendRect(frame.solidVertices,
                                    QRectF(0, top * dpr, right, trackHeight * scaleY() * dpr),
-                                   m_selectedTrackColor);
+                                   d->selectedTrackColor);
     }
     TimelineLineEmitter emitter;
     // Full-width and full-height strokes cover the last client pixel even when
     // the viewport ends halfway through a device pixel.
     emitter.emitLines(
-        appModel->timeline(), 128, m_viewport.startTick(), m_viewport.endTick(), width(),
-        m_barLineColor, m_beatLineColor, m_commonLineColor,
+        appModel->timeline(), 128, d->viewport.startTick(), d->viewport.endTick(), width(),
+        d->barLineColor, d->beatLineColor, d->commonLineColor,
         [this, &frame, dpr, bottom = physicalSize.height()](const int tick, const QColor &color) {
             EditorGeometry::appendAntialiasedVerticalLine(
                 frame.solidVertices, physicalViewportX(tick, dpr), -dpr, bottom + dpr, dpr, color,
-                m_pixels.rasterCamera.x());
+                d->pixels.rasterCamera.x());
         });
     for (int row = 1; row <= appModel->tracks().size(); ++row) {
-        const auto y = (row * trackHeight * scaleY() - m_viewport.verticalOffset()) * dpr;
+        const auto y = (row * trackHeight * scaleY() - d->viewport.verticalOffset()) * dpr;
         EditorGeometry::appendAntialiasedHorizontalLine(frame.solidVertices, y, -dpr, right + dpr,
-                                                        dpr, m_commonLineColor,
-                                                        m_pixels.rasterCamera.y());
-    }
-}
-
-void TrackCanvasItem::appendClips(EditorCanvasFrame &frame, const double dpr) {
-    m_pianoRollPreview.reset();
-    const TrackClipRenderer renderer{frame, m_glyphAtlas, m_clipPaint, m_viewport,
-                                     *AppColorPalette::instance(), dpr, size() * dpr,
-                                     m_pixels.rasterCamera, m_pixels.windowPixelOrigin,
-                                     m_pianoRollPreview, m_clipSelectedBorderColor,
-                                     canvasFont()};
-    m_clipSnapshots.clear();
-    m_copyGhostSnapshots.clear();
-    QSet<int> sampledAudioClipIds;
-    const auto visiblePhysical = QRectF(m_viewport.visibleSceneRect().topLeft() * dpr,
-                                        m_viewport.visibleSceneRect().size() * dpr)
-                                     .adjusted(-width() * dpr, 0, width() * dpr, 0);
-    const auto samplePreview = [&](const Clip *clip, ClipSnapshot &snapshot) {
-        const auto *audio = qobject_cast<const AudioClip *>(clip);
-        if (!audio || snapshot.loadState != AppGlobal::AudioClipLoadState::Loaded)
-            return;
-        sampledAudioClipIds.insert(snapshot.id);
-        auto &sampler = m_audioWaveformSamplers[snapshot.id];
-        if (!sampler)
-            sampler = std::make_shared<AudioWaveformSampler>();
-        sampler->setPath(audio->path());
-        snapshot.waveform = sampleAudioWaveform(*sampler, audio->audioInfo(), snapshot, dpr);
-    };
-    const auto &tracks = appModel->tracks();
-    for (int trackIndex = 0; trackIndex < tracks.size(); ++trackIndex) {
-        for (const auto *clip : tracks.at(trackIndex)->clips()) {
-            // The copy preview is culled on its own rect: scrolling can take the
-            // source out of the viewport while the copy stays under the pointer.
-            if (auto ghost = buildCopyGhostSnapshot(clip, trackIndex, dpr, visiblePhysical)) {
-                samplePreview(clip, *ghost);
-                m_copyGhostSnapshots.append(std::move(*ghost));
-            }
-            auto snapshot = buildClipSnapshot(clip, trackIndex, dpr, visiblePhysical, {});
-            if (!snapshot)
-                continue;
-            samplePreview(clip, *snapshot);
-            m_clipSnapshots.append(std::move(*snapshot));
-            renderer.append(m_clipSnapshots.constLast());
-        }
-    }
-    // The copies sit above every clip they came from, the way the paste preview does.
-    for (const auto &ghost : m_copyGhostSnapshots)
-        renderer.append(ghost);
-    for (const auto &preview : m_pastePreviewSnapshots) {
-        if (visiblePhysical.intersects(preview.paintPhysicalRect))
-            renderer.append(preview);
-    }
-    for (auto iterator = m_audioWaveformSamplers.begin();
-         iterator != m_audioWaveformSamplers.end();) {
-        if (sampledAudioClipIds.contains(iterator.key()))
-            ++iterator;
-        else
-            iterator = m_audioWaveformSamplers.erase(iterator);
+                                                        dpr, d->commonLineColor,
+                                                        d->pixels.rasterCamera.y());
     }
 }
 
 void TrackCanvasItem::rebuildSceneOverlay(QVector<EditorSolidVertex> &vertices) {
-    if (!m_pianoRollPreview)
+    if (!d->pianoRollPreview)
         return;
     const auto &rect = appStatus->pianoRollVisibleRect.get();
     if (rect.isEmpty())
         return;
-    const auto &clip = *m_pianoRollPreview;
+    const auto &clip = *d->pianoRollPreview;
     const auto start = std::max(rect.left() + clip.contentStartTick, double(clip.visibleStartTick));
     const auto end = std::min(rect.right() + clip.contentStartTick, double(clip.visibleEndTick));
     if (end <= start)
@@ -1331,292 +1217,79 @@ void TrackCanvasItem::rebuildSceneOverlay(QVector<EditorSolidVertex> &vertices) 
     };
     const QRectF overlay(QPointF(physicalViewportX(start, dpr), y(rect.bottom())),
                          QPointF(physicalViewportX(end, dpr), y(rect.top())));
-    const auto radius = EditorItemGeometry::adaptiveCornerRadius(
-        overlay, EditorItemGeometry::clipCornerRadius * dpr);
-    m_clipPaint.append(vertices, overlay, m_pixels.rasterCamera, clip.bounds,
-                       {Qt::transparent, {}, clip.border, radius, 0.0, 1.2 * dpr});
+    d->clipPaint.append(vertices, overlay, d->pixels.rasterCamera, clip.bounds,
+                        {Qt::transparent,
+                         {},
+                         clip.border,
+                         EditorItemGeometry::clipCornerRadius * dpr,
+                         0.0,
+                         EditorItemGeometry::clipBorderWidth * dpr});
 }
 
 void TrackCanvasItem::appendPlaybackOverlay(QVector<EditorOverlayRect> &rects) const {
     const auto dpr = deviceScale();
     EditorGeometry::appendAntialiasedVerticalOverlay(
-        rects, physicalViewportX(m_playbackPosition, dpr) - m_pixels.rasterCamera.x(), 0.0,
-        physicalViewportSize().height(), dpr, m_playPosIndicatorColor);
-    const auto offset = m_pixels.rasterCamera.x() - m_pixels.sceneGraphCamera.x();
+        rects, physicalViewportX(d->playbackPosition, dpr) - d->pixels.rasterCamera.x(), 0.0,
+        physicalViewportSize().height(), dpr, d->playPosIndicatorColor);
+    const auto offset = d->pixels.rasterCamera.x() - d->pixels.sceneGraphCamera.x();
     for (auto &rect : rects)
         rect.physicalViewportRect.translate(offset, 0.0);
 }
 
-std::optional<TrackCanvasItem::ClipSnapshot>
-    TrackCanvasItem::buildClipSnapshot(const Clip *clip, const int trackIndex, const double dpr,
-                                       const QRectF &visible, const ClipDisplay &display) const {
-    const auto props = display.properties ? *display.properties : previewOrModelProperties(clip);
-    // A copy gesture keeps the placements for its ghosts, so the originals must
-    // not read them here.
-    const auto placement = m_copyDrag ? m_placements.cend() : m_placements.constFind(clip->id());
-    const auto displayTrack = display.trackIndex >= 0
-                                  ? display.trackIndex
-                                  : (placement != m_placements.cend() ? placement->trackIndex
-                                                                     : trackIndex);
-    ClipSnapshot result;
-    result.modelPhysicalRect = clipModelPhysicalRect(props, displayTrack, dpr);
-    result.paintPhysicalRect = EditorItemGeometry::clipPaintRect(result.modelPhysicalRect, dpr);
-    if (!visible.intersects(result.paintPhysicalRect))
-        return std::nullopt;
-    result.id = clip->id();
-    result.trackIndex = displayTrack;
-    // A placement on the append row has no track yet, so the preview keeps the
-    // colour of the track the clip is leaving.
-    const auto colorRow =
-        displayTrack < appModel->tracks().size() ? displayTrack : trackIndex;
-    result.colorIndex = appModel->tracks().at(colorRow)->colorIndex();
-    result.type = clip->clipType();
-    result.contentStartTick = props.start;
-    result.contentLength = props.length;
-    result.visibleStartTick = props.start + props.clipStart;
-    result.visibleEndTick = result.visibleStartTick + props.clipLen;
-    result.selected = !display.pastePreview &&
-                      (m_dragMode == DragMode::RectSelect
-                           ? rubberBandPhysicalRect(dpr).intersects(result.modelPhysicalRect)
-                           : appStatus->selectedClips.get().contains(clip->id()));
-    result.active = display.pastePreview ? false : appStatus->activeClipId == clip->id();
-    result.pastePreview = display.pastePreview;
-    result.title = commonClipTitle(props, clip->id(), scaleX(), scaleY());
-    result.titleEditing = display.pastePreview ? false : clip->id() == m_titleEditingClipId;
-    if (const auto audio = qobject_cast<const AudioClip *>(clip)) {
-        result.loadState = audioDecodingController->loadState(audio);
-    }
-    if (const auto singing = qobject_cast<const SingingClip *>(clip)) {
-        const auto singerName =
-            singing->singerInfo().displayName(UiLanguageManager::currentBcp47Candidates());
-        const auto speakerName = SpeakerMixDisplayUtils::speakerDisplayName(
-            singing->singerInfo(), singing->speakerInfo(), singing->speakerMixData());
-        result.title +=
-            QStringLiteral("%1%2 ")
-                .arg(singerName.isEmpty() ? tr("(No singer)") : singerName,
-                     speakerName.isEmpty() ? QString() : QStringLiteral(" / ") + speakerName);
-        result.notes.reserve(singing->notes().count());
-        for (const auto *note : singing->notes()) {
-            result.notes.append({note->id(), note->localStart(), note->length(), note->keyIndex()});
-        }
-        result.notes = SingingClipPreview::projectNotes(result.notes, result.active,
-                                                        appStatus->pianoRollNoteEditPreview.get(),
-                                                        appStatus->pianoRollNoteErasePreview.get());
-    }
-    return result;
-}
-
-// The duplicate a Ctrl drag paints under the pointer. It has no model identity:
-// the copies only exist once the gesture commits.
-std::optional<TrackCanvasItem::ClipSnapshot>
-    TrackCanvasItem::buildCopyGhostSnapshot(const Clip *clip, const int trackIndex,
-                                            const double dpr, const QRectF &visible) const {
-    if (!m_copyDrag)
-        return std::nullopt;
-    const auto placement = m_placements.constFind(clip->id());
-    if (placement == m_placements.cend())
-        return std::nullopt;
-    return buildClipSnapshot(clip, trackIndex, dpr, visible,
-                             {.properties = &placement->properties,
-                              .trackIndex = placement->trackIndex,
-                              .pastePreview = true});
-}
-
-QRectF TrackCanvasItem::clipModelPhysicalRect(const Clip::ClipCommonProperties &properties,
-                                              const int trackIndex, const double dpr) const {
-    const auto left = m_viewport.tickToSceneX(properties.start + properties.clipStart) * dpr;
-    const auto right =
-        m_viewport.tickToSceneX(properties.start + properties.clipStart + properties.clipLen) * dpr;
-    return {left, trackIndex * trackHeight * scaleY() * dpr, right - left,
-            trackHeight * scaleY() * dpr};
-}
-
-AudioWaveformSampler::Result TrackCanvasItem::sampleAudioWaveform(AudioWaveformSampler &sampler,
-                                                                  const AudioInfoModel &audioInfo,
-                                                                  const ClipSnapshot &clip,
-                                                                  const double dpr) const {
-    const auto previewPhysical = clip.previewRect(dpr);
-    const auto previewScene = QRectF(previewPhysical.left() / dpr, previewPhysical.top() / dpr,
-                                     previewPhysical.width() / dpr, previewPhysical.height() / dpr);
-    const auto &timeline = appModel->timeline();
-    return sampler.sample({
-        .audioInfo = &audioInfo,
-        .timeline = &timeline,
-        .materialStartTick = clip.contentStartTick,
-        .visibleStartTick = clip.visibleStartTick,
-        .previewSceneRect = previewScene,
-        .visibleSceneRect = m_viewport.visibleSceneRect(),
-        .horizontalScale = scaleX(),
-        .pixelsPerQuarterNote = pixelsPerQuarterNote,
-        .leftMarginPx = m_leftMarginPx,
-        .devicePixelRatio = dpr,
-    });
-}
-
 void TrackCanvasItem::showTrackPastePreview(const TrackPastePreviewData &data,
                                             const int previewTick, const int baseTrackIndex) {
-    m_pastePreviewSnapshots.clear();
-    if (data.clips.isEmpty() || appModel->tracks().isEmpty()) {
-        scheduleSnapshot();
-        return;
-    }
-
-    auto firstClipStart = data.clips.first().properties.start;
-    for (const auto &clip : data.clips)
-        firstClipStart = std::min(firstClipStart, clip.properties.start);
-
-    const auto dpr = deviceScale();
-    m_pastePreviewSnapshots.reserve(data.clips.size());
-    for (const auto &clip : data.clips) {
-        const auto targetTrackIndex = std::clamp(baseTrackIndex + clip.trackIndexOffset, 0,
-                                                 static_cast<int>(appModel->tracks().size()) - 1);
-        const auto *targetTrack = appModel->tracks().at(targetTrackIndex);
-        auto properties = clip.properties;
-        properties.start = previewTick + clip.properties.start - firstClipStart;
-
-        ClipSnapshot snapshot;
-        snapshot.trackIndex = targetTrackIndex;
-        snapshot.colorIndex = targetTrack->colorIndex();
-        snapshot.type = clip.type;
-        snapshot.contentStartTick = properties.start;
-        snapshot.contentLength = properties.length;
-        snapshot.visibleStartTick = properties.start + properties.clipStart;
-        snapshot.visibleEndTick = snapshot.visibleStartTick + properties.clipLen;
-        snapshot.title = commonClipTitle(properties, -1, scaleX(), scaleY());
-        snapshot.pastePreview = true;
-        snapshot.modelPhysicalRect = clipModelPhysicalRect(properties, targetTrackIndex, dpr);
-        snapshot.paintPhysicalRect =
-            EditorItemGeometry::clipPaintRect(snapshot.modelPhysicalRect, dpr);
-
-        if (clip.type == IClip::Singing) {
-            const auto singerName =
-                targetTrack->singerInfo().displayName(UiLanguageManager::currentBcp47Candidates());
-            const auto speakerName = SpeakerMixDisplayUtils::speakerDisplayName(
-                targetTrack->singerInfo(), targetTrack->speakerInfo(),
-                targetTrack->speakerMixData());
-            snapshot.title +=
-                QStringLiteral("%1%2 ")
-                    .arg(singerName.isEmpty() ? tr("(No singer)") : singerName,
-                         speakerName.isEmpty() ? QString() : QStringLiteral(" / ") + speakerName);
-            for (const auto &note : clip.notes)
-                snapshot.notes.append({-1, note.start, note.length, note.key});
-        } else if (clip.type == IClip::Audio) {
-            AudioWaveformSampler sampler;
-            sampler.setPath(clip.audioPath);
-            snapshot.waveform = sampleAudioWaveform(sampler, clip.audioInfo, snapshot, dpr);
-        }
-        m_pastePreviewSnapshots.append(std::move(snapshot));
-    }
+    d->clips.setPastePreview(data, previewTick, baseTrackIndex);
     scheduleSnapshot();
 }
 
 void TrackCanvasItem::clearTrackPastePreview() {
-    if (m_pastePreviewSnapshots.isEmpty())
-        return;
-    m_pastePreviewSnapshots.clear();
-    scheduleSnapshot();
+    if (d->clips.clearPastePreview())
+        scheduleSnapshot();
 }
 
 void TrackCanvasItem::showTrackSplitPreview(const TrackSplitPreviewData &data) {
     if (data.trackIndex < 0)
         return;
-    if (m_splitPreviewActive && m_splitPreviewTrackIndex == data.trackIndex &&
-        m_splitPreviewTick == data.splitTick)
+    if (d->splitPreview && d->splitPreview->trackIndex == data.trackIndex &&
+        d->splitPreview->splitTick == data.splitTick)
         return;
-    m_splitPreviewActive = true;
-    m_splitPreviewTrackIndex = data.trackIndex;
-    m_splitPreviewTick = data.splitTick;
+    d->splitPreview = data;
     scheduleSnapshot();
 }
 
 void TrackCanvasItem::clearTrackSplitPreview() {
-    if (!m_splitPreviewActive)
+    if (!d->splitPreview)
         return;
-    m_splitPreviewActive = false;
-    m_splitPreviewTrackIndex = -1;
-    m_splitPreviewTick = 0;
+    d->splitPreview.reset();
     scheduleSnapshot();
 }
 
-std::optional<TrackCanvasItem::ClipSnapshot>
-    TrackCanvasItem::hitTest(const QPointF &viewportPosition) const {
-    // Input may arrive between a viewport or model change and the queued paint.
-    const_cast<TrackCanvasItem *>(this)->ensureSnapshot();
-    const auto physicalScene = m_viewport.viewportToScene(viewportPosition) * deviceScale();
-    for (auto iterator = m_clipSnapshots.crbegin(); iterator != m_clipSnapshots.crend(); ++iterator)
-        if (iterator->modelPhysicalRect.contains(physicalScene))
-            return *iterator;
-    return std::nullopt;
-}
-
 int TrackCanvasItem::trackIndexAt(const QPointF &viewportPosition) const {
-    const auto unit = m_viewport.sceneYToUnit(m_viewport.viewportToScene(viewportPosition).y());
+    const auto unit = d->viewport.sceneYToUnit(d->viewport.viewportToScene(viewportPosition).y());
     const auto index = static_cast<int>(std::floor(unit));
     return index >= 0 && index < appModel->tracks().size() ? index : -1;
 }
 
-int TrackCanvasItem::dragRowAt(const QPointF &viewportPosition) const {
-    const auto unit = m_viewport.sceneYToUnit(m_viewport.viewportToScene(viewportPosition).y());
-    if (unit < 0.0)
-        return -1;
-    // The append row is row `size`; the empty area below it clamps here too.
-    return std::min(static_cast<int>(std::floor(unit)),
-                    static_cast<int>(appModel->tracks().size()));
-}
-
-QRectF TrackCanvasItem::titleBandViewportRect(const ClipSnapshot &clip) const {
-    const auto dpr = deviceScale();
-    if (dpr <= 0.0)
-        return {};
-    // The title band and its hit region are defined in logical pixels.
-    const auto logicalPaintRect = EditorItemGeometry::scaledRect(clip.paintPhysicalRect, 1.0 / dpr);
-    if (!EditorItemGeometry::clipHasTitleStrip(logicalPaintRect))
-        return {};
-    const auto band = EditorItemGeometry::clipTitleBand(logicalPaintRect);
-    if (band.isEmpty())
-        return {};
-    return band.translated(-m_viewport.offset());
-}
-
-TrackCanvasItem::ClipPresentation TrackCanvasItem::presentationOf(const ClipSnapshot &clip) const {
-    const auto sceneRect = EditorItemGeometry::scaledRect(clip.modelPhysicalRect, 1.0 / deviceScale());
-    return {clip.id, clip.type, clip.trackIndex, clip.contentStartTick, clip.contentLength, clip.visibleStartTick,
-            clip.visibleEndTick, sceneRect.translated(-m_viewport.offset()), titleBandViewportRect(clip),
-            clip.selected, clip.active, clip.titleEditing,
-            clip.waveform.geometry != AudioWaveformSampler::Geometry::None};
-}
-
 std::optional<TrackCanvasItem::ClipPresentation> TrackCanvasItem::clipPresentation(int id) const {
-    const SingletonRegistry::Scope scope(m_context);
-    const_cast<TrackCanvasItem *>(this)->ensureSnapshot();
-    for (const auto &clip : m_clipSnapshots)
-        if (clip.id == id)
-            return presentationOf(clip);
-    return std::nullopt;
+    const SingletonRegistry::Scope scope(d->context);
+    return d->clips.presentation(id, deviceScale());
 }
 
 QList<TrackCanvasItem::ClipPresentation> TrackCanvasItem::pastePreviewPresentations() const {
-    const SingletonRegistry::Scope scope(m_context);
-    const_cast<TrackCanvasItem *>(this)->ensureSnapshot();
-    QList<ClipPresentation> result;
-    for (const auto &clip : m_pastePreviewSnapshots) {
-        const auto presentation = presentationOf(clip);
-        if (boundingRect().intersects(presentation.viewportRect))
-            result.append(presentation);
-    }
-    return result;
+    const SingletonRegistry::Scope scope(d->context);
+    return d->clips.pastePresentations(deviceScale());
 }
 
 int TrackCanvasItem::clipIdAt(const QPointF &position) const {
-    const SingletonRegistry::Scope scope(m_context);
-    const auto clip = hitTest(position);
+    const SingletonRegistry::Scope scope(d->context);
+    const auto clip = d->clips.hitTest(position, deviceScale());
     return clip ? clip->id : -1;
 }
 
-void TrackCanvasItem::beginClipTitleEdit(const ClipSnapshot &clip) {
-    if (!m_titleEditor || clip.id < 0 || clip.pastePreview)
+void TrackCanvasItem::beginClipTitleEdit(const TrackClipSnapshot &clip) {
+    if (!d->titleEditor || clip.id < 0 || clip.pastePreview)
         return;
-    const auto band = titleBandViewportRect(clip);
+    const auto band = d->clips.titleBandViewportRect(clip, deviceScale());
     if (band.isEmpty())
         return;
     const auto *modelClip = appModel->findClipById(clip.id);
@@ -1624,27 +1297,27 @@ void TrackCanvasItem::beginClipTitleEdit(const ClipSnapshot &clip) {
         return;
     // The snapshot reads the id, so marking it before the session opens keeps
     // the painted title off the frame that lands under the editor.
-    m_titleEditingClipId = clip.id;
+    d->clips.setEditingTitle(clip.id);
     scheduleSnapshot();
     // Remember the offset the band was anchored at, so a later viewport change
     // can tell a moved content from a mere host resize.
-    m_titleEditOffset = m_viewport.offset();
+    d->titleEditOffset = d->viewport.offset();
     const QRect anchor(band.topLeft().toPoint(), band.bottomRight().toPoint());
-    m_titleEditor->begin(clip.id, anchor, modelClip->name(), canvasFont());
+    d->titleEditor->begin(clip.id, anchor, modelClip->name(), canvasFont());
 }
 
 void TrackCanvasItem::finishClipTitleEditing() {
-    if (m_titleEditor)
-        m_titleEditor->submit();
+    if (d->titleEditor)
+        d->titleEditor->submit();
 }
 
 void TrackCanvasItem::cancelClipTitleEditing() {
-    if (m_titleEditor)
-        m_titleEditor->cancel();
+    if (d->titleEditor)
+        d->titleEditor->cancel();
 }
 
 int TrackCanvasItem::tickAt(const QPointF &viewportPosition) const {
-    return qRound(m_viewport.sceneXToTick(m_viewport.viewportToScene(viewportPosition).x()));
+    return qRound(d->viewport.sceneXToTick(d->viewport.viewportToScene(viewportPosition).x()));
 }
 
 int TrackCanvasItem::snapTick(const int tick) const {
@@ -1659,319 +1332,13 @@ int TrackCanvasItem::snapStep(const int tick) const {
     return emitter.gridStep(appModel->timeline(), 128, ticksPerPixel, tick);
 }
 
-void TrackCanvasItem::beginClipDrag(const ClipSnapshot &clip, const QMouseEvent *event) {
-    Track *track = nullptr;
-    const auto modelClip = appModel->findClipById(clip.id, track);
-    if (!modelClip || !track)
-        return;
-    const auto physicalScene = m_viewport.viewportToScene(event->position()) * deviceScale();
-    const auto relativeX = physicalScene.x() - clip.modelPhysicalRect.left();
-    const auto tolerance = EditorPointer::resizeTolerance() * deviceScale();
-    const auto edge =
-        EditorResizeUtils::horizontalEdgeAt(relativeX, clip.modelPhysicalRect.width(), tolerance);
-    auto gesture = ClipSelectionDrag::Gesture::Move;
-    if (edge == EditorResizeUtils::HorizontalEdge::Left) {
-        gesture = ClipSelectionDrag::Gesture::ResizeLeft;
-        m_dragMode = DragMode::ResizeLeft;
-    } else if (edge == EditorResizeUtils::HorizontalEdge::Right) {
-        gesture = ClipSelectionDrag::Gesture::ResizeRight;
-        m_dragMode = DragMode::ResizeRight;
-    } else {
-        m_dragMode = DragMode::Move;
-    }
-
-    m_dragAnchorId = clip.id;
-    m_dragTrackIndex = appModel->tracks().indexOf(track);
-    QList<ClipSelectionDrag::ClipState> states;
-    captureSelectionStates(states);
-    ClipSelectionDrag::Session::Environment environment;
-    // One row past the last track: dragging a clip there creates that track.
-    environment.rowCount = static_cast<int>(appModel->tracks().size()) + 1;
-    environment.timeline = &appModel->timeline();
-    environment.gridStepAt = [this](const int tick) { return snapStep(tick); };
-    const auto pressScene = m_viewport.viewportToScene(event->position());
-    m_dragSession.begin(gesture, m_dragAnchorId, states, environment,
-                        m_viewport.sceneXToTick(pressScene.x()), m_dragTrackIndex);
-    m_dragMoved = false;
-    m_dragModifiers = event->modifiers();
-    m_copyDrag = false;
-    m_modifierWatcher->setEnabled(true);
-    clearDragPlacements();
-
-    auto clipIds = appStatus->selectedClips.get();
-    if (clipIds.isEmpty())
-        clipIds.append(clip.id);
-    m_dragSessionId =
-        editSessionManager->beginTransaction(AppStatus::EditObjectType::Clip, clip.id, clipIds);
-    appStatus->currentEditObject = AppStatus::EditObjectType::Clip;
-}
-
-void TrackCanvasItem::updateDrag(const QPointF &position, const Qt::KeyboardModifiers modifiers) {
-    if (!m_dragSession.active())
-        return;
-    m_lastPointerPosition = position;
-    m_dragModifiers = modifiers;
-    const auto scene = m_viewport.viewportToScene(position);
-    // Ctrl turns a move into a copy, the way the office suites do it: the
-    // selection stays where it is and a duplicate follows the pointer. Resizing
-    // has no duplicate form, so the flag only follows move gestures.
-    const auto copyDrag = m_dragSession.gesture() == ClipSelectionDrag::Gesture::Move &&
-                          modifiers.testFlag(Qt::ControlModifier);
-    // A pointer above the lanes keeps the last row it was over, so the block
-    // stops at the track range instead of jumping to the opposite end. Below
-    // the last track the virtual append row is a real target: the block may
-    // enter it, and the commit creates that track. A copy has no row to create,
-    // so it stops at the last real track instead.
-    auto trackIndex = dragRowAt(position);
-    if (copyDrag && trackIndex >= appModel->tracks().size())
-        trackIndex = static_cast<int>(appModel->tracks().size()) - 1;
-    if (trackIndex >= 0)
-        m_dragTrackIndex = trackIndex;
-    // Alt suspends snapping for the gesture, so the two modifiers combine: a
-    // Ctrl drag parks the copies on unsnapped positions while Alt is held.
-    const auto copyRowLimit =
-        copyDrag ? static_cast<int>(appModel->tracks().size()) : -1;
-    if (!m_dragSession.update(m_viewport.sceneXToTick(scene.x()), m_dragTrackIndex,
-                              modifiers.testFlag(Qt::AltModifier), copyRowLimit))
-        return;
-    setCopyDrag(copyDrag);
-    applyDragPlacements(m_dragSession.placements());
-    m_dragMoved = m_dragSession.moved();
-    scheduleSnapshot();
-}
-
-void TrackCanvasItem::setCopyDrag(const bool copy) {
-    if (m_copyDrag == copy)
-        return;
-    m_copyDrag = copy;
-    // The originals are back on their model geometry and the anchor track keeps
-    // the colour it started on until the copies actually land.
-    if (copy)
-        restoreAnchorTrackColor();
-    scheduleSnapshot();
-}
-
-bool TrackCanvasItem::selectDuplicatedClips(const QList<ClipGeometryEdit> &edits,
-                                            const QList<int> &copies) {
-    if (copies.isEmpty())
-        return false;
-    // The anchor's copy keeps the bottom panel on what the gesture created.
-    auto anchorIndex = -1;
-    for (qsizetype index = 0; index < edits.size() && index < copies.size(); ++index) {
-        if (edits.at(index).clipId == m_dragAnchorId) {
-            anchorIndex = static_cast<int>(index);
-            break;
-        }
-    }
-    const auto anchorCopy = anchorIndex >= 0 ? copies.at(anchorIndex) : copies.constFirst();
-    syncSelection(copies, anchorIndex >= 0 ? edits.at(anchorIndex).trackIndex : -1);
-    trackController->setActiveClip(anchorCopy);
-    return true;
-}
-
-QList<int> TrackCanvasItem::orderedClipIds() const {
-    QList<int> ids;
-    for (const auto *track : appModel->tracks())
-        for (const auto *clip : track->clips())
-            ids.append(clip->id());
-    return ids;
-}
-
-void TrackCanvasItem::captureSelectionStates(QList<ClipSelectionDrag::ClipState> &states) const {
-    const auto &tracks = appModel->tracks();
-    for (const auto *track : tracks) {
-        const auto trackIndex = static_cast<int>(tracks.indexOf(track));
-        for (const auto *clip : track->clips()) {
-            if (!appStatus->selectedClips.get().contains(clip->id()))
-                continue;
-
-            ClipSelectionDrag::ClipState state;
-            state.clipId = clip->id();
-            state.trackIndex = trackIndex;
-            state.properties = Clip::ClipCommonProperties(*clip);
-            if (const auto *singing = qobject_cast<const SingingClip *>(clip)) {
-                state.lengthResizable = true;
-                state.contentLength = ClipResizeUtils::furthestContentEnd(
-                    singing->notes().begin(), singing->notes().end(), AppGlobal::ticksPerWholeNote,
-                    [](const Note *note) { return note->localStart() + note->length(); });
-            }
-            if (const auto *audio = qobject_cast<const AudioClip *>(clip);
-                audio && audio->hasRealTimeAnchor()) {
-                // The planner re-projects the millisecond truth, so it has to carry it.
-                state.realTimeAnchored = true;
-                state.properties.trimStartMs = audio->trimStartMs();
-                state.properties.playLengthMs = audio->playLengthMs();
-                state.properties.materialLengthMs = audio->materialLengthMs();
-            }
-            states.append(state);
-        }
-    }
-}
-
-void TrackCanvasItem::applyDragPlacements(const QList<ClipSelectionDrag::Placement> &placements) {
-    m_placements.clear();
-    for (const auto &placement : placements)
-        m_placements.insert(placement.clipId, placement);
-    // A copy gesture leaves every clip on its own track, so the anchor keeps the
-    // track colour it started on.
-    if (m_copyDrag)
-        return;
-    for (const auto &placement : placements) {
-        if (placement.clipId != m_dragAnchorId)
-            continue;
-        previewAnchorTrackColor(placement.trackIndex);
-        break;
-    }
-}
-
-void TrackCanvasItem::clearDragPlacements() {
-    m_placements.clear();
-}
-
-void TrackCanvasItem::previewAnchorTrackColor(const int trackIndex) const {
-    if (trackIndex < 0 || trackIndex >= appModel->tracks().size())
-        return;
-    editorViewController->previewActiveClipTrackColor(
-        appModel->tracks().at(trackIndex)->colorIndex());
-}
-
-void TrackCanvasItem::restoreAnchorTrackColor() const {
-    for (const auto &original : m_dragSession.originals()) {
-        if (original.clipId != m_dragAnchorId)
-            continue;
-        previewAnchorTrackColor(original.trackIndex);
-        return;
-    }
-}
-
-int TrackCanvasItem::nudgeStep() const {
-    const auto &selected = appStatus->selectedClips.get();
-    auto tick = 0;
-    if (!selected.isEmpty()) {
-        if (const auto *clip = appModel->findClipById(selected.constFirst()))
-            tick = clip->start() + clip->clipStart();
-    }
-    return snapStep(tick);
-}
-
-void TrackCanvasItem::nudgeSelection(const int deltaTicks, const int deltaTracks) const {
-    if (deltaTicks == 0 && deltaTracks == 0)
-        return;
-    trackController->nudgeSelectedClips(deltaTicks, deltaTracks);
-}
-
-void TrackCanvasItem::commitDrag() {
-    const auto committed = m_dragSession.active() && m_dragMoved;
-    const auto copyDrag = committed && m_copyDrag;
-    auto selectionAssigned = false;
-    if (committed) {
-        const auto placements = m_dragSession.placements();
-        QList<ClipGeometryEdit> edits;
-        edits.reserve(placements.size());
-        for (const auto &placement : placements)
-            edits.append({placement.clipId, placement.trackIndex, placement.properties});
-        if (!edits.isEmpty()) {
-            if (copyDrag) {
-                // One command for the whole gesture: the copies land together
-                // and one undo takes them back.
-                const auto copies = trackController->onDuplicateClips(edits);
-                if (copies.size() == edits.size()) {
-                    // Duplicating a selection replaces it with the copies it
-                    // produced, so the next gesture grabs the new clips.
-                    selectionAssigned = selectDuplicatedClips(edits, copies);
-                } else {
-                    syncSelection(appStatus->selectedClips.get());
-                }
-            } else if (m_dragSession.gesture() == ClipSelectionDrag::Gesture::Move) {
-                trackController->onMoveClips(edits);
-            } else {
-                trackController->onResizeClips(edits);
-            }
-        }
-        // The committed track colour stays on the bottom panel: the active clip now lives there.
-    } else {
-        restoreAnchorTrackColor();
-    }
-    finishDragSession(committed ? EditSessionEndReason::Commit : EditSessionEndReason::Discard);
-    if (selectionAssigned) {
-        m_selectionModel.cancelPress();
-    } else {
-        // A plain click on a clip that was already part of the selection collapses it to that clip,
-        // matching how notes and parameter anchors behave.
-        const auto collapsed =
-            m_selectionModel.release(appStatus->selectedClips.get(), committed);
-        if (collapsed != appStatus->selectedClips.get())
-            syncSelection(collapsed);
-    }
-    m_copyDrag = false;
-    m_modifierWatcher->setEnabled(false);
-    clearDragPlacements();
-    m_dragSession.reset();
-    m_dragMode = DragMode::None;
-    m_dragMoved = false;
-    m_dragAnchorId = -1;
-    m_dragTrackIndex = -1;
-    disarmDragAutoScroll();
-    setSceneLengthExtension(0);
-    scheduleSnapshot();
-}
-
-void TrackCanvasItem::discardDrag() {
-    restoreAnchorTrackColor();
-    finishDragSession(EditSessionEndReason::Discard);
-    m_selectionModel.cancelPress();
-    m_copyDrag = false;
-    m_modifierWatcher->setEnabled(false);
-    clearDragPlacements();
-    m_dragSession.reset();
-    m_dragMode = DragMode::None;
-    m_dragMoved = false;
-    m_dragAnchorId = -1;
-    m_dragTrackIndex = -1;
-    disarmDragAutoScroll();
-    setSceneLengthExtension(0);
-    scheduleSnapshot();
-}
-
-void TrackCanvasItem::finishDragSession(const EditSessionEndReason reason) {
-    if (m_dragSessionId != 0 && editSessionManager->hasActiveTransaction() &&
-        editSessionManager->activeSession().sessionId == m_dragSessionId) {
-        editSessionManager->endTransaction(m_dragSessionId, reason);
-    }
-    m_dragSessionId = 0;
-    if (!editSessionManager->hasActiveTransaction())
-        appStatus->currentEditObject = AppStatus::EditObjectType::None;
-}
-
-bool TrackCanvasItem::updateClipSelection(const ClipSnapshot &clip,
-                                          const Qt::KeyboardModifiers modifiers) {
-    const auto result = m_selectionModel.press(appStatus->selectedClips.get(), orderedClipIds(),
-                                               clip.id, modifiers);
-    const auto targetSelected = result.targetSelected;
-    syncSelection(result.selection, targetSelected ? clip.trackIndex : -1);
-    if (!targetSelected)
-        return false;
-    // A Ctrl press that only deselects on release must not move the active clip.
-    if (!result.deselectOnRelease)
-        trackController->setActiveClip(clip.id);
-    return true;
-}
-
-void TrackCanvasItem::syncSelection(const QList<int> &ids, const int preferredTrack) {
-    trackController->selectClipsAndTrack(ids, preferredTrack);
-    // Keep the range anchor in step with the platform selection. Clearing the selection through the
-    // blank canvas has to drop the anchor too, otherwise a later Shift click ranges from a clip
-    // that is not selected any more.
-    m_selectionModel.synchronize(ids);
-}
-
 void TrackCanvasItem::updateCursor(const QPointF &position) {
-    const auto clip = hitTest(position);
+    const auto clip = d->clips.hitTest(position, deviceScale());
     if (!clip) {
         unsetCursor();
         return;
     }
-    const auto physical = m_viewport.viewportToScene(position).x() * deviceScale();
+    const auto physical = d->viewport.viewportToScene(position).x() * deviceScale();
     const auto relative = physical - clip->modelPhysicalRect.left();
     const auto tolerance = EditorPointer::resizeTolerance() * deviceScale();
     const auto edge =
@@ -1981,130 +1348,29 @@ void TrackCanvasItem::updateCursor(const QPointF &position) {
 }
 
 void TrackCanvasItem::setAutoPageTurn(const bool enabled) {
-    m_autoTurnPage = enabled;
+    d->autoTurnPage = enabled;
     if (enabled)
         handleAutoPageTurn(true);
 }
 
 void TrackCanvasItem::handleAutoPageTurn(const bool justEnabled) {
-    if (!m_autoTurnPage || !m_autoPageTurnAvailable || m_edgeAutoScroller.isRunning() ||
+    if (!d->autoTurnPage || !d->autoPageTurnAvailable || d->edgeAutoScroller.isRunning() ||
         appStatus->currentEditObject != AppStatus::EditObjectType::None) {
         return;
     }
 
     if (const auto page = AutoPageTurnUtils::nextPageStart(startTick(), endTick(),
-                                                           m_playbackPosition, justEnabled)) {
-        m_wheelController->stop();
-        m_viewport.setStartTick(*page);
+                                                           d->playbackPosition, justEnabled)) {
+        d->wheelController->stop();
+        d->viewport.setStartTick(*page);
     }
 }
 
 void TrackCanvasItem::updateAutoPageTurnAvailability() {
     const bool available =
         AutoPageTurnUtils::isPageDurationAvailable(appModel->timeline(), startTick(), endTick());
-    if (m_autoPageTurnAvailable != available) {
-        m_autoPageTurnAvailable = available;
+    if (d->autoPageTurnAvailable != available) {
+        d->autoPageTurnAvailable = available;
         emit autoPageTurnAvailabilityChanged(available);
     }
-}
-
-Clip::ClipCommonProperties TrackCanvasItem::previewOrModelProperties(const Clip *clip) const {
-    // A copy gesture leaves the originals on their model geometry: only the
-    // ghosts follow the pointer.
-    if (m_copyDrag)
-        return Clip::ClipCommonProperties(*clip);
-    const auto placement = m_placements.constFind(clip->id());
-    if (placement != m_placements.cend())
-        return placement->properties;
-    return Clip::ClipCommonProperties(*clip);
-}
-
-QColor TrackCanvasItem::barLineColor() const {
-    return m_barLineColor;
-}
-
-QColor TrackCanvasItem::backgroundColor() const {
-    return m_backgroundColor;
-}
-
-void TrackCanvasItem::setBackgroundColor(const QColor &color) {
-    m_backgroundColor = color;
-    scheduleSnapshot();
-}
-
-void TrackCanvasItem::setBarLineColor(const QColor &color) {
-    m_barLineColor = color;
-    scheduleSnapshot();
-}
-
-QColor TrackCanvasItem::beatLineColor() const {
-    return m_beatLineColor;
-}
-
-void TrackCanvasItem::setBeatLineColor(const QColor &color) {
-    m_beatLineColor = color;
-    scheduleSnapshot();
-}
-
-QColor TrackCanvasItem::commonLineColor() const {
-    return m_commonLineColor;
-}
-
-void TrackCanvasItem::setCommonLineColor(const QColor &color) {
-    m_commonLineColor = color;
-    scheduleSnapshot();
-}
-
-QColor TrackCanvasItem::playPosIndicatorColor() const {
-    return m_playPosIndicatorColor;
-}
-
-void TrackCanvasItem::setPlayPosIndicatorColor(const QColor &color) {
-    m_playPosIndicatorColor = color;
-    requestFrame();
-}
-
-QColor TrackCanvasItem::lastPlayPosIndicatorColor() const {
-    return m_lastPlayPosIndicatorColor;
-}
-
-void TrackCanvasItem::setLastPlayPosIndicatorColor(const QColor &color) {
-    m_lastPlayPosIndicatorColor = color;
-    scheduleSnapshot();
-}
-
-QColor TrackCanvasItem::selectedTrackColor() const {
-    return m_selectedTrackColor;
-}
-
-void TrackCanvasItem::setSelectedTrackColor(const QColor &color) {
-    m_selectedTrackColor = color;
-    scheduleSnapshot();
-}
-
-QColor TrackCanvasItem::clipSelectedBorderColor() const {
-    return m_clipSelectedBorderColor;
-}
-
-void TrackCanvasItem::setClipSelectedBorderColor(const QColor &color) {
-    m_clipSelectedBorderColor = color;
-    scheduleSnapshot();
-}
-
-QColor TrackCanvasItem::rubberBandBorderColor() const {
-    return m_rubberBandBorderColor;
-}
-
-void TrackCanvasItem::setRubberBandBorderColor(const QColor &color) {
-    m_rubberBandBorderColor = color;
-    scheduleSnapshot();
-}
-
-QColor TrackCanvasItem::rubberBandFillColor() const {
-    return m_rubberBandFillColor;
-}
-
-void TrackCanvasItem::setRubberBandFillColor(const QColor &color) {
-    m_rubberBandFillColor = color;
-    scheduleSnapshot();
 }

@@ -64,16 +64,11 @@ public:
     void discardAction() override;
     void commitAction() override;
 
-    [[nodiscard]] QColor graduateColor() const;
     void setGraduateColor(const QColor &color);
-    [[nodiscard]] QColor originalCurveColor() const;
     void setOriginalCurveColor(const QColor &color);
-    [[nodiscard]] QColor editedCurveColor() const;
     void setEditedCurveColor(const QColor &color);
-    [[nodiscard]] QColor backgroundLayerColor() const;
     void setBackgroundLayerColor(const QColor &color);
 
-    [[nodiscard]] bool useTrackColorForEditedCurve() const;
     void setUseTrackColorForEditedCurve(bool on);
 
 protected:

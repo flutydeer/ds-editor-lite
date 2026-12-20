@@ -255,10 +255,10 @@ Item {
         model: strip.geometry.groups.length
         delegate: OverflowGroup {}
     }
-    // Delegates resolve their overflow parent when they are created.
-    Component.onCompleted: controls.model = Qt.binding(() => strip.specs.length)
     Repeater {
         id: controls
+        // Each control resolves its overflow parent at construction.
+        model: groups.count === strip.geometry.groups.length ? strip.specs.length : 0
         Item {
             id: cell
             required property int index

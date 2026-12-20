@@ -1,13 +1,6 @@
-# 开发者选项页面（Developer Options）— 设计文档
+# 开发者选项与事件诊断
 
-> 状态：✅ 第一阶段实施完成（诊断信息输出开关）
-> 本文是设计说明；涉及文件修改清单已移除。
-
-## 概述
-
-"开发者选项"设置页面用于集中管理对开发者有用的辅助功能开关。第一阶段实现：**诊断信息输出开关**，控制 `MainWindow` 中的 `EventDiagFilter` 事件循环性能诊断日志（每秒打印事件频率、绘制耗时、积压情况等）。
-
-## 架构设计
+「开发者选项」中的诊断开关控制 `EventDiagFilter` 的事件循环性能日志。通用的配置和表单接入方式见[首选项开发指南](../guides/preferences-guide.md)。
 
 ### 配置数据层
 
@@ -27,7 +20,7 @@ public:
 
 ### UI 层
 
-`DeveloperPage` 继承 `IOptionPage`，遵循其他页面模式：`OptionListCard` 容器 + `SwitchButton` 开关；`modifyOption()` 在切换时自动保存并通知。页面在设置对话框标签列表中位于 Inference 之后；菜单入口 `Options > Developer Options...`（与常规设置项用分隔线隔开）。
+`DeveloperPage` 继承 `OptionPageModel`，负责提供选项值、提交修改和组织诊断信息。`DeveloperSettings.qml` 负责展示开关和状态树。`AppOptionsDialog` 在打开页面时创建模型。
 
 ### 与 MainWindow 的联动
 

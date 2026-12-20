@@ -1,40 +1,10 @@
-# 脱离面板窗口：独立顶层窗口契约
+# 分离编辑窗口
 
-## 现象
-
-开发者选项打开「Enable panel detach」后，底部面板可以分离成一个看起来独立的窗口，但它：
-
-- 任务栏没有自己的按钮，最小化不进入任务栏，而是缩到工作区左下角变成一条小横条。
-- 始终叠在主窗口之上，点击主窗口也不会沉下去。
-- 无法按普通窗口的方式还原、分屏，Alt+Tab 与任务栏预览的行为都不对。
-
-## 根因
-
-问题不在 QWindowKit，也不在自绘标题栏，而在窗口的父子关系。
-
-`DetachedPanelWindow` 之前以主窗口为 QWidget parent 构造：
-
-```cpp
-Window(mainWindow, Qt::Window)
-```
-
-Qt 文档对 `QWidget::isWindow()` 写明的语义是：窗口可以带 parent，但会与 parent 分组、随 parent 最小化、被 parent 删除，并且「如果窗口管理器支持，还会与 parent 共用一个任务栏项」。Windows 后端把这条语义实现为 native owner：`WindowCreationData::fromWindow()` 在顶层窗口有 `QWindow::transientParent()` 时，把这个父窗口的 HWND 作为 `CreateWindowEx` 的 owner 传入（owner 走 `GWL_HWNDPARENT`，不是 `SetParent`）。
-
-owned top-level 的 Win32 规则正好逐条对应上面的现象：
-
-- 任务栏不为 owned 窗口建按钮，最小化动画没有按钮可去，窗口被压到工作区角落。
-- owned 窗口永远在 owner 之上。
-- 最小化、显示、隐藏与 owner 生命周期绑定。
-
-`isWindow()` 仍然返回 `true`，所以只检查 `isWindow()` 的测试发现不了这个问题。
-
-## 设计
-
-### 两个独立的 Qt Quick 窗口
+## 两个独立的 Qt Quick 窗口
 
 主窗口和分离编辑窗均为顶层 `QQuickView`，各自拥有场景和原生窗口句柄。主窗口用 `std::unique_ptr` 管理分离编辑窗。分离窗的 `QWindow::parent()` 和 `transientParent()` 均为空，因此它可以独立激活、最小化和进入任务栏。
 
-分离和停靠会将同一个编辑面板移入目标场景，原剪辑、视口、撤销历史和键盘焦点随面板保留。分离窗通过 `QPointer<MainWindow>` 取得工程标题和所属工程的命令。
+`EditorWorkspaceHost::moveEditorTo()` 将同一个编辑面板移入目标场景，原剪辑、视口、撤销历史和键盘焦点随面板保留。分离窗通过 `QPointer<MainWindow>` 取得工程标题和所属工程的命令。
 
 ### 生命周期
 
@@ -62,11 +32,15 @@ owned top-level 的 Win32 规则正好逐条对应上面的现象：
 
 ### 几何
 
-`WindowOption` 增加 `detachedPanelGeometry`，格式与 `mainWindowGeometry` 相同：`QWidget::saveGeometry()` 的 base64 字符串。读取时要求长度合法且 base64 往返一致，否则视为无效。
+`WindowOption` 用 `mainWindowGeometry` 和 `detachedPanelGeometry` 分别保存两扇窗口的位置。`WindowPlacement::saveGeometry()` 写出兼容 Qt 旧配置的二进制记录，配置文件用 Base64 保存。读取时支持版本 1 至 3，无效记录按默认位置处理。
 
 新主窗口和首次分离的窗口读取全局几何。没有记录时，分离窗口默认宽 960，高度取面板当前高度，下限为 480。嵌回时在所属工程内保留几何。退出或重启开始时选定最近使用的工程，使用分离窗也计入。确认退出后写入该工程的主窗几何，有分离窗记录时一并写入。macOS 在确认关闭最后一个主窗时也记录这组几何，供再次开窗时使用。恢复包含最大化状态，显示器被移除时由 `WindowPlacement` 将窗口移回可见区域。
 
-`WindowPlacement` 在分离窗口生命周期内常驻，监听屏幕增删与 `Show`，窗口隐藏期间也能纠正下一次显示的位置。
+`WindowPlacement` 区分恢复配置和还原窗口两种操作。
+
+- 首次显示、显示器布局变化或可用工作区改变时，将普通窗口限制在可用区域内。完全离开所有工作区的窗口会移回可见区域。
+- 还原跨屏或部分出屏的普通窗口时，在首次画面更新后比较最小化前后各屏幕的可用工作区。如果工作区确实改变，按新的边界校正窗口。工作区保持不变或只在最小化期间短暂变化时，保留原来的位置和尺寸，即使系统在还原期间移动过窗口。
+- 最大化和全屏由系统管理，同时保留普通窗口的还原矩形。
 
 ### 窗口标识
 
@@ -74,48 +48,28 @@ owned top-level 的 Win32 规则正好逐条对应上面的现象：
 
 ### 打开剪辑时还原并激活编辑窗口
 
-在轨道窗里双击剪辑会打开 `ClipEditor` 页。如果该页在分离窗口里，而分离窗口已经最小化或落在主窗口后面，编辑动作不应该只改页面内容。`EditorViewController::bringPanelWindowToFront()` 按面板类型找到宿主窗口：
+在轨道窗里双击剪辑会打开 `ClipEditor` 页。`EditorViewController::bringPanelWindowToFront()` 依据面板找到宿主窗口，再按窗口状态处理。
 
 - 最小化时先按最小化前的状态还原，最大化保持最大化，全屏保持全屏。
-- 然后 `raise()` 并 `activateWindow()`，让编辑窗口获得焦点。
+- 然后调用 `raise()` 和 `requestActivate()` 请求前台焦点。
 - 面板嵌在主窗口里时窗口绑定为空，方法是空操作，不抢主窗口焦点。
 
-轨道画布上的双击也走这条路径。
+### 标题栏
 
-### 共享的 chrome
-
-标题栏、菜单栏、播放控制、QWindowKit agent、主题注册与边框效果全部复用主窗口的那一套，只有 `TitleBarSections::forDetachedPanel()` 的配置差异。分离窗口同时保留主窗口的右缘死区补偿：最大化后关闭按钮贴住屏幕右缘时，最后一列鼠标事件被钳位一列后重发。
+分离窗通过 `TitleBarSections::forDetachedPanel()` 配置标题栏，复用主窗口的菜单、播放控制和窗口按钮。
 
 ## 多窗口契约
 
-后续新增编辑器窗口沿用以下规则，不再引入第二套机制：
-
 1. 每个工程有一个主窗口。文件菜单可新开工程、替换当前工程、关闭工程或退出应用。「窗口」菜单可切换工程。
-2. 二级编辑器窗口没有 QWidget parent，没有 native owner，没有 `WS_EX_TOOLWINDOW`。
+2. 二级编辑器窗口没有父窗口或临时父窗口。在 Windows 上没有原生 owner，也不使用 `WS_EX_TOOLWINDOW`。
 3. 所有权在主窗口，反向引用用 `QPointer`。
 4. 关闭二级窗口只归还内容，不退出应用。
 5. 窗口激活驱动活动面板，沿用 `EditorViewController` 的 WindowActivate 路由。
 6. 正常退出时更新全局几何，中途取消保留原配置。
-7. 辅助工具窗口（如 `LogWindow`）保留 owned 工具窗口语义，不进入任务栏，与编辑器窗口分开。
+7. 日志等辅助窗口可以指定临时父窗口，独立编辑窗不使用这种关系。
 
-## 为什么不采用其它方案
+## 边界和验证
 
-- **保留 parent，事后清 `GWLP_HWNDPARENT`**：Qt 仍认为它是 secondary window，窗口重建、flag 变更、`updateTransientParent()` 都会重新施加 owner，形成两套互相矛盾的真相。
-- **保留 parent，补 `WS_EX_APPWINDOW`**：任务栏按钮可能出现，但 owned 窗口的置顶与成组最小化仍然错误。
-- **`QMdiArea` 或窗口内浮层**：没有独立任务栏按钮，没有系统 Snap，不是目标模型。
-
-## 覆盖范围与已知边界
-
-- 本轮只改造底部面板这一个二级窗口，不新增钢琴卷帘、混音台等独立窗口。
-- 不提供 Always on Top 开关。本轮消除的是 owner 带来的隐式置顶，显式置顶如需再加。
-- 不恢复上次退出时的分离状态。`enablePanelDetach` 仍是开发者选项，启动即分裂会让人意外。
-- 工程编辑对话框同时阻挡所属工程的主窗与分离窗。导出配置阻挡发起窗口，设置覆盖所有工程。单个工程取消关闭时，分离面板留在原处。
-- 自动化 `WindowSettingsDto` 不暴露 `detachedPanelGeometry`，它只是宿主本地窗口状态。
-
-## 验证
-
-自动化能证明的：分离窗口 `parentWidget() == nullptr`、`transientParent() == nullptr`、不在主窗口的 `findChild` 树里、在 `topLevelWidgets()` 里、Windows 下 `GW_OWNER == nullptr` 且没有 `WS_EX_TOOLWINDOW`，标题随面板页更新，几何跨主窗口实例恢复，主窗口销毁时窗口随之销毁。
-
-自动化不能证明、必须真机检查的：任务栏出现独立按钮、点击按钮最小化/还原、Win+Left/Right Snap、窗口能被主窗口覆盖、Alt+Tab 列出两个窗口、最小化进入任务栏而不是左下角。
-
-真机验收步骤见 PR 的 `## 验证` 一节。
+- 新工程窗口默认停靠底部面板。分离窗口的位置只保存在本机，不通过 `WindowSettingsDto` 公开。
+- 工程编辑对话框同时阻挡所属工程的主窗与分离窗。导出配置阻挡发起窗口，设置覆盖所有工程。取消关闭时，分离面板留在原处。
+- 自动化检查窗口归属、标题、面板切换、关闭和几何恢复。任务栏预览、Alt+Tab 顺序和系统分屏还需在目标桌面检查。

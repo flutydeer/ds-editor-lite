@@ -22,7 +22,7 @@ FocusScope {
     Row {
         id: tools
         visible: root.showControls
-        spacing: 6
+        spacing: UiMetrics.controlSpacing
         ToolButton { objectName: "lyricFoldInput"; text: root.foldText; onClicked: root.editor.foldLeftRequested() }
         ToolButton { objectName: "lyricTest"; text: qsTranslate("FillLyric::LyricPreviewItem", "Test"); onClicked: root.editor.insertTextRequested() }
     }
@@ -33,7 +33,7 @@ FocusScope {
         anchors.bottom: parent.bottom
         anchors.bottomMargin: root.showControls ? count.height + 6 : 0
         width: parent.width
-        radius: 6
+        radius: UiMetrics.itemRadius
         fill: Theme.surfaceInput
         stroke: Theme.borderDefault
         Item {

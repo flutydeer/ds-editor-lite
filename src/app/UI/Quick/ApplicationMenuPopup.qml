@@ -10,7 +10,12 @@ ThemedMenu {
     property int anchorIndex: -1
     readonly property bool topLevel: anchorIndex >= 0
     property bool prepared: false
-    property bool keyboardNavigation: false
+    property QtObject parentPopup: null
+    property var parentEntry: null
+    property string anchorTitle
+    property bool keyboardNavigation: parentPopup?.keyboardNavigation ?? false
+    title: topLevel ? anchorTitle
+                    : parentEntry?.command ? parentEntry.labelFor(parentEntry.command.text) : ""
     property var spec: ({})
     cascade: true
     modal: false
@@ -51,8 +56,7 @@ ThemedMenu {
         const component = Qt.createComponent("ApplicationMenuPopup.qml")
         return component.createObject(menu, {
             strip: strip, presenter: presenter, sourceMenu: row.children,
-            title: Qt.binding(() => row.command ? row.labelFor(row.command.text) : ""),
-            keyboardNavigation: Qt.binding(() => menu.keyboardNavigation)
+            parentEntry: row, parentPopup: menu
         })
     }
     function firstEnabled() {

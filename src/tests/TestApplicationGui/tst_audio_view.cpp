@@ -1,4 +1,5 @@
 #include "tst_application_gui.h"
+#include "../TestSupport/RenderedColors.h"
 
 #include "UI/Views/ClipEditor/AudioView/AudioDbAxis.h"
 #include "UI/Views/ClipEditor/AudioView/AudioChannelAxisItem.h"
@@ -403,6 +404,9 @@ void ApplicationGuiTests::audioCanvasFollowsTheWindowTheme() {
     AudioCanvasItem canvas(window.contentItem());
     canvas.setSize(window.size());
     QVERIFY2(themes->applyTheme(themeId), qPrintable(ThemeLoader::lastError()));
-    const auto background = themes->semanticColor(QStringLiteral("editor.canvasAlternate"));
-    QCOMPARE(canvas.emptyViewBackgroundColor(), background);
+    window.create();
+    const auto background = themes->semanticColor(ThemeToken::EditorCanvasAlternate);
+    const auto frame = window.grabWindow();
+    QVERIFY(!frame.isNull());
+    QVERIFY(TestSupport::countColor(frame, background) > frame.width() * frame.height() / 2);
 }

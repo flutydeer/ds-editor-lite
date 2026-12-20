@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 
@@ -62,7 +63,7 @@ ThemedTextField {
         id: arrow
         required property bool up
         objectName: field.objectName + (up ? "Up" : "Down")
-        width: 24; height: 22
+        width: UiMetrics.compactHeight; height: 22
         anchors.verticalCenter: parent.verticalCenter
         hoverEnabled: true; autoRepeat: true
         focusPolicy: Qt.NoFocus
@@ -75,7 +76,7 @@ ThemedTextField {
         background: ControlSurface {
             fill: arrow.pressed ? Theme.controlFillPressed :
                   arrow.hovered ? Theme.controlFillHover : "transparent"
-            radius: 4
+            radius: UiMetrics.fieldRadius
         }
     }
     Arrow { up: true; anchors.right: parent.right; anchors.rightMargin: 28 }

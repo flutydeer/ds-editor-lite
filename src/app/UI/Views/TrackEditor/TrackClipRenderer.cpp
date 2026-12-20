@@ -28,8 +28,7 @@ void TrackClipRenderer::append(const TrackClipSnapshot &clip) const {
     }
     const auto camera = viewport.offset() * dpr;
     const auto paintRect = clip.paintPhysicalRect.translated(-camera);
-    const auto radius = EditorItemGeometry::adaptiveCornerRadius(
-        paintRect, EditorItemGeometry::clipCornerRadius * dpr);
+    const auto radius = EditorItemGeometry::clipCornerRadius * dpr;
     const auto titleHeight = EditorItemGeometry::clipTitleHeight * dpr;
     const auto preview = clip.previewRect(dpr).translated(-camera);
     const auto hasPreview =

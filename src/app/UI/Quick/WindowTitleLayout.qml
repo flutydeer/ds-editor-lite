@@ -87,21 +87,21 @@ Item {
     }
     Component {
         id: minimizeButton
-        TitleButton { onClicked: Qt.callLater(bar.controller.minimizeTriggered) }
+        TitleButton { onInvoked: bar.controller.minimizeTriggered() }
     }
     Component {
         id: maximizeButton
         TitleButton {
             checkable: true
             checked: bar.controller.maximized
-            onClicked: Qt.callLater(bar.controller.maximizeTriggered, checked)
+            onInvoked: maximized => bar.controller.maximizeTriggered(maximized)
         }
     }
     Component {
         id: closeButton
         TitleButton {
             closeControl: true
-            onClicked: Qt.callLater(bar.controller.closeTriggered)
+            onInvoked: bar.controller.closeTriggered()
         }
     }
 

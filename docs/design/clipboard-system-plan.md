@@ -118,5 +118,5 @@ Paste 状态通过 `QClipboard::dataChanged()` 信号动态更新。
 - `src/app/Controller/ClipboardController.cpp/.h`（入口分发）
 - `src/app/Model/ClipboardDataModel/NotesParamsInfo.h/.cpp`、`ClipsInfo.h/.cpp`（序列化模型）
 - `src/app/Controller/TrackController.cpp`（clip 粘贴）、`src/app/Controller/ClipController.cpp`（note 粘贴）
-- `src/app/UI/Views/ClipEditor/PianoRoll/PianoRollGraphicsView.cpp`（右键菜单）
-- `src/app/UI/Views/MainTitleBar/MainMenuViewPrivate`（菜单分发）
+- `src/app/UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.cpp`（钢琴卷帘右键菜单）
+- `src/app/UI/Views/MainTitleBar/MainMenuCommands.cpp`（菜单命令分发）

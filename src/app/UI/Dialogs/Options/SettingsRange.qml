@@ -40,10 +40,11 @@ Item {
         visible: !range.setting.spinOnly
         hoverEnabled: true
         property bool pointerDown: false
+        property real previewPosition: 0
         function setFromPointer(x) {
             const pos = Math.max(0, Math.min(1, (x - leftPadding) / availableWidth))
             const raw = from + pos * (to - from)
-            value = stepSize > 0 ? from + Math.round((raw - from) / stepSize) * stepSize : raw
+            previewPosition = stepSize > 0 ? from + Math.round((raw - from) / stepSize) * stepSize : raw
             if (range.setting.live)
                 range.form.controller.preview(range.setting.key, displayValue)
         }
@@ -55,25 +56,24 @@ Item {
         to: range.sliderPosition(range.setting.max)
         stepSize: range.logarithmic ? 0 : range.setting.step
         snapMode: Basic.Slider.SnapAlways
-        value: range.sliderPosition(range.saved)
+        SettingsBinding on value {
+            id: sliderValue
+            value: slider.pointerDown ? slider.previewPosition : range.sliderPosition(range.saved)
+            onRequested: proposed => range.save(range.sliderReading(Math.max(slider.from, Math.min(slider.to, proposed))))
+        }
         Accessible.name: range.setting.label
         onActiveFocusChanged: if (activeFocus) range.form.revealControl(range)
-        function applyPosition() {
-            range.save(displayValue)
-            value = Qt.binding(() => range.sliderPosition(range.saved))
-        }
-        onMoved: applyPosition()
+        onMoved: sliderValue.submit(value)
         Keys.onPressed: function(event) {
             switch (event.key) {
-            case Qt.Key_Home: value = from; break
-            case Qt.Key_End: value = to; break
-            case Qt.Key_PageUp: value = Math.min(to, value + 10); break
-            case Qt.Key_PageDown: value = Math.max(from, value - 10); break
+            case Qt.Key_Home: sliderValue.submit(from); break
+            case Qt.Key_End: sliderValue.submit(to); break
+            case Qt.Key_PageUp: sliderValue.submit(value + 10); break
+            case Qt.Key_PageDown: sliderValue.submit(value - 10); break
             case Qt.Key_Return:
-            case Qt.Key_Space: value = range.sliderPosition(range.setting.defaultValue || 0); break
+            case Qt.Key_Space: sliderValue.submit(range.sliderPosition(range.setting.defaultValue || 0)); break
             default: return
             }
-            applyPosition()
             event.accepted = true
         }
         MouseArea {
@@ -83,6 +83,7 @@ Item {
             onPressed: function(mouse) {
                 slider.forceActiveFocus(Qt.MouseFocusReason)
                 startX = mouse.x
+                slider.previewPosition = slider.value
                 slider.pointerDown = true
                 const thumb = slider.leftPadding + slider.visualPosition * slider.availableWidth
                 if (Math.abs(mouse.x - thumb) > slider.height / 2)
@@ -90,19 +91,20 @@ Item {
             }
             onPositionChanged: mouse => { if (pressed && mouse.x !== startX) slider.setFromPointer(mouse.x) }
             onReleased: {
+                if (!slider.pointerDown) return
+                const position = slider.value
                 slider.pointerDown = false
-                slider.applyPosition()
+                sliderValue.submit(position)
             }
             onCanceled: {
                 slider.pointerDown = false
                 if (range.setting.live) range.form.controller.preview(range.setting.key, range.saved)
-                slider.value = Qt.binding(() => range.sliderPosition(range.saved))
             }
             onDoubleClicked: function(mouse) {
                 const thumb = slider.leftPadding + slider.visualPosition * slider.availableWidth
                 if (Math.abs(mouse.x - thumb) <= slider.height / 2) {
-                    slider.value = range.sliderPosition(range.setting.defaultValue || 0)
-                    slider.applyPosition()
+                    slider.pointerDown = false
+                    sliderValue.submit(range.sliderPosition(range.setting.defaultValue || 0))
                 }
             }
         }
@@ -168,14 +170,22 @@ Item {
             spinMetrics.advanceWidth(range.formatNumber(range.setting.min, locale)),
             spinMetrics.advanceWidth(range.formatNumber(range.setting.max, locale)),
             spinMetrics.advanceWidth(range.setting.special || "")))
-        implicitHeight: 28
+        implicitHeight: UiMetrics.controlHeight
         editable: true
         wheelEnabled: false
         hoverEnabled: true
         from: Math.round(range.setting.min * range.factor)
         to: Math.round(range.setting.max * range.factor)
         stepSize: Math.max(1, Math.round(range.setting.step * range.factor))
-        value: Math.round(range.current * range.factor)
+        SettingsBinding on value {
+            id: spinValue
+            value: Math.round(range.current * range.factor)
+            onRequested: proposed => {
+                const bounded = Math.max(spin.from, Math.min(spin.to, proposed))
+                if (bounded !== spinValue.value)
+                    range.save(bounded / range.factor)
+            }
+        }
         font: range.form.panel.controlFont
         Accessible.name: range.setting.label
         leftPadding: range.setting.spinWidth ? 8 : 10
@@ -193,16 +203,9 @@ Item {
         valueFromText: (text, locale) => editContext.ownsFocus() ? value : parseValue(text)
         validator: RegularExpressionValidator { regularExpression: /[^\n]*/ }
         onActiveFocusChanged: if (activeFocus) range.form.revealControl(range)
-        function saveValue() {
-            if (value !== Math.round(range.current * range.factor))
-                range.save(value / range.factor)
-            value = Qt.binding(() => Math.round(range.current * range.factor))
-        }
-        onValueModified: saveValue()
+        onValueModified: spinValue.submit(value)
         function finishEdit(steps) {
-            value = parseValue(number.text) + steps * stepSize
-            saveValue()
-            number.text = Qt.binding(() => spin.displayText)
+            spinValue.submit(parseValue(number.text) + steps * stepSize)
         }
         Controls.TextEditContext {
             id: editContext
@@ -214,7 +217,11 @@ Item {
         contentItem: TextInput {
             id: number
             objectName: spin.objectName + "Edit"
-            text: spin.displayText
+            Binding on text {
+                value: spin.displayText
+                when: !spinValue.submitting
+                restoreMode: Binding.RestoreNone
+            }
             font: spin.font
             color: Theme.textPrimary
             selectionColor: Theme.selectionTextFill
@@ -229,13 +236,13 @@ Item {
             required property string icon
             required property bool increase
             readonly property var step: increase ? spin.up : spin.down
-            width: 24
-            height: 24
+            width: UiMetrics.compactHeight
+            height: UiMetrics.compactHeight
             x: spin.width - width - (increase ? 28 : 4)
             y: Math.floor((spin.height - height) / 2)
             Rectangle {
                 anchors.fill: parent
-                radius: 4
+                radius: UiMetrics.fieldRadius
                 color: parent.step.pressed ? Theme.controlFillPressed
                        : parent.step.hovered ? Theme.controlFillHover : "transparent"
             }
@@ -248,7 +255,7 @@ Item {
         up.indicator: StepArrow { increase: true; icon: "chevron_up_16_regular" }
         down.indicator: StepArrow { increase: false; icon: "chevron_down_16_regular" }
         background: Controls.FieldBackground {
-            radius: 4
+            radius: UiMetrics.fieldRadius
             fill: spin.editingFocus ? Theme.surfaceInput : Theme.controlFillDefault
             editing: spin.editingFocus
         }

@@ -30,11 +30,11 @@ FocusScope {
         required property string outputName
         signal editRules()
         Layout.minimumHeight: 95
-        Ui.ThemedLabel {
+        Ui.RuleHint {
             anchors.left: parent.left; anchors.right: go.left; anchors.rightMargin: 6
             height: go.height
-            font.family: page.controlFont.family; font.pointSize: 9
-            text: result.description; color: Theme.statusInfo; wrapMode: Text.WordWrap
+            controlFont: page.controlFont
+            text: result.description
         }
         Action {
             id: go

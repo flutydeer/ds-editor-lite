@@ -170,7 +170,7 @@ Configure/build 零错误；生成物可复现；受影响回归和二期纯单�
 14. 验证 `parameters.get` 的半开范围、默认/显式点数上限、采样曲线确定性降采样，以及锚点曲线在上限不足时明确失败而不丢失稳定 ID。
 15. 验证 `parameters.create_anchor_curve`、显式 `insert_anchors`、跨曲线移动拒绝和 `merge_anchor_curves` 的相邻/重叠规则及逐步 Undo/Redo；验证局部 `parameters.trace` 在采样前拒绝超限或无法表示的锚点展开，且不推进文档版本；验证音符 duplicate 面对延伸至模型 tick 上界的锚点曲线时只采样所选音符交集，并受公共点数上限约束。
 16. 验证 Speaker Mix 预设 list/save/delete 的应用级无文档副作用，apply 的单条 History，以及来源预设 dirty 状态。
-17. 对 workspace、track_panel、clip_editor 的布局、焦点事实、共享/独立视口、选择顺序与 primary 各选代表路径验证真实 QWidget 状态；确认 revision/history 不变，且 Editor 在后台无法取得键盘焦点时已完成的显示、选择和定位不被误报为失败，也不出现模态窗口。
+17. 在实际的 Qt Quick 窗口中验证 workspace、track_panel、clip_editor 的布局、焦点、共享或独立视口、选择顺序与 primary。确认 revision/history 不变。Editor 在后台无法取得键盘焦点时，已完成的显示、选择和定位仍应报告成功，且不出现模态窗口。
 18. 验证拍号新增、替换和删除后的完整时间线投影使用宽整数校验；删除中间拍号会使后续
     拍号 tick 超出模型范围时，validate-only 与实际提交均原子拒绝。
 19. 对 settings.query 与设置更新的公共 allowlist、domain 过滤、候选/生效/重启信息、稀疏更新、持久化和失败回滚进行分形状代表覆盖；包搜索路径只允许查询，validate-only 只覆盖音频设备和计算设备更新，其他设置 update 必须拒绝该字段。

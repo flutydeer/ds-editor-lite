@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Theme
 import ".."
 
@@ -32,7 +33,7 @@ Item {
         height: help.visible ? implicitHeight : row.contentHeight
         sourceText: row.label
         elide: Qt.ElideNone
-        font: row.form.labelFont(13)
+        font: row.form.labelFont(UiMetrics.labelPixels)
         color: Theme.textPrimary
     }
     ThemedLabel {
@@ -43,7 +44,7 @@ Item {
         height: implicitHeight
         visible: row.description.length > 0
         text: row.description
-        font: row.form.labelFont(12)
+        font: row.form.labelFont(UiMetrics.captionPixels)
         color: Theme.textSecondary
         wrapMode: Text.WordWrap
     }

@@ -1,133 +1,43 @@
-# app 逻辑架构与静态库拆分地图
+# 应用架构
 
-> 目标终态:像 LLVM 那样,**每个模块独立成静态库**,依赖构成一个 DAG。
-> 本文是当前(基线 852 文件)的**实测**架构:物理结构 + 模块间真实依赖图 + 每个模块的"可抽库就绪度"。测量方法见 `scratchpad/depgraph.awk`(按模块粒度统计 `#include` 边)。
+`DsEditorLite` 将应用入口、运行时和领域库组合成桌面编辑器。工程数据与编辑历史独立于呈现窗口，同一工程的底部面板可以在主窗口和分离窗口之间移动。窗口关系和位置恢复见[分离编辑窗口](detached-panel-window.md)。
 
-## 1. 物理结构(实测文件数)
+## 模块边界
 
-| 顶层 | 文件 | 角色 |
-|---|---:|---|
-| `Global` | 8 | 常量/枚举。**不抽库**——是不该存在的 grab-bag,音乐域独立时各带自己的 Global |
-| `Utils` | 18 | 通用工具(已抽走 ADT/Support/Audio 后的残余) |
-| `Interface` | 13 | 抽象接口(依赖倒置的 seam) |
-| `Model` | 89 | 工程数据模型(含 `Model/Utils`、`Model/InferenceData` 两个干净子层) |
-| `Modules` | 240 | 11 个业务子系统 |
-| `Controller` | 111 | 控制器(含 `Actions`/`DocumentWorkflow`/`Tasks`) |
-| `UI` | 359 | 视图(app 主体,本质是可执行文件的前端) |
-| `Bootstrap` | 11 | 启动胶水 |
+- `src/libs/` 存放独立的领域模型和基础能力。需要在多个界面或无界面流程中共享的规则，优先放到拥有该行为的库中。
+- `src/app/Bootstrap/` 负责进程启动和窗口环境。`Model/`、`Controller/` 和 `Modules/` 组织应用状态、编辑操作和业务服务。`Automation/` 提供命令和数据接口。
+- `src/app/UI/` 负责窗口和交互。Qt Quick 场景承载视图，QML 负责控件、布局与声明式绑定。依赖模型身份、撤销历史或多次输入的编辑操作由 C++ 模型和控制器管理。
 
-`Modules/` 细分:Inference 86、FillLyric 51、Audio 36、ProjectConverters 13、PackageManager 13、Extractors 11、Language 9、History 6、SynthrtEngine 6、Task 6、SingingClipSlicer 3。
+构建目标的边界以 [应用 CMake 配置](../../src/app/CMakeLists.txt)为准。`EditorRuntime` 是对象库，收集应用源码时排除已由其他目标编译的文件。通用界面代码由 [EditorGuiCore](../../src/app/UI/CMakeLists.txt) 显式列出，包含独立的元对象生成和着色器资源。新增文件时检查所属目标，避免重复编译。新增 QML 还需注册运行时资源并检查[翻译提取范围](../guides/localization.md)。
 
-## 2. 逻辑分层(意图 DAG)
+## 从输入到画布
 
-```
-L0  Global(待解散)
-L1  Utils   Interface
-L2  Model  ├ Model.Utils  ├ Model.InferenceData
-L3  Modules.*(业务子系统,内部还有子 DAG)
-L4  Controller(Actions / DocWF / Tasks)
-L5  UI
-L6  App / Bootstrap
-```
+`EditorWorkspaceHost` 提供当前工程的轨道和剪辑编辑入口。画布将 Qt 的鼠标、触摸、触控笔和键盘输入转换成编辑操作。编辑期间临时状态用于预览，提交或取消由相应编辑器处理。绘制和命中测试都需要反映当前视口和手势的结果。
 
-合法方向 = 只从上往下依赖。**违反此序的边(back-edge)= 环 = 阻止抽库的唯一障碍。**
+### 钢琴卷帘
 
-## 3. 阻断抽库的 back-edge(实测,这些是全部工作量所在)
+`PianoRollCanvasItem` 对接 Qt Quick 事件和无障碍接口。`PianoRollController` 协调工具、自动滚动和输入中断，`PianoRollScene` 提供当前剪辑、视口和坐标换算。
 
-### 向上边(Modules/Controller 反向依赖更高层)
+`PianoRollNoteEditor` 负责音符选择与编辑，`PianoRollPitchEditor` 管理音高笔画和锚点操作，`PianoRollTextEditor` 处理内联编辑。`PianoRollRenderer` 读取场景和编辑预览，维护文字和图层缓存并准备帧内容。其他轨道的参考音符遵循[独立的缓存规则](ghost-note-design.md)。
 
-| 边 | 次数 | 具体 |
-|---|---:|---|
-| `Controller → UI` | 12 | Toast/Dialog/ThemeManager 等,控制器直接弹 UI |
-| `Mod.Extractors → UI` | 6 | Toast/TaskDialog/AccentButton |
-| `Mod.Audio → UI` | 5 | LevelMeterView/Manager |
-| `Mod.ProjectConverters → UI` | 5 | MidiConverterDialog(逻辑持有对话框) |
-| `Mod.FillLyric → UI` | 4 | Widgets 整套 UI 嵌在 Module 里 |
-| `Mod.Inference → Controller` | 4 | PlaybackController/ModelChangeHandler/Actions |
-| `Mod.Extractors → Controller` | 3 | 同上 |
-| `Mod.Audio → Controller` | 2 | 同上 |
-| `Mod.Extractors → Ctrl.Actions` | 2 | |
-| `Utils → UI` | 1 | `WindowFrameUtils_{win,mac}` → ThemeManager(误放 Utils 的 UI 助手) |
+### 轨道
 
-### Model↔Modules 环(Model 反向依赖业务子系统)
+`TrackCanvasItem` 管理视口与输入分发。`TrackClipGesture` 持有选择、拖动、复制和裁剪中的临时位置。`TrackClipLayer` 从当前模型和手势计算剪辑布局，按显示顺序绘制、按相反顺序命中。即使下一帧尚未绘制，查询也应反映刚完成的编辑或撤销。
 
-| 边 | 次数 | 层级 | 破法难度 |
-|---|---:|---|---|
-| `Model → Mod.PackageManager` | 8 | **头文件**(Track/SingingClip/SpeakerMixData/EffectiveVoiceContext 持有 `SingerInfo`) | 硬——需设计(见 decoupling-plan) |
-| `Model → Mod.SingingClipSlicer` | 2 | **.cpp**(SingingClip.cpp 调 slicer) | 较易——impl 层,可上提调用点 |
+粘贴音频时，菜单预览复用当前工程中路径、引用目录和内容摘要都匹配的已加载音源。找不到匹配项时仍显示剪辑位置与范围，悬停不会触发新音源的解码。
 
-### Interface 残余
+### 参数编辑器
 
-- `Interface → Model` (1):`ITrack.h → TrackControl.h`。确认 `TrackControl` 值类型即可接受,否则下沉。
+`ParamEditorItem` 维护视口、播放位置和公共输入入口。`ParamEditorTarget` 定义编辑操作与中断契约。`ParamCurveEditor` 处理参数曲线，`SpeakerMixEditorView` 处理[声线混合](speaker-mix-editor.md)。切换编辑目标时丢弃原目标未完成的操作，避免正在进行的笔画写入另一种参数。
 
-> **Modules 内部子图无环**——Task/SynthrtEngine/Language/History/SingingClipSlicer 是叶子(只 →Model/Utils/Global);PackageManager→{Task,SynthrtEngine};Inference→{Task,SynthrtEngine,PackageManager,Language,SingingClipSlicer};Extractors→{Task,SynthrtEngine,History};FillLyric→Language;ProjectConverters→PackageManager。是一个干净 DAG。
+## 共用呈现规则
 
-## 4. 每个模块的"抽库就绪度"
+`EditorRoundedRect` 计算圆角半径、描边和覆盖范围。画布在生成图元、纹理和软件绘制时使用同一套几何约定。轨道和钢琴卷帘通过 `EditorCanvasItem::appendSplitIndicator()` 生成分割预览，颜色来自 `editor.splitLine`。主题令牌的职责见[主题语义映射](../theme/theme-token-map.md)。
 
-### 已完成(foundation libs,已在 main)
-`lite::ADT`(纯头)、`lite::Support`(STATIC)。
+常用尺寸和字号通过 `UiMetrics` 共享。`RowReorder` 协调行拖动和边缘滚动，具体列表决定能否落下以及怎样修改数据。设置控件通过 `SettingsBinding` 提交并读回生效的值，日志表格由 `LogViewport` 维护跟随和滚动位置。表单只需绑定这些状态并转发用户操作。
 
-> 注:`Decibellinearizer`/`VolumeUtils`(音频信号)仍在 `Utils/`,尚未抽成 `lite::Audio`(见 §6)。
+## 验证行为
 
-### 🟢 Tier 1 — 绿色可抽(只有向下依赖,无环无向上边)
-抽库顺序里**风险最低**,是模块级静态库的样板。
+坐标、选择和渲染规则可以脱离完整窗口检查。编辑器集成测试从已公开的视图入口发送输入，核对模型、撤销、焦点和可见输出。检查主题绘制时在目标区域内取样并考虑抗锯齿与设备像素比。窗口归属和系统输入还要在真实桌面环境验证。
 
-| 模块 | 文件 | 依赖 | 备注 |
-|---|---:|---|---|
-| `Mod.Task` | 6 | →Utils,Global | **最干净,建议首抽** → `lite::Task` |
-| `Mod.History` | 6 | →Model,Interface,Utils | 消费者(Actions 34/UI 7/Controller 5)全在其上 |
-| `Mod.Language` | 9 | →Model | |
-| `Mod.SynthrtEngine` | 6 | →Model | |
-
-前提:它们依赖 `Utils`/`Model`,所以要么先把这些做成库,要么这些模块暂时 `target_include` app 源(过渡)。`Task` 只依赖 Utils/Global,可以最先走通。
-
-### 🟡 Tier 2 — 被 Model↔Modules 环挡住
-- `Mod.SingingClipSlicer`(3):环在 .cpp,**先破**(把 SingingClip.cpp 里对 slicer 的调用上提,或 slicer 反注入)。
-- `Mod.PackageManager`(13):环在头文件(SingerInfo),**需先做设计议题**。
-- 破掉这两个环后,`Model`(含 Model.Utils/InferenceData)才能成 `lite::Model`。
-
-### 🔴 Tier 3 — 被向上边挡住(需 C 类接口倒置)
-按 seam 归类,倒置后即可抽:
-- **seam ① UI 弹窗**:Controller→UI、Audio→UI、Extractors→UI、ProjectConverters→UI(MidiConverterDialog)、FillLyric→UI(Widgets 应整体归 UI)、Utils→UI(WindowFrameUtils 归 UI/Utils)。
-- **seam ② Playback 访问**:Inference/Audio/Extractors → PlaybackController。
-- **seam ③ ModelChangeHandler/Actions**:Inference/Extractors → Controller。
-- 涉及模块:`Inference`(86)、`Audio`(36)、`Extractors`(11)、`ProjectConverters`(13)、`FillLyric`(51)。
-
-### 层级库
-- `Interface`(13):近乎干净(仅 1 条 →Model),可早期成 `lite::Interface`(先定 ITrack/TrackControl)。
-- `Controller`(111):被 `Controller→UI`(12,seam ①)挡住。
-- `UI`(359):app 主体。LLVM 类比里它是"工具前端",最后再谈是否拆分为若干 UI 库,近期留在 app target。
-
-## 5. 目标库 DAG(终态草图)
-
-```
-                 lite::ADT   lite::Support   (foundation, 纯/通用)
-                     │            │
-      lite::Interface│   lite::Audio(信号)   lite::Music(音乐域: Note/Time, 待建)
-                     │            │            │
-                  lite::Model ────┴────────────┘
-                     │
-   ┌─────────┬───────┼──────────┬──────────┬───────────┐
- Task  SynthrtEngine Language History  SingingClipSlicer PackageManager
-   └─────────┴───────┴────┬─────┴──────────┴───────────┘
-                          │
-        Inference   Audio(重)  Extractors  ProjectConverters  FillLyric
-                          │
-                     Controller
-                          │
-                     app(UI + Bootstrap + main)
-```
-
-## 6. 建议推进顺序
-
-1. **收尾 foundation**:`WindowFrameUtils`→`UI/Utils/`(消掉最后一条 Utils→UI);评估 Utils 残余是否再拆 / `Interface`→`lite::Interface`。
-2. **首抽绿色模块** `lite::Task`(样板),再 History / Language / SynthrtEngine。
-3. **破 Model↔Slicer 环**(易)→ 破 **Model↔PackageManager 环**(设计议题)→ 抽 `lite::Model`。
-4. **C 类三 seam 倒置**,逐个解锁 Inference / Audio / Extractors / ProjectConverters / FillLyric。
-5. **Controller**(seam① 后)→ 最后审视 UI 拆分。
-
-## 7. 验证不变量(每步)
-- 源文件计数守恒(基线 852);
-- 全量重编 + `ctest`(当前 11/11);
-- 重跑 depgraph,确认目标 back-edge 归零、无新增;
-- 移动不改类名(避免 QSS/AUTOMOC 连锁)。
+早期源码依赖测量和拆分草图保存在[历史归档](../archive/app-architecture-baseline.md)。

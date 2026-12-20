@@ -20,7 +20,7 @@ Basic.Button {
         return !enabled ? Theme.controlFillDisabled : down ? Theme.controlFillPressed
             : hovered ? (flat ? Theme.accentSubtle : Theme.controlFillHover) : Theme.controlFillDefault
     }
-    implicitHeight: 28
+    implicitHeight: UiMetrics.controlHeight
     implicitWidth: Math.max(minimumLabelWidth, Math.ceil(implicitContentWidth) + (outlined ? 26 : 24))
     hoverEnabled: true
     padding: 0
@@ -37,7 +37,7 @@ Basic.Button {
                             : button.down ? Theme.controlForegroundPressed : Theme.controlForegroundDefault)
     }
     background: ControlSurface {
-        radius: 4
+        radius: UiMetrics.fieldRadius
         fill: button.fill
         // A filled action uses the same tint for its base and its state layer.
         underlay: button.outlined || button.flat ? "transparent" : button.fill

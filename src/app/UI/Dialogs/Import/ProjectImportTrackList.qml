@@ -163,12 +163,12 @@ Item {
                 color: row.textColor
             }
             HoverHandler { id: hover }
-            TapHandler {
-                onTapped: point => {
-                    list.forceActiveFocus(Qt.MouseFocusReason)
+            RowTapHandler {
+                view: list
+                onActivated: (modifiers, position) => {
                     list.select(row.index)
-                    if (point.position.x >= indicator.x && point.position.x < indicator.x + indicator.width
-                        && point.position.y >= indicator.y && point.position.y < indicator.y + indicator.height)
+                    if (position.x >= indicator.x && position.x < indicator.x + indicator.width
+                        && position.y >= indicator.y && position.y < indicator.y + indicator.height)
                         table.importForm.controller.toggleTrack(row.index)
                 }
             }

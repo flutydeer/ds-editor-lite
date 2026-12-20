@@ -46,7 +46,7 @@ Item {
             })
             sessionMenus.push(popup)
         }
-        popup.title = anchor.text
+        popup.anchorTitle = anchor.text
         popup.anchorIndex = index
         popup.rebuild()
         liveMenu = popup
@@ -103,7 +103,7 @@ Item {
             onPressed: strip.presenter.request(index, false)
             background: ControlSurface {
                 fill: entry.highlighted ? Theme.controlFillDefault : "transparent"
-                radius: 6
+                radius: UiMetrics.itemRadius
             }
             contentItem: Item {
                 MnemonicLabel {

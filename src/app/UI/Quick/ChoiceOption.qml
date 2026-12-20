@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import QtQuick.Controls.Basic as Basic
 import DsEditor.Theme
 
@@ -22,5 +23,5 @@ Basic.ItemDelegate {
     hoverEnabled: !ListView.view?.moving
     font: selector.font
     rightPadding: leftPadding
-    background: Rectangle { color: option.fill; radius: 4 }
+    background: Rectangle { color: option.fill; radius: UiMetrics.fieldRadius }
 }

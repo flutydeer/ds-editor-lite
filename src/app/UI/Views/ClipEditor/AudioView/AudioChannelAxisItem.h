@@ -10,12 +10,6 @@ class AudioChannelAxisItem final : public QQuickItem {
     Q_OBJECT
     Q_PROPERTY(int channelCount READ channelCount WRITE setChannelCount)
     Q_PROPERTY(QFont axisFont READ axisFont WRITE setAxisFont)
-    Q_PROPERTY(QColor tickColor READ tickColor WRITE setTickColor)
-    Q_PROPERTY(QColor labelColor READ labelColor WRITE setLabelColor)
-    Q_PROPERTY(QColor infiniteLabelColor READ infiniteLabelColor WRITE setInfiniteLabelColor)
-    Q_PROPERTY(QColor separatorColor READ separatorColor WRITE setSeparatorColor)
-    Q_PROPERTY(QColor channelTagColor READ channelTagColor WRITE setChannelTagColor)
-    Q_PROPERTY(QColor laneBackgroundColor READ laneBackgroundColor WRITE setLaneBackgroundColor)
 
 public:
     explicit AudioChannelAxisItem(QQuickItem *parent = nullptr);
@@ -24,19 +18,6 @@ public:
 
     void setChannelCount(int count);
     [[nodiscard]] int channelCount() const;
-
-    QColor tickColor() const;
-    void setTickColor(const QColor &color);
-    QColor labelColor() const;
-    void setLabelColor(const QColor &color);
-    QColor infiniteLabelColor() const;
-    void setInfiniteLabelColor(const QColor &color);
-    QColor separatorColor() const;
-    void setSeparatorColor(const QColor &color);
-    QColor channelTagColor() const;
-    void setChannelTagColor(const QColor &color);
-    QColor laneBackgroundColor() const;
-    void setLaneBackgroundColor(const QColor &color);
 
 protected:
     void geometryChange(const QRectF &next, const QRectF &previous) override;

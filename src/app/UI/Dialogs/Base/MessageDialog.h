@@ -23,6 +23,7 @@ public:
 
     explicit MessageDialog(const QString &title = {}, const QString &message = {},
                            WindowDialogs::Owner parent = {});
+    static QString standardButtonText(const char *source);
     static void showNotice(const QString &title, const QString &heading, const QString &message,
                            const QString &closeText, WindowDialogs::Owner parent = {});
     static void confirmDestructive(QuickDialogWindow &owner, const QString &title,

@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Theme
 import "qrc:/ui" as Ui
 
@@ -17,7 +18,7 @@ Item {
         hover.hovered ? Theme.controlFillDefault : "transparent"
 
     component Label: Ui.ThemedLabel {
-        height: 28
+        height: UiMetrics.controlHeight
         width: implicitWidth
         color: Theme.textPrimary
         font: row.editorForm.controlFont
@@ -26,18 +27,18 @@ Item {
     TapHandler { onTapped: row.list.currentIndex = row.index }
     Ui.ControlSurface {
         anchors.fill: parent
-        radius: 6; fill: row.fill
+        radius: UiMetrics.itemRadius; fill: row.fill
     }
 
     Row {
         id: content
-        y: 4
-        x: 8
+        y: UiMetrics.tightSpacing
+        x: UiMetrics.rowPadding
         spacing: 8
         Item {
             id: handle
             objectName: "mixHandle-" + row.speakerId
-            width: 28; height: 28
+            width: UiMetrics.gripWidth; height: UiMetrics.controlHeight
             activeFocusOnTab: true
             Accessible.role: Accessible.Button
             Accessible.name: qsTranslate("SpeakerMixList", "Reorder %1").arg(choice.displayText)
@@ -51,7 +52,7 @@ Item {
         }
         Item {
             id: dot
-            width: 10; height: 28
+            width: 10; height: UiMetrics.controlHeight
             Ui.ControlSurface {
                 x: 0.5; y: 9.5
                 width: 9; height: 9
@@ -74,29 +75,16 @@ Item {
             currentIndex: row.optionIndex
             Accessible.name: qsTranslate("SpeakerMixList", "Speaker: ")
             onActivated: i => row.editorForm.sources.replaceSource(row.index, i)
-            function choose(start, step) {
-                for (let i = start; i >= 0 && i < count; i += step) {
-                    if (row.options[i].available) {
-                        row.editorForm.sources.replaceSource(row.index, i)
-                        return
-                    }
-                }
-            }
             Keys.onPressed: event => {
-                if (popup.visible || event.modifiers !== Qt.NoModifier) return
-                if (event.key === Qt.Key_Home) choose(0, 1)
-                else if (event.key === Qt.Key_End) choose(count - 1, -1)
-                else if (event.key === Qt.Key_Up) choose(currentIndex - 1, -1)
-                else if (event.key === Qt.Key_Down) choose(currentIndex + 1, 1)
-                else return
-                event.accepted = true
+                if (!popup.visible && event.modifiers === Qt.NoModifier)
+                    event.accepted = row.editorForm.sources.navigateSource(row.index, event.key)
             }
         }
         Label { id: positionLabel; text: qsTranslate("SpeakerMixList", "Position: ") }
         Item {
             id: boundary
             objectName: "mixBoundary-" + row.speakerId
-            width: 84; height: 28
+            width: 84; height: UiMetrics.controlHeight
             activeFocusOnTab: row.index > 0
             Accessible.role: Accessible.SpinBox
             Accessible.name: qsTranslate("SpeakerMixList", "Position: ") + choice.displayText
@@ -104,12 +92,8 @@ Item {
             Accessible.onIncreaseAction: row.editorForm.sources.setBoundary(row.index, row.positionPercent + 1)
             Accessible.onDecreaseAction: row.editorForm.sources.setBoundary(row.index, row.positionPercent - 1)
             function edit() {
-                if (!row.index) return
-                number.visible = true
-                number.text = row.positionPercent.toLocaleString(Qt.locale(), 'g', 12)
-                number.edited = false
-                number.forceActiveFocus()
-                number.selectAll()
+                if (row.index > 0)
+                    number.begin(row.positionPercent.toLocaleString(Qt.locale(), 'g', 12))
             }
             Keys.onReturnPressed: edit()
             Keys.onEnterPressed: edit()
@@ -127,36 +111,18 @@ Item {
                 color: Theme.speakerMixPositionText
             }
             TapHandler { onDoubleTapped: boundary.edit() }
-            Ui.ThemedTextField {
+            Ui.InlineEntry {
                 id: number
                 objectName: "mixBoundaryInput-" + row.speakerId
                 anchors.fill: parent
-                visible: false
+                focusOwner: boundary
                 horizontalAlignment: TextInput.AlignHCenter
                 font: row.editorForm.controlFont
                 Accessible.name: qsTranslate("SpeakerMixList", "Position: ")
-                property bool edited: false
-                onTextEdited: edited = true
-                function finish() {
-                    if (!visible) return
-                    visible = false
-                    if (edited) row.editorForm.sources.submitBoundary(row.index, text)
+                onSubmitted: (value, changed) => {
+                    if (changed)
+                        row.editorForm.sources.submitBoundary(row.index, value)
                 }
-                function acceptKey(event) {
-                    if (inputMethodComposing) return
-                    finish()
-                    boundary.forceActiveFocus()
-                    event.accepted = true
-                }
-                Keys.onReturnPressed: event => acceptKey(event)
-                Keys.onEnterPressed: event => acceptKey(event)
-                onAccepted: { finish(); boundary.forceActiveFocus() }
-                onActiveFocusChanged: if (!activeFocus && !editContext.ownsFocus()) finish()
-                Connections {
-                    target: number.editContext
-                    function onFocusLost() { number.finish() }
-                }
-                Keys.onEscapePressed: event => { visible = false; boundary.forceActiveFocus(); event.accepted = true }
             }
         }
     }

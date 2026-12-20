@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 
@@ -7,8 +8,8 @@ Basic.Button {
     id: control
     required property bool muteButton
     required property bool active
-    width: 24
-    height: 24
+    width: UiMetrics.compactHeight
+    height: UiMetrics.compactHeight
     padding: 0
     horizontalPadding: 0
     text: muteButton ? "M" : "S"
@@ -37,7 +38,7 @@ Basic.Button {
     background: ControlSurface {
         underlay: Theme.controlFillDefault
         fill: control.fill
-        radius: 4
+        radius: UiMetrics.fieldRadius
         focusColor: control.visualFocus && (Qt.styleHints.accessibility.contrastPreference === Qt.HighContrast) ? control.palette.highlight : "transparent"
     }
 }

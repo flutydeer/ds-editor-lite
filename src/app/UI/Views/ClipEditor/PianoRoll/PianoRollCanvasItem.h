@@ -22,6 +22,8 @@ class QKeyEvent;
 class QMouseEvent;
 class QWheelEvent;
 class SingingClip;
+class PianoRollController;
+class PianoRollRenderer;
 
 class PianoRollCanvasItem final : public EditorCanvasItem,
                                   public IPianoRollPreviewHost,
@@ -32,39 +34,6 @@ class PianoRollCanvasItem final : public EditorCanvasItem,
     Q_OBJECT
     Q_PROPERTY(QString accessibleLabel READ accessibleLabel NOTIFY accessibleContentChanged)
     Q_PROPERTY(QString accessibleDescription READ accessibleDescription NOTIFY accessibleContentChanged)
-    Q_PROPERTY(int noteFontPixelSize READ noteFontPixelSize WRITE setNoteFontPixelSize)
-    Q_PROPERTY(QColor whiteKeyColor READ whiteKeyColor WRITE setWhiteKeyColor)
-    Q_PROPERTY(QColor blackKeyColor READ blackKeyColor WRITE setBlackKeyColor)
-    Q_PROPERTY(QColor octaveDividerColor READ octaveDividerColor WRITE setOctaveDividerColor)
-    Q_PROPERTY(QColor noteSelectedBorderColor READ noteSelectedBorderColor WRITE
-                   setNoteSelectedBorderColor)
-    Q_PROPERTY(QColor noteHandleFillColor READ noteHandleFillColor WRITE setNoteHandleFillColor)
-    Q_PROPERTY(
-        QColor noteHandleBorderColor READ noteHandleBorderColor WRITE setNoteHandleBorderColor)
-    Q_PROPERTY(QColor noteHandleGripColor READ noteHandleGripColor WRITE setNoteHandleGripColor)
-    Q_PROPERTY(
-        QColor pronunciationTextColor READ pronunciationTextColor WRITE setPronunciationTextColor)
-    Q_PROPERTY(
-        QColor clipRangeOverlayColor READ clipRangeOverlayColor WRITE setClipRangeOverlayColor)
-    Q_PROPERTY(QColor paramOriginalCurveColor READ paramOriginalCurveColor WRITE
-                   setParamOriginalCurveColor)
-    Q_PROPERTY(
-        QColor paramEditedCurveColor READ paramEditedCurveColor WRITE setParamEditedCurveColor)
-    Q_PROPERTY(QColor anchorColor READ anchorColor WRITE setAnchorColor)
-    Q_PROPERTY(QColor anchorSelectedColor READ anchorSelectedColor WRITE setAnchorSelectedColor)
-    Q_PROPERTY(QColor anchorCurveColor READ anchorCurveColor WRITE setAnchorCurveColor)
-    Q_PROPERTY(QColor anchorPreviewColor READ anchorPreviewColor WRITE setAnchorPreviewColor)
-    Q_PROPERTY(QColor splitLineColor READ splitLineColor WRITE setSplitLineColor)
-    Q_PROPERTY(QColor barLineColor READ barLineColor WRITE setBarLineColor)
-    Q_PROPERTY(QColor beatLineColor READ beatLineColor WRITE setBeatLineColor)
-    Q_PROPERTY(QColor commonLineColor READ commonLineColor WRITE setCommonLineColor)
-    Q_PROPERTY(
-        QColor playPosIndicatorColor READ playPosIndicatorColor WRITE setPlayPosIndicatorColor)
-    Q_PROPERTY(QColor lastPlayPosIndicatorColor READ lastPlayPosIndicatorColor WRITE
-                   setLastPlayPosIndicatorColor)
-    Q_PROPERTY(
-        QColor rubberBandBorderColor READ rubberBandBorderColor WRITE setRubberBandBorderColor)
-    Q_PROPERTY(QColor rubberBandFillColor READ rubberBandFillColor WRITE setRubberBandFillColor)
 
 public:
     explicit PianoRollCanvasItem(QQuickItem *parent = nullptr);
@@ -168,9 +137,10 @@ protected:
     [[nodiscard]] EditorPenEraser penEraserAction() const override;
 
 private:
-    class Private;
+    friend class PianoRollController;
+    friend class PianoRollRenderer;
     const SingletonRegistry::Context m_context;
-    std::unique_ptr<Private> d;
+    std::unique_ptr<PianoRollController> d;
     QPointer<QObject> m_accessibility;
     void accessibilityActiveChanged(bool active) override;
     QPointer<QQuickWindow> m_watchedWindow;
@@ -183,57 +153,6 @@ private:
     void notifyViewportChanged();
     void watchWindow(QQuickWindow *window);
     bool presented() const;
-    void applyTheme();
-
-public:
-    int noteFontPixelSize() const;
-    void setNoteFontPixelSize(int size);
-    QColor whiteKeyColor() const;
-    void setWhiteKeyColor(const QColor &color);
-    QColor blackKeyColor() const;
-    void setBlackKeyColor(const QColor &color);
-    QColor octaveDividerColor() const;
-    void setOctaveDividerColor(const QColor &color);
-    QColor noteSelectedBorderColor() const;
-    void setNoteSelectedBorderColor(const QColor &color);
-    QColor noteHandleFillColor() const;
-    void setNoteHandleFillColor(const QColor &color);
-    QColor noteHandleBorderColor() const;
-    void setNoteHandleBorderColor(const QColor &color);
-    QColor noteHandleGripColor() const;
-    void setNoteHandleGripColor(const QColor &color);
-    QColor pronunciationTextColor() const;
-    void setPronunciationTextColor(const QColor &color);
-    QColor clipRangeOverlayColor() const;
-    void setClipRangeOverlayColor(const QColor &color);
-    QColor paramOriginalCurveColor() const;
-    void setParamOriginalCurveColor(const QColor &color);
-    QColor paramEditedCurveColor() const;
-    void setParamEditedCurveColor(const QColor &color);
-    QColor anchorColor() const;
-    void setAnchorColor(const QColor &color);
-    QColor anchorSelectedColor() const;
-    void setAnchorSelectedColor(const QColor &color);
-    QColor anchorCurveColor() const;
-    void setAnchorCurveColor(const QColor &color);
-    QColor anchorPreviewColor() const;
-    void setAnchorPreviewColor(const QColor &color);
-    QColor splitLineColor() const;
-    void setSplitLineColor(const QColor &color);
-    QColor barLineColor() const;
-    void setBarLineColor(const QColor &color);
-    QColor beatLineColor() const;
-    void setBeatLineColor(const QColor &color);
-    QColor commonLineColor() const;
-    void setCommonLineColor(const QColor &color);
-    QColor playPosIndicatorColor() const;
-    void setPlayPosIndicatorColor(const QColor &color);
-    QColor lastPlayPosIndicatorColor() const;
-    void setLastPlayPosIndicatorColor(const QColor &color);
-    QColor rubberBandBorderColor() const;
-    void setRubberBandBorderColor(const QColor &color);
-    QColor rubberBandFillColor() const;
-    void setRubberBandFillColor(const QColor &color);
 };
 
 #endif // PIANOROLLCANVASITEM_H

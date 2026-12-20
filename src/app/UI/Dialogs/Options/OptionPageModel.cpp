@@ -1,4 +1,5 @@
 #include "OptionPageModel.h"
+#include "SettingsPathEditor.h"
 
 #include "AppOptionsDialog.h"
 #include "AppContext.h"
@@ -17,6 +18,7 @@
 #include <algorithm>
 
 static void registerSettingsKeys() {
+    qmlRegisterType<SettingsPathEditor>("DsEditor.Options", 1, 0, "SettingsPathEditor");
     qmlRegisterUncreatableMetaObject(Setting::staticMetaObject, "DsEditor.Options", 1, 0,
                                      "Setting", "Settings page identifiers");
 }

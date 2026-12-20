@@ -53,7 +53,7 @@ H(headless, policy)= policy(B)
 | 差集域 | 数量 | Headless 缺少的宿主状态 | Host metadata |
 |---|---:|---|---|
 | `workspace` | 2 | MainWindow 主编辑区布局、面板可见性与焦点归属 | `gui` |
-| `track_panel` | 7 | 轨道面板 QWidget、视口、选择、激活与自动翻页 | `gui` |
+| `track_panel` | 7 | 轨道面板的显示、视口、选择、激活与自动翻页 | `gui` |
 | `clip_editor` | 16 | 剪辑编辑器、钢琴/参数子区域、共享视口、选择与工具状态 | `gui` |
 | **差集合计** | **25** | **需要真实窗口/视图状态** | **`gui`** |
 

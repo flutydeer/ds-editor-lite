@@ -32,7 +32,7 @@ FocusScope {
         id: icon
         visible: form.iconSize.width > 0
         anchors.top: parent.top
-        anchors.topMargin: 12
+        anchors.topMargin: UiMetrics.sectionSpacing
         anchors.horizontalCenter: parent.horizontalCenter
         width: form.iconSize.width
         height: visible ? form.iconSize.height : 0
@@ -44,7 +44,7 @@ FocusScope {
         anchors.top: icon.bottom
         anchors.topMargin: icon.visible ? 12 : 0
         anchors.bottom: commands.top
-        anchors.bottomMargin: 12
+        anchors.bottomMargin: UiMetrics.sectionSpacing
         anchors.left: parent.left
         anchors.right: parent.right
         anchors.leftMargin: 12

@@ -124,7 +124,7 @@ phone.start = requiredHeadLengthMs + headerOffset >= 0
 
 ## 音素编辑器边界
 
-`PhonemeView` 为每个 piece 首 note 的首音素保存 canonical 左边界：
+`PhonemeItem::rebuildPhonemes()` 为每个片段中首个音符的首音素保存可拖动的最左位置。
 
 ```text
 leftBoundaryTick =
@@ -167,8 +167,8 @@ edited offset，让自动结果重新生效；相关 Action 在撤销时恢复�
 - `src/app/Modules/Inference/Utils/InferTaskHelper.cpp`
 - `src/app/Modules/Inference/Tasks/InferDurationTask.cpp`
 - `src/app/Model/AppModel/SingingClipPhonemeNormalizer.cpp`
-- `src/app/UI/Views/ClipEditor/PianoRoll/PhonemeView.*`
-- `src/app/UI/Views/Common/TimelineView.cpp`
+- [音素布局和偏移提交](../../src/app/UI/Views/ClipEditor/PianoRoll/PhonemeItem.cpp)
+- [时间标尺与分片状态](../../src/app/UI/Views/Common/TimelineItem.cpp)
 
 ## 验证建议
 

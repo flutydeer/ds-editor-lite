@@ -147,14 +147,15 @@ Item {
                         if (!tab || !tab.visible) return
                         Viewport.revealControl(contentItem, tab)
                     }
-                    onHeightChanged: Qt.callLater(revealCurrent)
+                    onAvailableHeightChanged: revealCurrent()
                     Connections {
                         target: root.panel
-                        function onCurrentPageChanged() { Qt.callLater(navigationScroll.revealCurrent) }
+                        function onCurrentPageChanged() { navigationScroll.revealCurrent() }
                     }
                     Column {
                         id: rows
                         width: navigationScroll.availableWidth
+                        onPositioningComplete: navigationScroll.revealCurrent()
                         Repeater {
                             id: categories
                             model: root.panel.pageNames.length
@@ -190,7 +191,7 @@ Item {
                                         anchors.topMargin: tab.outerMargin
                                         anchors.bottomMargin: tab.outerMargin
                                         fill: tab.surface
-                                        radius: 6
+                                        radius: UiMetrics.itemRadius
                                     }
                                 }
                                 contentItem: Item {

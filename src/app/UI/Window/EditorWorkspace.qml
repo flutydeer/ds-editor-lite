@@ -50,6 +50,11 @@ ScreenRoot {
         }
     }
 
+    FocusDismissal {
+        anchors.topMargin: titlePane.height
+        fieldsAndListsOnly: true
+    }
+
     function moveDivider(position: real) {
         if (!split)
             return
@@ -79,11 +84,6 @@ ScreenRoot {
         objectName: "workspaceBackdrop"
         anchors.fill: parent
 
-        FocusDismissal {
-            anchors.topMargin: titlePane.height
-            fieldsAndListsOnly: true
-        }
-
         Item {
             id: titlePane
             width: workspace.viewportWidth
@@ -102,7 +102,7 @@ ScreenRoot {
                 z: 1
                 anchors.fill: parent
                 preferredRendererType: Shape.CurveRenderer
-                readonly property real radius: 6
+                readonly property real radius: UiMetrics.itemRadius
 
                 // Mask only the corners, keeping the editor canvases in the scene graph.
                 ShapePath {

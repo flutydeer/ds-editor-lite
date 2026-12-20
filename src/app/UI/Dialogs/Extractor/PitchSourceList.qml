@@ -80,7 +80,7 @@ FocusScope {
             Accessible.name: modelData
             Accessible.selected: selected
             Accessible.onPressAction: sources.select(index)
-            Rectangle { anchors.fill: parent; radius: 6; color: row.backgroundColor }
+            Rectangle { anchors.fill: parent; radius: UiMetrics.itemRadius; color: row.backgroundColor }
             ThemedLabel {
                 x: 11
                 y: 1 / Screen.devicePixelRatio

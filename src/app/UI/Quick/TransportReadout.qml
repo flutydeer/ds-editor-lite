@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Theme
 
 FocusScope {
@@ -14,7 +15,7 @@ FocusScope {
     readonly property bool editing: controller.editing
     readonly property color fill: Theme.surfaceRaised
     implicitWidth: Math.ceil(label.implicitWidth) + 24
-    implicitHeight: 28
+    implicitHeight: UiMetrics.controlHeight
     activeFocusOnTab: true
     Accessible.role: Accessible.ComboBox
     Accessible.name: caption

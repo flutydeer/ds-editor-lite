@@ -12,6 +12,7 @@ class ControlStyle final : public QObject {
 public:
     explicit ControlStyle(QObject *parent = nullptr);
     QFont controlFont() const;
+    Q_INVOKABLE static int widestText(const QStringList &labels, const QFont &font);
     Q_INVOKABLE static int listItemHeight(const QFont &font, int iconSize);
     Q_INVOKABLE static int menuRowHeight(const QFont &font, int iconSize = 16);
     static int menuRowHeight(int textHeight, int iconSize);

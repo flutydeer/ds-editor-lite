@@ -435,7 +435,7 @@ bool AudioContext::ensurePlaybackDeviceStarted() const {
     if (interactive && qobject_cast<QApplication *>(QCoreApplication::instance())) {
         MessageDialog error({}, tr("Cannot open audio device!"));
         error.setStatusIcon(MessageDialog::StatusIcon::Critical);
-        error.addButton(QCoreApplication::translate("QPlatformTheme", "OK"), 0,
+        error.addButton(MessageDialog::standardButtonText("OK"), 0,
                         DialogCommand::AcceptRole);
         error.exec();
     } else {

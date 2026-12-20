@@ -19,11 +19,7 @@ Item {
         anchors.fill: editor
         visible: !pane.hasClip
         text: qsTranslate("ClipEditorView", "Please select a clip to edit")
-        font: {
-            const font = ControlStyle.controlFont
-            font.pixelSize = 14
-            return font
-        }
+        font: UiMetrics.labelFont(ControlStyle.controlFont, UiMetrics.emphasisPixels)
         color: Theme.controlForegroundDisabled
         horizontalAlignment: Qt.AlignHCenter
         Accessible.role: Accessible.StaticText

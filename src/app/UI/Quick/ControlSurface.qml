@@ -12,7 +12,7 @@ Rectangle {
     // Also snap a borderless fill when it shares an edge with a divider.
     property bool alignFill: false
 
-    radius: 4
+    radius: UiMetrics.fieldRadius
     readonly property color outline: focusColor.a ? focusColor : stroke
     readonly property color surfaceColor: {
         if (!underlay.a || fill.a === 1)

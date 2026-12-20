@@ -9,6 +9,7 @@
 #include <lite/ProjectModel/AppModel/Track.h>
 
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollCanvasItem.h"
+#include "UI/Views/ClipEditor/PianoRoll/PianoRollView.h"
 #include <lite/GUI/Utils/QuickItemCoordinates.h>
 
 #include <QElapsedTimer>
@@ -451,7 +452,7 @@ void ApplicationGuiTests::profileEditorFrames(const QString &profilePath,
     if (QTest::currentTestFailed())
         return;
     auto &window = *host.window;
-    auto *editor = window.findChild<ClipEditorView *>();
+    auto *editor = window.editor()->clipEditorView();
     QVERIFY(editor);
     auto &runtime = *context->m_coreRuntime;
     QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
@@ -483,7 +484,7 @@ void ApplicationGuiTests::profileEditorFrames(const QString &profilePath,
     QVERIFY(window.setEditorPanelVisibility(false, true));
     editor->onActiveClipChanged(clip->id());
     QVERIFY(editor->setRegionVisibility(true, false));
-    auto *canvas = editor->findChild<PianoRollCanvasItem *>();
+    auto *canvas = editor->pianoRollView()->canvas();
     QTRY_VERIFY(canvas && canvas->isVisible());
     auto *surface = canvas->window();
     QVERIFY(surface && surface->isVisible());

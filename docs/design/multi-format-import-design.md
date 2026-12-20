@@ -142,9 +142,7 @@ void HistoryManager::reset(ResetState state = ResetState::Saved);
 
 ### UI 和终止流程
 
-`IDocumentWorkflowUi` 由 MainWindow 实现：保存选择对话框、Save As 路径选择、Package 扫描失败确认、
-错误提示、busy 提示；`ensureProgressDialog` 使用 `documentWorkflowParentWidget()` 作为父窗口
-（`ProgressDialog(true, false, ...)` 可取消、不可隐藏；进入提交阶段后禁用取消）。
+`MainWindow` 实现 `IDocumentWorkflowUi`，处理保存选择、另存为路径、扫描失败确认、错误和忙碌提示。`ensureProgressDialog()` 通过 `documentWorkflowOwner()` 取得对话框所属窗口。进度窗口允许取消，不能隐藏，进入提交阶段后禁用取消。
 
 首次 `closeEvent` 忽略并提交 `requestTermination(Exit)`；批准后用 `QTimer::singleShot(0, ...)`
 在下一轮事件循环重新关闭窗口，避免状态机转移中同步嵌套 `closeEvent`。

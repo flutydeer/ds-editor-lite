@@ -59,7 +59,7 @@ FocusScope {
     }
     component StepButton: Basic.Button {
         id: stepper
-        implicitHeight: 28
+        implicitHeight: UiMetrics.controlHeight
         implicitWidth: Math.ceil(implicitContentWidth) + 26
         padding: 0
         hoverEnabled: true
@@ -180,7 +180,7 @@ FocusScope {
                         elide: Qt.ElideRight
                     }
                     background: Rectangle {
-                        radius: 6
+                        radius: UiMetrics.itemRadius
                         color: result.ListView.isCurrentItem ? Theme.selectionInactiveFill
                              : result.hovered ? Theme.controlFillHover : "transparent"
                     }

@@ -24,6 +24,7 @@ private slots:
     void shortStrokeEndCaps();
     void subpixelOverlayCoverage();
     void presentsGeometryTextAndPlaybackInDrawOrder();
+    void roundedOutlinesRespectNarrowBoundsAndTranslucency();
     void largeCanvasRetainsLayerCoverageAcrossAllRows();
     void antialiasedCircle();
     void audioLoadHintRing();

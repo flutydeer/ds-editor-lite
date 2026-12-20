@@ -23,9 +23,8 @@ B 的首音素在时间轴重叠。需要**级联清空**：当清空某词的 `
 
 - `Note::canEditPhonemes()`（`src/libs/ProjectModel/AppModel/Note.cpp:194-197`）
   = 非 AP/SP 且非 slur 且非 syllabification。
-- `PhonemeView::buildPhonemeList()`（`src/app/UI/Views/ClipEditor/PianoRoll/PhonemeView.cpp:589-610`）
-  跳过 `isSlur() || isSyllabification()` 的音符，词尾 `noteEndTick` 沿 slur/syllabification
-  成员链扩展。
+- [PhonemeItem::rebuildPhonemes()](../../src/app/UI/Views/ClipEditor/PianoRoll/PhonemeItem.cpp)
+  跳过连音、分字和重叠音符，从词根开始，沿相接的连音和分字成员扩展词尾。遇到重叠音符或间隙就停止。
 - `Phonemes`（`src/libs/ProjectModel/AppModel/Phonemes.h:31-41`）：
   `PhonemeOffsetSeq{original, edited}`，`result()` 逻辑为 `edited` 空则取 `original`。
 
@@ -51,20 +50,17 @@ B 的首音素在时间轴重叠。需要**级联清空**：当清空某词的 `
 注意不按"首音素是不是 on-set"来判——辅音/元音一视同仁（模型负偏移本来就可能不是 on-set），
 只拒绝"edited 值越过词尾"；模型 `original` 负偏移一律视为合法基线、不参与判据。
 
-### 必须绕开的坑：normalizer 的判词尾与 PhonemeView 不一致
+### 音素区与归一化器的词尾判定
 
-`SingingClipPhonemeNormalizer::buildEffectiveNotes`（`SingingClipPhonemeNormalizer.cpp:116-140`）
-只用 `isSlur()` 扩展词尾，**没有包含 `isSyllabification()`**；而 `PhonemeView` 的"词" =
-slur ∪ syllabification 成员链。实现级联还原时**不能复用 normalizer 的 effective-end 计算**，
-要按 PhonemeView 的逻辑单独算词尾，否则带 `++++` 分字音符的词会被误切成两个"词"。
+`SingingClipPhonemeNormalizer::buildEffectiveNotes` 只用 `isSlur()` 扩展词尾。
+级联还原需要与音素区保持一致，还要计入 `isSyllabification()` 成员，避免把带 `++++` 分字音符的词误切成两个词。
 
 ### 现有可复用机制
 
 - `SingingClipPhonemeNormalizer::ResetRecord` / `restoreEditedOffsets()` /
   `notesFromResetRecords()`（`SingingClipPhonemeNormalizer.h:15-19, 50-51`）——undo 恢复。
-- `PhonemeView.cpp:620-653` 逐音素构建 view model 的偏移解析方式。
-- 音符右键菜单 Note 分支（`PianoRollContextMenuController.cpp:125-183`），"Edit Phonemes..."
-  现有 `context.phonemeEditorEnabled` 只允许单词根（`PianoRollRhiWidget.cpp:2814-2815`）。
+- `PhonemeItem::rebuildPhonemes()` 将音符起点的毫秒数与各音素偏移相加，再通过时间轴换算为 tick。
+- [PianoRollCanvasItem](../../src/app/UI/Views/ClipEditor/PianoRoll/PianoRollCanvasItem.cpp) 在仅选中一个可编辑音素的词根时设置 `context.phonemeEditorEnabled`。`PianoRollContextMenuController` 据此启用 “Edit Phonemes...”。
 - dspx 双层往返已支持（`DspxPhonemeCompat.cpp:135-192`，original/edited + workspace snapshot）。
 
 ## 方案
@@ -79,7 +75,7 @@ slur ∪ syllabification 成员链。实现级联还原时**不能复用 normali
 
 ### 2. 重叠判据（确保还原后无重叠）
 
-- 单位：词（词根 + 成员链），词尾按 PhonemeView 语义计算（slur ∪ syllabification 成员扩展）。
+- 还原以词为单位，沿音素区使用的连音和分字成员链计算词尾。
 - 判据（SKILL 正文权威版，只对 edited 态判）：右词 B **生效**首音素绝对起点 <
   左词 A **还原后**末音素绝对起点（`A.start + A.origOffsets.last()`），且 B 当前 edited。
 - 首音素绝对起点 = `timeline.tickToMs(B 词根 globalStart) + B resultOffsets[0]`，换算回 tick。
@@ -116,7 +112,7 @@ R 首音素（original 值）< L 词尾：
 
 - `R.original[0] >= 0`（有卡拍 on-set 元音在词内）→ 无影响。
 - `R.original[0] < 0`（无 on-set 元音词，模型把首音素抢在词头前）→ 模型基线形态，本方案
-  不判为重叠，且不是还原引入的新状态（编辑前 PhonemeView 显示的就是该形状）。
+  不判为重叠。音素区在编辑前就已显示该形状。
 
 即便想清 L 也不生效：L 词尾固定，清 L 只重组 L 内部音素排列，无法把 R 的音素右移；
 消除"R 首侵入 L"只能改 R 的 offsets，与还原语义矛盾。故左侧无需级联。
@@ -153,12 +149,9 @@ R 首音素（original 值）< L 词尾：
 
 ### 6. 测试
 
-- 新增 `src/tests/TestPhonemeOffsetReset/`（沿用 `tests/TestSyllabification/main.cpp`
-  手工构造 Note/Timeline 的风格）。
-- 覆盖：单词根清空；多选词根清空；无缝相邻 B 侵入 A → 级联清 B；三级链 A→B→C 级联；
-  有 gap 不级联；slur/syllabification 成员链 word-end 计算（含 `++++` 分字）；
-  original 为空不还原；undo 恢复；dspx 往返后还原基线仍在。
-- 加入 `src/tests/CMakeLists.txt`，构建时拾取（注意 GLOB_RECURSE 需 reconfigure）。
+[工程编辑测试](../../src/tests/TestProjectEditing/tst_project.cpp) 验证还原预览、级联清除和撤销。[音素区交互测试](../../src/tests/TestApplicationGui/tst_phoneme_lane.cpp) 覆盖界面操作。
+
+验证时应区分单个词根、多选词根、相邻词根需要级联清除和中间有间隙的情况。还应检查三级连锁、延音与分字链的词尾计算、缺少原始偏移时的行为，以及 DSPX 往返后的原始基线。
 
 ### 待拍板点
 
@@ -175,7 +168,7 @@ R 首音素（original 值）< L 词尾：
 - 级联向右传播、无死循环、undo 完整恢复（含级联词）。
 - 存在外溢（级联清到的词超出选中集）时弹确认对话框、列出影响范围，取消则不执行任何修改；
   纯选中集内自清空不弹窗。
-- 词尾按 PhonemeView 语义（slur ∪ syllabification 成员）计算，不误切 `++++` 词。
+- 词尾与音素区一致，包含连音和分字成员，不误切 `++++` 词。
 - 不判模型 original 负偏移为重叠。
 - dspx 往返后还原基线仍在；外部单层 dspx 的 note 禁用。
 - clang-format 改动文件；Debug 构建 DsEditorLite 通过；ctest 相关用例通过。

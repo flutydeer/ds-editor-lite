@@ -13,7 +13,6 @@
 #include <QDynamicPropertyChangeEvent>
 #include <QFileInfo>
 #include <QGuiApplication>
-#include <QJSValue>
 #include <algorithm>
 
 AutomationPage::AutomationPage(AppOptionsDialog *host)
@@ -288,9 +287,7 @@ bool AutomationPage::commit(Setting::Key key, const QVariant &value) {
              value.toInt() <= int(AutomationOption::ControlLevel::Custom))
         next.controlLevel = static_cast<AutomationOption::ControlLevel>(value.toInt());
     else if (key == Key::Roots) {
-        const auto paths = value.metaType() == QMetaType::fromType<QJSValue>()
-                               ? value.value<QJSValue>().toVariant().toStringList()
-                               : value.toStringList();
+        const auto paths = value.toStringList();
         QStringList roots, invalid;
         for (const auto &path : paths) {
             if (path.trimmed().isEmpty())

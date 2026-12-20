@@ -3,6 +3,7 @@ import QtQuick
 import DsEditor.Controls
 import DsEditor.Theme
 import "qrc:/ui" as Ui
+import "qrc:/lite/gui/QtCatalog.js" as QtCatalog
 
 Window {
     id: prompt
@@ -24,11 +25,7 @@ Window {
     readonly property int naturalWidth: asksForText ? Math.max(200, margin * 2 + buttons.width,
                                                          margin * 2 + Math.ceil(lineWidth)) :
         Math.max(margin * 2 + buttons.width, labelLeft + margin + Math.ceil(lineWidth))
-    readonly property real lineWidth: {
-        let widest = 0
-        for (const line of message.split("\n")) widest = Math.max(widest, fm.advanceWidth(line))
-        return widest
-    }
+    readonly property real lineWidth: ControlStyle.widestText(message.split("\n"), controlFont)
     FontMetrics { id: fm; font: prompt.controlFont }
     flags: (macQuestion ? Qt.Sheet : Qt.Dialog) | Qt.WindowTitleHint | Qt.WindowSystemMenuHint | Qt.WindowCloseButtonHint
     modality: Qt.WindowModal
@@ -59,12 +56,9 @@ Window {
     function focusInitialControl() {
         if (!active || !initialFocusPending) return
         initialFocusPending = false
-        if (asksForText) {
-            input.forceActiveFocus(Qt.PopupFocusReason)
-            input.selectAll()
-        } else {
-            affirmative.forceActiveFocus(Qt.PopupFocusReason)
-        }
+        const initial = asksForText ? input : affirmative
+        initial.forceActiveFocus(Qt.PopupFocusReason)
+        if (asksForText) input.selectAll()
     }
     Shortcut {
         sequences: ["Return", "Enter"]
@@ -125,7 +119,7 @@ Window {
                 id: affirmative
                 focus: !prompt.asksForText
                 objectName: prompt.controlPrefix + "PromptAccept"
-                text: prompt.asksForText ? qsTranslate("QPlatformTheme", "OK") : qsTranslate("QPlatformTheme", "&Yes")
+                text: prompt.asksForText ? QtCatalog.button("OK") : QtCatalog.button("&Yes")
                 onClicked: prompt.confirm()
                 Keys.onReturnPressed: prompt.confirm()
                 Keys.onEnterPressed: prompt.confirm()
@@ -133,7 +127,7 @@ Window {
             Action {
                 id: cancel
                 objectName: prompt.controlPrefix + "PromptCancel"
-                text: prompt.asksForText ? qsTranslate("QPlatformTheme", "Cancel") : qsTranslate("QPlatformTheme", "&No")
+                text: prompt.asksForText ? QtCatalog.button("Cancel") : QtCatalog.button("&No")
                 onClicked: prompt.close()
                 Keys.onReturnPressed: prompt.close()
                 Keys.onEnterPressed: prompt.close()

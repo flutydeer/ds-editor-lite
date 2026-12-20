@@ -12,7 +12,6 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFileInfo>
-#include <QJSValue>
 #include <QPointer>
 #include <QTimer>
 
@@ -83,9 +82,7 @@ bool GeneralPage::apply(Setting::Key key, const QVariant &value) {
         auto *facade = settingsFacade();
         if (!facade)
             return false;
-        const auto paths = value.metaType() == QMetaType::fromType<QJSValue>()
-                               ? value.value<QJSValue>().toVariant().toStringList()
-                               : value.toStringList();
+        const auto paths = value.toStringList();
         const auto result = facade->setPackageSearchPaths({}, paths);
         return result || fail(result.getError().message);
     }

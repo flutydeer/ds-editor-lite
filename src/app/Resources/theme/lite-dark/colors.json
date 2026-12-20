@@ -208,6 +208,7 @@
         "curve.guide": "{neutral.500}",
         "curve.original": "{neutral.white38}",
         "curve.edited": "{neutral.0}",
+        "pitch.curveEdited": "{neutral.0}",
         "curve.anchor": "#DCDCDC",
         "curve.anchorSelected": "{accent.500}",
 

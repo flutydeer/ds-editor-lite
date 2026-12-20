@@ -184,12 +184,16 @@ namespace {
         clickImportControl(dialog, encoding);
         QTRY_VERIFY(popup->property("opened").toBool());
         auto *list = popup->property("contentItem").value<QQuickItem *>();
-        QVERIFY(list && list->window() == &dialog);
+        QVERIFY(list);
+        QTRY_VERIFY(list->window() == &dialog || TestSupport::openedPopupWindow(popup));
         const int index = encoding->property("currentIndex").toInt();
         QQuickItem *option = nullptr;
         QTRY_VERIFY((QMetaObject::invokeMethod(list, "itemAtIndex", qReturnArg(option), index) &&
                      option && list->contains(list->mapFromItem(option, option->boundingRect().center()))));
-        clickImportControl(dialog, option);
+        if (option->window() == &dialog)
+            clickImportControl(dialog, option);
+        else
+            TestSupport::clickPopupControl(option);
         QTRY_VERIFY(!popup->property("opened").toBool());
     }
 }
@@ -519,7 +523,7 @@ void ApplicationGuiTests::droppingAudioFilesCommitsOneBatchToTheSelectedTracks()
                        __LINE__);
     });
     TestSupport::TrackEditorWindow editor;
-    auto *canvas = editor.findChild<TrackCanvasItem *>();
+    auto *canvas = editor.editor().canvas();
     QVERIFY(canvas);
     const auto previousDialogParent = WindowDialogs::defaultOwner();
     WindowDialogs::setDefaultOwner(&editor);
@@ -664,7 +668,7 @@ void ApplicationGuiTests::droppingMidiAndAudioFilesUsesOneBatchDecision() {
         QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
     });
     TestSupport::TrackEditorWindow editor;
-    auto *canvas = editor.findChild<TrackCanvasItem *>();
+    auto *canvas = editor.editor().canvas();
     QVERIFY(canvas);
     const auto previousDialogParent = WindowDialogs::defaultOwner();
     WindowDialogs::setDefaultOwner(&editor);

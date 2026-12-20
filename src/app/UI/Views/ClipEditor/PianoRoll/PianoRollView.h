@@ -29,6 +29,7 @@ public:
     ~PianoRollView() override;
     void attachQuickPresentation(QQuickItem *slot);
     [[nodiscard]] QQuickItem *quickContent() const;
+    [[nodiscard]] PianoRollCanvasItem *canvas() const { return m_canvas; }
     static constexpr int minimumHeight() { return 128; }
     [[nodiscard]] bool hasEditorFocus() const;
     void setDataContext(SingingClip *clip) const;

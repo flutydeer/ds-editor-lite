@@ -1,4 +1,5 @@
 #include "EditorGeometry.h"
+#include "UI/Views/Common/EditorRoundedRect.h"
 #include <QVarLengthArray>
 
 #include <algorithm>
@@ -86,7 +87,7 @@ namespace {
                                         const bool roundBottomCorners = true) {
         constexpr int segmentsPerCorner = 8;
         constexpr auto pi = std::numbers::pi_v<double>;
-        const auto r = std::clamp(radius, 0.0, std::min(rect.width(), rect.height()) * 0.5);
+        const auto r = EditorItemGeometry::adaptiveCornerRadius(rect, radius);
         const std::array centers{
             QPointF(rect.left() + r, rect.top() + r),
             QPointF(rect.right() - r, rect.top() + r),
@@ -418,8 +419,9 @@ void EditorGeometry::appendOutlinedRectQuad(QVector<EditorRoundedRectVertex> &ve
     if (rect.isEmpty())
         return;
     const auto halfWidth = float(rect.width() * 0.5), halfHeight = float(rect.height() * 0.5);
-    const auto corner = std::clamp(float(radius), 0.0f, std::min(halfWidth, halfHeight));
-    const auto halfPen = float(penWidth * 0.5);
+    const EditorRoundedRect shape(rect, radius, penWidth);
+    const auto corner = float(shape.radius);
+    const auto halfPen = float(shape.halfPen);
     const auto brush = premultipliedColor(fill), pen = premultipliedColor(border);
     const auto center = rect.center();
     const auto vertex = [&](float x, float y) -> EditorRoundedRectVertex {

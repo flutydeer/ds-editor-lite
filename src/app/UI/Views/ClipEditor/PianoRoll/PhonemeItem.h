@@ -41,19 +41,6 @@ public:
     void clearHover();
     void cancelDrag();
 
-    QColor hintTextColor() const;
-    void setHintTextColor(const QColor &color);
-    QColor textColor() const;
-    void setTextColor(const QColor &color);
-    QColor positionLineColor() const;
-    void setPositionLineColor(const QColor &color);
-    QColor lastPositionLineColor() const;
-    void setLastPositionLineColor(const QColor &color);
-    QColor noteBoundaryColor() const;
-    void setNoteBoundaryColor(const QColor &color);
-    QColor waveformColor() const;
-    void setWaveformColor(const QColor &color);
-
 signals:
     void wheelHorScale(QWheelEvent *event);
     void wheelHorScroll(QWheelEvent *event);

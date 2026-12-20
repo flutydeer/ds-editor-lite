@@ -24,7 +24,11 @@ Controls.ChoiceControl {
         return entries.length ? Math.max(0, entries.findIndex(row => row.value === saved)) : -1
     }
     model: entries
-    currentIndex: storedIndex()
+    SettingsBinding on currentIndex {
+        id: selection
+        value: choice.storedIndex()
+        onRequested: proposed => choice.form.controller.commit(choice.setting.key, proposed)
+    }
     implicitWidth: setting.width || Math.max(
         form.controller.choiceWidth(setting.key, entries, font),
         displayLabel.implicitWidth + leftPadding + rightPadding)
@@ -37,8 +41,7 @@ Controls.ChoiceControl {
     Accessible.description: typeof setting.help === "function" ? setting.help() : (setting.help || "")
     onActivated: function(index) {
         form.errorText = ""
-        form.controller.commit(setting.key, settingValueAt(index))
-        currentIndex = Qt.binding(() => storedIndex())
+        selection.submit(settingValueAt(index))
     }
     onActiveFocusChanged: if (activeFocus) form.revealControl(choice)
     contentItem: Item {
@@ -112,8 +115,8 @@ Controls.ChoiceControl {
     popup: Controls.ChoicePopup {
         objectName: choice.objectName + "Popup"
         selector: choice
-        topMargin: 6
-        bottomMargin: 6
+        topMargin: UiMetrics.controlSpacing
+        bottomMargin: UiMetrics.controlSpacing
         implicitHeight: Math.min(360, Math.max(0, choice.Window.height - topMargin - bottomMargin),
                                  contentItem.implicitHeight + padding * 2)
         onAboutToShow: choice.forceActiveFocus(Qt.PopupFocusReason)

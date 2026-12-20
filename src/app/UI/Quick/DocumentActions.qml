@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
@@ -24,7 +25,7 @@ Item {
             tint: button.enabled ? Theme.iconPrimary : Theme.iconDisabled
         }
         background: Rectangle {
-            radius: 6
+            radius: UiMetrics.itemRadius
             color: !button.enabled ? "transparent" : button.down ? Theme.accentMuted
                    : button.hovered ? Theme.accentSubtle : "transparent"
         }
@@ -35,7 +36,7 @@ Item {
     Row {
         id: buttons
         anchors.verticalCenter: parent.verticalCenter
-        spacing: 4
+        spacing: UiMetrics.tightSpacing
 
         ActionButton {
             objectName: "btnSave"

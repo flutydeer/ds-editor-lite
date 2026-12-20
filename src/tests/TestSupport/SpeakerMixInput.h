@@ -9,15 +9,13 @@
 
 namespace SpeakerMixInput {
     inline QQuickWindow *prompt(SpeakerMixDialog &dialog) {
-        return dialog.findChild<QQuickWindow *>(QStringLiteral("mixPrompt"),
-                                               Qt::FindDirectChildrenOnly);
+        auto *window = qobject_cast<QQuickWindow *>(QGuiApplication::modalWindow());
+        return window && window->transientParent() == &dialog ? window : nullptr;
     }
 
     inline QQuickItem *item(SpeakerMixDialog &dialog, const QString &name) {
         const auto matches = [&name](const QQuickItem *item) { return item->objectName() == name; };
         if (auto *control = TestSupport::findQuickItem(dialog.contentItem(), matches))
-            return control;
-        if (auto *control = dialog.findChild<QQuickItem *>(name); control && control->window())
             return control;
         auto *window = prompt(dialog);
         return window && window->isVisible()
@@ -26,13 +24,10 @@ namespace SpeakerMixInput {
 
     inline void click(SpeakerMixDialog &dialog, const QString &name) {
         QQuickItem *target = nullptr;
-        QTRY_VERIFY((target = item(dialog, name)) && target->isVisible() && target->isEnabled());
-        QPoint position;
-        QTRY_VERIFY(([&] {
-            position = target->mapToScene(target->boundingRect().center()).toPoint();
-            return QRect(QPoint{}, target->window()->size()).contains(position);
-        })());
-        QTest::mouseClick(target->window(), Qt::LeftButton, {}, position);
+        QTRY_VERIFY((target = item(dialog, name)) && target->window() && target->isVisible() &&
+                    target->isEnabled() && !target->size().isEmpty() &&
+                    QRect(QPoint{}, target->window()->size()).contains(TestSupport::quickCenter(target)));
+        QTest::mouseClick(target->window(), Qt::LeftButton, {}, TestSupport::quickCenter(target));
     }
 
     inline bool complete(SpeakerMixDialog &dialog, bool accept) {

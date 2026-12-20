@@ -82,7 +82,7 @@ void ApplicationGuiTests::pianoContextMenuPastePreservesRelativeNotesAndManualWo
     TestSupport::showQuickEditorWindow(pianoWindow, {1000, 600});
     QVERIFY(piano.setViewScale(1.0, 1.0));
     QVERIFY(piano.centerAt(singingClip->start() + 1920, 62));
-    auto *canvas = piano.findChild<PianoRollCanvasItem *>();
+    auto *canvas = piano.canvas();
     QVERIFY(canvas);
     canvas->setHorizontalBarValue(0);
     piano.onEditModeChanged(ClipEditorGlobal::Select);
@@ -225,7 +225,7 @@ void ApplicationGuiTests::pronunciationMenuChangesOnlyTheClickedNote() {
     TestSupport::showQuickEditorWindow(pianoWindow, {1000, 600});
     QVERIFY(piano.setViewScale(1.0, 1.0));
     QVERIFY(piano.centerAt(1920, 60));
-    auto *canvas = piano.findChild<PianoRollCanvasItem *>();
+    auto *canvas = piano.canvas();
     QVERIFY(canvas);
     QVERIFY(canvas->isVisible());
     const auto *note = notes.first();

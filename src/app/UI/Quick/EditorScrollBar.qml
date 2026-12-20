@@ -42,7 +42,7 @@ EditorScrollBarItem {
             font: entry.font
         }
         background: ControlSurface {
-            radius: 4
+            radius: UiMetrics.fieldRadius
             fill: entry.highlighted ? Theme.controlFillHover : "transparent"
         }
     }

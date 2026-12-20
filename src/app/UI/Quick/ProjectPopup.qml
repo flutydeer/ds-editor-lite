@@ -92,8 +92,8 @@ FocusScope {
         x: popup.frameInset + popup.actionMargin
         y: popup.frameInset + popup.actionMargin
         width: popup.width - 2 * x
-        height: 28
-        spacing: 6
+        height: UiMetrics.controlHeight
+        spacing: UiMetrics.controlSpacing
 
         ActionButton {
             id: newProject
@@ -171,7 +171,7 @@ FocusScope {
 
                     Rectangle {
                         anchors.fill: parent
-                        radius: 4
+                        radius: UiMetrics.fieldRadius
                         color: project.hovered || more.hovered
                                ? (row.current ? Theme.controlFillHover : Theme.controlFillDefault)
                                : "transparent"
@@ -192,7 +192,7 @@ FocusScope {
                         Keys.onReturnPressed: clicked()
                         Keys.onEnterPressed: clicked()
                         background: Rectangle {
-                            radius: 4
+                            radius: UiMetrics.fieldRadius
                             color: "transparent"
                             border.width: project.visualFocus ? 1 : 0
                             border.color: Theme.controlBorderFocus
@@ -239,8 +239,8 @@ FocusScope {
                         objectName: "filePopupMoreButton"
                         x: row.width - width - 6
                         anchors.verticalCenter: parent.verticalCenter
-                        width: 28
-                        height: 28
+                        width: UiMetrics.controlHeight
+                        height: UiMetrics.controlHeight
                         padding: 0
                         hoverEnabled: true
                         focusPolicy: Qt.TabFocus
@@ -251,7 +251,7 @@ FocusScope {
                         Keys.onReturnPressed: clicked()
                         Keys.onEnterPressed: clicked()
                         background: Rectangle {
-                            radius: 4
+                            radius: UiMetrics.fieldRadius
                             color: more.down ? Theme.controlFillPressed
                                  : more.hovered ? Theme.controlFillHover : "transparent"
                             border.width: more.visualFocus ? 1 : 0
@@ -326,7 +326,7 @@ FocusScope {
         Keys.onReturnPressed: clicked()
         Keys.onEnterPressed: clicked()
         background: Rectangle {
-            radius: 4
+            radius: UiMetrics.fieldRadius
             readonly property color fill: action.down ? Theme.controlFillPressed
                                            : action.hovered ? Theme.controlFillHover : Theme.controlFillDefault
             // The button's panel and bevel used the same fill on the popup surface.

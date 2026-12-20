@@ -4,7 +4,7 @@
 
 ## TL;DR
 
-**问题**：音频 clip 在工程里存的是导入时的**绝对路径**，创作者把工程连同音频分享给别人后，对方机器上路径必然失效，音频加载不出来，而且没有任何补救入口。歌手/声线包同理——对方设备可能没装对应的包。
+工程引用的音频可能位于本机的任意目录。把工程移到另一台设备时，原来的绝对路径可能失效，目标设备也可能缺少对应的歌手包。
 
 **方案**：
 
@@ -14,13 +14,7 @@
 
 ## 1. 问题根源
 
-当前实现中，音频路径的处理链路如下：
-
-- `AudioClip` 只保存一个路径字符串 `m_path`（`src/app/Model/AppModel/AudioClip.h`），导入时直接写入用户选择的**绝对路径**；
-- 保存工程时原样序列化进 .dspx 的 `path` 字段（`DspxProjectConverter.cpp` 序列化处），加载时原样读回；
-- 解码失败时没有"缺失媒体"的概念：clip 不会进入可恢复的离线状态，也没有重新定位（relink）的入口。
-
-因此只要换一台机器（或移动音频文件），绝对路径必然失效，且用户没有任何补救手段。
+[AudioClip](../../src/libs/ProjectModel/AppModel/AudioClip.h) 记录音频路径、定位信息和解析状态。[DSPX 工程转换器](../../src/libs/ProjectConverters/DspxProjectConverter.cpp) 保留 `path` 字段，并在工程工作区读写定位信息。只有绝对路径的旧工程缺少可供核对的相对位置和摘要，加载时可能需要用户确认或重新定位文件。
 
 资源缺失实际上不止音频一类：
 
@@ -153,7 +147,7 @@ DiffScope 的 `AudioPathInfo` 另有 `formatEntryClassName` / `userData`（talcs
 
 ### 3.4 音频 clip 右键菜单：重新定位文件
 
-除对话框外，音频 clip 的右键菜单（`TracksGraphicsView` 中已有音频 clip 专属菜单项，如 Extract MIDI Score）新增「**重新定位文件…**」（Relink File…）：
+在 `TrackEditorContextMenuController` 构建的音频剪辑右键菜单中，将「**重新定位文件…**」（Relink File…）放在提取 MIDI 乐谱等音频专属操作旁。
 
 - **常驻显示**，不只在缺失时出现——同一个入口覆盖两种场景：文件缺失时的修复（对应 DiffScope 的 replaceAudioClip），以及文件正常时用户主动换源（如换成新一版的伴奏导出）；
 - 选择新文件后：更新路径信息（含重算 sha512，见 §2.1）、重新解码波形，作为**一次可撤销的工程编辑**落盘；

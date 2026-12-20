@@ -54,25 +54,20 @@ LanguageEngine init          ┘
 
 ## 工程打开等待（requestOpen + DspxLoadSession）
 
-**现状（2026-08-08 复核）**：打开请求已收敛到 `DocumentWorkflowController::requestOpen(...)`（第一阶段统一文档工作流接管；`AppController::requestOpenFile` 已不存在）。Package 等待内嵌在 `DspxLoadSession` 内部（`handlePackageStatus()`），进度对话框由外层状态机统一管理（`ensureProgressDialog`，`ProgressDialog(true, false, ...)` 可取消、不可隐藏，提交阶段禁用取消）：
+`DocumentWorkflowController::requestOpen()` 管理打开请求和进度对话框。`DspxLoadSession::handlePackageStatus()` 负责等待歌手包元数据。等待时可以取消，进入提交阶段后禁用取消。
 
-- `.mid` / `.midi`：不依赖歌手包，由 `LegacyMidiLoadSession` 立即处理，不走 Package 等待
+- `.mid` 和 `.midi` 由 `MidiLoadSession` 处理，无需等待歌手包。
 - `.dspx` 且 `packageModuleStatus == Ready`：直接启动 `OpenDspxProjectTask`
 - `.dspx` 且包在 `Unknown` / `Loading`：显示 `ProgressDialog` 等待（indeterminate），包 ready 后继续打开工程
 - 包扫描进入 `Error`：通过 `IDocumentWorkflowUi::confirmOpenWithoutPackageMetadata()` 询问用户，**允许降级打开**（保留 fallback singer identity，不阻塞用户）
 
 包元数据就绪后，即使推理引擎仍在初始化，也可以打开 `.dspx`。命令行、菜单和窗口拖放按各自的规则确定目标窗口，由该工程的 `DocumentWorkflowController::requestOpen()` 启动加载。打开成功后，`activateFirstClip()` 会选中第一条轨道的首个剪辑并切到剪辑编辑器。[工程与窗口交互](detached-panel-window.md#生命周期)
 
-**ProgressDialog** 从 `TaskDialog` 中抽出：只负责标题、消息、进度条、取消按钮、隐藏/关闭控制等 UI 能力，不依赖 `Task` / `TaskManager`；`TaskDialog` 改为继承 `ProgressDialog`，只保留 Task 状态适配与取消终止任务逻辑。等待连接建立后会立即复查当前 Package 状态（避免错过 Ready/Error）；pending dialog 在完成、替换请求、控制器析构时集中关闭并删除，避免泄漏；取消走 `DocumentWorkflowController::cancelCurrentOperation()`（对应 AppController 时代的 `cancelPendingOpen()`），清空 pending 请求和 dialog，确保取消后不会在 Package Ready 时误打开工程。
+`ProgressDialog` 显示标题、消息、进度和取消按钮。加载会话在建立连接后立即复查扫描状态，避免错过 Ready 或 Error。完成、替换或取消请求时关闭等待对话框，确保取消后不会在扫描结束时误开工程。
 
-## UI 表达 Package Loading
+## 扫描期间的歌手选择
 
-目标是默认空工程启动期间不阻塞主窗口，但歌手选择器不呈现误导性的空列表。最简方案：Package 未 Ready 时**禁用组合框**，按钮文本显示 "(Scanning...)"，不修改下拉菜单内容。
-
-- `TwoLevelComboBox` 新增 `setLoadingText(const QString &text)`：非空字符串时覆盖按钮显示文本（`currentText()` 优先返回 loadingText）；`setItems()` 末尾清除 loadingText；不需要菜单 disabled action、不需要 pending 缓存逻辑；不引入 AppStatus 依赖
-- `TrackControlView` / `ClipEditorToolBarView` 构造时检查 `packageModuleStatus`：未 Ready 则 `setEnabled(false)` + `setLoadingText(...)`；监听 `moduleStatusChanged(ModuleType::Package, Ready)` 后 `setEnabled(true)`、清除 loadingText、`setItems(...)` + `setCurrentData(...)`（ClipEditor 保留 Follow Track / independent singer 语义）
-- QSS：`TrackControlView>TwoLevelComboBox:disabled` 与 `TwoLevelComboBox#cbClipSinger:disabled` 样式（透明背景、无边框、半透明前景色）；下拉箭头改为 `paintEvent()` 内用当前 palette 经 `IconUtils` 自绘 SVG，使 QSS `color` 能同时影响文字和箭头（原生 style 绘制不跟随 `QPalette::ButtonText`）
-- 陷阱记录：`ClipEditorToolBarViewPrivate::setPianoRollToolsEnabled(true)` 在切到 SingingClip 状态时无条件重新启用 `m_cbSinger`，曾导致 disabled 样式失效——现改为只有 Package Ready 时才启用 clip singer selector
+默认空工程可以在扫描期间操作。`TrackControlView` 和 `ClipEditorToolBarView` 向 `TrackSidebar.qml` 和 `ClipEditorToolbar.qml` 提供 `singerAvailable` 和当前显示文本。选择器在扫描期间禁用，扫描就绪后刷新菜单和当前歌手。剪辑仍区分跟随轨道和独立歌手。
 
 ## 模型重解析（ProjectPackageResolver）
 
@@ -151,9 +146,9 @@ fallback `SingerInfo` 构造逻辑保留，仅作为**降级路径**：包扫描
 | 状态 | `src/app/Model/AppStatus/AppStatus.h/.cpp` |
 | 启动 | `src/app/main.cpp` |
 | 控制器 | `src/app/Controller/DocumentWorkflow/DocumentWorkflowController.h/.cpp`、`src/app/Controller/ProjectPackageResolver.h/.cpp` |
-| 加载会话 | `src/app/Controller/DocumentWorkflow/DspxLoadSession.h/.cpp`、`IProjectLoadSession.h`、`LegacyMidiLoadSession.h/.cpp` |
-| 对话框 | `src/app/UI/Dialogs/Base/ProgressDialog.h/.cpp`、`TaskDialog.h/.cpp` |
-| UI | `src/app/UI/Controls/TwoLevelComboBox.h/.cpp`、`src/app/UI/Views/TrackEditor/TrackControlView.cpp`、`src/app/UI/Views/ClipEditor/ToolBar/ClipEditorToolBarView.cpp` |
-| 包管理 | `src/app/Modules/PackageManager/PackageManager.h/.cpp` |
+| 加载会话 | `src/app/Controller/DocumentWorkflow/` 下的 `IProjectLoadSession`、`DspxLoadSession` 和 `MidiLoadSession` |
+| 对话框 | `src/app/UI/Dialogs/Base/ProgressDialog.h` |
+| 歌手选择 | `TrackSidebar.qml` 和 `ClipEditorToolbar.qml` |
+| 包管理 | `src/libs/PackageManager/PackageManager.h` |
 | 推理 | `src/app/Modules/Inference/InferController.cpp/.h`、`InferEngine.cpp` |
-| 转换 | `src/app/Modules/ProjectConverters/DspxProjectConverter.cpp` |
+| 转换 | [DSPX 工程转换](../../src/libs/ProjectConverters/DspxProjectConverter.cpp) |

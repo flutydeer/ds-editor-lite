@@ -8,19 +8,23 @@
 #include <QGuiApplication>
 #include <QQuickItem>
 
-#include <QStyleHints>
 #include <algorithm>
 #include <cmath>
 
 TrackListModel::TrackListModel(QObject *parent)
     : QAbstractListModel(parent), m_context(SingletonRegistry::current()),
-      m_rowHeight(TracksEditorGlobal::trackHeight) {
-    connect(&m_edgeScroll, &EdgeAutoScroller::frame, this, [this](double dt) {
-        if (!m_dragTarget)
+      m_rowHeight(TracksEditorGlobal::trackHeight),
+      m_reorder(*this, RowReorder::DropArea::RowsAndTrailingSpace) {
+    connect(&m_reorder, &RowReorder::scrollRequested, this, &TrackListModel::setScrollOffset);
+    connect(&m_reorder, &RowReorder::moveRequested, this, &TrackListModel::commitReorder);
+    connect(&m_reorder, &RowReorder::sourceChanged, this, [this] {
+        const SingletonRegistry::Scope scope(m_context);
+        if (dragRow() < 0) {
+            m_reorderExecution.reset();
             return;
-        const auto step = m_edgeScroll.computeDragStep(m_pointer, QRectF({}, m_viewport), dt);
-        setScrollOffset(m_scrollOffset + step.y());
-        updateDropBoundary(m_pointer);
+        }
+        m_reorderExecution = std::make_unique<WindowDialogs::DialogExecution>(this);
+        setCurrentRow(dragRow());
     });
 }
 
@@ -62,7 +66,6 @@ int TrackListModel::indexOf(const TrackControlView *row) const {
 void TrackListModel::insert(int index, TrackControlView *row) {
     if (!row || index < 0 || index > trackCount())
         return;
-    cancelReorder();
     beginInsertRows({}, index, index);
     m_rows.insert(index, row);
     endInsertRows();
@@ -79,7 +82,6 @@ void TrackListModel::insert(int index, TrackControlView *row) {
 void TrackListModel::remove(int index) {
     if (index < 0 || index >= trackCount())
         return;
-    cancelReorder();
     auto *row = m_rows.at(index);
     row->cancelColorPreview();
     if (row == m_editedTrack)
@@ -97,7 +99,6 @@ bool TrackListModel::move(int from, int to) {
         return true;
     if (from < 0 || from >= trackCount() || to < 0 || to >= trackCount())
         return false;
-    cancelReorder();
     if (!beginMoveRows({}, from, from, {}, to > from ? to + 1 : to))
         return false;
     m_rows.move(from, to);
@@ -125,6 +126,7 @@ void TrackListModel::setRowHeight(qreal height) {
     if (!std::isfinite(height) || height <= 0 || qFuzzyCompare(m_rowHeight, height))
         return;
     finishEditing();
+    cancelReorder();
     m_rowHeight = height;
     // The view needs the new delegate heights before it can map the clamped offset.
     emit rowHeightChanged();
@@ -165,26 +167,24 @@ void TrackListModel::setViewportSize(const QSizeF &size) {
 QRectF TrackListModel::rowRect(int index) const {
     if (index < 0 || index > trackCount())
         return {};
-    const auto top = qRound(index * m_rowHeight);
-    const auto height = qRound((index + 1) * m_rowHeight) - top;
-    return {0, top - m_scrollOffset, m_viewport.width(), double(height)};
+    const auto layout = rowLayout();
+    return {0, layout.top(index) - m_scrollOffset, m_viewport.width(), qreal(layout.height(index))};
 }
 
 int TrackListModel::rowAt(QPointF position) const {
-    const auto y = position.y() + m_scrollOffset;
-    const auto row = static_cast<int>(std::floor(y / m_rowHeight));
-    for (int i = std::max(0, row - 1); i <= std::min(trackCount(), row + 1); ++i)
-        if (position.y() >= rowRect(i).top() && position.y() < rowRect(i).bottom())
-            return i;
-    return -1;
+    const int row = rowLayout().rowAt(position.y() + m_scrollOffset);
+    return row <= trackCount() ? row : -1;
 }
 
-int TrackListModel::dragRow() const {
-    return m_dragTarget ? indexOf(m_dragTarget) : -1;
-}
-
-qreal TrackListModel::dropBoundaryY() const {
-    return m_dropIndex < 0 ? -1 : std::max(0., rowRect(m_dropIndex).top());
+void TrackListModel::revealRow(int index) {
+    if (!trackAt(index))
+        return;
+    setCurrentRow(index);
+    const auto rect = rowRect(index);
+    if (rect.top() < 0)
+        setScrollOffset(m_scrollOffset + rect.top());
+    else if (rect.bottom() > m_viewport.height())
+        setScrollOffset(m_scrollOffset + rect.bottom() - m_viewport.height());
 }
 
 void TrackListModel::editName(int index, QQuickItem *viewport, QQuickItem *label) {
@@ -227,83 +227,12 @@ void TrackListModel::cancelEditing() {
     m_editedTrack.clear();
 }
 
-void TrackListModel::beginReorder(int index, QPointF position) {
-    cancelReorder();
-    m_dragTarget = trackAt(index);
-    if (!m_dragTarget)
-        return;
+void TrackListModel::commitReorder(int from, int to) {
     const SingletonRegistry::Scope scope(m_context);
-    m_reorderExecution = std::make_unique<WindowDialogs::DialogExecution>(this);
-    setCurrentRow(index);
-    m_edgeScroll.prepareDrag(position, Qt::Vertical);
-    m_pointer = position;
-    emit dragChanged();
-}
-
-int TrackListModel::insertionAt(QPointF position) const {
-    if (!m_dragTarget || m_rows.isEmpty() || !QRectF({}, m_viewport).contains(position))
-        return -1;
-    const int row = rowAt(position);
-    if (row < 0)
-        return position.y() >= rowRect(trackCount() - 1).center().y() ? trackCount() : -1;
-    if (row == trackCount() || position.y() < rowRect(row).center().y())
-        return row;
-    return row + 1;
-}
-
-void TrackListModel::updateDropBoundary(QPointF position) {
-    int at = insertionAt(position);
-    const int from = dragRow();
-    if (at == from || at == from + 1)
-        at = -1;
-    if (m_dropIndex != at || m_dropIndex >= 0) {
-        m_dropIndex = at;
-        emit dragChanged();
-    }
-}
-
-void TrackListModel::moveReorder(QPointF position) {
-    if (!m_dragTarget)
-        return;
-    m_pointer = position;
-    const QRectF target({}, m_viewport);
-    if (!target.contains(position)) {
-        leaveDropArea();
-        return;
-    }
-    if (!m_edgeScroll.isDragArmed())
-        m_edgeScroll.prepareDrag(position, Qt::Vertical);
-    m_edgeScroll.updateDragState(position, target, QGuiApplication::styleHints()->startDragDistance());
-    updateDropBoundary(position);
-}
-
-void TrackListModel::leaveDropArea() {
-    m_edgeScroll.stopDrag();
-    if (m_dropIndex >= 0) {
-        m_dropIndex = -1;
-        emit dragChanged();
-    }
-}
-
-void TrackListModel::endReorder(QPointF position) {
-    const SingletonRegistry::Scope scope(m_context);
-    const int from = dragRow();
-    const int to = insertionAt(position);
-    auto row = m_dragTarget;
-    cancelReorder();
-    if (!row || from < 0 || to < 0 || to == from || to == from + 1)
+    const QPointer<TrackControlView> row = trackAt(from);
+    if (!row)
         return;
     TrackController::onMoveTrack(from, to);
     if (row)
         setCurrentRow(indexOf(row));
-}
-
-void TrackListModel::cancelReorder() {
-    m_edgeScroll.stopDrag();
-    m_reorderExecution.reset();
-    if (m_dragTarget || m_dropIndex >= 0) {
-        m_dragTarget.clear();
-        m_dropIndex = -1;
-        emit dragChanged();
-    }
 }

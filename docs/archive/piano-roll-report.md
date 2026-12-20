@@ -1,5 +1,7 @@
-# 钢琴卷帘状态管理与事件分发审计报告
-> 状态：📋 技术债清单（A2、A3、A4、IntervalSelectHandler 重复已修复；A1、A5、A6、B1–B6 未修复，不影响当前功能正确性。2026-08-06 复核）
+# 钢琴卷帘 Graphics View 事件分发审计
+
+> 这份审计记录了 2026-08-06 的 Graphics View 实现和当时的修复进度。当前 Qt Quick 画布的职责见[应用架构](../design/app-architecture.md#钢琴卷帘)。
+> 当时已修复 A2、A3、A4 和 IntervalSelectHandler 重复问题，A1、A5、A6、B1–B6 仍待处理。
 
 ## 架构概述
 

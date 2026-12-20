@@ -50,7 +50,7 @@ Item {
 
     component Recess: Rectangle {
         color: Theme.surfaceSunken
-        radius: 4
+        radius: UiMetrics.fieldRadius
     }
 
     component Slider: MixerSliderItem {
@@ -100,7 +100,7 @@ Item {
         id: panArea
         x: 10; y: 12
         width: strip.controlsWidth
-        height: 24
+        height: UiMetrics.compactHeight
         Recess { anchors.fill: parent }
         Slider {
             id: pan
@@ -217,7 +217,7 @@ Item {
         id: mute
         objectName: "btnMute"
         x: 10 + Math.floor((strip.controlsWidth - 64)/2); y: title.y - 8 - height
-        width: 28; height: 28
+        width: UiMetrics.controlHeight; height: UiMetrics.controlHeight
         visible: strip.channel && !strip.channel.master
         font: strip.sceneRoot.controlFont
         muteButton: true; active: strip.channel && strip.channel.muted
@@ -226,7 +226,7 @@ Item {
     ChannelToggle {
         objectName: "btnSolo"
         x: mute.x + mute.width + 8; y: mute.y
-        width: 28; height: 28; visible: mute.visible
+        width: UiMetrics.controlHeight; height: UiMetrics.controlHeight; visible: mute.visible
         font: strip.sceneRoot.controlFont
         muteButton: false; active: strip.channel && strip.channel.solo
         onClicked: if (strip.channel) strip.channel.toggleSolo()

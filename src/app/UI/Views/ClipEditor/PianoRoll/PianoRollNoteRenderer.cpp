@@ -38,12 +38,10 @@ void PianoRollNoteRenderer::appendShape(const QRectF &rect, const NoteColors &co
         return;
     const auto physical =
         EditorItemGeometry::scaledRect(EditorItemGeometry::notePaintRect(bounds), dpr);
-    const auto radius = EditorItemGeometry::adaptiveCornerRadius(
-        physical, EditorItemGeometry::noteCornerRadius * dpr);
     const auto offset = roundedRects.size();
-    EditorGeometry::appendOutlinedRectQuad(roundedRects, physical, radius,
-                                           EditorItemGeometry::noteBorderWidth * dpr, colors.fill,
-                                           colors.border);
+    EditorGeometry::appendOutlinedRectQuad(
+        roundedRects, physical, EditorItemGeometry::noteCornerRadius * dpr,
+        EditorItemGeometry::noteBorderWidth * dpr, colors.fill, colors.border);
     drawList.appendRoundedRect(offset, roundedRects.size() - offset, vertices.size());
 }
 

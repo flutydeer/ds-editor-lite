@@ -1,13 +1,8 @@
-# 时间（秒）轨与标题栏时间码弹层 — 设计契约
+# 时间轨与标题栏时间码
 
-> 状态：✅ 实施完成（`feat/time-axis-and-timecode`）
+## 时间（秒）轨
 
-## 行为约定
-
-### 时间（秒）轨
-
-- 轨道窗与钢琴卷帘的标尺正下方各多一条 **28px 信息轨**（`TimeAxisLaneView`），用来读**秒坐标**：同一段工程在这个轴上按 `0:02.6` 这样的秒值定位，与以 tick 计量的小节/拍坐标互为对照。它是曲速轨、拍号轨之外的第三条可选信息轨，行内顺序排在最前，紧跟原有标尺。
-- 这一行的长相向**标尺**看齐，而不是向其它信息轨看齐：背景透明（与标尺同底）、标签用标尺的小节号/拍号色、刻度线用标尺的 bar tick / beat tick / subdivision 色，刻度从行底向上生长（整分钟最高，整秒次之，亚秒最短），标签靠左上方。它因此读起来是「标尺的第二行」，而不是一条 chip 列表。行顶仍保留与其它信息轨相同的 1px 分隔线，左侧标题与右侧轨道在同一高度断行。
+轨道编辑器和钢琴卷帘都可以在标尺正下方显示一条 28 个逻辑像素高的时间轨，与小节、拍和 tick 对照。它位于曲速和拍号信息行之前。整分钟、整秒和亚秒的刻度从行底向上依次变短，标签靠左上方。
 - 这一行**不叠小节/拍网格**，只画自己的秒刻度。刻度按缩放与所在曲速区间自适应，从 `100ms` 逐级放宽到 `1h`（见「刻度算法」）。步长 ≥ 1s 的区段省略十分位（`0:15`），否则带十分位（`0:02.5`）。分段选档加上区间边界处跳标已保证相邻标签不会重叠，因此标签**不做 elide**：靠视口边缘时由绘制裁切掉超出部分，标签本身仍是完整的。
 - **默认隐藏**，两个窗口各管各的，和曲速轨、拍号轨一致：
   - 轨道窗：列表头「轨道显示」菜单第一项「时间（秒）轨」（`actionTimeLane`，排第一是为了和行内顺序一致）只切换本窗口，不写设置；
@@ -15,14 +10,14 @@
   - 钢琴卷帘没有激活片段时强制隐藏（与曲速轨、拍号轨一致）。
 - 纯展示：**不做吸附、不做 seek、不产生命中态**，双击与右键在这一行无动作。滚动/缩放只经既有滚轮信号转发给画布，不改画布网格。
 - 与曲速轨、拍号轨一样，这一行同样接收 `setTimeRange` 同步、绘制播放头实线与上一位虚线，并转发滚轮（Ctrl 横缩、Alt 纵缩、Shift 横滚、无修饰纵滚）。
-- 不新增颜色 token：秒轨把 `InfoLaneView` 已有的 qproperty 映射到标尺用的 token，另加一个 `minorTextColor` 给非整分钟标签。
+- `InfoLaneItem::applyTheme()` 读取标尺刻度和文字的语义色。
 
 ### 标题栏时间码弹层
 
-- `elTime` 由纯 `InlineEditLabel` 换成 `TimeComboBox`（`objectName` 仍是 `elTime`）：**单击开弹层、双击内联编辑、右键开合**，与曲速、拍号字段一致。
-- 弹层（`TimePopupWidget`，标题 `Time`）内容：左边 `小节:拍:tick`、右边秒坐标，两框之间是链环指示；下方「显示模式」三段选择 `小节:节拍:刻 / 分:秒.毫秒 / 同时显示`（英文 `Bar:Beat:Tick / Min:Sec.Ms / Both`）。
-- 两个输入框**永远描述同一个位置**：改任一侧回车/失焦即换算成 tick 并移动播放头，另一侧立刻回算。非法输入不移动播放头，字段被改回当前播放头位置。
-- 播放头在弹层打开期间继续变化（播放、或别处 seek）时两框跟随刷新；**正在输入的那个框不覆盖**（由 `QLineEdit::textEdited` 标记活跃框，回车/失焦后解除）。
+- `TimeComboBox` 支持单击打开弹层、双击内联编辑、右键开合。
+- `TimecodePopup` 加载 `TransportTimecode.qml`。弹层左侧显示小节、拍与 tick，右侧显示分钟、秒与毫秒。下方可以切换音乐位置、经过时间或同时显示两种格式。
+- 两个输入框描述同一个位置。回车或结束编辑时，`submitPosition()` 将合法输入换算成 tick 并移动播放头。非法输入恢复当前值。
+- 播放头移动时，输入框通过绑定跟随当前位置。正在修改的字段暂时保留用户草稿，提交后恢复绑定。
 - 「显示模式」直接决定标题栏时间码自己的格式，热生效并持久化到 `AppearanceOption::timecodeFormat`（默认 `barBeatTick`，即现状）。三种格式：
   - `barBeatTick`：`001:01:240`（`Timeline::getBarBeatTickTime`）
   - `time`：`01:14.514`（完整时间码，与改动前一致）
@@ -31,7 +26,7 @@
 
 ## 格式契约
 
-秒坐标只保留一位小数（十分之一秒），分钟不补前导零，这样 28px 行与标题栏都够短。UI 要更细的精度时，解析端仍接受最多三位小数，代价是显示只会四舍五入到十分位。
+秒轨标签最多保留一位小数，分钟不补前导零。标题栏与弹层的经过时间显示到毫秒。解析器接受最多三位小数。
 
 固定格式走 C Locale（`docs/guides/localization.md` 的例外条款），单位换算全部落在 `MusicBase`：
 
@@ -46,32 +41,11 @@
 
 `both` 的渲染与剥离共用同一个分隔符（`TimecodeFormatUtils` 内部的 `combinedSeparator()`），标题栏与弹层不会各写一套。
 
-显示精度只有十分位，所以「格式化再解析」得到的是 100ms 以内的最近值，不是原值。这一点由 `TestMusicTime::musicTimelineMinSecFormatting` 的往返断言固定。
+秒轨的简写会损失不足十分之一秒的精度。需要显示和输入毫秒时使用完整时间码。
 
-## 关键实现
+## 信息轨绘制
 
-| 部分 | 文件 |
-|----|----|
-| 秒坐标格式化/解析 | `src/libs/MusicBase/MusicTimeConverter.{h,cpp}`、`src/app/UI/Utils/TimecodeFormatUtils.{h,cpp}` |
-| 时间（秒）轨 | `src/app/UI/Views/TrackEditor/InfoLane/TimeAxisLaneView.{h,cpp}` |
-| 信息轨绘制钩子 | `src/app/UI/Views/TrackEditor/InfoLane/InfoLaneView.{h,cpp}`（`paintLaneBackground` / `paintLaneContent`） |
-| 轨道窗接入 | `TrackEditorView.{h,cpp}`、`TrackListHeaderView.{h,cpp}` |
-| 钢琴卷帘接入 | `PianoRollView.{h,cpp}` |
-| 时间码字段与弹层 | `PlaybackView.{h,cpp}`、`TimeComboBox.{h,cpp}`、`TimePopupWidget.{h,cpp}` |
-| 弹层共用开合逻辑 | `src/app/UI/Views/Common/PopupInlineEditLabel.{h,cpp}`（`TempoComboBox`、`TimeSignatureComboBox`、`TimeComboBox` 三者共用） |
-| 选项四层 | `AppearanceOption.{h,cpp}` / `SettingsAutomationFacade.{h,cpp}` / `AppOptionsAutomationAdapter.cpp` / `AppearancePage.{h,cpp}` |
-| 时间码弹层主题 | `TransportPopupWindow::colors()` 提供语义色，`TransportTimecode.qml` 使用这些颜色绘制弹层 |
-
-新文件无需改 CMake（`src/app/CMakeLists.txt` 用 `GLOB_RECURSE CONFIGURE_DEPENDS`）。
-
-## `InfoLaneView` 绘制钩子契约
-
-`paintEvent` 固定为「背景 → 内容 → 播放头」三段，前两段抽成受保护虚函数：
-
-- `paintLaneBackground(QPainter *)`：默认调 `drawTimeline`，即画布同款小节/拍/细分网格；秒轨置空。
-- `paintLaneContent(QPainter *)`：默认画 chip 行；秒轨改画秒刻度。
-
-新增信息轨只需覆盖这两个钩子，播放头、主题色、滚轮、`setTimeRange` 同步全部免费。同时把 `textColor()`、`barLineColor()`、`beatLineColor()`、`commonLineColor()` 与 `visibleStartTick()`/`visibleEndTick()` 提到 `protected`，供非 chip 轨使用。
+`InfoLaneItem` 的 `Kind::Seconds` 分支调用 `paintSeconds()` 绘制秒刻度，曲速与拍号分支使用 `paintChips()`。各信息行共用时间范围、播放头和滚轮转发。时间单位由 `MusicTimeConverter` 处理，标题栏和弹层由 `TimecodeFormatUtils` 统一格式化和解析。
 
 ## 刻度算法
 
@@ -89,17 +63,11 @@
 
 ## 弹层开合的可复用语义（`PopupInlineEditLabel`）
 
-- 左键单击启动 `QApplication::doubleClickInterval()` 计时器，超时开弹层；双击停表并进内联编辑；右键切换弹层开合。
-- `popupVisible` 动态属性用于 QSS 高亮；弹层 `Hide`/`Close` 时若鼠标仍在字段上按下，置 `m_ignoreNextShow` 吞掉随之而来的重开，避免「点一下关掉又立刻弹回」。
-- 子类只实现 `preparePopup()`（刷新弹层内容）与 `presentPopup(QPoint)`（转调各自弹层的 `showAt`，各自保留屏幕边缘钳制）。
+单击后等待系统的双击间隔，双击时取消待打开的弹层并启动 `QuickInlineTextEdit`。右键可立即开合。点击同一字段关闭弹层时会阻止随后重复打开。`preparePopup()` 准备最新值，`presentPopup()` 接收锚点底边的全局坐标。
 
 ## 主题
 
-- 秒轨在 `track-editor.qss` 里以 `TimeAxisLaneView` 规则覆盖 `InfoLaneView` 的底色与线条色：背景归零，标签映射到 `${editor.playhead}` 与 `${timeline.ruler.beatScale}`，刻度映射到 `${timeline.ruler.barTick}`、`${timeline.ruler.beatTick}`、`${timeline.ruler.subdivisionTo}`。规则必须排在 `InfoLaneView` 之后，二者特异性相同，靠顺序取胜。行顶分隔线不由本类声明，而由 `InfoLaneView, InfoLaneHeaderView` 的共享规则统一提供，因此轨道体与左侧标题不会各画一条。
-- `TimePopupWidget` 复用现有的 `surface.popup`、`control.border.default`、`control.border.focus`、`surface.input`、`text.secondary`、`text.primary`，**不新增颜色 token**，`docs/theme/theme-token-map.md` 无需改动。
-- 弹层两个输入框就是普通的 `LineEdit` 控件，不加任何弹层专属 QSS：用的是 `controls.qss` 里全局 `QLineEdit` 的样式（浅底色 + 1px 边框 + 4px 圆角 + 更重的底边，聚焦时换成 `control.border.focus` 底边），与设置页等处的文本输入一致。
-- 三段选择器与底部的「编辑 / 混音」页签共用控件。选中项使用 `selection.fill` 底色和 `text.accent` 文字颜色，弹层将整行固定为标准控件高度。
-- 弹层保持不透明（`WA_StyledBackground`，不带 `WA_TranslucentBackground`），Windows 11 用 DWM 圆角——与曲速、拍号弹层同一约定，避免合成器卡死。
+秒轨的主次标签使用 `editor.playhead` 和 `timeline.ruler.beatScale`。刻度颜色来自 `timeline.ruler.barTick`、`timeline.ruler.beatTick` 和 `timeline.ruler.subdivisionTo`。时间码弹层复用 `PopupSurface` 和 `ThemedTextField`，字号和控件高度由 `UiMetrics` 提供。
 
 ## 测试
 

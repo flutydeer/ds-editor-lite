@@ -9,11 +9,12 @@
 #include <QSortFilterProxyModel>
 
 class QItemSelectionModel;
+Q_MOC_INCLUDE(<QItemSelectionModel>)
+class LogViewport;
 
 /// Table model holding all messages received from LogBus (bounded, oldest dropped)
 class LogWindowModel final : public QAbstractTableModel {
     Q_OBJECT
-    Q_PROPERTY(QStringList knownTags READ knownTags NOTIFY knownTagsChanged)
 
 public:
     enum Column { TimeColumn, LevelColumn, TagColumn, TextColumn, ColumnCount };
@@ -54,6 +55,7 @@ class LogFilterProxyModel final : public QSortFilterProxyModel {
 public:
     explicit LogFilterProxyModel(LogWindowModel *source, QObject *parent);
     [[nodiscard]] int count() const { return rowCount(); }
+    [[nodiscard]] const QString &tagFilter() const { return m_tagFilter; }
 
 signals:
     void countChanged();
@@ -80,17 +82,31 @@ private:
 /// re-applies to history instantly.
 class LogWindow final : public QQuickView {
     Q_OBJECT
+    Q_PROPERTY(LogFilterProxyModel *messages READ messages CONSTANT)
+    Q_PROPERTY(QItemSelectionModel *selection READ selection CONSTANT)
+    Q_PROPERTY(QStringList levelNames READ levelNames NOTIFY labelsChanged)
+    Q_PROPERTY(QStringList tagNames READ tagNames NOTIFY tagsChanged)
+    Q_PROPERTY(int tagIndex READ tagIndex NOTIFY tagIndexChanged)
 
 public:
     explicit LogWindow(QWindow *owner = nullptr);
+    LogFilterProxyModel *messages() const { return m_proxyModel; }
+    QItemSelectionModel *selection() const { return m_selection; }
+    QStringList levelNames() const;
+    const QStringList &tagNames() const { return m_tags; }
+    int tagIndex() const;
 
 signals:
-    void scrollRestoreRequested();
+    void tagsChanged();
+    void tagIndexChanged();
+    void labelsChanged();
 
 public slots:
     bool close();
     void selectLevel(int index);
+    void selectTag(int index);
     void selectRow(int row, int modifiers);
+    void navigateToRow(int row, int modifiers, qreal offset);
     void selectAllRows();
     void copySelection(bool messageOnly) const;
 
@@ -102,11 +118,14 @@ protected:
 private:
     void retranslateUi();
     void updateTheme();
+    void updateTags();
 
     LogWindowModel *m_model;
     LogFilterProxyModel *m_proxyModel;
     QItemSelectionModel *m_selection;
     QPersistentModelIndex m_anchor;
+    QStringList m_tags;
+    LogViewport *m_viewport;
     bool m_closingFromApplication = false;
 };
 

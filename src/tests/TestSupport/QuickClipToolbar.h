@@ -20,6 +20,7 @@ namespace TestSupport::ClipBar {
         }
 
         ClipEditorToolBarView &toolbar() { return m_toolbar; }
+        void setToolbarWidth(int width) { m_slot.setWidth(width); }
 
     private:
         QQuickItem m_slot;

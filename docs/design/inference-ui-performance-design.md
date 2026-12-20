@@ -39,11 +39,9 @@
 
 配套：`DspxInferencePieceContext.h/cpp` 新增 `determineWithSources()` 方法。
 
-## 优化 5：TimelineView 推理状态重绘节流
+## 时间标尺刷新
 
-`TimelineView` 新增 `QTimer m_pieceUpdateThrottle` 成员；`statusChanged`/`stateChanged` 信号改为触发 **16ms 单次定时器**，把跨事件循环迭代的多次 `update()` 合并为一次 `paintEvent`。
-
-**背景**：Qt 的 `update()` 本身会合并同一事件循环迭代内的多次调用，但推理状态变更通过 `QTimer::singleShot(0)` 分散在不同迭代中，Qt 的自动合并无法跨迭代生效，因此仍需显式节流。
+`TimelineItem` 使用 16 ms 单次定时器合并推理片段的状态通知。推理完成事件可能分散在多轮事件循环中，单靠同一轮的刷新合并仍会产生重复工作。定时器到期后由 `requestRuler()` 请求刷新标尺。
 
 ## 综合修复：播放中 UI 冻结（656a5f42）
 
@@ -55,14 +53,11 @@
 - 声学任务完成后的事件级联：每个 `handleTaskFinished` 触发 `runNext()` → sort → 状态转换 → `statusChanged(Success)` → determine，N 个片段密集完成时事件洪流淹没主线程
 - `resetState` 的级联开销：每次 resetParam 都调用 `updateOriginalParam` 深拷贝所有片段曲线 + 发信号，发生在每个新任务开始前的主线程上
 
-**修复内容**（10 个文件，281 行新增）：
+## Qt Quick 视图的刷新
 
-- **播放位置更新节流**：`TimeGraphicsView` / `TimelineView` 的播放位置 setter 从"直接赋值 + update()"改为 `m_pendingPosition` + **33ms 单次定时器**（`m_positionThrottle`），自动翻页逻辑同样走节流路径
-- **WaveformPainter pixmap 缓存修复**：缓存改为按 `devicePixelRatio` + 像素尺寸校验重建（修复缓存被 setter 清空后 `paint()` 画空白的问题）
-- **CommonParamEditorView 曲线删除泄漏修复**：移除曲线时同时 `delete` 曲线对象
-- 提交附带 MainWindow 的临时诊断事件过滤器（`EventDiagFilter`，测量事件间隙与 paint 阻塞时间，标注 "remove after investigation"）——**至今仍保留在 `MainWindow.cpp` 中，属于待清理的遗留代码**
+轨道和钢琴卷帘通过 `EditorCanvasItem` 单独准备播放头覆盖层。仅更新播放位置时可以复用主体几何。时间标尺由 `TimelineItem` 更新，参数视图由 `ParamEditorItem` 同步播放位置。
 
-**效果**：播放中冻结问题解决；剩余待优化项目由本次综合修复覆盖，不再单独跟踪。
+排查界面响应问题时，可在开发者选项中启用 `EventDiagFilter`，结合主线程事件间隔和推理任务完成时间定位阻塞。
 
 ## 设计约束（主线程 / 工作线程职责划分）
 
@@ -73,16 +68,9 @@
 
 任何把"修改 QObject 状态 / 发信号"移入工作线程的优化都必须先拆分出主线程阶段（参照优化 3 的 `resetState` / `buildTaskInput` 模式）。
 
-## 评估过但不再单独跟踪的优化项
+## 性能排查参考
 
-以下项目在报告时点评估有效，冻结问题由 `656a5f42` 综合修复覆盖后不再单独跟踪；如未来性能回归可参考：
-
-| 项目 | 收益 | 风险 | 工作量 | 改动范围 |
-|---|---|---|---|---|
-| mergeCurves 每帧重新分配内存（paint 中深拷贝所有 original + edited 曲线，每条 1500-3000 int 值） | 高 | 低 | 小（~20-30 行） | `CommonParamEditorView.h/cpp` |
-| updateOriginalParam 信号风暴（`updateVariance` 完成时 5 参数各深拷贝 + 发信号；20 片段 × 5 参数 = 100 次深拷贝） | 高 | 低 | 中等 | `InferControllerHelper.h/cpp` + `SingingClip.h/cpp` |
-| TaskQueue 每次出队全量排序（`std::sort` + 比较器双重 O(n) 扫描） | 中 | 低 | 中等 | `TaskQueue.h` + `Queue.h` + `InferController.cpp` |
-| notifyNoteChanged 触发 PhonemeView 全量重建（`buildPhonemeList` 双向链表，增量更新需仔细处理） | 中 | 中 | 中等 | `PhonemeView.cpp` |
+推理和播放同时进行时，关注任务队列的调度成本、参数曲线的复制次数，以及音符通知引起的音素布局更新。按 20 个片段、每个片段 5 条参数曲线计算，一次全量更新会涉及 100 条曲线。测量时应区分后台任务耗时和主线程上处理结果的时间。
 
 ## 关键文件
 
@@ -90,5 +78,5 @@
 |---|---|
 | 推理状态机 | `src/app/Modules/Inference/States/BaseInferState.h/.cpp`、`ProbeAcousticCacheState.h/.cpp`、`InferDurationState`、`InferPitchState`、`InferVarianceState`、`InferAcousticState` |
 | 推理编排 | `src/app/Modules/Inference/InferPipeline.cpp/h`、`TrackInferenceHandler.cpp`、`DspxInferencePieceContext.h/.cpp` |
-| 视图 | `src/app/UI/Views/Common/TimelineView.h/.cpp`、`TimeGraphicsView.h/.cpp`、`src/app/UI/Views/ClipEditor/CommonParamEditorView.cpp`、`src/app/UI/Views/ClipEditor/PianoRoll/PhonemeView.cpp`、`src/app/UI/Utils/WaveformPainter.h/.cpp` |
-| 诊断 | `src/app/UI/Window/MainWindow.cpp`（遗留的临时诊断过滤器） |
+| 画布和标尺 | `src/app/UI/Views/Common/EditorCanvasItem.cpp`、`TimelineItem.cpp` |
+| 诊断 | `src/app/UI/Window/EventDiagFilter.h`、`MainWindow::updateDiagnosticFilter()` |
