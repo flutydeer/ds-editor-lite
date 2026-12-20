@@ -141,6 +141,7 @@
         "shadow.popup": "{neutral.black25}",
         "overlay.scrim": "{neutral.50}",
 
+        "popup.border": "{neutral.black16}",
         "toast.background": "#E6FFFFFF",
         "toast.border": "{neutral.black16}",
         "toast.text": "{text.emphasis}",

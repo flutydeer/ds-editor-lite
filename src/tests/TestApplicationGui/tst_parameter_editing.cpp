@@ -333,9 +333,9 @@ void ApplicationGuiTests::parameterToolbarSwapsTheVisiblePairWithoutEditingTheDo
     QTRY_VERIFY(popup->property("visible").toBool());
     auto *list = popup->property("contentItem").value<QQuickItem *>();
     QVERIFY(list && list->window());
-    QPointer<QQuickWindow> popupWindow = list->window();
+    const QPointer<QObject> popupLifetime(popup);
     lifetime.reset();
-    QTRY_VERIFY(!popupWindow || !popupWindow->isVisible());
+    QTRY_VERIFY(!popupLifetime || !popupLifetime->property("visible").toBool());
 }
 
 void ApplicationGuiTests::parameterAnchorEditingPreviewsAndUsesTheContextMenu() {

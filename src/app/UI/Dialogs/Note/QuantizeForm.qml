@@ -29,7 +29,7 @@ ColumnLayout {
             onActivated: index => form.controller.gridIndex = index
             wheelEnabled: true
             maximumPopupHeight: 360
-            popupType: Basic.Popup.Window
+            popupType: Basic.Popup.Item
             Accessible.name: gridLabel.text
         }
     }

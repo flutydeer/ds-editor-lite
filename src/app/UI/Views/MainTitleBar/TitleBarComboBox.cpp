@@ -9,6 +9,7 @@
 #include <QFontMetrics>
 #include <QGuiApplication>
 #include <QQuickItem>
+#include <QTimer>
 
 namespace {
 
@@ -48,7 +49,16 @@ TitleBarComboBox::TitleBarComboBox(QObject *parent)
         if (m_popup->isVisible())
             m_popup->dismiss(false);
     });
-    connect(m_popup, &QWindow::visibleChanged, this, &TitleBarComboBox::expandedChanged);
+    connect(m_popup, &EditorPopupWindow::visibleChanged, this,
+            &TitleBarComboBox::expandedChanged);
+    connect(m_popup, &EditorPopupWindow::visibleChanged, this, [this] {
+        if (m_popup->isVisible() || !QGuiApplication::mouseButtons().testFlag(Qt::LeftButton))
+            return;
+        // Dismissing by pressing the selector must not let the same press
+        // toggle the popup straight back open.
+        m_ignoreNextToggle = true;
+        QTimer::singleShot(0, this, [this] { m_ignoreNextToggle = false; });
+    });
 }
 
 TitleBarComboBox::~TitleBarComboBox() {
@@ -111,6 +121,10 @@ void TitleBarComboBox::hidePopup() {
 }
 
 void TitleBarComboBox::togglePopup(bool keyboard) {
+    if (m_ignoreNextToggle) {
+        m_ignoreNextToggle = false;
+        return;
+    }
     if (m_popup->isVisible())
         hidePopup();
     else

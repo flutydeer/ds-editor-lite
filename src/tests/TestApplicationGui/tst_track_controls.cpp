@@ -650,15 +650,16 @@ void ApplicationGuiTests::trackHeaderLaneMenuTogglesBothLanes() {
         QQuickItem *entry = nullptr;
         QTRY_VERIFY((entry = TestSupport::popupControl(name)));
         QCOMPARE(entry->property("marked").toBool(), wasChecked);
-        const QPointer<QQuickWindow> popup(entry->window());
+        const QPointer<QQuickItem> popupEntry(entry);
+        auto *popupWindow = entry->window();
         if (navigation != Qt::Key_unknown) {
-            QTest::keyClick(popup, navigation);
+            QTest::keyClick(popupWindow, navigation);
             QTRY_VERIFY(entry->hasActiveFocus());
-            QTest::keyClick(popup, Qt::Key_Space);
+            QTest::keyClick(popupWindow, Qt::Key_Space);
         } else {
             TestSupport::clickPopupControl(entry);
         }
-        QTRY_VERIFY(!popup || !popup->isVisible());
+        QTRY_VERIFY(!popupEntry || !popupEntry->isVisible());
     };
 
     auto *tempoLane = editor.findChild<InfoLaneItem *>(QStringLiteral("tempoLaneView"));

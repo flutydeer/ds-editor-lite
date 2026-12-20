@@ -8,7 +8,7 @@ Item {
     id: form
     required property QtObject editor
     required property bool popup
-    readonly property int margin: popup ? (frame.nativeFrame ? 12 : 13) : 0
+    readonly property int margin: popup ? 13 : 0
     readonly property int editorHeight: editor.isTempo ? 82 : 64
     readonly property int fieldSpacing: 6
     readonly property real meterSeparatorWidth: slash.implicitWidth + 2 * fieldSpacing
@@ -93,8 +93,7 @@ Item {
             model: form.editor.denominators
             currentIndex: form.editor.denominatorIndex
             onActivated: index => form.editor.selectDenominator(index)
-            popupType: Basic.Popup.Window
-            maximumPopupHeight: Screen.desktopAvailableHeight
+            popupType: Basic.Popup.Item
             Keys.onReleased: event => {
                 if (!popup.visible && !event.isAutoRepeat &&
                     (event.key === Qt.Key_Return || event.key === Qt.Key_Enter)) {

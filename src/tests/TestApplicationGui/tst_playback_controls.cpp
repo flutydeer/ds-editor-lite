@@ -178,7 +178,9 @@ void ApplicationGuiTests::playbackPopupsEditTheMarkerChosenWhenTheyOpen() {
     QCOMPARE(QLocale().toDouble(spin->property("text").toString()), 120.0);
     playbackController->setPosition(1920);
     QCOMPARE(tempo->text(), Tempo::formatValue(90));
-    QTest::mouseClick(tempoPopup, Qt::LeftButton, {},
+    auto *tempoPopupWindow = tempoPopup->rootObject()->window();
+    QVERIFY(tempoPopupWindow);
+    QTest::mouseClick(tempoPopupWindow, Qt::LeftButton, {},
                       spin->mapToScene(QPointF(12, spin->height() / 2)).toPoint());
     QTRY_VERIFY(spin->hasActiveFocus());
     auto *keyWindow = QGuiApplication::focusWindow();
@@ -193,7 +195,7 @@ void ApplicationGuiTests::playbackPopupsEditTheMarkerChosenWhenTheyOpen() {
     QCOMPARE(context->m_appModel->timeline().tempoAt(1920), 90.0);
     QCOMPARE(tempo->text(), Tempo::formatValue(90));
     QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
-    QTest::keyClick(tempoPopup, Qt::Key_Escape);
+    QTest::keyClick(tempoPopupWindow, Qt::Key_Escape);
     QTRY_VERIFY(!tempoPopup->isVisible());
     QVERIFY(runtime.history().undo(commandContext()));
     QCOMPARE(context->m_appModel->timeline().tempoAt(0), 120.0);
@@ -208,12 +210,14 @@ void ApplicationGuiTests::playbackPopupsEditTheMarkerChosenWhenTheyOpen() {
     auto *choices = denominator->property("popup").value<QObject *>();
     QVERIFY(choices);
     const auto position = denominator->mapToScene(denominator->boundingRect().center()).toPoint();
-    QTest::mouseClick(signaturePopup, Qt::LeftButton, {}, position);
+    auto *signaturePopupWindow = signaturePopup->rootObject()->window();
+    QVERIFY(signaturePopupWindow);
+    QTest::mouseClick(signaturePopupWindow, Qt::LeftButton, {}, position);
     QTRY_VERIFY(choices->property("opened").toBool());
-    QTest::keyClick(signaturePopup, Qt::Key_Escape);
+    QTest::keyClick(signaturePopupWindow, Qt::Key_Escape);
     QTRY_VERIFY(!choices->property("visible").toBool());
     QVERIFY(signaturePopup->isVisible());
-    QTest::mouseClick(signaturePopup, Qt::LeftButton, {}, position);
+    QTest::mouseClick(signaturePopupWindow, Qt::LeftButton, {}, position);
     QTRY_VERIFY(choices->property("opened").toBool());
     auto *list = choices->property("contentItem").value<QQuickItem *>();
     QVERIFY(list);
@@ -233,7 +237,7 @@ void ApplicationGuiTests::playbackPopupsEditTheMarkerChosenWhenTheyOpen() {
     playbackController->setPosition(3840);
     const auto currentSignature = QStringLiteral("%L1/%L2").arg(3).arg(4);
     QCOMPARE(signature->text(), currentSignature);
-    QTest::mouseClick(signaturePopup, Qt::LeftButton, {},
+    QTest::mouseClick(signaturePopupWindow, Qt::LeftButton, {},
                       preset->mapToScene(preset->boundingRect().center()).toPoint());
     const auto edited = context->m_appModel->timeline().timeSignatureAt(0);
     QCOMPARE(edited.numerator, 6);
@@ -242,7 +246,7 @@ void ApplicationGuiTests::playbackPopupsEditTheMarkerChosenWhenTheyOpen() {
     QCOMPARE(untouched.numerator, 3);
     QCOMPARE(untouched.denominator, 4);
     QCOMPARE(signature->text(), currentSignature);
-    QTest::keyClick(signaturePopup, Qt::Key_Escape);
+    QTest::keyClick(signaturePopupWindow, Qt::Key_Escape);
     QTRY_VERIFY(!signaturePopup->isVisible());
     QVERIFY(runtime.history().undo(commandContext()));
     QCOMPARE(context->m_appModel->timeline().timeSignatureAt(0).numerator, 4);
@@ -274,12 +278,14 @@ void ApplicationGuiTests::playbackPopupsEditTheMarkerChosenWhenTheyOpen() {
 
     auto *elapsed = otherPopup->rootObject()->findChild<QQuickItem *>(QStringLiteral("edPositionTime"));
     QVERIFY(elapsed);
-    QTest::mouseClick(otherPopup, Qt::LeftButton, {}, TestSupport::quickCenter(elapsed));
+    auto *otherPopupWindow = otherPopup->rootObject()->window();
+    QVERIFY(otherPopupWindow);
+    QTest::mouseClick(otherPopupWindow, Qt::LeftButton, {}, TestSupport::quickCenter(elapsed));
     QTRY_VERIFY(elapsed->hasActiveFocus());
     QApplication::clipboard()->setText(QStringLiteral("00:01.000"));
-    QTest::keySequence(otherPopup, QKeySequence::SelectAll);
-    QTest::keySequence(otherPopup, QKeySequence::Paste);
-    QTest::keyClick(otherPopup, Qt::Key_Return);
+    QTest::keySequence(otherPopupWindow, QKeySequence::SelectAll);
+    QTest::keySequence(otherPopupWindow, QKeySequence::Paste);
+    QTest::keyClick(otherPopupWindow, Qt::Key_Return);
     QTRY_VERIFY(qAbs(second.context->m_playbackController->position() - 576.0) < 1.0);
     QVERIFY(qAbs(playbackController->position() - 1920.0) < 1.0);
     QCOMPARE(otherRuntime.documentVersion(), otherVersion);
@@ -320,20 +326,22 @@ void ApplicationGuiTests::timePopupEditsPositionAndDisplayFormat() {
     QTRY_VERIFY(popup->isVisible() && popup->isExposed());
     auto *form = popup->rootObject();
     QVERIFY(form);
+    auto *popupWindow = form->window();
+    QVERIFY(popupWindow);
     auto *barBeatEditor = form->findChild<QQuickItem *>(QStringLiteral("edPosition"));
     auto *minSecEditor = form->findChild<QQuickItem *>(QStringLiteral("edPositionTime"));
     auto *formatBar = form->findChild<QQuickItem *>(QStringLiteral("formatBar"));
     QVERIFY(barBeatEditor && minSecEditor && formatBar);
-    const auto click = [popup](const QQuickItem *item) {
-        QTest::mouseClick(popup, Qt::LeftButton, {},
+    const auto click = [popupWindow](const QQuickItem *item) {
+        QTest::mouseClick(popupWindow, Qt::LeftButton, {},
                           item->mapToScene(item->boundingRect().center()).toPoint());
     };
     const auto type = [&](QQuickItem *field, const QString &value) {
         click(field);
         QTRY_VERIFY(field->hasActiveFocus());
-        QTest::keySequence(popup, QKeySequence::SelectAll);
+        QTest::keySequence(popupWindow, QKeySequence::SelectAll);
         QApplication::clipboard()->setText(value);
-        QTest::keySequence(popup, QKeySequence::Paste);
+        QTest::keySequence(popupWindow, QKeySequence::Paste);
     };
     QCOMPARE(barBeatEditor->property("text").toString(), QStringLiteral("001:01:000"));
     QCOMPARE(minSecEditor->property("text").toString(), QStringLiteral("00:00.000"));
@@ -341,7 +349,7 @@ void ApplicationGuiTests::timePopupEditsPositionAndDisplayFormat() {
     // The seconds field moves the playhead to that instant: 1 s at 120 BPM
     // is two quarter notes, i.e. tick 960.
     type(minSecEditor, QStringLiteral("00:01.000"));
-    QTest::keyClick(popup, Qt::Key_Return);
+    QTest::keyClick(popupWindow, Qt::Key_Return);
     QTRY_VERIFY(qAbs(playbackController->position() - 960.0) < 1.0);
     QCOMPARE(minSecEditor->property("text").toString(), QStringLiteral("00:01.000"));
     QCOMPARE(barBeatEditor->property("text").toString(), QStringLiteral("001:03:000"));
@@ -349,7 +357,7 @@ void ApplicationGuiTests::timePopupEditsPositionAndDisplayFormat() {
 
     // Unparseable input reverts to the current position instead of jumping.
     type(barBeatEditor, QStringLiteral("nope"));
-    QTest::keyClick(popup, Qt::Key_Return);
+    QTest::keyClick(popupWindow, Qt::Key_Return);
     QCOMPARE(barBeatEditor->property("text").toString(), QStringLiteral("001:03:000"));
     QVERIFY(qAbs(playbackController->position() - 960.0) < 1.0);
 
@@ -372,9 +380,9 @@ void ApplicationGuiTests::timePopupEditsPositionAndDisplayFormat() {
     QCOMPARE(appearance->value().value(QStringLiteral("timecodeFormat")).toString(),
              QStringLiteral("time"));
     click(minSecEditor);
-    QTest::keyClick(popup, Qt::Key_Tab);
+    QTest::keyClick(popupWindow, Qt::Key_Tab);
     QTRY_VERIFY(timeTab->hasActiveFocus());
-    QTest::keyClick(popup, Qt::Key_Right);
+    QTest::keyClick(popupWindow, Qt::Key_Right);
     QCOMPARE(combo->text(), QStringLiteral("002:01:000 · 00:02.000"));
     QCOMPARE(appearance->timecodeFormat, AppearanceOption::TimecodeFormat::Both);
 
@@ -385,7 +393,7 @@ void ApplicationGuiTests::timePopupEditsPositionAndDisplayFormat() {
     // The inline editor accepts the seconds readout on its own, and the
     // combined readout's musical half stays authoritative.
     type(minSecEditor, QStringLiteral("00:09.000"));
-    QTest::keyClick(popup, Qt::Key_Escape);
+    QTest::keyClick(popupWindow, Qt::Key_Escape);
     QTRY_VERIFY(!popup->isVisible());
     QVERIFY(qAbs(playbackController->position() - 1920) < 1.0);
     const auto typeInline = [&](const QString &text) {

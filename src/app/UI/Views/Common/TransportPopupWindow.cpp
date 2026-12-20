@@ -1,26 +1,26 @@
 #include "TransportPopupWindow.h"
 
+#include "UI/Utils/EditorQmlEngine.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include <lite/Support/ObjectContext.h>
 #include <QGuiApplication>
 #include <QKeyEvent>
-#include <QMouseEvent>
 #include <QQmlEngine>
 #include <QQuickItem>
-#include <QScreen>
+#include <QQuickWindow>
 #include <QTimer>
-#include <algorithm>
+#include <cmath>
 
-TransportPopupWindow::TransportPopupWindow(QObject *owner)
-    : m_owner(owner) {
+TransportPopupWindow::TransportPopupWindow(QObject *owner) : m_owner(owner) {
     QObject::setParent(owner);
     ObjectContext::bind(this);
     if (owner)
         owner->installEventFilter(this);
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             &TransportPopupWindow::appearanceChanged);
-    connect(this, &TransportPopupWindow::languageChanged, engine(), &QQmlEngine::retranslate);
+    connect(this, &TransportPopupWindow::languageChanged, &sharedEditorQmlEngine(),
+            &QQmlEngine::retranslate);
 }
 
 QFont TransportPopupWindow::controlFont() const {
@@ -36,11 +36,11 @@ void TransportPopupWindow::setPresentationAnchor(QQuickItem *anchor) {
 }
 
 void TransportPopupWindow::restoreOwnerFocus() {
-    const QPointer<QWindow> owner = transientParent();
+    QPointer<QQuickWindow> owner = ownerWindow();
     QTimer::singleShot(0, this, [this, owner] {
-        const auto *focus = QGuiApplication::focusWindow();
-        if (!isVisible() && owner && owner == transientParent() && owner->isVisible() &&
-            !QGuiApplication::modalWindow() && (!focus || focus == owner || !focus->isVisible()))
+        if (isVisible() || !owner || !owner->isVisible() || QGuiApplication::modalWindow())
+            return;
+        if (QGuiApplication::focusWindow() != owner)
             owner->requestActivate();
     });
 }
@@ -52,83 +52,39 @@ bool TransportPopupWindow::eventFilter(QObject *object, QEvent *event) {
         else if (event->type() == QEvent::LanguageChange || event->type() == QEvent::LocaleChange)
             emit languageChanged();
     }
-    return EditorPopupWindow::eventFilter(object, event);
+    return QObject::eventFilter(object, event);
 }
 
 void TransportPopupWindow::showFormAt(const QPoint &globalPos, const QUrl &source,
                                       const QVariantMap &properties) {
+    auto *anchor = m_presentationAnchor.data();
+    auto *owner = qobject_cast<QQuickWindow *>(quickItemWindow(anchor));
+    if (!owner)
+        return;
+    if (!ensureOverlay(owner))
+        return;
     if (!rootObject()) {
         auto initial = properties;
         initial.insert("transport", QVariant::fromValue(this));
-        setInitialProperties(initial);
-        setSource(source);
-        if (auto *root = rootObject()) {
-            const auto grow = [this] {
-                if (isVisible())
-                    fitFormAtAnchor(size());
-            };
-            connect(root, &QQuickItem::implicitWidthChanged, this, grow, Qt::QueuedConnection);
-            connect(root, &QQuickItem::implicitHeightChanged, this, grow, Qt::QueuedConnection);
-        }
+        if (!createForm(source, initial))
+            return;
     }
-    if (!rootObject())
+    auto *content = rootObject();
+    if (!content)
         return;
-    auto *host = quickItemWindow(m_presentationAnchor);
-    if (!host)
-        host = qobject_cast<QWindow *>(m_owner);
-    setTransientParent(host);
-    m_formAnchor = globalPos;
-    if (auto *display = QGuiApplication::screenAt(globalPos))
-        setScreen(display);
-    fitFormAtAnchor();
-    show();
-    raise();
-}
 
-void TransportPopupWindow::fitFormAtAnchor(const QSize &minimum) {
-    const auto *root = rootObject();
-    auto popupSize = QSize(qCeil(root->implicitWidth()), qCeil(root->implicitHeight()))
-                         .expandedTo(minimum);
-    auto position = m_formAnchor;
-    if (const auto *display = screen()) {
-        const auto bounds = display->availableGeometry();
-        popupSize = popupSize.boundedTo(bounds.size());
-        if (QRect(position, popupSize).right() > bounds.right())
-            position.setX(bounds.right() - popupSize.width());
-        if (QRect(position, popupSize).bottom() > bounds.bottom())
-            position.setY(position.y() - popupSize.height());
-        position.setX(std::max(position.x(), bounds.left()));
-        position.setY(std::max(position.y(), bounds.top()));
+    auto *root = owner->contentItem();
+    auto position = root->mapFromGlobal(QPointF(globalPos));
+    if (anchor) {
+        const auto top = root->mapFromItem(anchor, QPointF(0, 0)).y();
+        const auto height = std::ceil(content->implicitHeight());
+        if (position.y() + height > root->height() - 8 && top - height >= 8)
+            position.setY(top - height);
     }
-    const QRect bounds(position, popupSize);
-    if (bounds != geometry())
-        setGeometry(bounds);
-}
-
-void TransportPopupWindow::mousePressEvent(QMouseEvent *event) {
-    if (!QRectF(QPointF(), size()).contains(event->position())) {
-        const bool onAnchor = m_presentationAnchor &&
-                              m_presentationAnchor->contains(
-                                  m_presentationAnchor->mapFromGlobal(event->globalPosition()));
-        close();
-        if (onAnchor)
-            restoreOwnerFocus();
-        event->accept();
-        return;
-    }
-    QQuickView::mousePressEvent(event);
+    openOverlay(position);
 }
 
 void TransportPopupWindow::cancelEditing() {
     close();
     restoreOwnerFocus();
-}
-
-void TransportPopupWindow::keyPressEvent(QKeyEvent *event) {
-    if (event->key() == Qt::Key_Escape && rootObject()) {
-        emit escapePressed();
-        event->accept();
-        return;
-    }
-    QQuickView::keyPressEvent(event);
 }

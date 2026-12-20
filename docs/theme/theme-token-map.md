@@ -1,6 +1,6 @@
 # 主题语义 Token Map（初稿）
 
-> 版本：v1 基线，已完成第一轮协同审查和 Phase 3 迁移。当前共 **192 个 semantic token**。
+> 版本：v1 基线，已完成第一轮协同审查和 Phase 3 迁移。当前共 **217 个 semantic token**。
 >
 > 本稿确定职责和状态接口。`lite-dark/colors.json` 中的值主要来自现有视觉基线，新增状态使用
 > 临近颜色占位，均不代表最终配色已经定稿。
@@ -14,7 +14,7 @@ Phase 3 已将时间线、轨道编辑器、钢琴卷帘/参数编辑器、混�
 
 ## 第一轮审查结果
 
-- `surface.popup` 仅用于菜单、下拉列表等可交互浮层，Toast 和 ToolTip 改用组件 token；
+- `surface.popup` 是可交互浮层的底色，窗口内浮层沿用这个底色并按比例叠加透明度。Toast 和 ToolTip 使用各自组件 token；
 - 删除职责不明确的 `surface.canvas`；音乐编辑画布统一使用 `editor.canvas`；
 - 文本收缩为 `primary / secondary / emphasis / onAccent / link` 五类；
 - `control` 只收录当前确实存在独立表现的 fill、border、foreground 状态；
@@ -57,9 +57,9 @@ token 表达不相干的职责。
 | `surface.raised` | 工具条分组、凸起控件、选项块 |
 | `surface.sunken` | 表格、列表、时间轴等下沉区域 |
 | `surface.input` | 获得焦点的单行输入框，以及常驻多行编辑区背景 |
-| `surface.popup` | 菜单、ComboBox 下拉列表等可交互的不透明浮层 |
+| `surface.popup` | 菜单、ComboBox 下拉列表等可交互浮层的底色，窗口内渲染时叠加透明度 |
 
-Toast、ToolTip 不使用 `surface.popup`，见后文组件 token。
+菜单、ComboBox 下拉列表等窗口内交互浮层使用 `surface.popup` 与 `popup.border`。Toast、ToolTip 不使用这些 token，见后文组件 token。
 
 ### Text 与 Icon
 
@@ -146,6 +146,7 @@ Mute/Solo 可覆盖 checked 色相；未覆盖的状态继续使用通用矩阵�
 
 | Token | 职责 |
 |---|---|
+| `popup.border` | 窗口内交互浮层的半透明描边 |
 | `toast.background` | Toast 的轻量半透明背景 |
 | `toast.border` | Toast 的半透明描边 |
 | `toast.text` | Toast 消息文本，可引用 `text.emphasis` |

@@ -18,26 +18,23 @@ public:
 
 class PopupWindowStyle final : public QObject {
     Q_OBJECT
+    Q_PROPERTY(qreal motionScale READ motionScale NOTIFY motionScaleChanged)
 public:
     enum Profile { Standard, ParameterSelector, ScrollMenu };
     Q_ENUM(Profile)
 
     explicit PopupWindowStyle(QObject *parent = nullptr);
     static bool consumeTouchMouse(QEvent *event);
-    Q_INVOKABLE static bool usesNativeFrame(const QColor &surface);
-    static void prepareSurface(QQuickWindow &window, const QColor &surface,
-                               Profile profile = Standard);
-    Q_INVOKABLE bool configureWindow(QQuickWindow *window, QQuickWindow *owner, QColor surface,
-                                     QVariant initialPosition, Profile profile);
     Q_INVOKABLE QPointF below(QQuickItem *anchor, QSizeF size) const;
     Q_INVOKABLE static ChoiceMetrics choiceMetrics(const QFont &font);
-    Q_INVOKABLE QRectF placeChoice(QQuickItem *selector, int count,
-                                    int padding, const ChoiceMetrics &metrics) const;
+    Q_INVOKABLE QRectF placeChoice(QQuickItem *selector, int count, int padding,
+                                   const ChoiceMetrics &metrics) const;
     Q_INVOKABLE static int menuPadding(const QColor &surface);
+    Q_INVOKABLE static QColor popupSurface(const QColor &surface, bool light);
+    Q_INVOKABLE static QQuickItem *workspaceBackdrop(QQuickItem *item);
+    Q_INVOKABLE static bool blurAvailable(QQuickItem *item);
+    [[nodiscard]] qreal motionScale() const;
 
-private:
-    bool eventFilter(QObject *watched, QEvent *event) override;
-
-    QObject *const m_standardCorners;
-    QObject *const m_smallCorners;
+signals:
+    void motionScaleChanged();
 };

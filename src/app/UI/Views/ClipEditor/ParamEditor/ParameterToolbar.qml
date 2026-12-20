@@ -84,14 +84,15 @@ Item {
             }
         }
         popup: Basic.Popup {
+            id: choices
             y: control.height - 1
             width: control.width
             implicitHeight: Math.min(contentItem.implicitHeight + 2 * padding, Screen.height - 16)
-            padding: PopupWindowStyle.usesNativeFrame(Theme.surfacePopup) ? 4 : 5
+            padding: 5
             onPaddingChanged: if (visible) place()
             margins: 0
-            popupType: Basic.Popup.Window
-            id: choices
+            popupType: Basic.Popup.Item
+            transformOrigin: Item.TopLeft
             function place() {
                 const frame = PopupWindowStyle.placeChoice(control, control.count,
                     padding, strip.controller.choiceMetrics)
@@ -120,7 +121,13 @@ Item {
             background: PopupSurface {
                 popup: choices
                 profile: PopupWindowStyle.ParameterSelector
-                initialPosition: control.mapToGlobal(choices.x, choices.y)
+            }
+            enter: Transition {
+                NumberAnimation {
+                    property: "opacity"; from: 0; to: 1
+                    duration: Math.round(100 * PopupWindowStyle.motionScale)
+                    easing.type: Easing.OutCubic
+                }
             }
         }
     }

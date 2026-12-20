@@ -47,6 +47,7 @@ public slots:
 private:
     QQuickItem *m_item = nullptr;
     ProjectPopupWindow *m_popup = nullptr;
+    bool m_ignoreNextToggle = false;
     ToolTipFilter *m_hint = nullptr;
     QString m_title;
     QFont m_font;

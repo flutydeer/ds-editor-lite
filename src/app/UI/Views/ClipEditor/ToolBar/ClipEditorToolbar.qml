@@ -15,6 +15,12 @@ Item {
     readonly property var geometry: commands.layout
     readonly property var specs: commands.controls
     property int openedGroup: -1
+    Timer {
+        id: singerMenuWarmup
+        interval: 400
+        repeat: false
+        onTriggered: strip.warmSingerMenu()
+    }
 
     function itemAt(index) {
         return controls.itemAt(index);
@@ -36,8 +42,23 @@ Item {
         for (let i = 0; i < groups.count; ++i)
             closeGroup(i);
     }
+    function warmSingerMenu() {
+        if (!strip.commands.singerAvailable) {
+            // Voicebank discovery populates the menu asynchronously.
+            return
+        }
+        for (let i = 0; i < controls.count; ++i) {
+            const control = controls.itemAt(i);
+            if (control && control.warmSingerMenu)
+                control.warmSingerMenu();
+        }
+    }
     Connections {
         target: strip.commands
+        function onSingerChanged() {
+            if (strip.commands.singerAvailable)
+                singerMenuWarmup.restart()
+        }
         function onCloseRequested() {
             strip.closeAll();
         }
@@ -182,7 +203,8 @@ Item {
             objectName: "adaptiveToolBarPopup"
             readonly property int overflowGroup: anchor.index
             parent: anchor
-            popupType: Basic.Popup.Window
+            popupType: Basic.Popup.Item
+            transformOrigin: Item.TopLeft
             x: strip.mirrored ? anchor.width - width : 0
             y: anchor.height
             width: anchor.plan.popupSize.width + 2 * padding
@@ -203,7 +225,13 @@ Item {
             }
             background: PopupSurface {
                 popup: overflowPopup
-                fallbackRadius: 0
+            }
+            enter: Transition {
+                NumberAnimation {
+                    property: "opacity"; from: 0; to: 1
+                    duration: Math.round(100 * PopupWindowStyle.motionScale)
+                    easing.type: Easing.OutCubic
+                }
             }
             onOpened: {
                 strip.openedGroup = anchor.index;
@@ -272,6 +300,10 @@ Item {
                 singerLoader.item.setEntries(strip.commands.singerEntries());
                 singerLoader.item.openBelow(cell);
             }
+            function warmSingerMenu() {
+                if (isSinger && singerLoader.item && !singerLoader.item.visible)
+                    singerLoader.item.setEntries(strip.commands.singerEntries());
+            }
             Loader {
                 id: faceLoader
                 anchors.fill: parent
@@ -322,6 +354,8 @@ Item {
             Loader {
                 id: singerLoader
                 active: cell.isSinger
+                onLoaded: if (cell.isSinger)
+                    singerMenuWarmup.restart()
                 sourceComponent: QuickActionMenu {
                     id: singerPopup
                     parent: cell
@@ -340,8 +374,7 @@ Item {
                     model: strip.commands.quantizes
                     currentIndex: strip.commands.quantizeIndex
                     font: strip.controlFont
-                    popupType: Basic.Popup.Window
-                    maximumPopupHeight: Screen.desktopAvailableHeight - 16
+                    popupType: Basic.Popup.Item
                     wheelEnabled: true
                     leftPadding: 12
                     rightPadding: 28

@@ -16,16 +16,6 @@
 #include <QScreen>
 #include <algorithm>
 
-namespace {
-    bool belongsTo(const QWindow *window, const QWindow *owner) {
-        for (; window; window = window->transientParent()) {
-            if (window == owner)
-                return true;
-        }
-        return false;
-    }
-}
-
 ProjectPopupWindow::ProjectPopupWindow(TitleBarComboBox &selector)
     : m_selector(selector) {
     QObject::setParent(&selector);
@@ -41,8 +31,8 @@ ProjectPopupWindow::ProjectPopupWindow(TitleBarComboBox &selector)
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             &ProjectPopupWindow::appearanceChanged);
     connect(&selector, &TitleBarComboBox::fontChanged, this, &ProjectPopupWindow::appearanceChanged);
-    setInitialProperties({{"controller", QVariant::fromValue(static_cast<QObject *>(this))}});
-    setSource(QUrl(QStringLiteral("qrc:/ui/ProjectPopup.qml")));
+    createForm(QUrl(QStringLiteral("qrc:/ui/ProjectPopup.qml")),
+               {{"controller", QVariant::fromValue(static_cast<QObject *>(this))}});
     if (auto *content = rootObject()) {
         connect(content, &QQuickItem::implicitHeightChanged, this, [this] {
             if (isVisible())
@@ -87,33 +77,20 @@ void ProjectPopupWindow::showAt(QQuickItem &anchor, bool keyboard) {
     if (isVisible() || !owner || !content)
         return;
     m_anchor = &anchor;
-    setTransientParent(owner);
     m_restoreFocus = true;
     m_previousQuickFocus = owner->activeFocusItem();
     refreshRecentProjects();
+    if (!ensureOverlay(owner))
+        return;
     syncGeometry();
-    show();
-    raise();
+    openOverlay(m_anchor->mapToScene(QPointF(0, m_anchor->height())));
     emit focusRequested(keyboard);
 }
 
 void ProjectPopupWindow::syncGeometry() {
-    if (!m_anchor || !transientParent())
+    if (!m_anchor || !ownerWindow())
         return;
-    const auto point = m_anchor->mapToGlobal(QPointF(0, m_anchor->height())).toPoint();
-    const auto *content = rootObject();
-    auto *target = QGuiApplication::screenAt(point);
-    if (!target)
-        target = transientParent()->screen();
-    if (!target)
-        return;
-    const auto available = target->availableGeometry();
-    const QSize requested(qCeil(content->implicitWidth()), qCeil(content->implicitHeight()));
-    const auto extent = requested.boundedTo(available.size());
-    const auto x = std::clamp(point.x(), available.left(), available.right() - extent.width() + 1);
-    const auto y = std::clamp(point.y(), available.top(), available.bottom() - extent.height() + 1);
-    setScreen(target);
-    setGeometry(QRect(QPoint(x, y), extent));
+    setOverlayPosition(m_anchor->mapToScene(QPointF(0, m_anchor->height())));
 }
 
 void ProjectPopupWindow::dismiss(bool restoreFocus) {
@@ -121,51 +98,18 @@ void ProjectPopupWindow::dismiss(bool restoreFocus) {
     close();
 }
 
-bool ProjectPopupWindow::eventFilter(QObject *receiver, QEvent *event) {
-    if (EditorPopupWindow::eventFilter(receiver, event))
-        return true;
-    const auto type = event->type();
-    auto *window = qobject_cast<QWindow *>(receiver);
-    if (!window || !isVisible())
-        return false;
-    if (window == transientParent() && (type == QEvent::Hide || type == QEvent::Close))
-        dismiss(false);
-    if (type != QEvent::MouseButtonPress && type != QEvent::MouseButtonDblClick)
-        return false;
-    const auto *mouse = static_cast<QMouseEvent *>(event);
-    const auto global = mouse->globalPosition();
-    if (geometry().contains(global.toPoint()) ||
-        (window != this && belongsTo(window, this) && window->geometry().contains(global.toPoint())))
-        return false;
-    // Consume a press on the selector once so the window system cannot replay it as a reopen.
-    const bool toggled = mouse->button() == Qt::LeftButton && m_anchor &&
-                         m_anchor->contains(m_anchor->mapFromGlobal(global));
-    dismiss(toggled);
-    return toggled;
-}
-
-void ProjectPopupWindow::hideEvent(QHideEvent *event) {
+void ProjectPopupWindow::popupClosed() {
     emit closingPopup();
-    EditorPopupWindow::hideEvent(event);
     if (m_restoreFocus)
         QMetaObject::invokeMethod(this, &ProjectPopupWindow::restoreEditorFocus,
                                   Qt::QueuedConnection);
-}
-
-void ProjectPopupWindow::keyPressEvent(QKeyEvent *event) {
-    if (event->key() == Qt::Key_Escape) {
-        emit escapePressed();
-        event->accept();
-        return;
-    }
-    QQuickView::keyPressEvent(event);
 }
 
 void ProjectPopupWindow::restoreEditorFocus() {
     if (isVisible())
         return;
     auto *item = m_previousQuickFocus.data();
-    PopupFocus::restore(transientParent(),
+    PopupFocus::restore(ownerWindow(),
                         item && m_anchor && item->window() == m_anchor->window() ? item : nullptr);
 }
 

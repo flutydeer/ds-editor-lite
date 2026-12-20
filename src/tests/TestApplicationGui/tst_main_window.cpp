@@ -1604,7 +1604,11 @@ void ApplicationGuiTests::titleFilePopupOpensProjectsAndRemovesOnlyRecentEntries
         QTRY_VERIFY(host.window->isActive());
         click(mainWindow, selector);
         QTRY_VERIFY(popup->isVisible() && popup->isExposed());
+        QTRY_VERIFY(content->parentItem() && qFuzzyCompare(content->parentItem()->opacity(), 1.0));
         QCOMPARE(popup->transientParent(), mainWindow);
+        QCOMPARE(content->window(), mainWindow);
+        for (auto *surface : QGuiApplication::topLevelWindows())
+            QVERIFY(!surface->isVisible() || surface->type() != Qt::Popup);
     };
     auto *list = content->findChild<QQuickItem *>("filePopupRecentList");
     QVERIFY(list);
@@ -1620,7 +1624,7 @@ void ApplicationGuiTests::titleFilePopupOpensProjectsAndRemovesOnlyRecentEntries
         return;
     const auto beforeOpen = runtime.documentVersion();
     QVERIFY(recentItem(firstPath));
-    click(popup, recentItem(firstPath)->findChild<QQuickItem *>("openRecentProject"));
+    click(mainWindow, recentItem(firstPath)->findChild<QQuickItem *>("openRecentProject"));
     QTRY_COMPARE(QFileInfo(documentWorkflowController->projectPath()).canonicalFilePath(),
                  QFileInfo(firstPath).canonicalFilePath());
     QVERIFY(runtime.documentVersion().documentId != beforeOpen.documentId);
@@ -1644,21 +1648,21 @@ void ApplicationGuiTests::titleFilePopupOpensProjectsAndRemovesOnlyRecentEntries
         }
         auto *more = item->findChild<QQuickItem *>("filePopupMoreButton");
         QVERIFY(more);
-        click(popup, more);
+        click(mainWindow, more);
         auto *menu = content->findChild<QObject *>("filePopupMoreMenu");
         QVERIFY(menu);
         auto *remove = menu->findChild<QQuickItem *>("removeRecentProject");
         QVERIFY(remove);
-        QQuickWindow *menuWindow = nullptr;
-        QTRY_VERIFY(menu->property("opened").toBool() && (menuWindow = remove->window()) &&
-                    menuWindow != popup && menuWindow->isExposed());
+        QQuickWindow *menuWindow = mainWindow;
+        QTRY_VERIFY(menu->property("opened").toBool() && remove->isVisible() &&
+                    remove->window() == mainWindow && mainWindow->isExposed());
         QCOMPARE(remove->isEnabled(), path != firstPath);
         if (remove->isEnabled()) {
             click(menuWindow, remove);
             QTRY_VERIFY(!recentItem(secondPath));
         } else {
             QTest::keyClick(menuWindow, Qt::Key_Escape);
-            QTRY_COMPARE(popup->activeFocusItem(), more);
+            QTRY_COMPARE(mainWindow->activeFocusItem(), more);
         }
         QTRY_VERIFY(!menu->property("visible").toBool());
         QVERIFY(popup->isVisible());
@@ -1677,12 +1681,12 @@ void ApplicationGuiTests::titleFilePopupOpensProjectsAndRemovesOnlyRecentEntries
     QTest::keyClick(mainWindow, Qt::Key_Down);
     auto *newProject = content->findChild<QQuickItem *>("newProject");
     QVERIFY(newProject);
-    QTRY_COMPARE(popup->activeFocusItem(), newProject);
-    QTest::keyClick(popup, Qt::Key_Escape);
+    QTRY_COMPARE(mainWindow->activeFocusItem(), newProject);
+    QTest::keyClick(mainWindow, Qt::Key_Escape);
     QTRY_VERIFY(!popup->isVisible() && titleButton->hasActiveFocus());
     QTest::keyClick(mainWindow, Qt::Key_Down);
-    QTRY_COMPARE(popup->activeFocusItem(), newProject);
-    QTest::keyClick(popup, Qt::Key_Return);
+    QTRY_COMPARE(mainWindow->activeFocusItem(), newProject);
+    QTest::keyClick(mainWindow, Qt::Key_Return);
     QTRY_VERIFY(runtime.documentVersion().documentId != opened.documentId &&
                 !documentWorkflowController->busy());
     QVERIFY(documentWorkflowController->projectPath().isEmpty());
@@ -1701,7 +1705,7 @@ void ApplicationGuiTests::titleFilePopupOpensProjectsAndRemovesOnlyRecentEntries
     openPopup();
     if (QTest::currentTestFailed())
         return;
-    click(popup, content->findChild<QQuickItem *>("openProject"));
+    click(mainWindow, content->findChild<QQuickItem *>("openProject"));
     QTRY_VERIFY(sawPicker);
     QCOMPARE(runtime.documentVersion(), created);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), createdModel);

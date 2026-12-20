@@ -51,13 +51,12 @@ EditorScrollBarItem {
         ThemedMenu {
             id: menu
             focus: true
-            padding: PopupWindowStyle.menuPadding(Theme.surfacePopup)
+            padding: 7
             spacing: 0
             background: PopupSurface {
                 popup: menu
                 initialPosition: menu.openingPosition
                 profile: PopupWindowStyle.ScrollMenu
-                fallbackRadius: 0
             }
             Entry {
                 text: qsTranslate("OverlayScrollBar", "Scroll here")

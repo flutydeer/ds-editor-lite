@@ -117,10 +117,10 @@ void ApplicationGuiTests::clipToolbarNameEditingKeepsTheOriginalTarget() {
     QVERIFY(first && second);
     QQuickWindow toolbarWindow;
     ClipEditorToolBarView toolbar;
-    toolbar.attachQuickPresentation(toolbarWindow.contentItem());
+    TestSupport::ClipBar::attachToolbarAtTop(toolbarWindow, toolbar);
     toolbar.setDataContext(first);
     // The editing checks require every control to remain inline.
-    TestSupport::showQuickEditorWindow(toolbarWindow, {qMax(1100, toolbar.sizeHint().width()), 48});
+    TestSupport::showQuickEditorWindow(toolbarWindow, {qMax(1100, toolbar.sizeHint().width()), 420});
     auto *label = TestSupport::ClipBar::control(toolbar, "leClipName");
     auto *noteTool = TestSupport::ClipBar::control(toolbar, "btnNotePencil");
     QVERIFY(label && noteTool);
@@ -238,13 +238,13 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
     if (clipTarget) {
         toolbar = std::make_unique<ClipEditorToolBarView>();
         toolbar->setDataContext(modelClip);
-        toolbar->attachQuickPresentation(host.contentItem());
+        TestSupport::ClipBar::attachToolbarAtTop(host, *toolbar);
     }
     auto *combo = toolbar ? TestSupport::ClipBar::control(*toolbar, "cbClipSinger") : nullptr;
     auto *sidebar = tracks ? tracks->trackList() : nullptr;
     QVERIFY(clipTarget ? combo != nullptr : sidebar && sidebar->trackAt(0));
     auto *commands = clipTarget ? toolbar->singerActions() : sidebar->trackAt(0)->singerActions();
-    TestSupport::showQuickEditorWindow(host, {1100, clipTarget ? 48 : 400});
+    TestSupport::showQuickEditorWindow(host, {1100, clipTarget ? 420 : 400});
     QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
     const auto title = singer.displayName(UiLanguageManager::currentBcp47Candidates());
     const auto followTrackLabel = SingerMenuActions::tr("Follow Track");
@@ -554,11 +554,11 @@ void ApplicationGuiTests::clipVoicePresetMenusConfirmLanguageRepair() {
 
     QQuickWindow toolbarWindow;
     ClipEditorToolBarView toolbar;
-    toolbar.attachQuickPresentation(toolbarWindow.contentItem());
+    TestSupport::ClipBar::attachToolbarAtTop(toolbarWindow, toolbar);
     toolbar.setDataContext(modelClip);
     // The adaptive toolbar must lay the singer menu out inline, otherwise the
     // preset entries are unreachable.
-    TestSupport::showQuickEditorWindow(toolbarWindow, {qMax(1100, toolbar.sizeHint().width()), 48});
+    TestSupport::showQuickEditorWindow(toolbarWindow, {qMax(1100, toolbar.sizeHint().width()), 420});
     auto *combo = TestSupport::ClipBar::control(toolbar, "cbClipSinger");
     QVERIFY(combo);
     QTRY_VERIFY(toolbarWindow.isActive() && combo->isVisible() && combo->isEnabled());

@@ -11,7 +11,7 @@ FocusScope {
     required property QtObject controller
     readonly property font controlFont: controller.controlFont
     readonly property real recentRowHeight: 46
-    readonly property int frameInset: surface.nativeFrame ? 0 : 1
+    readonly property int frameInset: 1
     readonly property int actionMargin: 12
     readonly property int listMargin: 6
     // A painted frame moves the content origin without changing the preferred window size.

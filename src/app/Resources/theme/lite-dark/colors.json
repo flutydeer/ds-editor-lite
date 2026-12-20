@@ -129,9 +129,10 @@
   "status.warning.text": "{feedback.warning}",
         "status.error": "{feedback.error}",
 
-        "shadow.popup": "{neutral.black13}",
+        "shadow.popup": "{neutral.black38}",
         "overlay.scrim": "{neutral.black25}",
 
+        "popup.border": "#80606060",
         "toast.background": "#80202122",
         "toast.border": "#80606060",
         "toast.text": "{text.emphasis}",

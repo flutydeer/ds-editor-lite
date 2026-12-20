@@ -8,10 +8,10 @@
 namespace TestSupport {
     inline QQuickItem *editorContextMenu() {
         for (auto *window : QGuiApplication::topLevelWindows()) {
-            auto *popup = qobject_cast<QQuickWindow *>(window);
-            if (!popup || popup->type() != Qt::Popup || !popup->isVisible() || !popup->isExposed())
+            auto *surface = qobject_cast<QQuickWindow *>(window);
+            if (!surface || !surface->isVisible() || !surface->isExposed())
                 continue;
-            if (auto *menu = findQuickItem(popup->contentItem(), [](QQuickItem *item) {
+            if (auto *menu = findQuickItem(surface->contentItem(), [](QQuickItem *item) {
                     return item->isVisible() &&
                            item->objectName() == QStringLiteral("editorContextMenuContent");
                 })) {
@@ -29,7 +29,7 @@ namespace TestSupport {
     }
 
     inline QWindow *editorContextOwner(QQuickItem &menu) {
-        return menu.window()->transientParent();
+        return menu.window();
     }
 
     inline void clickEditorContextAction(QQuickItem *action) {

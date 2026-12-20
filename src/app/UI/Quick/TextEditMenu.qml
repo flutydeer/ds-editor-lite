@@ -15,7 +15,7 @@ ThemedMenu {
     readonly property bool editable: !editor.readOnly
     readonly property bool canStep: editable && step !== null
     objectName: editor.objectName + "EditMenu"
-    popupType: Qt.platform.pluginName === "wayland" ? Basic.Popup.Item : Basic.Popup.Window
+    popupType: Basic.Popup.Item
     onAboutToShow: commandSelected = false
     component Entry: QuickMenuChoice {
         id: entry

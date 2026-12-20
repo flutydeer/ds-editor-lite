@@ -190,6 +190,7 @@ void ThemeManager::setAnimationSettings(bool enabled, double timeScale) {
     m_animationTimeScale = timeScale;
     for (auto *object : m_subscribers)
         applyAnimationSettings(object);
+    emit animationSettingsChanged();
 }
 
 QString ThemeManager::normalizedThemePreferenceId(const QString &themePreferenceId) {

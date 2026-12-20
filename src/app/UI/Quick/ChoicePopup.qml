@@ -9,7 +9,8 @@ Basic.Popup {
     required property ChoiceControl selector
     property real optionsWidth: 0
     FontMetrics { id: metrics; font: dropdown.selector.font }
-    popupType: PopupWindowStyle.usesNativeFrame(Theme.surfacePopup) ? Basic.Popup.Window : Basic.Popup.Item
+    popupType: Basic.Popup.Item
+    transformOrigin: Item.TopLeft
     y: selector.height
     implicitWidth: Math.max(selector.width, optionsWidth)
     height: implicitHeight
@@ -24,15 +25,11 @@ Basic.Popup {
         for (let i = 0; i < selector.count; ++i)
             widest = Math.max(widest, metrics.advanceWidth(selector.textAt(i)))
         const naturalWidth = Math.ceil(widest) + 2 * selector.optionMetrics.labelInset + leftPadding + rightPadding
-        const separate = popupType === Basic.Popup.Window
-        const limit = separate ? selector.Screen.desktopAvailableWidth
-                               : selector.Window.width - Math.max(0, leftMargin) - Math.max(0, rightMargin)
+        const limit = selector.Window.width - Math.max(0, leftMargin) - Math.max(0, rightMargin)
         optionsWidth = Math.min(naturalWidth, limit)
-        if (separate) {
-            const point = placement()
-            x = point.x
-            y = point.y
-        }
+        const point = placement()
+        x = point.x
+        y = point.y
     }
     // A non-activating parent is skipped when Qt sends keys to the top popup.
     // Forward navigation to its combo while the workspace keeps native focus.
@@ -45,7 +42,12 @@ Basic.Popup {
     }
     background: PopupSurface {
         popup: dropdown
-        initialPosition: Window.window && dropdown.popupType === Basic.Popup.Window
-                       ? dropdown.selector.mapToGlobal(dropdown.placement()) : null
+    }
+    enter: Transition {
+        NumberAnimation {
+            property: "opacity"; from: 0; to: 1
+            duration: Math.round(100 * PopupWindowStyle.motionScale)
+            easing.type: Easing.OutCubic
+        }
     }
 }

@@ -36,10 +36,10 @@ namespace TestSupport {
     inline QQuickItem *popupControl(const QString &name, const QString &text = {},
                                     bool submenu = false) {
         for (auto *window : QGuiApplication::topLevelWindows()) {
-            auto *popup = qobject_cast<QQuickWindow *>(window);
-            if (!popup || !popup->isVisible() || !popup->isExposed() || popup->type() != Qt::Popup)
+            auto *surface = qobject_cast<QQuickWindow *>(window);
+            if (!surface || !surface->isVisible() || !surface->isExposed())
                 continue;
-            auto *found = findQuickItem(popup->contentItem(), [&](QQuickItem *item) {
+            auto *found = findQuickItem(surface->contentItem(), [&](QQuickItem *item) {
                 return item->isVisible() && (!submenu || item->property("subMenu").value<QObject *>()) &&
                        (name.isEmpty() || item->objectName() == name) &&
                        (text.isEmpty() || item->property("text").toString() == text);

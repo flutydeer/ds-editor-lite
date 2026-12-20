@@ -47,6 +47,18 @@ namespace TestSupport::ClipBar {
         return byIndex(host, "moreAt", group);
     }
 
+    // Hosts the 28-pixel toolbar at the top of a taller window so in-window
+    // popups have room to open below it.
+    inline QQuickItem *attachToolbarAtTop(QQuickWindow &window, ClipEditorToolBarView &host) {
+        auto *slot = new QQuickItem(window.contentItem());
+        slot->setHeight(host.sizeHint().height());
+        slot->setWidth(window.width());
+        QObject::connect(&window, &QWindow::widthChanged, slot,
+                         [slot, &window] { slot->setWidth(window.width()); });
+        host.attachQuickPresentation(slot);
+        return slot;
+    }
+
     inline QObject *popup(ClipEditorToolBarView &host, int group = 0) {
         const auto *anchor = more(host, group);
         return anchor ? anchor->property("popup").value<QObject *>() : nullptr;

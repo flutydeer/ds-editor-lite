@@ -17,7 +17,6 @@ MenuEntry {
     enabled: modelAction ? modelAction.enabled : true
     checkable: modelAction ? modelAction.checkable : false
     checked: modelAction ? modelAction.checked : false
-    hoverEnabled: !menuOwner.keyboardNavigation
     padding: 0
     indicator: null
     arrow: null

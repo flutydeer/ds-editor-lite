@@ -50,11 +50,6 @@ ScreenRoot {
         }
     }
 
-    FocusDismissal {
-        anchors.topMargin: titlePane.height
-        fieldsAndListsOnly: true
-    }
-
     function moveDivider(position: real) {
         if (!split)
             return
@@ -77,96 +72,109 @@ ScreenRoot {
         host.panelsDragged(tracksShown, editorShown)
     }
 
+    // Popups capture this layer behind their translucent card for backdrop blur.
+    // The overlay lives outside this item, so the capture never includes a popup.
     Item {
-        id: titlePane
-        width: workspace.viewportWidth
-        height: Math.min(workspace.height, workspace.titleHeight)
-    }
-    component Panel: Rectangle {
-        id: pane
-        required property QtObject controller
-        x: workspace.inset
-        width: Math.max(0, workspace.viewportWidth - 2 * x)
-        color: Theme.surfacePanel
+        id: workspaceBackdrop
+        objectName: "workspaceBackdrop"
+        anchors.fill: parent
 
-        // Keep the outline above the clipped contents so a child cannot cover it.
-        Shape {
-            id: outline
-            z: 1
-            anchors.fill: parent
-            preferredRendererType: Shape.CurveRenderer
-            readonly property real radius: 6
+        FocusDismissal {
+            anchors.topMargin: titlePane.height
+            fieldsAndListsOnly: true
+        }
 
-            // Mask only the corners, keeping the editor canvases in the scene graph.
-            ShapePath {
-                strokeWidth: -1
-                fillColor: Theme.surfaceWindow
-                PathRectangle { width: outline.width; height: outline.height }
-                PathRectangle {
-                    width: outline.width
-                    height: outline.height
-                    radius: outline.radius
+        Item {
+            id: titlePane
+            width: workspace.viewportWidth
+            height: Math.min(workspace.height, workspace.titleHeight)
+        }
+        component Panel: Rectangle {
+            id: pane
+            required property QtObject controller
+            x: workspace.inset
+            width: Math.max(0, workspace.viewportWidth - 2 * x)
+            color: Theme.surfacePanel
+
+            // Keep the outline above the clipped contents so a child cannot cover it.
+            Shape {
+                id: outline
+                z: 1
+                anchors.fill: parent
+                preferredRendererType: Shape.CurveRenderer
+                readonly property real radius: 6
+
+                // Mask only the corners, keeping the editor canvases in the scene graph.
+                ShapePath {
+                    strokeWidth: -1
+                    fillColor: Theme.surfaceWindow
+                    PathRectangle { width: outline.width; height: outline.height }
+                    PathRectangle {
+                        width: outline.width
+                        height: outline.height
+                        radius: outline.radius
+                    }
                 }
-            }
-            ShapePath {
-                id: border
-                fillColor: "transparent"
-                // Translucent theme borders always blend with the panel surface,
-                // even when the last column of a child reaches the outline.
-                strokeColor: Qt.tint(Theme.surfacePanel, pane.controller?.active
-                                    ? Theme.borderStrong : Theme.borderSubtle)
-                strokeWidth: workspace.edge(1)
-                PathRectangle {
-                    width: outline.width
-                    height: outline.height
-                    radius: outline.radius
-                    strokeAdjustment: border.strokeWidth
+                ShapePath {
+                    id: border
+                    fillColor: "transparent"
+                    // Translucent theme borders always blend with the panel surface,
+                    // even when the last column of a child reaches the outline.
+                    strokeColor: Qt.tint(Theme.surfacePanel, pane.controller?.active
+                                        ? Theme.borderStrong : Theme.borderSubtle)
+                    strokeWidth: workspace.edge(1)
+                    PathRectangle {
+                        width: outline.width
+                        height: outline.height
+                        radius: outline.radius
+                        strokeAdjustment: border.strokeWidth
+                    }
                 }
             }
         }
-    }
-    Panel {
-        id: trackPane
-        controller: workspace.host.tracks
-        y: titlePane.height
-        height: workspace.topExtent
-        visible: workspace.hasTracks && workspace.tracksShown
-    }
-    Panel {
-        id: editorPane
-        controller: workspace.host.editor
-        y: trackPane.y + trackPane.height + (workspace.split ? workspace.dividerHeight : 0)
-        height: workspace.bottomExtent
-        visible: workspace.hasEditor && workspace.editorShown
-    }
-    MouseArea {
-        id: divider
-        objectName: "workspaceDivider"
-        property real pressOffset: 0
-        x: trackPane.x
-        y: trackPane.y + trackPane.height
-        width: trackPane.width
-        height: workspace.dividerHeight
-        visible: workspace.split
-        cursorShape: Qt.SplitVCursor
-        hoverEnabled: true
-        preventStealing: true
-        acceptedButtons: Qt.LeftButton
-        Accessible.role: Accessible.Splitter
-        Accessible.name: qsTr("Resize editor panels")
-        Accessible.onIncreaseAction: workspace.moveDivider(workspace.topExtent + 10)
-        Accessible.onDecreaseAction: workspace.moveDivider(workspace.topExtent - 10)
-        onPressed: (mouse) => pressOffset = mouse.y
-        onPositionChanged: (mouse) => {
-            if (pressed)
-                workspace.moveDivider(mapToItem(workspace, mouse.x, mouse.y).y
-                                      - pressOffset - titlePane.height)
+        Panel {
+            id: trackPane
+            controller: workspace.host.tracks
+            y: titlePane.height
+            height: workspace.topExtent
+            visible: workspace.hasTracks && workspace.tracksShown
         }
-        SplitterHighlight {
-            width: parent.width
-            height: 2
-            anchors.verticalCenter: parent.verticalCenter
-            highlighted: divider.containsMouse || divider.pressed
+        Panel {
+            id: editorPane
+            controller: workspace.host.editor
+            y: trackPane.y + trackPane.height + (workspace.split ? workspace.dividerHeight : 0)
+            height: workspace.bottomExtent
+            visible: workspace.hasEditor && workspace.editorShown
+        }
+        MouseArea {
+            id: divider
+            objectName: "workspaceDivider"
+            property real pressOffset: 0
+            x: trackPane.x
+            y: trackPane.y + trackPane.height
+            width: trackPane.width
+            height: workspace.dividerHeight
+            visible: workspace.split
+            cursorShape: Qt.SplitVCursor
+            hoverEnabled: true
+            preventStealing: true
+            acceptedButtons: Qt.LeftButton
+            Accessible.role: Accessible.Splitter
+            Accessible.name: qsTr("Resize editor panels")
+            Accessible.onIncreaseAction: workspace.moveDivider(workspace.topExtent + 10)
+            Accessible.onDecreaseAction: workspace.moveDivider(workspace.topExtent - 10)
+            onPressed: (mouse) => pressOffset = mouse.y
+            onPositionChanged: (mouse) => {
+                if (pressed)
+                    workspace.moveDivider(mapToItem(workspace, mouse.x, mouse.y).y
+                                          - pressOffset - titlePane.height)
+            }
+            SplitterHighlight {
+                width: parent.width
+                height: 2
+                anchors.verticalCenter: parent.verticalCenter
+                highlighted: divider.containsMouse || divider.pressed
+            }
         }
     }
 }

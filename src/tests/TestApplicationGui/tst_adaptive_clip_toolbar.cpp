@@ -104,11 +104,12 @@ namespace {
     }
 
     QQuickWindow *toolbarPopupWindow(QQuickItem *anchor) {
+        auto *popup = anchor ? anchor->property("popup").value<QObject *>() : nullptr;
         auto *content = anchor ? anchor->property("popupContent").value<QQuickItem *>() : nullptr;
-        if (!content || !content->isVisible())
+        if (!popup || !popup->property("visible").toBool() || !content || !content->isVisible())
             return nullptr;
         auto *window = content->window();
-        return window && window->type() == Qt::Popup && window->isExposed() ? window : nullptr;
+        return window && window->isVisible() && window->isExposed() ? window : nullptr;
     }
 
     bool savePopupEvidence(QQuickItem *anchor, const QString &stage) {
@@ -120,7 +121,12 @@ namespace {
             return false;
         const auto name = QStringLiteral("clip-toolbar-%1-%2.png")
                               .arg(QString::fromLatin1(QTest::currentDataTag()), stage);
-        return popupContent->window()->grabWindow().save(QDir(path).filePath(name));
+        auto *surface = popupContent->parentItem();
+        const auto rect = (surface ? surface->mapRectToScene(surface->boundingRect())
+                                   : popupContent->mapRectToScene(popupContent->boundingRect()))
+                              .adjusted(-24, -24, 24, 24);
+        return TestSupport::grabQuickRect(*popupContent->window(), rect)
+            .save(QDir(path).filePath(name));
     }
 
     const QStringList priorityOrder{QStringLiteral("cbClipSinger"),
@@ -414,7 +420,7 @@ void ApplicationGuiTests::adaptiveClipToolbarApplicabilityAndPriorities() {
     auto &toolbar = window.toolbar();
     toolbar.setDataContext(clip);
     // Start fully inline before checking overflow at narrower widths.
-    TestSupport::showQuickEditorWindow(window, {qMax(1400, toolbar.sizeHint().width()), 28});
+    TestSupport::showQuickEditorWindow(window, {qMax(1400, toolbar.sizeHint().width()), 420});
     settleToolbar();
     QList<QQuickItem *> items;
     QList<qreal> naturalWidths;
@@ -541,14 +547,19 @@ static void verifyMirroredToolbarPopups(Bar::Window &window, const Clip &clip) {
     QTRY_VERIFY(nearBottomLeft());
 
     Bar::click(toolbar, toolsGroup);
+    auto *toolsPopup = Bar::popup(toolbar, 1);
+    auto *namePopup = Bar::popup(toolbar, 0);
+    QVERIFY(toolsPopup && namePopup);
     QPointer<QQuickWindow> toolsWindow;
-    QTRY_VERIFY((toolsWindow = toolbarPopupWindow(toolsGroup)));
+    QTRY_VERIFY((toolsWindow = toolbarPopupWindow(toolsGroup))
+                && toolsPopup->property("visible").toBool());
     QVERIFY(available.contains(toolsWindow->geometry()));
 
     Bar::click(toolbar, nameGroup);
     QPointer<QQuickWindow> nameWindow;
-    QTRY_VERIFY((nameWindow = toolbarPopupWindow(nameGroup)) &&
-                (!toolsWindow || !toolsWindow->isVisible()));
+    QTRY_VERIFY((nameWindow = toolbarPopupWindow(nameGroup))
+                && namePopup->property("visible").toBool()
+                && !toolsPopup->property("visible").toBool());
     QVERIFY(available.contains(nameWindow->geometry()));
 
     // Cocoa forwards keys from the owner when the popup does not become key.
@@ -592,7 +603,8 @@ static void verifyMirroredToolbarPopups(Bar::Window &window, const Clip &clip) {
     QVERIFY(!Bar::field(label));
     QVERIFY(nameWindow && nameWindow->isVisible() && keyWindow());
     QTest::keyClick(keyWindow(), Qt::Key_Escape);
-    QTRY_VERIFY((!nameWindow || !nameWindow->isVisible()) &&
+    QTRY_VERIFY(!namePopup->property("visible").toBool()
+                && !toolsPopup->property("visible").toBool() &&
                 QGuiApplication::focusWindow() == &window);
     QCOMPARE(clip.name(), originalName);
 }
@@ -623,7 +635,7 @@ void ApplicationGuiTests::adaptiveClipToolbarNameMigrationKeepsTargetAndUndo() {
     Bar::Window window;
     auto &toolbar = window.toolbar();
     toolbar.setDataContext(first);
-    TestSupport::showQuickEditorWindow(window, {1400, 28});
+    TestSupport::showQuickEditorWindow(window, {1400, 420});
     settleToolbar();
     auto *label = Bar::control(toolbar, "leClipName");
     QVERIFY(label);
@@ -698,7 +710,7 @@ void ApplicationGuiTests::adaptiveClipToolbarOverflowKeepsTheNoteShortcut() {
     Bar::Window window;
     auto &toolbar = window.toolbar();
     toolbar.setDataContext(clip);
-    TestSupport::showQuickEditorWindow(window, {1400, 28});
+    TestSupport::showQuickEditorWindow(window, {1400, 420});
     settleToolbar();
     auto *note = Bar::control(toolbar, "btnNotePencil");
     QVERIFY(note);

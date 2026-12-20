@@ -57,7 +57,7 @@ namespace TestSupport {
             return nullptr;
         auto *content = menu->property("contentItem").value<QQuickItem *>();
         auto *window = content ? content->window() : nullptr;
-        return window && window->type() == Qt::Popup && window->isVisible() && window->isExposed()
+        return window && content->isVisible() && window->isVisible() && window->isExposed()
                    ? window : nullptr;
     }
 
@@ -77,14 +77,10 @@ namespace TestSupport {
         QTRY_VERIFY(entry && window && window->isExposed() && !entry->size().isEmpty() &&
                     QRect(QPoint(), window->size()).contains(quickCenter(entry)));
         const auto position = window->mapToGlobal(quickCenter(entry));
-        auto *owner = window->transientParent();
-        // Deliver the pointer through the same owner grab as a native menu.
-        const QPointer<QWindow> receiver(owner && owner->geometry().contains(position)
-                                             ? owner : window.data());
-        const auto target = receiver->mapFromGlobal(position);
-        QTest::mouseMove(receiver, target);
-        QVERIFY(receiver && window && entry && entry->window() == window && window->isVisible());
-        QTest::mouseClick(receiver, Qt::LeftButton, Qt::NoModifier, target);
+        const auto target = window->mapFromGlobal(position);
+        QTest::mouseMove(window.data(), target);
+        QVERIFY(window && entry && entry->window() == window && window->isVisible());
+        QTest::mouseClick(window.data(), Qt::LeftButton, Qt::NoModifier, target);
     }
 
     inline void clickTextEditAction(QQuickItem &editor, const QString &text,
@@ -116,14 +112,43 @@ namespace TestSupport {
         };
         QQuickItem *item = nullptr;
         QTRY_VERIFY((item = action()) && item->isEnabled() && item->window());
+        // Menus embedded in a small dialog scroll their rows; bring the
+        // requested row into the clipped viewport before clicking it.
+        for (auto *ancestor = item->parentItem(); ancestor; ancestor = ancestor->parentItem()) {
+            if (!ancestor->property("contentY").isValid() ||
+                ancestor->metaObject()->indexOfMethod("positionViewAtIndex(int,int)") < 0)
+                continue;
+            const int count = ancestor->property("count").toInt();
+            for (int index = 0; index < count; ++index) {
+                QQuickItem *delegate = nullptr;
+                if (!QMetaObject::invokeMethod(ancestor, "itemAtIndex",
+                                               Q_RETURN_ARG(QQuickItem *, delegate),
+                                               Q_ARG(int, index)))
+                    break;
+                if (!delegate || (delegate != item && !delegate->isAncestorOf(item)))
+                    continue;
+                const auto visibleRect = delegate->mapRectToItem(
+                    ancestor, delegate->boundingRect()).intersected(ancestor->boundingRect());
+                if (visibleRect.height() + 1 < delegate->height()) {
+                    QMetaObject::invokeMethod(ancestor, "positionViewAtIndex",
+                                              Q_ARG(int, index), Q_ARG(int, 1));
+                    QCoreApplication::processEvents();
+                }
+                break;
+            }
+            break;
+        }
         QTest::mouseClick(item->window(), Qt::LeftButton, {}, quickCenter(item));
         QTRY_VERIFY(!menu->property("visible").toBool());
     }
 
     inline QImage grabQuickRect(QQuickWindow &surface, const QRectF &sceneRect) {
         const auto dpr = surface.effectiveDevicePixelRatio();
-        const auto origin = (sceneRect.topLeft() * dpr).toPoint();
-        const auto end = (sceneRect.bottomRight() * dpr).toPoint();
+        const auto clipped = sceneRect.intersected(QRectF(0, 0, surface.width(), surface.height()));
+        if (clipped.isEmpty())
+            return {};
+        const auto origin = (clipped.topLeft() * dpr).toPoint();
+        const auto end = (clipped.bottomRight() * dpr).toPoint();
         return surface.grabWindow().copy(QRect(origin, QSize(end.x() - origin.x(), end.y() - origin.y())));
     }
 

@@ -53,9 +53,13 @@ public:
     // --- Animation ---
     void addAnimationObserver(IAnimatable *object);
     void removeAnimationObserver(IAnimatable *object);
+    [[nodiscard]] double animationScale() const {
+        return m_animationEnabled ? m_animationTimeScale : 0.0;
+    }
 
 signals:
     void themeChanged(const QString &themeId);
+    void animationSettingsChanged();
 
 public:
     // Theme preference and animation settings are pushed in by app code (which

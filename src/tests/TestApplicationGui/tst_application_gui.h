@@ -198,6 +198,7 @@ private slots:
     void mainMenuQuantizationUsesTheChosenScopeAndOptions();
     void mainMenuPitchSourceCancellationKeepsDocument();
     void mainMenuOverflowsFromRightToLeft();
+    void mainMenuKeepsSubmenuAlongDiagonalPointerPath();
     void mainMenuOverflowRestoresWithoutHysteresis();
     void mainMenuOverflowRecalculatesAfterTitleChange();
     void mainMenuFitsAtSizeHint();

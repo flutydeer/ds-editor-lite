@@ -2,79 +2,127 @@
 
 #include "UI/Utils/EditorQmlEngine.h"
 #include "UI/Utils/QuickIconProvider.h"
-#include "UI/Quick/PopupWindowStyle.h"
-#include <lite/GUI/Theme/ThemeManager.h>
-#include <QGuiApplication>
-#include <QPointerEvent>
-#include <QQuickItem>
 
-namespace {
-    void updateSurface(QQuickWindow &window) {
-        PopupWindowStyle::prepareSurface(
-            window, ThemeManager::instance()->semanticColor(ThemeToken::SurfacePopup));
-    }
+#include <QQmlComponent>
+#include <QQmlEngine>
+#include <QQuickWindow>
+#include <QUrl>
+#include <QVariant>
+
+EditorPopupWindow::EditorPopupWindow(QObject *parent) : QObject(parent) {
 }
 
-EditorPopupWindow::EditorPopupWindow() : QQuickView(&sharedEditorQmlEngine(), nullptr) {
-    setFlags(Qt::Popup | Qt::NoDropShadowWindowHint | Qt::WindowDoesNotAcceptFocus);
-    setResizeMode(SizeRootObjectToView);
-    installEditorQuickIcons(*engine());
-    updateSurface(*this);
-    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
-            [this] { updateSurface(*this); });
-    connect(qGuiApp, &QGuiApplication::focusWindowChanged, this, [this](QWindow *focus) {
-        if (!isVisible() || focus == transientParent())
-            return;
-        for (auto *window = focus; window; window = window->transientParent()) {
-            if (window == this)
-                return;
+EditorPopupWindow::~EditorPopupWindow() {
+    if (m_host) {
+        if (m_form) {
+            m_form->setParent(this);
+            m_form->setParentItem(nullptr);
         }
-        close();
-    });
-}
-
-void EditorPopupWindow::showEvent(QShowEvent *event) {
-    QQuickView::showEvent(event);
-    updateSurface(*this);
-    contentItem()->forceActiveFocus(Qt::PopupFocusReason);
-    qGuiApp->installEventFilter(this);
-}
-
-void EditorPopupWindow::hideEvent(QHideEvent *event) {
-    qGuiApp->removeEventFilter(this);
-    QQuickView::hideEvent(event);
-}
-
-bool EditorPopupWindow::eventFilter(QObject *object, QEvent *event) {
-    // Some platforms activate the child popup even when it requests no focus.
-    // Keep the combo focused while its own list receives keyboard input.
-    if (object == this && event->type() == QEvent::FocusOut) {
-        auto *focus = QGuiApplication::focusWindow();
-        if (focus && focus->type() == Qt::Popup && focus->transientParent() == this)
-            return true;
+        delete m_host.data();
+        m_host.clear();
     }
-    if (object->isWindowType() && PopupWindowStyle::consumeTouchMouse(event))
+    delete m_form.data();
+}
+
+bool EditorPopupWindow::isVisible() const {
+    return !m_dismissed && m_host && m_host->property("popupVisible").toBool();
+}
+
+QWindow *EditorPopupWindow::transientParent() const {
+    return m_ownerWindow.data();
+}
+
+void EditorPopupWindow::close() {
+    if (!m_host || m_dismissed)
+        return;
+    m_dismissed = true;
+    emit visibleChanged();
+    QMetaObject::invokeMethod(m_host.data(), "close");
+}
+
+bool EditorPopupWindow::createForm(const QUrl &source, const QVariantMap &properties) {
+    auto &engine = sharedEditorQmlEngine();
+    installEditorQuickIcons(engine);
+    QQmlComponent component(&engine, source, QQmlComponent::PreferSynchronous);
+    auto *object = component.createWithInitialProperties(properties);
+    auto *item = qobject_cast<QQuickItem *>(object);
+    if (!item) {
+        qWarning().noquote() << "Could not create popup form" << source << component.errorString();
+        delete object;
+        return false;
+    }
+    QQmlEngine::setObjectOwnership(item, QQmlEngine::CppOwnership);
+    delete m_form.data();
+    m_form = item;
+    if (m_host) {
+        m_form->setParent(m_host);
+        m_host->setProperty("form", QVariant::fromValue(static_cast<QObject *>(m_form.data())));
+    } else {
+        m_form->setParent(this);
+        m_form->setParentItem(nullptr);
+    }
+    return true;
+}
+
+bool EditorPopupWindow::ensureOverlay(QWindow *owner) {
+    auto *scene = qobject_cast<QQuickWindow *>(owner);
+    if (!scene || !scene->contentItem())
+        return false;
+    if (m_host && m_ownerWindow == scene)
         return true;
-    if (event->type() == QEvent::MouseButtonPress || event->type() == QEvent::TouchBegin) {
-        auto *receiver = qobject_cast<QWindow *>(object);
-        const auto *pointer = static_cast<QPointerEvent *>(event);
-        if (!receiver || !pointer->pointCount())
-            return false;
-        const auto position = pointer->points().constFirst().globalPosition().toPoint();
-        const bool child = receiver->type() == Qt::Popup && receiver->transientParent() == this;
-        const bool touch = receiver == this && event->type() == QEvent::TouchBegin;
-        if ((child || touch) && !receiver->geometry().contains(position)) {
-            // Close one level. Replaying the press would reopen the same combo
-            // or start a workspace drag whose release goes to the parent popup.
-            receiver->close();
-            event->accept();
-            return true;
+    if (m_host) {
+        if (m_form) {
+            m_form->setParent(this);
+            m_form->setParentItem(nullptr);
         }
+        delete m_host.data();
+        m_host.clear();
     }
-    // Qt forwards key presses to the popup but tests shortcuts against the native focus window.
-    if (object == transientParent() && event->type() == QEvent::ShortcutOverride && isVisible()) {
-        event->accept();
-        return true;
+
+    auto &engine = sharedEditorQmlEngine();
+    installEditorQuickIcons(engine);
+    QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/ui/OverlayPopup.qml")),
+                            QQmlComponent::PreferSynchronous);
+    auto *host = qobject_cast<QQuickItem *>(component.create());
+    if (!host) {
+        qWarning().noquote() << "Could not create editor popup host:" << component.errorString();
+        return false;
     }
-    return false;
+    QQmlEngine::setObjectOwnership(host, QQmlEngine::CppOwnership);
+    host->setParent(this);
+    host->setParentItem(scene->contentItem());
+    host->setProperty("ownerRoot",
+                      QVariant::fromValue(static_cast<QObject *>(scene->contentItem())));
+    connect(host, SIGNAL(closed()), this, SLOT(handleClosed()));
+    connect(host, SIGNAL(escapePressed()), this, SIGNAL(escapePressed()));
+    connect(host, SIGNAL(visibilityChanged()), this, SIGNAL(visibleChanged()));
+
+    m_host = host;
+    m_ownerWindow = scene;
+    if (m_form) {
+        m_form->setParent(host);
+        m_form->setParentItem(nullptr);
+        host->setProperty("form", QVariant::fromValue(static_cast<QObject *>(m_form.data())));
+    }
+    return true;
+}
+
+bool EditorPopupWindow::openOverlay(const QPointF &windowPosition) {
+    if (!m_host)
+        return false;
+    m_dismissed = false;
+    m_host->setProperty("desiredPosition", windowPosition);
+    return QMetaObject::invokeMethod(m_host.data(), "open");
+}
+
+void EditorPopupWindow::setOverlayPosition(const QPointF &windowPosition) {
+    if (m_host)
+        m_host->setProperty("desiredPosition", windowPosition);
+}
+
+void EditorPopupWindow::handleClosed() {
+    if (isVisible())
+        return;
+    popupClosed();
+    emit closed();
 }

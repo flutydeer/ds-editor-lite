@@ -3,6 +3,7 @@
 #include "EditorPopupWindow.h"
 #include <QFont>
 #include <QPointer>
+#include <QUrl>
 #include <QVariantMap>
 
 class TransportPopupWindow : public EditorPopupWindow {
@@ -15,7 +16,6 @@ public:
     Q_INVOKABLE void cancelEditing();
     QFont controlFont() const;
 signals:
-    void escapePressed();
     void appearanceChanged();
     void languageChanged();
 
@@ -23,13 +23,8 @@ protected:
     void showFormAt(const QPoint &globalPosition, const QUrl &source,
                     const QVariantMap &properties);
     bool eventFilter(QObject *object, QEvent *event) override;
-    void keyPressEvent(QKeyEvent *event) override;
-    void mousePressEvent(QMouseEvent *event) override;
 
 private:
-    void fitFormAtAnchor(const QSize &minimum = {});
-
     QObject *const m_owner;
     QPointer<QQuickItem> m_presentationAnchor;
-    QPoint m_formAnchor;
 };

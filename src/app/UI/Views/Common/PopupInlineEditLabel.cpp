@@ -31,6 +31,17 @@ void PopupInlineEditLabel::setPopupWindow(TransportPopupWindow *popup) {
     m_popup = popup;
     popup->QObject::setParent(this);
     popup->installEventFilter(this);
+    connect(popup, &EditorPopupWindow::visibleChanged, this, [this, popup] {
+        if (popup->isVisible() || !m_anchor)
+            return;
+        const bool pressedAnchor =
+            QGuiApplication::mouseButtons().testFlag(Qt::LeftButton) &&
+            m_anchor->contains(m_anchor->mapFromGlobal(QCursor::pos()));
+        if (pressedAnchor && !m_closingFromAnchor)
+            m_ignoreNextOpen = true;
+        if (pressedAnchor || m_closingFromAnchor)
+            m_popup->restoreOwnerFocus();
+    });
 }
 
 bool PopupInlineEditLabel::popupOpen() const {
@@ -143,14 +154,6 @@ bool PopupInlineEditLabel::eventFilter(QObject *object, QEvent *event) {
                    type == QEvent::Hide || type == QEvent::TouchCancel) {
             cancelPendingOpen();
         }
-    }
-    if (object == m_popup && type == QEvent::Hide && m_anchor) {
-        const bool pressedAnchor = QGuiApplication::mouseButtons().testFlag(Qt::LeftButton) &&
-                                   m_anchor->contains(m_anchor->mapFromGlobal(QCursor::pos()));
-        if (pressedAnchor && !m_closingFromAnchor)
-            m_ignoreNextOpen = true;
-        if (pressedAnchor || m_closingFromAnchor)
-            m_popup->restoreOwnerFocus();
     }
     if (editing() && (type == QEvent::MouseButtonPress || type == QEvent::Wheel ||
                       type == QEvent::Hide) && !m_editor->menuVisible()) {

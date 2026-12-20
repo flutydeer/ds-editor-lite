@@ -34,7 +34,7 @@ void ApplicationGuiTests::timelineLaneInputsEditAndRemoveMarkers() {
     QVERIFY(runtime.timeline().setTempo(commandContext(), 0, 120));
     QVERIFY(runtime.timeline().setTimeSignature(commandContext(), 0, 4, 4));
     QQuickWindow window;
-    window.resize(820, 50);
+    window.resize(820, 420);
     const auto kind = timeSignature ? InfoLaneItem::Kind::TimeSignature : InfoLaneItem::Kind::Tempo;
     auto *lane = new InfoLaneItem(kind, window.contentItem());
     lane->setPosition({10, 8});

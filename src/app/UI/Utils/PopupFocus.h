@@ -13,7 +13,7 @@ namespace PopupFocus {
         if (!scene || !target.isVisible() || !target.isEnabled())
             return false;
         const auto *focus = scene->activeFocusItem();
-        return !focus || focus == &target || focus->isAncestorOf(&target);
+        return !focus || focus == &target || focus->isAncestorOf(&target) || !focus->isVisible();
     }
 
     inline void restore(QWindow *owner, QQuickItem *target) {

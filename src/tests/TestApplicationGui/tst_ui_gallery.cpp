@@ -1159,8 +1159,12 @@ void ApplicationGuiTests::captureUiGallery() try {
     QTRY_COMPARE(QGuiApplication::focusWindow(), &window);
     projectTitle->showPopup();
     auto *projectPopup = projectTitle->popupWindow();
-    QVERIFY(QTest::qWaitForWindowExposed(projectPopup));
-    gallery.takeQuick(*projectPopup, Module::Workspace, QStringLiteral("Project switcher"));
+    QTRY_VERIFY(projectPopup->isVisible() && projectPopup->isExposed());
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    gallery.takeQuick(window, Module::Workspace, QStringLiteral("Project switcher"),
+                      projectPopup->rootObject()
+                          ->mapRectToScene(projectPopup->rootObject()->boundingRect())
+                          .adjusted(-24, -24, 24, 24));
     projectTitle->hidePopup();
     QTRY_VERIFY(!projectPopup->isVisible());
     for (const auto *name : laneActions) {
@@ -1234,9 +1238,12 @@ void ApplicationGuiTests::captureUiGallery() try {
         QTRY_COMPARE(QGuiApplication::focusWindow(), &window);
         TransportInput::click(timecode, Qt::RightButton);
         QTRY_VERIFY(popup->isVisible());
-        QVERIFY(QTest::qWaitForWindowExposed(popup));
+        QVERIFY(QTest::qWaitForWindowExposed(&window));
         QCOMPARE(popup->transientParent(), &window);
-        gallery.takeQuick(*popup, Module::Workspace, QStringLiteral("Timecode popup"));
+        gallery.takeQuick(window, Module::Workspace, QStringLiteral("Timecode popup"),
+                          popup->rootObject()
+                              ->mapRectToScene(popup->rootObject()->boundingRect())
+                              .adjusted(-24, -24, 24, 24));
     }
     QVERIFY(window.setEditorPanelVisibility(false, true));
     QVERIFY(window.focusEditorRegion(EditorViewGlobal::Region::PianoRoll));
@@ -1337,7 +1344,12 @@ void ApplicationGuiTests::captureUiGallery() try {
         auto *submenu = language->property("subMenu").value<QObject *>();
         QQuickWindow *submenuWindow = nullptr;
         QTRY_VERIFY((submenuWindow = TestSupport::openedPopupWindow(submenu)));
-        gallery.takeQuick(*submenuWindow, Module::Notes, QStringLiteral("Note language menu"));
+        auto *submenuContent = submenu->property("contentItem").value<QQuickItem *>();
+        QVERIFY(submenuContent);
+        gallery.takeQuick(*submenuWindow, Module::Notes, QStringLiteral("Note language menu"),
+                          submenuContent
+                              ->mapRectToScene(submenuContent->boundingRect())
+                              .adjusted(-24, -24, 24, 24));
     }
     QVERIFY(editor->setParameterEditMode(EditorViewGlobal::ParameterEditMode::Anchor));
     QVERIFY(editorState.setActiveClip(workspaceContext, Automation::ClipId(audioClip->id())));

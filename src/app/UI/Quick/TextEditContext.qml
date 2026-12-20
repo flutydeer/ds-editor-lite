@@ -10,9 +10,9 @@ TextContextTarget {
     property TextEditMenu editMenu: null
     property bool opening: false
     property bool closing: false
-    property Window popupWindow: null
+    property var popupWindow: null
     readonly property bool visible: opening || closing || !!editMenu?.visible
-    // A popup window can take focus on hover, before a menu command is chosen.
+    // The overlay menu owns focus while open, before a command is chosen.
     readonly property Binding preserveSelection: Binding {
         target: context.editor
         property: "persistentSelection"

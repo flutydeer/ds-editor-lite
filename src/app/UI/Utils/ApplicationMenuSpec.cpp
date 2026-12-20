@@ -2,7 +2,6 @@
 #include "QuickIconSource.h"
 #include "QuickMenu.h"
 
-#include <lite/GUI/Theme/ThemeManager.h>
 #include <QAction>
 #include "UI/Quick/ControlStyle.h"
 #include "UI/Quick/PopupWindowStyle.h"
@@ -95,8 +94,7 @@ ApplicationMenuSpec applicationMenuSpec(QuickMenu &menu, qreal dpr, const QFont 
                                      qMax(minimumContentWidth, indicator + row.labelWidth + gap));
     }
     rowWidth += shortcutColumn;
-    const int edge = PopupWindowStyle::menuPadding(
-        ThemeManager::instance()->semanticColor(ThemeToken::SurfacePopup));
+    const int edge = PopupWindowStyle::menuPadding(QColor());
     ApplicationMenuSpec spec{
         .width = rowWidth + 2 * edge,
         .height = height + 2 * edge,

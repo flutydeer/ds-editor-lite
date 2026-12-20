@@ -41,7 +41,6 @@ public:
 signals:
     void focusRequested(bool keyboard);
     void closingPopup();
-    void escapePressed();
     void recentProjectsChanged();
     void appearanceChanged();
     void newProjectRequested();
@@ -49,9 +48,7 @@ signals:
     void recentProjectRequested(const QString &path);
 
 protected:
-    bool eventFilter(QObject *receiver, QEvent *event) override;
-    void hideEvent(QHideEvent *event) override;
-    void keyPressEvent(QKeyEvent *event) override;
+    void popupClosed() override;
 
 private:
     QFont controlFont() const;

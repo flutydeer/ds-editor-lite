@@ -146,9 +146,11 @@ static void verifyMenuNavigation(MenuBarProbe &probe) {
         if (!pane || !pane->window())
             return false;
         const auto heading = bar.actionGeometry(edit->menuAction()).toRectF();
-        const auto top = strip->mapToGlobal(heading.topLeft()).y();
-        const auto bottom = strip->mapToGlobal(heading.bottomLeft()).y();
-        const auto frame = pane->window()->geometry().toRectF();
+        const auto top = strip->mapToScene(heading.topLeft()).y();
+        const auto bottom = strip->mapToScene(heading.bottomLeft()).y();
+        auto *outer = pane->parentItem();
+        const auto frame = outer ? outer->mapRectToScene(outer->boundingRect())
+                                 : pane->mapRectToScene(pane->boundingRect());
         return qAbs(frame.top() - bottom) <= 1 || qAbs(frame.bottom() - top) <= 1;
     };
     QTRY_VERIFY(attachedToHeading());
@@ -442,4 +444,64 @@ void ApplicationGuiTests::mainMenuFitsAtSizeHint() {
         QVERIFY(buttons.last()->x() + buttons.last()->width() <= width);
     }
     QVERIFY(sawOverflow);
+}
+
+void ApplicationGuiTests::mainMenuKeepsSubmenuAlongDiagonalPointerPath() {
+    const auto restoreCursor = qScopeGuard([position = QCursor::pos()] { QCursor::setPos(position); });
+    MenuBarProbe probe;
+    QVERIFY(probe.menuBar);
+    probe.setWidth(probe.menuBar->sizeHint().width());
+    auto &bar = *probe.menuBar;
+    auto *file = QuickMenu::fromAction(bar.topLevelMenuActions().front());
+    QVERIFY(file);
+    QAction *importAction = nullptr;
+    QuickMenu *importMenu = nullptr;
+    for (auto *action : file->actions()) {
+        auto *submenu = QuickMenu::fromAction(action);
+        if (submenu && submenu->title().remove(u'&') == QStringLiteral("Import")) {
+            importAction = action;
+            importMenu = submenu;
+            break;
+        }
+    }
+    QVERIFY(importAction && importMenu);
+    TestSupport::openMainMenu(bar, *file);
+    if (QTest::currentTestFailed())
+        return;
+    auto *surface = bar.menuSurface(file);
+    QVERIFY(surface && surface->window());
+    auto *window = surface->window();
+    const auto hoverAt = [&](const QPointF &scenePosition) {
+        TestSupport::hoverWindowAtGlobal(*window, window->mapToGlobal(scenePosition.toPoint()));
+    };
+    QQuickItem *importRow = nullptr;
+    QTRY_VERIFY(importRow = TestSupport::menuRow(*surface, importAction));
+    hoverAt(importRow->mapToScene(importRow->boundingRect().center()));
+    QTRY_VERIFY(bar.menuSurface(importMenu));
+    auto *submenu = bar.menuSurface(importMenu);
+    QVERIFY(submenu && submenu->window());
+    QTRY_VERIFY(submenu->height() > 0 && !submenu->childItems().isEmpty());
+
+    const QPointF start = importRow->mapToScene(importRow->boundingRect().center());
+    const QPointF submenuOrigin = submenu->mapToScene(QPointF(0, 0));
+    const QPointF target(submenuOrigin.x() + 12, submenuOrigin.y() + submenu->height() - 6);
+    // Cross the following parent rows diagonally and dwell long enough that a
+    // regular hover switch would close the open submenu.
+    const QPointF crossing = start + (target - start) * 0.38;
+    hoverAt(crossing);
+    QTest::qWait(300);
+    QVERIFY2(bar.menuSurface(importMenu), "submenu closed while crossing parent rows");
+    QVERIFY(submenu->isVisible());
+
+    hoverAt(target);
+    QTest::qWait(80);
+    QVERIFY2(bar.menuSurface(importMenu), "submenu closed after entering its lower edge");
+
+    QQuickItem *newRow = nullptr;
+    QTRY_VERIFY(newRow = TestSupport::menuRow(*surface, file->actions().front()));
+    hoverAt(newRow->mapToScene(newRow->boundingRect().center()));
+    QTRY_VERIFY(!bar.menuSurface(importMenu));
+    QVERIFY(bar.menuSurface(file));
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!bar.menuSurface(file));
 }

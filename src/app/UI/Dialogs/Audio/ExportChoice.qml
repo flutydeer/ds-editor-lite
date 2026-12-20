@@ -14,8 +14,8 @@ ThemedChoice {
     signal textCommitted(string value, bool finished)
     font: form.controlFont
     implicitWidth: form.editor.choiceWidth(model, acceptsText, font)
-    popupType: Basic.Popup.Window
-    maximumPopupHeight: Math.max(120, Screen.height - 80)
+    popupType: Basic.Popup.Item
+    maximumPopupHeight: Math.max(120, (choice.Window.contentItem?.height ?? 0) - height - 24)
     displayText: acceptsText ? "" : currentText
     Basic.TextField {
         id: edit

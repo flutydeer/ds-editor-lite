@@ -7,7 +7,7 @@ Item {
     required property QtObject controller
     required property var formats
     required property font musicFont
-    readonly property int edge: frame.nativeFrame ? 12 : 13
+    readonly property int edge: 13
     readonly property int innerWidth: width - 2 * edge
     readonly property int entrySpacing: 28
     implicitWidth: Math.max(320, 2 * (edge + Math.max(musical.implicitWidth, elapsed.implicitWidth)) + entrySpacing)

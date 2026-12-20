@@ -57,6 +57,7 @@
         <file alias="ui/ThemedMenu.qml">../UI/Quick/ThemedMenu.qml</file>
         <file alias="ui/QuickMenuChoice.qml">../UI/Quick/QuickMenuChoice.qml</file>
         <file alias="ui/PopupSurface.qml">../UI/Quick/PopupSurface.qml</file>
+        <file alias="ui/OverlayPopup.qml">../UI/Quick/OverlayPopup.qml</file>
         <file alias="ui/EditorScrollBar.qml">../UI/Quick/EditorScrollBar.qml</file>
         <file alias="ui/PianoRollAccessibility.qml">../UI/Quick/PianoRollAccessibility.qml</file>
         <file alias="ui/ProjectTitle.qml">../UI/Quick/ProjectTitle.qml</file>
@@ -66,6 +67,8 @@
         <file alias="ui/MenuDivider.qml">../UI/Quick/MenuDivider.qml</file>
         <file alias="ui/EditorContextMenu.qml">../UI/Quick/EditorContextMenu.qml</file>
         <file alias="ui/MenuContents.js">../UI/Quick/MenuContents.js</file>
+        <file alias="ui/MenuFactory.js">../UI/Quick/MenuFactory.js</file>
+        <file alias="ui/MenuHoverTimer.qml">../UI/Quick/MenuHoverTimer.qml</file>
         <file alias="ui/ApplicationMenuRow.qml">../UI/Quick/ApplicationMenuRow.qml</file>
         <file alias="ui/WindowCaption.qml">../UI/Quick/WindowCaption.qml</file>
         <file alias="ui/SystemWindowButton.qml">../UI/Quick/SystemWindowButton.qml</file>
