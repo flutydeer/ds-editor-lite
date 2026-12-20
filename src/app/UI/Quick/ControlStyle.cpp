@@ -34,6 +34,8 @@ void registerScreenControls() {
         qmlRegisterSingletonType<PopupWindowStyle>(
             uri, 1, 0, "PopupWindowStyle",
             [](QQmlEngine *, QJSEngine *) { return new PopupWindowStyle; }),
+        qmlRegisterSingletonType(QUrl(QStringLiteral("qrc:/ui/metrics/UiMetrics.qml")), uri, 1, 0,
+                                 "UiMetrics"),
         qmlRegisterSingletonType<ControlStyle>(
             uri, 1, 0, "ControlStyle", [](QQmlEngine *, QJSEngine *) { return new ControlStyle; }),
     };
@@ -46,6 +48,14 @@ ControlStyle::ControlStyle(QObject *parent) : QObject(parent) {
 
 QFont ControlStyle::controlFont() const {
     return QGuiApplication::font();
+}
+
+int ControlStyle::widestText(const QStringList &labels, const QFont &font) {
+    const QFontMetricsF metrics(font);
+    qreal widest = 0;
+    for (const auto &label : labels)
+        widest = qMax(widest, metrics.horizontalAdvance(label));
+    return qCeil(widest);
 }
 
 int ControlStyle::listItemHeight(const QFont &font, int iconSize) {

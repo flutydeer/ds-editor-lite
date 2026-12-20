@@ -97,7 +97,6 @@ namespace FillLyric {
         void addRow(qsizetype index);
         void splitRow(LyricCell *cell);
         CellList *rowAt(QPointF pos) const;
-        static QString cellText(const char *text);
 
         QString m_foldText;
         QString m_countText;

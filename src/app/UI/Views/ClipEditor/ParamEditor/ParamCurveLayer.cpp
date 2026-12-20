@@ -1,4 +1,5 @@
 #include "ParamCurveLayer.h"
+#include "UI/Views/Common/EditorRoundedRect.h"
 
 #include "UI/Views/ClipEditor/CurveRenderUtils.h"
 #include "UI/Views/Common/EditorStrokeRasterizer.h"
@@ -183,19 +184,11 @@ const QList<DrawCurve *> &ParamCurveLayer::originalCurves() const {
     return m_drawCurvesOriginal;
 }
 
-QColor ParamCurveLayer::graduateColor() const {
-    return m_graduateColor;
-}
-
 void ParamCurveLayer::setGraduateColor(const QColor &color) {
     if (m_graduateColor == color)
         return;
     m_graduateColor = color;
     invalidateCurves();
-}
-
-QColor ParamCurveLayer::originalCurveColor() const {
-    return m_originalCurveColor;
 }
 
 void ParamCurveLayer::setOriginalCurveColor(const QColor &color) {
@@ -205,10 +198,6 @@ void ParamCurveLayer::setOriginalCurveColor(const QColor &color) {
     invalidateCurves();
 }
 
-QColor ParamCurveLayer::editedCurveColor() const {
-    return m_editedCurveColor;
-}
-
 void ParamCurveLayer::setEditedCurveColor(const QColor &color) {
     if (m_editedCurveColor == color)
         return;
@@ -216,19 +205,11 @@ void ParamCurveLayer::setEditedCurveColor(const QColor &color) {
     invalidateCurves();
 }
 
-QColor ParamCurveLayer::backgroundLayerColor() const {
-    return m_backgroundLayerColor;
-}
-
 void ParamCurveLayer::setBackgroundLayerColor(const QColor &color) {
     if (m_backgroundLayerColor == color)
         return;
     m_backgroundLayerColor = color;
     invalidateCurves();
-}
-
-bool ParamCurveLayer::useTrackColorForEditedCurve() const {
-    return m_useTrackColorForEditedCurve;
 }
 
 void ParamCurveLayer::setUseTrackColorForEditedCurve(const bool on) {
@@ -805,10 +786,9 @@ void ParamCurveLayer::drawCurveTransformOverlay(QPainter *painter, TransformLabe
     if (m_curveTransform.phase() == CurveTransform::Phase::Adjusting ||
         m_curveTransform.phase() == CurveTransform::Phase::Transforming) {
         const auto handle = overlay.factorHandle();
-        painter->setBrush(theme->semanticColor(ThemeToken::EditorTransformHandleFill));
-        painter->setPen(QPen(theme->semanticColor(ThemeToken::EditorTransformHandleBorder), boundaryPenWidth));
-        const auto radius = CurveTransform::Overlay::handleRadius;
-        painter->drawRoundedRect(handle, radius, radius);
+        EditorRoundedRect(handle, CurveTransform::Overlay::handleRadius, boundaryPenWidth)
+            .paint(*painter, theme->semanticColor(ThemeToken::EditorTransformHandleFill),
+                   theme->semanticColor(ThemeToken::EditorTransformHandleBorder));
         const auto color = theme->semanticColor(ThemeToken::EditorTransformHandleText);
         const auto text = QString::number(qRound(m_curveTransform.factor() * 100.0)) + "%";
         if (label) {

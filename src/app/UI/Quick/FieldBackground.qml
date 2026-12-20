@@ -8,7 +8,7 @@ PixelAlignedFrame {
     required property color fill
     required property bool editing
     property color stroke: Theme.controlBorderDefault
-    property real radius: 4
+    property real radius: UiMetrics.fieldRadius
     property real rightRadius: radius
     readonly property real inset: stroke.a ? 0.5 : 0
 

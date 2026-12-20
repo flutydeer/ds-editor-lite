@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import QtQuick.Shapes
 import DsEditor.Theme
 import QtQuick.Controls.Basic as Basic
@@ -8,7 +9,7 @@ Basic.Switch {
     id: button
     required property real animationScale
     implicitWidth: 40
-    implicitHeight: 28
+    implicitHeight: UiMetrics.controlHeight
     padding: 0
     hoverEnabled: true
     indicator: Item {
@@ -64,7 +65,7 @@ Basic.Switch {
         }
         Rectangle {
             anchors.fill: parent; anchors.margins: 2
-            color: "transparent"; border.width: 1; radius: 6
+            color: "transparent"; border.width: 1; radius: UiMetrics.itemRadius
             border.color: Theme.controlBorderFocus
             visible: button.visualFocus
         }

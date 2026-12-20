@@ -68,6 +68,9 @@ private slots:
     void trackClipDragCommitsOrCancels();
     void activeClipMoveRebindsThePianoTrackColor_data();
     void activeClipMoveRebindsThePianoTrackColor();
+    void trackHitTestingFollowsEditsBeforeTheNextFrame();
+    void trackGridIsVisibleBeyondClips();
+    void trackSplitPreviewFollowsTheActiveTheme();
     void trackClipDragContinuesDuringEdgeScrollingAndStopsOnFinish_data();
     void trackClipDragContinuesDuringEdgeScrollingAndStopsOnFinish();
     void trackClipGroupDragCommitsAtomically_data();
@@ -86,6 +89,7 @@ private slots:
     void parameterStrokeCommitsOnceAndUndoRestoresView();
     void nativeClipEditorKeepsParameterEditsAcrossWindows();
     void parameterAnchorEditingPreviewsAndUsesTheContextMenu();
+    void switchingToSpeakerMixCancelsTheCurveStroke();
     void parameterToolbarSwapsTheVisiblePairWithoutEditingTheDocument_data();
     void parameterToolbarSwapsTheVisiblePairWithoutEditingTheDocument();
     void parameterStrokeInterruptionPreservesDocumentAndAllowsRetry_data();
@@ -239,6 +243,10 @@ private slots:
     void detachedPanelUsesReducedMainTitleBar();
     void detachedPanelIsAnIndependentTopLevelWindow();
     void detachedPanelRestoresSavedGeometry();
+    void savedWindowPlacementFitsTheCurrentScreen();
+    void minimizingPreservesPartiallyVisibleWindowPlacement();
+    void restoringDistinguishesTemporaryWorkAreaChanges();
+    void restoringRecoversAWindowOutsideAllScreens();
     void detachedPanelWindowIsRegisteredForFrameEffects();
     void detachButtonUsesRegularFluentIcon();
     void detachedMenuSaveActionsReachDocumentWorkflow();

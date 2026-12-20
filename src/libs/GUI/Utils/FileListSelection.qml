@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQml.Models
 import QtQuick.Controls
 import QtQuick.Dialogs as Dialogs
 import QtQuick.Dialogs.quickimpl
@@ -20,18 +21,19 @@ Item {
     property int anchor: -1
     property bool movingCurrent: false
 
-    function bindDelegates() {
-        if (!listView)
-            return
-        for (const delegate of listView.contentItem.children) {
-            if (!(delegate instanceof FileDialogDelegate))
-                continue
-            const view = listView
-            delegate.highlighted = Qt.binding(() => selectedRows === null
-                                                  ? view.currentItem === delegate
-                                                  : selectedRows.has(delegate.index))
+    Instantiator {
+        model: selection.listView?.contentItem.children ?? []
+        delegate: Binding {
+            required property Item modelData
+            target: modelData instanceof FileDialogDelegate ? modelData : null
+            property: "highlighted"
+            when: !!target
+            value: selection.selectedRows === null
+                   ? selection.listView?.currentItem === modelData
+                   : selection.selectedRows.has(modelData.index)
         }
     }
+
     function reset(clearTarget = false) {
         if (clearTarget && selectedRows !== null && form)
             form.selectedFile = ""
@@ -109,14 +111,7 @@ Item {
                     .map(row => entries.get(row, "fileUrl"))
     }
 
-    onListViewChanged: {
-        reset()
-        Qt.callLater(bindDelegates)
-    }
-    Connections {
-        target: selection.parent
-        function onChildrenChanged() { Qt.callLater(selection.bindDelegates) }
-    }
+    onListViewChanged: reset()
     Connections {
         target: selection.listView
         function onCurrentIndexChanged() {

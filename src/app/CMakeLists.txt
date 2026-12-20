@@ -178,6 +178,11 @@ if(LITE_ENABLE_CUDA)
     target_compile_definitions(EditorRuntime PUBLIC ONNXRUNTIME_ENABLE_CUDA)
 endif()
 
+# The lupdate project lists resource collections without expanding their QML files.
+file(GLOB_RECURSE _ui_translation_sources CONFIGURE_DEPENDS
+    "${CMAKE_CURRENT_SOURCE_DIR}/*.qml" "${CMAKE_CURRENT_SOURCE_DIR}/*.js"
+    "${CMAKE_CURRENT_SOURCE_DIR}/../libs/GUI/*.qml" "${CMAKE_CURRENT_SOURCE_DIR}/../libs/GUI/*.js"
+)
 qt_add_translations(
     TARGETS EditorRuntime
     SOURCE_TARGETS
@@ -198,6 +203,7 @@ qt_add_translations(
         Language
         Tasking
         GUI
+    SOURCES ${_ui_translation_sources}
     TS_FILES Resources/translate/translation_zh_CN.ts
     MERGE_QT_TRANSLATIONS
     QT_TRANSLATION_CATALOGS qtbase

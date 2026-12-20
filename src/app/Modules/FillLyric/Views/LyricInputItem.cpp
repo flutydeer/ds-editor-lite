@@ -141,7 +141,7 @@ namespace FillLyric {
             auto *warning = new MessageDialog(QCoreApplication::translate("LyricInputItem", "Error"),
                 QCoreApplication::translate("LyricInputItem", "Failed to decode lrc file."), window());
             warning->setModality(Qt::WindowModal);
-            warning->addButton(QCoreApplication::translate("QPlatformTheme", "OK"), 0,
+            warning->addButton(MessageDialog::standardButtonText("OK"), 0,
                                DialogCommand::AcceptRole);
             connect(warning, &QuickDialogWindow::closed, warning, &QObject::deleteLater);
             warning->show();

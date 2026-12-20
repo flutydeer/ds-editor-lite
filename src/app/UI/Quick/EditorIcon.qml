@@ -9,7 +9,7 @@ PixelAlignedFrame {
     property string glyph
     property color tint: Theme.iconPrimary
     property url source
-    property int side: 16
+    property int side: UiMetrics.iconSize
     property alias mirror: image.mirror
     implicitWidth: side
     implicitHeight: side

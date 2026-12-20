@@ -132,7 +132,8 @@ namespace Audio::Internal {
         Q_INVOKABLE void setMixing(int index);
         Q_INVOKABLE void setMuteSolo(bool enabled);
         Q_INVOKABLE void setSourceOption(int index);
-        Q_INVOKABLE void setSelectedTracks(const QList<int> &indexes);
+        Q_INVOKABLE void selectTrack(int row, Qt::KeyboardModifiers modifiers, bool checkbox);
+        Q_INVOKABLE void selectAllTracks();
         Q_INVOKABLE void selectPreset(int index);
         Q_INVOKABLE void savePreset();
         Q_INVOKABLE void deletePreset();
@@ -163,6 +164,7 @@ namespace Audio::Internal {
         QString m_fileName;
         ExportEncoding m_encoding;
         ExportMix m_mix;
+        int m_selectionAnchor = -1;
         int m_presetSelectionIndex = 0;
         QPointer<QQuickWindow> m_presetPrompt;
         bool m_keepOpen = false;

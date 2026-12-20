@@ -2,6 +2,7 @@ import QtQuick
 import QtQuick.Controls
 import QtQuick.Dialogs as Dialogs
 import QtQuick.Dialogs.quickimpl
+import "QtCatalog.js" as QtCatalog
 
 Dialogs.FileDialog {
     id: picker
@@ -79,7 +80,7 @@ Dialogs.FileDialog {
         modality: Qt.WindowModal
         title: picker.title
         buttons: Dialogs.MessageDialog.Yes | Dialogs.MessageDialog.No
-        text: qsTranslate("QFileDialog", "%1 already exists.\nDo you want to replace it?")
+        text: QtCatalog.fileDialog("%1 already exists.\nDo you want to replace it?")
                   .arg(picker.browser.localPath(picker.pendingSave))
         onAccepted: picker.browser.selectFiles([picker.pendingSave], picker.filterIndex)
         onRejected: Qt.callLater(() => {

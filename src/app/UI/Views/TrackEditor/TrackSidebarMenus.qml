@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Theme
 import DsEditor.Tracks
 import QtQuick.Controls.Basic as Basic
@@ -101,7 +102,7 @@ Item {
                     id: colorGrid
                     property int hoverIndex: -1
                     columns: 4
-                    spacing: 4
+                    spacing: UiMetrics.tightSpacing
                     Repeater {
                         model: menus.presentation.trackColors
                         delegate: Rectangle {
@@ -111,7 +112,7 @@ Item {
                             objectName: "trackColor" + index
                             width: swatchGrid.cellSide
                             height: width
-                            radius: 4
+                            radius: UiMetrics.fieldRadius
                             color: modelData
                             Rectangle {
                                 anchors.fill: parent

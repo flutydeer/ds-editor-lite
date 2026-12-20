@@ -17,7 +17,7 @@ ExportCard {
         required property string glyph
         property string hint
         property int hintFormat: Text.PlainText
-        implicitWidth: 24; implicitHeight: 24
+        implicitWidth: UiMetrics.compactHeight; implicitHeight: UiMetrics.compactHeight
         padding: 4
         Accessible.name: hint
         contentItem: EditorIcon {
@@ -46,7 +46,7 @@ ExportCard {
                 y: 0
                 x: card.page.editor.advanced ? 0 : 6 + Math.max(40, Math.floor((parent.width - 6) / 2))
                 width: Math.max(0, parent.width - x - (tools.visible ? tools.width + 6 : 0))
-                height: 28; rightPadding: 8 + suffix.implicitWidth
+                height: UiMetrics.controlHeight; rightPadding: 8 + suffix.implicitWidth
                 placeholderText: card.page.editor.projectName
                 text: card.page.editor.fileName
                 onTextEdited: {
@@ -58,14 +58,14 @@ ExportCard {
                     id: suffix; objectName: "audioExportFileNameSuffix"
                     anchors.right: parent.right; anchors.rightMargin: 8
                     width: implicitWidth; height: parent.height
-                    text: card.page.editor.encoding.suffix; font: card.page.labelFont(13)
+                    text: card.page.editor.encoding.suffix; font: card.page.labelFont(UiMetrics.labelPixels)
                     color: Theme.textSecondary
                 }
             }
             Row {
                 id: tools; visible: card.page.editor.advanced
                 anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter
-                spacing: 6
+                spacing: UiMetrics.controlSpacing
                 Tool {
                     id: tags; objectName: "audioExportTemplateButton"; glyph: "chevron_down_16_regular"
                     hint: qsTranslate("Audio::Internal::AudioExportDialog", "Insert a template tag")
@@ -103,7 +103,7 @@ ExportCard {
         label: qsTranslate("Audio::Internal::AudioExportDialog", "Save &to"); expand: true
         mnemonicTarget: path
         control: Item {
-            implicitWidth: browse.implicitWidth + 36; implicitHeight: 28
+            implicitWidth: browse.implicitWidth + 36; implicitHeight: UiMetrics.controlHeight
             Field {
                 id: path; objectName: "audioExportDirectory"
                 anchors.left: parent.left; anchors.right: browse.left; anchors.rightMargin: 6
@@ -139,7 +139,7 @@ ExportCard {
                 anchors.fill: parent; readOnly: true; selectByMouse: true
                 activeFocusOnTab: true
                 onActiveFocusChanged: if (activeFocus) card.page.reveal(this)
-                text: preview.text; font: card.page.labelFont(12)
+                text: preview.text; font: card.page.labelFont(UiMetrics.captionPixels)
                 horizontalAlignment: contentWidth > width ? TextInput.AlignLeft : TextInput.AlignRight
                 verticalAlignment: TextInput.AlignVCenter
                 color: Theme.textSecondary

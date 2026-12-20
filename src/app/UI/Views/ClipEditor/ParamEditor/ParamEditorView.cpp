@@ -43,10 +43,13 @@ ParamEditorView::ParamEditorView(QObject *parent) : QObject(parent) {
     const auto foregroundProperties = paramUtils->getPropertiesByName(foregroundParam);
     const auto backgroundProperties = paramUtils->getPropertiesByName(backgroundParam);
 
-    setAxisLabels(*foregroundProperties);
+    if (foregroundParam != ParamInfo::SpeakerMix)
+        setAxisLabels(*foregroundProperties);
 
     m_canvas = new ParamEditorCanvas(*foregroundProperties, *backgroundProperties);
     m_canvas->setParent(this);
+    m_canvas->setForeground(foregroundParam, *foregroundProperties);
+    m_canvas->setBackground(backgroundParam, *backgroundProperties);
     m_toolBar = new ParamEditorToolBarView(this);
 
     auto &engine = sharedEditorQmlEngine();
@@ -210,8 +213,7 @@ bool ParamEditorView::setParameterEditMode(const EditorViewGlobal::ParameterEdit
 }
 
 bool ParamEditorView::setValueViewport(const double centerRatio, const double verticalScale) {
-    return m_foregroundParam != ParamInfo::SpeakerMix &&
-           m_canvas->setValueViewport(centerRatio, verticalScale);
+    return m_canvas->setValueViewport(centerRatio, verticalScale);
 }
 
 void ParamEditorView::resetDocumentScopedToolState() {
@@ -244,25 +246,16 @@ void ParamEditorView::setAxisLabels(const ParamProperties &properties) {
 
 void ParamEditorView::onForegroundChanged(const ParamInfo::Name name) {
     m_foregroundParam = name;
+    const auto *properties = paramUtils->getPropertiesByName(name);
+    m_canvas->setForeground(name, *properties);
     if (name == ParamInfo::SpeakerMix) {
-        qDebug() << "foreground changed to Speaker Mix";
         m_upperValue.clear();
         m_lowerValue.clear();
         emit axisChanged();
-        m_canvas->setForeground(name, *paramUtils->getPropertiesByName(name));
-
-        auto *mixView = m_canvas->speakerMixView();
-        if (mixView && m_clip) {
-            mixView->setReferenceSpeakers(m_clip->singerInfo().speakers());
-            mixView->setSpeakerMixData(m_clip->speakerMixData());
-        }
         refreshSpeakerMixToolBar();
-        refreshParameterSupportState();
-        return;
+    } else {
+        setAxisLabels(*properties);
     }
-    qDebug() << "foreground changed" << paramUtils->nameFromType(name);
-    setAxisLabels(*paramUtils->getPropertiesByName(name));
-    m_canvas->setForeground(name, *paramUtils->getPropertiesByName(name));
     refreshParameterSupportState();
 }
 
@@ -408,11 +401,6 @@ void ParamEditorView::onStopDynamicMix() {
 
 void ParamEditorView::refreshSpeakerMixToolBar() {
     auto *mixView = m_canvas->speakerMixView();
-    if (mixView && m_clip) {
-        mixView->setReferenceSpeakers(m_clip->singerInfo().speakers());
-        mixView->setSpeakerMixData(m_clip->speakerMixData());
-    }
-
     QStringList names;
     QList<QColor> colors;
     if (mixView) {

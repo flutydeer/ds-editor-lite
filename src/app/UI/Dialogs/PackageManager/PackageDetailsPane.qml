@@ -13,9 +13,7 @@ Item {
     readonly property bool hasPackage: controller.currentPackageRow >= 0
     readonly property real minimumWidth: Math.max(240, actions.implicitWidth + 152)
 
-    function labelFont(pixelSize) {
-        return Qt.font({family: controlFont.family, pixelSize: pixelSize})
-    }
+    function labelFont(pixels) { return UiMetrics.labelFont(controlFont, pixels) }
 
     Rectangle { anchors.fill: parent; color: pane.surface }
 
@@ -56,7 +54,7 @@ Item {
                     width: parent.width
                     height: implicitHeight
                     text: pane.selectedPackage.id
-                    font: pane.labelFont(24)
+                    font: pane.labelFont(UiMetrics.titlePixels)
                     color: Theme.textEmphasis
                     elide: Qt.ElideRight
                     Accessible.role: Accessible.Heading
@@ -128,7 +126,7 @@ Item {
                 x: 21
                 y: 21
                 width: scroll.width - 2 * x
-                spacing: 12
+                spacing: UiMetrics.sectionSpacing
                 TextCard {
                     objectName: "packageDescription"
                     width: parent.width
@@ -153,7 +151,7 @@ Item {
 
     component DescriptionLabel: Ui.ThemedLabel {
         height: implicitHeight
-        font: pane.labelFont(13)
+        font: pane.labelFont(UiMetrics.labelPixels)
         color: Theme.controlForegroundDisabled
         elide: Qt.ElideRight
         Accessible.role: Accessible.StaticText
@@ -178,7 +176,7 @@ Item {
             width: parent.width - 20
             height: implicitHeight
             text: card.title
-            font: pane.labelFont(15)
+            font: pane.labelFont(UiMetrics.headingPixels)
             color: Theme.textSecondary
             Accessible.role: Accessible.Heading
             Accessible.name: text
@@ -189,7 +187,7 @@ Item {
             width: parent.width
             height: 32 + description.implicitHeight
             color: Theme.surfacePanel
-            radius: 8
+            radius: UiMetrics.panelRadius
             Ui.ThemedLabel {
                 id: description
                 x: 16

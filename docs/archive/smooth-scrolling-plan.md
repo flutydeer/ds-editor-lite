@@ -1,5 +1,6 @@
-# 全局平滑滚动方案（SmoothScroller）
-> 状态：✅ 已实现并提交（`2fed96a0`，构建通过）。待用户冒烟验收。2026-08-11
+# Qt Widgets 平滑滚动方案（SmoothScroller）
+
+> 本文记录 2026-08-11 的滚动视图实现（`2fed96a0`）。当前编辑器的视口与输入路径见[应用架构](../design/app-architecture.md#从输入到画布)。
 
 ## TL;DR
 

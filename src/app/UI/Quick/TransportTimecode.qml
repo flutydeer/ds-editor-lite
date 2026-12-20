@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Theme
 
 Item {
@@ -34,7 +35,7 @@ Item {
         width: form.innerWidth
         height: implicitHeight
         color: Theme.textSecondary
-        font: Qt.font({family: form.controller.controlFont.family, pixelSize: 12})
+        font: UiMetrics.labelFont(form.controller.controlFont, UiMetrics.captionPixels)
         clip: true
     }
 
@@ -51,7 +52,7 @@ Item {
         property bool dirty: false
         y: heading.y + heading.height + 8
         implicitWidth: Math.ceil(metrics.advanceWidth(formatted)) + leftPadding + rightPadding + 1
-        height: 28
+        height: UiMetrics.controlHeight
         font: form.musicFont
         leftPadding: 9
         rightPadding: 11
@@ -119,7 +120,7 @@ Item {
         x: form.edge
         y: formatCaption.y + formatCaption.height + 8
         width: form.innerWidth
-        height: 28
+        height: UiMetrics.controlHeight
         balanceWidths: true
         tabs: form.formats
         controlFont: form.controller.controlFont

@@ -28,6 +28,6 @@
 
 ## Qt Quick 工作区
 
-轨道、混音、钢琴卷帘、音素和参数编辑器从主题的 `colors.json` 读取语义色。主题切换时，同一编辑器无论停靠在主窗还是独立显示，都会重新绘制。时间网格使用 `editor.grid.*`，播放线使用 `editor.playhead`，参数曲线使用 `curve.*`。音频波形与分贝刻度的颜色映射见[音频视图设计](../design/audio-view.md#主题)。
+轨道、混音、钢琴卷帘、音素和参数编辑器从主题的 `colors.json` 读取语义色。主题切换时，同一编辑器无论停靠在主窗还是独立显示，都会重新绘制。时间网格使用 `editor.grid.*`，播放线使用 `editor.playhead`，参数曲线使用 `curve.*`，编辑后的音高曲线使用 `pitch.curveEdited`。两个编辑器的分割预览都使用 `editor.splitLine`。音频波形与分贝刻度的颜色映射见[音频视图设计](../design/audio-view.md#主题)。
 
 竖排键列和 MIDI 试听键盘通过 `piano.key.white`、`piano.key.black` 与 `piano.key.divider` 读取白键、黑键与分隔线颜色。轨道侧栏和混音器电平条使用 `meter.*`，说话人混合的轨道和分割线使用 `speakerMix.*`。

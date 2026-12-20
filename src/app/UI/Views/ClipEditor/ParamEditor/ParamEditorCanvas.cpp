@@ -1,6 +1,5 @@
 #include "ParamEditorCanvas.h"
 #include <lite/GUI/Utils/QuickItemCoordinates.h>
-#include "SpeakerMixEditorView.h"
 
 #include "UI/Views/Common/EditorPenController.h"
 #include "UI/Views/Common/EditorTouchController.h"
@@ -18,7 +17,6 @@ ParamEditorCanvas::ParamEditorCanvas(const ParamProperties &foreground,
     m_touch = new EditorTouchController(this, this);
     m_pen = new EditorPenController(this, this);
     setAcceptTouchEvents(true);
-    speakerMixView()->setAcceptHoverEvents(true);
     connect(this, &QQuickItem::windowChanged, this, &ParamEditorCanvas::bindNativeWindow);
     connect(this, &QQuickItem::visibleChanged, this, [this] {
         if (!isVisible())
@@ -112,7 +110,6 @@ void ParamEditorCanvas::setEditorInputBlocked(bool blocked) {
         cancelInput();
         m_wheel.stop();
         leaveCanvas();
-        speakerMixView()->clearHover();
     }
 }
 

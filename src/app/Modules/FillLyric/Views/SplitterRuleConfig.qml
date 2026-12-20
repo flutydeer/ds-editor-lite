@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import DsEditor.Theme
+import DsEditor.Controls
 import QtQuick.Layouts
 import "qrc:/ui" as Ui
 
@@ -21,14 +22,14 @@ Ui.LyricRuleConfig {
     }
 
     details: ColumnLayout {
-        spacing: 6
+        spacing: UiMetrics.controlSpacing
         Caption {
             Layout.fillWidth: true
             visible: !page.editor.canRemove
             text: page.editor.ruleTitle
         }
         RowLayout {
-            spacing: 6
+            spacing: UiMetrics.controlSpacing
             visible: page.editor.canRemove
             Caption {
                 id: nameCaption
@@ -60,11 +61,9 @@ Ui.LyricRuleConfig {
             text: page.editor.regexText
             onEdited: value => page.editor.setRulePatterns(value)
         }
-        Caption {
+        Ui.RuleHint {
             Layout.fillWidth: true
-            font.pointSize: 9
-            color: Theme.statusInfo
-            wrapMode: Text.WordWrap
+            controlFont: page.controlFont
             text: page.editor.canRemove
                   ? qsTranslate("FillLyric::SplitterDetailPanel",
                                 "Each regex must contain one capture group ().\nMatched and unmatched parts are kept as separate tokens.\nUses RE2 syntax (no backreferences or lookahead).")

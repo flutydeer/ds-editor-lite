@@ -40,6 +40,8 @@ protected:
     [[nodiscard]] QPointF physicalWindowOffset() const;
     void appendPlayhead(QVector<EditorOverlayRect> &rects, qreal viewportX,
                         const QColor &color) const;
+    void appendSplitIndicator(QVector<EditorSolidVertex> &vertices, qreal physicalX,
+                              qreal physicalTop, qreal physicalBottom) const;
     void appendPreviousPlayhead(QVector<EditorSolidVertex> &vertices, qreal physicalSceneX,
                                 QPointF physicalScroll, const QColor &color);
 

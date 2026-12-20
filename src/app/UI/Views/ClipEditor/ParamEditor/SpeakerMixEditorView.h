@@ -4,6 +4,7 @@
 #include <lite/ProjectModel/AppModel/SpeakerMixData.h>
 #include <lite/ProjectModel/Voice/SpeakerInfo.h>
 #include "UI/Quick/PixelAlignment.h"
+#include "ParamEditorTarget.h"
 
 #include <QColor>
 #include <QPointF>
@@ -27,16 +28,15 @@ struct SpeakerMixHitResult {
 };
 
 class ToolTip;
+class SingingClip;
 
-class SpeakerMixEditorView : public PixelAlignedPaintedItem {
+class SpeakerMixEditorView : public PixelAlignedPaintedItem, public ParamEditorTarget {
     Q_OBJECT
 
 public:
     explicit SpeakerMixEditorView(QQuickItem *parent = nullptr);
     ~SpeakerMixEditorView() override;
 
-    void setSpeakerMixData(const SpeakerMixModel::SpeakerMixData &data);
-    void setReferenceSpeakers(const QList<SpeakerInfo> &speakers);
     [[nodiscard]] SpeakerMixModel::SpeakerMixData speakerMixData() const;
     [[nodiscard]] SpeakerMixModel::SpeakerMixData committedMixData() const;
     [[nodiscard]] SpeakerMixModel::SpeakerMixData workingMixData() const;
@@ -44,7 +44,16 @@ public:
 
     void commit();
     void discard();
-    void deleteSelection();
+    void setDataContext(SingingClip *clip);
+    void deleteSelection() override;
+    void discardAction() override { discard(); }
+    // Keyframe gestures commit on release, independently of curve transactions.
+    void commitAction() override {}
+    void interruptPointer() override;
+    bool handleEditorKey(int key, bool activate) override;
+    bool fingerEditingEnabled() const override { return true; }
+    EditorPenEraser penEraserAction() const override { return EditorPenEraser::Unsupported; }
+    bool setValueViewport(double, double) override { return false; }
 
     const QList<SpeakerMixSpeaker> &speakers() const;
     const QList<SpeakerMixKeyframe> &keyframes() const;
@@ -57,9 +66,9 @@ public:
     void refreshThemeColors();
     void setViewport(double left, double pixelsPerTick);
     void setPixelPhase(const QPointF &phase);
-    void hoverAt(const QPointF &position, const QPointF &globalPosition);
-    void clearHover();
-    void showContextMenu(const QPointF &position, const QPoint &globalPosition);
+    void hoverAt(const QPointF &position, const QPointF &globalPosition) override;
+    void clearHover() override;
+    void showContextMenu(const QPointF &position, const QPoint &globalPosition) override;
 
 signals:
     void speakerMixEdited(const SpeakerMixModel::SpeakerMixData &data);
@@ -67,6 +76,7 @@ signals:
 
 private:
     void paint(QPainter *painter) override;
+    QMetaObject::Connection m_voiceConnection;
 
     [[nodiscard]] double tickAt(double itemX) const {
         return (itemX + m_left) / m_pixelsPerTick;

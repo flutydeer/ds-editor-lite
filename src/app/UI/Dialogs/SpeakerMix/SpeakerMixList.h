@@ -6,6 +6,7 @@
 #include <QList>
 
 #include <lite/ProjectModel/Voice/SpeakerInfo.h>
+#include "UI/Views/Common/RowReorder.h"
 
 class SpeakerMixBar;
 
@@ -35,6 +36,7 @@ class SpeakerMixList : public QAbstractListModel {
     Q_OBJECT
     Q_PROPERTY(QStringList labels READ getLabels NOTIFY sourcesChanged)
     Q_PROPERTY(QList<MixSpeaker> speakers READ speakers CONSTANT)
+    Q_PROPERTY(RowReorder *reorder READ reorder CONSTANT)
 
 public:
     SpeakerMixList(const QList<SpeakerInfo> &speakers, SpeakerMixBar &bar, QObject *parent);
@@ -54,6 +56,9 @@ public:
         return m_speakers;
     }
 
+    RowReorder *reorder() { return &m_reorder; }
+    Q_INVOKABLE int speakerNameWidth(const QFont &font) const;
+    Q_INVOKABLE bool navigateSource(int row, int key);
     void setSpeakers(const QStringList &ids, QVector<double> weights = {});
     void addSpeaker(const QString &id);
     void removeSpeaker(const QString &id);
@@ -78,6 +83,7 @@ private:
     int speakerIndex(const QString &id) const;
     QList<MixSpeaker> m_speakers;
     QStringList m_labels;
+    RowReorder m_reorder;
 };
 
 #endif

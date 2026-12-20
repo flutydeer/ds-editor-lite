@@ -37,6 +37,10 @@ TrackListView::TrackListView(QObject *parent)
     if (!m_root)
         qFatal("%s", qPrintable(component.errorString()));
     m_root->setParent(this);
+    const auto resizeViewport = [this] { m_model->setViewportSize(m_root->size()); };
+    connect(m_root, &QQuickItem::widthChanged, this, resizeViewport);
+    connect(m_root, &QQuickItem::heightChanged, this, resizeViewport);
+    resizeViewport();
     connect(m_root, &QQuickItem::windowChanged, this, &TrackListView::watchQuickPresentation);
     connect(m_root, &QQuickItem::visibleChanged, this, [this] {
         if (m_root->isVisible())

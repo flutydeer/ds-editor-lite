@@ -42,7 +42,7 @@
 
 音符上方悬挂 Fluent `dismiss_circle_16_regular`（新图标经 `tools/sync_fluent_icons.py` 同步，qrc 挂载），左缘与歌词内边距对齐，镜像发音视图的下挂方式，逻辑尺寸 14px，与音符保持 2px 间距。颜色读独立 token `piano.roll.noteErrorMark`（lite-dark 初始 #FF9B9D，lite-light 初始 #B3262E，可自行调值）。
 
-`PianoRollCanvasItem` 在剪辑遮罩之后绘制徽标，`EditorGlyphAtlas` 提供相应主题色的图像。片段错误信息或主题变化时会更新显示。
+`PianoRollRenderer` 在剪辑遮罩之后调用 `PianoRollNoteRenderer::appendErrorBadges()` 绘制徽标。片段错误信息或主题变化时会更新显示。
 
 徽标位于音符矩形之外。`errorBadgeAt()` 以徽标自己的矩形进行悬停与点按命中测试。
 

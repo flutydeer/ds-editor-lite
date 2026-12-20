@@ -19,7 +19,7 @@
 
 ## 落点解析
 
-`TrackCanvasItem::dragRowAt()` 把视口位置映射到轨道坐标。纵坐标小于零时返回 -1，否则返回轨道行号与工程轨道数中的较小值。因此少量轨道下方即使留有大片空白，拖入其中也会命中追加槽。
+`TrackClipGesture::dragRowAt()` 把视口位置映射到轨道坐标。纵坐标小于零时返回 -1，否则返回轨道行号与工程轨道数中的较小值。因此少量轨道下方即使留有大片空白，拖入其中也会命中追加槽。
 
 `trackIndexAt()` 保持原义（只命中真实轨道），双击建剪辑、右键菜单等继续用它。文件拖放专用的 `TrackDropSlot::Kind::Append` 同样覆盖追加槽与下方空白。
 
@@ -33,7 +33,7 @@
 - 多轨选区：整块最多下移一格，**只有最底部那条剪辑进入追加槽**。追加槽只有一行，这是刚性块模型的必然结果，不做「按选区高度建 N 条轨道」。
 - 一次拖放最多新建**一条**轨道。
 
-拖拽期间只更新预览。目标为追加槽时，`ClipSelectionDrag::Placement::trackIndex` 等于轨道数，`TrackCanvasItem` 仍按剪辑的来源轨道取色。
+拖拽期间只更新预览。目标为追加槽时，`ClipSelectionDrag::Placement::trackIndex` 等于轨道数，`TrackClipLayer` 仍按剪辑的来源轨道取色。
 
 ## 提交：一个历史项
 
@@ -70,7 +70,7 @@ MoveClipsWithNewTrackActions = InsertTrackAction + ClipActions::editClips
 
 - `src/app/UI/Views/TrackEditor/TrackSidebar.qml`（侧栏追加槽的显示）
 - `src/app/UI/Views/TrackEditor/TrackListModel.cpp`（轨道计数、行高以及排序的插入位置）
-- `src/app/UI/Views/TrackEditor/TrackCanvasItem.cpp`（命中、预览、双击和文件落点）
+- [轨道画布](../../src/app/UI/Views/TrackEditor/TrackCanvasItem.cpp) 处理双击和文件落点，[剪辑手势](../../src/app/UI/Views/TrackEditor/TrackClipGesture.cpp) 计算拖动行，[剪辑图层](../../src/app/UI/Views/TrackEditor/TrackClipLayer.cpp) 负责预览和命中。
 - `src/app/UI/Views/TrackEditor/ClipSelectionDrag.h/.cpp`（`Environment::rowCount`）
 - `src/app/Controller/TrackController.cpp`（`onMoveClips` 分流）
 - `src/app/Controller/Actions/AppModel/Clip/MoveClipsWithNewTrackActions.h/.cpp`

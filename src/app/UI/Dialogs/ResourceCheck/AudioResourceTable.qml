@@ -12,7 +12,7 @@ FocusScope {
     focus: true
     required property var controller
     readonly property font controlFont: ControlStyle.controlFont
-    readonly property int spacing: 6
+    readonly property int spacing: UiMetrics.controlSpacing
     readonly property color surface: Theme.surfaceWindow
     readonly property int cellPadding: 7
     readonly property var initialWidths: controller.columnWidths(

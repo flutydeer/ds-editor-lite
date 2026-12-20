@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import DsEditor.Theme
+import DsEditor.Controls
 import QtQuick.Controls.Basic as Basic
 import QtQuick.Layouts
 import "qrc:/ui" as Ui
@@ -21,11 +22,9 @@ Ui.LyricRuleConfig {
         font: page.controlFont
         color: Theme.textPrimary
     }
-    component Info: Caption {
+    component Info: Ui.RuleHint {
         Layout.fillWidth: true
-        font.pointSize: 9
-        color: Theme.statusInfo
-        wrapMode: Text.WordWrap
+        controlFont: page.controlFont
     }
     component Action: Ui.ThemedTextButton {
         font: page.controlFont
@@ -44,7 +43,7 @@ Ui.LyricRuleConfig {
         currentIndex: page.editor.canRemove ? 1 : 0
 
         ColumnLayout {
-            spacing: 6
+            spacing: UiMetrics.controlSpacing
             Caption {
                 Layout.fillWidth: true
                 text: qsTranslate("FillLyric::TaggerDetailPanel", "%1  (built-in)")
@@ -69,9 +68,9 @@ Ui.LyricRuleConfig {
         }
 
         ColumnLayout {
-            spacing: 6
+            spacing: UiMetrics.controlSpacing
             RowLayout {
-                spacing: 6
+                spacing: UiMetrics.controlSpacing
                 Caption {
                     id: languageCaption
                     text: qsTranslate("FillLyric::TaggerDetailPanel", "Language:")
@@ -154,7 +153,7 @@ Ui.LyricRuleConfig {
                     id: entryRows
                     width: entryScroll.availableWidth
                     height: implicitHeight
-                    spacing: 6
+                    spacing: UiMetrics.controlSpacing
                     Repeater {
                         id: entryRepeater
                         model: page.editor.entries
@@ -167,14 +166,14 @@ Ui.LyricRuleConfig {
                             required property bool entryDiscard
                             objectName: "taggerEntry" + index
                             Layout.fillWidth: true
-                            spacing: 6
+                            spacing: UiMetrics.controlSpacing
                             onYChanged: if (index === entryScroll.entryToReveal) entryScroll.scheduleReveal()
                             onHeightChanged: if (index === entryScroll.entryToReveal) entryScroll.scheduleReveal()
                             RowLayout {
                                 Layout.fillWidth: true
                                 Layout.leftMargin: 4
                                 Layout.rightMargin: 4
-                                spacing: 6
+                                spacing: UiMetrics.controlSpacing
                                 Caption {
                                     id: typeCaption
                                     text: qsTranslate("FillLyric::TaggerDetailPanel", "Type:")

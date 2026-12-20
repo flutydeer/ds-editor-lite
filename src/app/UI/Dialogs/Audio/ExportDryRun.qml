@@ -109,7 +109,7 @@ ExportForm {
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 11
-        spacing: 6
+        spacing: UiMetrics.controlSpacing
         Results {
             list.objectName: "audioExportPlanFiles"
             title: qsTranslate("Audio::Internal::AudioExportDialog", "File List")

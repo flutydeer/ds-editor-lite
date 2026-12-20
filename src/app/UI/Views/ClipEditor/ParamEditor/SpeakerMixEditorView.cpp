@@ -2,6 +2,7 @@
 #include "UI/Views/Common/EditorContextMenuPresenter.h"
 
 #include <lite/GUI/Controls/ToolTip.h>
+#include <lite/ProjectModel/AppModel/SingingClip.h>
 #include "UI/Utils/SpeakerMixColorResolver.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include "UI/Utils/SpeakerMixUtils.h"
@@ -62,17 +63,16 @@ SpeakerMixEditorView::~SpeakerMixEditorView() {
     delete m_tooltip.data();
 }
 
-void SpeakerMixEditorView::setSpeakerMixData(const SpeakerMixData &data) {
-    m_committedData = normalizeSpeakerMixData(data);
-    syncWorkingFromCommitted();
-}
-
-void SpeakerMixEditorView::setReferenceSpeakers(const QList<SpeakerInfo> &speakers) {
-    if (m_referenceSpeakers == speakers)
-        return;
-
-    m_referenceSpeakers = speakers;
-    syncWorkingFromCommitted();
+void SpeakerMixEditorView::setDataContext(SingingClip *clip) {
+    disconnect(m_voiceConnection);
+    const auto updateMix = [this, clip] {
+        m_referenceSpeakers = clip ? clip->singerInfo().speakers() : QList<SpeakerInfo>{};
+        m_committedData = clip ? normalizeSpeakerMixData(clip->speakerMixData()) : SpeakerMixData{};
+        syncWorkingFromCommitted();
+    };
+    if (clip)
+        m_voiceConnection = connect(clip, &SingingClip::voiceContextChanged, this, updateMix);
+    updateMix();
 }
 
 SpeakerMixData SpeakerMixEditorView::speakerMixData() const {
@@ -304,23 +304,25 @@ void SpeakerMixEditorView::hoverAt(const QPointF &position, const QPointF &globa
     update();
 }
 
-void SpeakerMixEditorView::keyPressEvent(QKeyEvent *event) {
-    if (!m_editable) {
-        event->ignore();
-        return;
-    }
+void SpeakerMixEditorView::interruptPointer() {
+    mouseUngrabEvent();
+    clearHover();
+}
 
-    if (event->key() == Qt::Key_Delete) {
-        deleteSelection();
-        event->accept();
-        return;
+bool SpeakerMixEditorView::handleEditorKey(int key, bool activate) {
+    if (!m_editable || (key != Qt::Key_Delete && key != Qt::Key_Escape))
+        return false;
+    if (activate) {
+        if (key == Qt::Key_Delete)
+            deleteSelection();
+        else
+            discard();
     }
-    if (event->key() == Qt::Key_Escape) {
-        discard();
-        event->accept();
-        return;
-    }
-    event->ignore();
+    return true;
+}
+
+void SpeakerMixEditorView::keyPressEvent(QKeyEvent *event) {
+    event->setAccepted(handleEditorKey(event->key(), true));
 }
 
 void SpeakerMixEditorView::showContextMenu(const QPointF &position, const QPoint &globalPosition) {

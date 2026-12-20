@@ -8,10 +8,6 @@
 #include <QtTest/QTest>
 
 namespace TestSupport {
-    inline PianoRollCanvasItem *pianoCanvas(QObject &owner) {
-        return owner.findChild<PianoRollCanvasItem *>();
-    }
-
     class PianoRollWindow final : public QQuickWindow {
     public:
         PianoRollWindow() { m_view.attachQuickPresentation(contentItem()); }

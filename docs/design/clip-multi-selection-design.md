@@ -39,12 +39,12 @@
 ## 架构
 
 ```
-TrackCanvasItem 把指针位置换算成 tick 和轨道行
+TrackCanvasItem 分发指针输入，TrackClipGesture 计算 tick 和轨道行
     ↓
 ClipSelectionDrag::Session        // 唯一的交互数学，纯计算，不碰模型
     ↓  placements（每个剪辑的目标几何 + 目标轨道）
-TrackCanvasItem 读取预览表并绘制各剪辑
-    ↓  提交
+TrackClipGesture 持有预览位置，TrackClipLayer 据此计算命中和绘制布局
+    ↓  松开时由手势提交
 TrackController::onMoveClips / onResizeClips / nudgeSelectedClips
     ↓
 ProjectAutomationFacade::moveClips / setClipsProperties
@@ -89,7 +89,9 @@ HistoryManager::record            // 一步撤销
 
 ### 视图接线
 
-`TrackCanvasItem` 通过 `EditorSelectionUtils::OrderedSelectionModel` 处理选择，通过 `ClipSelectionDrag::Session` 保存手势。`buildClipSnapshot()` 按 `previewOrModelProperties()` 的结果绘制，每个剪辑在预览表中按 id 查找。取消时清空预览表，松开时把该次手势的最终位置交给控制器。
+`TrackClipGesture` 通过 `EditorSelectionUtils::OrderedSelectionModel` 处理选择，使用 `ClipSelectionDrag::Session` 计算预览位置。取消时清空预览，松开时把手势的最终位置交给控制器。
+
+`TrackClipLayer` 根据剪辑 ID 读取当前手势的临时位置。没有预览时直接使用模型中的位置。命中和绘制共用该布局，模型编辑或撤销后无需等待下一帧即可命中新位置。
 
 ## 与既有契约的关系
 
@@ -111,5 +113,4 @@ HistoryManager::record            // 一步撤销
 - `src/app/Controller/Actions/AppModel/Clip/ClipActions.h/.cpp`（`editClips`）
 - `src/app/Automation/ProjectAutomationFacade.h/.cpp`（`setClipsProperties`，`moveClips` 改用 `editClips`）
 - `src/app/Controller/TrackController.h/.cpp`（`ClipGeometryEdit`、`onMoveClips`、`onResizeClips`、`nudgeSelectedClips`）
-- `src/app/UI/Views/TrackEditor/TrackCanvasItem.h/.cpp`
-- `TestEditorInteraction/tst_tracks.cpp` 验证规划器，`TestApplicationGui/tst_track_editing.cpp` 覆盖应用编辑入口，`TestNativeDesktop/tst_tracks.cpp` 验证原生窗口中的交互。
+- [手势与提交](../../src/app/UI/Views/TrackEditor/TrackClipGesture.cpp)、[剪辑布局与命中](../../src/app/UI/Views/TrackEditor/TrackClipLayer.cpp)

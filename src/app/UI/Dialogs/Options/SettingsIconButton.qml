@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Theme
 import "qrc:/ui" as Controls
 
@@ -8,8 +9,8 @@ SettingsButton {
     required property string glyph
     required property string label
     flat: true
-    width: 28
-    height: 28
+    width: UiMetrics.controlHeight
+    height: UiMetrics.controlHeight
     Accessible.name: label
     Controls.HoverToolTip {
         text: button.label

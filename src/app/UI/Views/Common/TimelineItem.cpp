@@ -184,7 +184,6 @@ TimelineItem::~TimelineItem() {
 void TimelineItem::applyTheme() {
     const auto *theme = ThemeManager::instance();
     theme->applyColor(m_playheadColor, ThemeToken::EditorPlayhead);
-    m_barScaleColor = m_playheadColor;
     theme->applyColor(m_barTickColor, ThemeToken::TimelineRulerBarTick);
     theme->applyColor(m_beatScaleColor, ThemeToken::TimelineRulerBeatScale);
     theme->applyColor(m_beatTickColor, ThemeToken::TimelineRulerBeatTick);
@@ -343,13 +342,13 @@ namespace {
 void TimelineItem::drawBar(QPainter *painter, int tick, int bar) {
     QPen pen;
     auto x = tickToX(tick);
-    pen.setColor(m_barScaleColor);
+    pen.setColor(m_playheadColor);
     painter->setPen(pen);
     const auto text = bar > 0 ? QString::number(bar) : QString::number(bar - 1);
 
     auto font = FontManager::instance().musicUIFont(13);
     auto devicePixelRatio = painter->device()->devicePixelRatio();
-    const auto pixmap = cachedTextPixmap(text, font, m_barScaleColor, devicePixelRatio);
+    const auto pixmap = cachedTextPixmap(text, font, m_playheadColor, devicePixelRatio);
     const QRectF textRect(x + m_textPaddingLeft, m_loopRegionHeight, pixmap.width(),
                           pixmap.height());
     painter->drawPixmap(textRect.topLeft(), pixmap);
@@ -781,149 +780,6 @@ void TimelineItem::updateCursor(const QPoint &pos) {
     }
 }
 
-QColor TimelineItem::playheadColor() const {
-    return m_playheadColor;
-}
-
-void TimelineItem::setPlayheadColor(const QColor &color) {
-    if (m_playheadColor == color)
-        return;
-    m_playheadColor = color;
-    QQuickItem::update();
-}
-
-QColor TimelineItem::barScaleColor() const {
-    return m_barScaleColor;
-}
-
-void TimelineItem::setBarScaleColor(const QColor &color) {
-    if (m_barScaleColor == color)
-        return;
-    m_barScaleColor = color;
-    requestRuler();
-}
-
-QColor TimelineItem::barTickColor() const {
-    return m_barTickColor;
-}
-
-void TimelineItem::setBarTickColor(const QColor &color) {
-    if (m_barTickColor == color)
-        return;
-    m_barTickColor = color;
-    requestRuler();
-}
-
-QColor TimelineItem::beatScaleColor() const {
-    return m_beatScaleColor;
-}
-
-void TimelineItem::setBeatScaleColor(const QColor &color) {
-    if (m_beatScaleColor == color)
-        return;
-    m_beatScaleColor = color;
-    requestRuler();
-}
-
-QColor TimelineItem::beatTickColor() const {
-    return m_beatTickColor;
-}
-
-void TimelineItem::setBeatTickColor(const QColor &color) {
-    if (m_beatTickColor == color)
-        return;
-    m_beatTickColor = color;
-    requestRuler();
-}
-
-QColor TimelineItem::subdivisionFromColor() const {
-    return m_subdivisionFromColor;
-}
-
-void TimelineItem::setSubdivisionFromColor(const QColor &color) {
-    if (m_subdivisionFromColor == color)
-        return;
-    m_subdivisionFromColor = color;
-    requestRuler();
-}
-
-QColor TimelineItem::subdivisionToColor() const {
-    return m_subdivisionToColor;
-}
-
-void TimelineItem::setSubdivisionToColor(const QColor &color) {
-    if (m_subdivisionToColor == color)
-        return;
-    m_subdivisionToColor = color;
-    requestRuler();
-}
-
-QColor TimelineItem::loopMarkerColor() const {
-    return m_loopMarkerColor;
-}
-
-void TimelineItem::setLoopMarkerColor(const QColor &color) {
-    if (m_loopMarkerColor == color)
-        return;
-    m_loopMarkerColor = color;
-    requestRuler();
-}
-
-QColor TimelineItem::loopMarkerDisabledColor() const {
-    return m_loopMarkerDisabledColor;
-}
-
-void TimelineItem::setLoopMarkerDisabledColor(const QColor &color) {
-    if (m_loopMarkerDisabledColor == color)
-        return;
-    m_loopMarkerDisabledColor = color;
-    requestRuler();
-}
-
-QColor TimelineItem::piecePendingColor() const {
-    return m_piecesColors[0];
-}
-
-void TimelineItem::setPiecePendingColor(const QColor &color) {
-    if (m_piecesColors[0] == color)
-        return;
-    m_piecesColors[0] = color;
-    requestRuler();
-}
-
-QColor TimelineItem::pieceRunningColor() const {
-    return m_piecesColors[1];
-}
-
-void TimelineItem::setPieceRunningColor(const QColor &color) {
-    if (m_piecesColors[1] == color)
-        return;
-    m_piecesColors[1] = color;
-    requestRuler();
-}
-
-QColor TimelineItem::pieceSuccessColor() const {
-    return m_piecesColors[2];
-}
-
-void TimelineItem::setPieceSuccessColor(const QColor &color) {
-    if (m_piecesColors[2] == color)
-        return;
-    m_piecesColors[2] = color;
-    requestRuler();
-}
-
-QColor TimelineItem::pieceFailedColor() const {
-    return m_piecesColors[3];
-}
-
-void TimelineItem::setPieceFailedColor(const QColor &color) {
-    if (m_piecesColors[3] == color)
-        return;
-    m_piecesColors[3] = color;
-    requestRuler();
-}
-
 void TimelineItem::updatePulseTimer() {
     const bool hasRunning =
         m_clip &&
@@ -948,15 +804,4 @@ void TimelineItem::startTransition(InferPiece *piece, InferStatus oldStatus) {
     const auto now = m_pulseElapsed.elapsed();
     const auto from = oldStatus == Running ? runningColor(now) : m_piecesColors[oldStatus];
     m_transitions[piece->id()] = {from, now};
-}
-
-QColor TimelineItem::pieceRunningColorHigh() const {
-    return m_runningColorHigh;
-}
-
-void TimelineItem::setPieceRunningColorHigh(const QColor &color) {
-    if (m_runningColorHigh == color)
-        return;
-    m_runningColorHigh = color;
-    requestRuler();
 }

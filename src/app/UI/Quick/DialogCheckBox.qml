@@ -11,7 +11,7 @@ Basic.CheckBox {
     Accessible.name: text
     focusPolicy: Qt.StrongFocus
     hoverEnabled: true
-    spacing: 6
+    spacing: UiMetrics.controlSpacing
     padding: 0
     leftPadding: indicator.width + (text.length ? spacing : 0)
     implicitWidth: leftPadding + Math.ceil(implicitContentWidth)

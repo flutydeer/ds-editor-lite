@@ -115,7 +115,7 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     if (QTest::currentTestFailed())
         return;
     QVERIFY(window.showBottomPanelPage(QStringLiteral("MixConsole")));
-    auto *bottom = window.findChild<BottomPanelView *>();
+    auto *bottom = window.editor();
     QVERIFY(bottom);
     const auto dismissMenuAndSwitchPages = [&](EditorWorkspaceHost &host, MainTitleBar &title) {
         auto *bar = title.menuView();
@@ -171,7 +171,7 @@ void NativeDesktopTests::customWindowButtonsKeepTheDetachedPanelAndDocument() {
     });
     const auto before = fixture.context->m_coreRuntime->documentVersion();
     const auto beforeModel = TestSupport::projectSnapshot(*fixture.context->m_appModel);
-    auto *trackPanel = window.findChild<TrackEditorView *>();
+    auto *trackPanel = window.tracks();
     QVERIFY(trackPanel && trackPanel->panelVisible());
     const auto sizes = window.panelSizes();
     TestSupport::clickPanelButton(*bottom, "btnPanelDetach");
@@ -307,10 +307,10 @@ void NativeDesktopTests::mainWindowSplitterDragRestoresPanelSizes() {
     window.requestActivate();
     QTRY_VERIFY(window.isActive());
     QVERIFY(window.showBottomPanelPage(QStringLiteral("MixConsole")));
-    auto *bottom = window.findChild<BottomPanelView *>();
+    auto *bottom = window.editor();
     QVERIFY(bottom);
     auto *workspace = &window;
-    auto *tracks = window.findChild<TrackEditorView *>();
+    auto *tracks = window.tracks();
     QVERIFY(workspace && tracks);
     // Leave a small amount of movable space above the panes' minimum heights.
     window.resize(window.width(), window.minimumSizeHint().height() + 32);

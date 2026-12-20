@@ -1,79 +1,32 @@
 #include "ParamEditorItem.h"
-#include "UI/Views/Common/EditorContextMenuPresenter.h"
+#include "ParamCurveEditor.h"
 #include "UI/Views/Common/EditorSceneNodes.h"
-
 #include "SpeakerMixEditorView.h"
+#include "Global/AppGlobal.h"
 #include "UI/Views/ClipEditor/ClipEditorGlobal.h"
-#include "UI/Views/ClipEditor/AnchorEditor/AnchorEditUtils.h"
-#include "UI/Views/Common/EditorPenController.h"
 #include "UI/Views/Common/EditorViewportScale.h"
-#include "Controller/ClipController.h"
-#include "Model/AppOptions/AppOptions.h"
-#include "Model/AppStatus/AppStatus.h"
-#include "Modules/Inference/EditSessionManager.h"
 #include <lite/ProjectModel/AppModel/SingingClip.h>
-#include <lite/ProjectModel/AppModel/AppModel.h>
-#include <lite/Support/MathUtils.h>
-#include "UI/Utils/QuickMenu.h"
-#include <lite/GUI/Utils/IconUtils.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/Support/ObjectContext.h>
 
-#include <QActionGroup>
 #include <QContextMenuEvent>
 #include <QGuiApplication>
 #include <QHoverEvent>
 #include <QKeyEvent>
 #include <QMouseEvent>
-#include <QPainter>
 #include <QQuickWindow>
-#include <QStyleHints>
 #include <QWheelEvent>
-
 #include <algorithm>
 #include <cmath>
 
-ParamCurveModel::ParamCurveModel(const ParamProperties &properties, bool background,
-                                 QObject *parent)
-    : QObject(parent), ParamCurveLayer(properties), m_background(background) {
-}
-
-void ParamCurveModel::setTrackColorIndex(int index) {
-    if (m_trackColorIndex != index) {
-        m_trackColorIndex = index;
-        emit changed();
-    }
-}
-
-void ParamCurveModel::applyCurveCursor(std::optional<Qt::CursorShape> shape) {
-    emit cursorChanged(QCursor(shape.value_or(Qt::ArrowCursor)));
-}
-
-void ParamCurveModel::notifyEdit(EditNotification stage) {
-    switch (stage) {
-        case EditNotification::Started:
-            emit editStarted();
-            break;
-        case EditNotification::Committed:
-            emit editCommitted();
-            break;
-        case EditNotification::Discarded:
-            emit editDiscarded();
-            break;
-    }
-}
-
 ParamEditorItem::ParamEditorItem(const ParamProperties &foreground,
                                  const ParamProperties &background, QQuickItem *parent)
-    : PixelAlignedItem(parent),
-      AnchorOverlayPainter([this](double value) { return m_foreground->sceneYForValue(value); },
-                           [this](double y) { return m_foreground->valueAtSceneY(y); }),
-      m_context(SingletonRegistry::current()),
-      m_foreground(new ParamCurveModel(foreground, false, this)),
-      m_background(new ParamCurveModel(background, true, this)), m_font(QGuiApplication::font()) {
+    : PixelAlignedItem(parent), m_context(SingletonRegistry::current()),
+      m_curves(new ParamCurveEditor(*this, foreground, background)),
+      m_speakerMixView(new SpeakerMixEditorView(this)), m_targetEditor(m_curves),
+      m_font(QGuiApplication::font()) {
     ObjectContext::bind(this);
     setFlag(ItemIsFocusScope);
-    m_speakerMixView = new SpeakerMixEditorView(this);
     m_playbackLine = new EditorPlayheadItem(this);
     m_lastPlaybackLine = new PreviousPlaybackLine(this);
     setClip(true);
@@ -81,38 +34,12 @@ ParamEditorItem::ParamEditorItem(const ParamProperties &foreground,
     setAcceptHoverEvents(true);
     setAcceptedMouseButtons(Qt::LeftButton | Qt::RightButton);
     setFocus(true);
-    setDisplayMode(PitchDisplayMode::Anchor);
-    setOverlayState(&m_anchorController.state());
-    m_anchorController.setCoordinateMapper({
-        [this](double x) { return qRound(sceneXToTick(x)); },
-        [this](int tick) { return tickToSceneX(tick); },
-        [this](double y) { return qRound(m_foreground->valueAtSceneY(y)); },
-        [this](int value) { return m_foreground->sceneYForValue(value); },
-    });
-    m_anchorController.setHostCallbacks({
-        [this] { return !m_speakerMixMode && m_anchorSession.begin(m_clip, m_foregroundParam); },
-        [this](const auto &curves) { m_anchorSession.publish(curves); },
-        [this](auto reason) { m_anchorSession.finish(reason); },
-        [this] { onAnchorStateChanged(); },
-    });
     m_speakerMixView->setVisible(false);
     m_lastPlaybackLine->setZ(1);
     m_playbackLine->setZ(2);
-    connect(m_background, &ParamCurveModel::changed, this, &ParamEditorItem::requestDrawing);
-    connect(m_foreground, &ParamCurveModel::changed, this, &ParamEditorItem::requestDrawing);
-    connect(m_foreground, &ParamCurveModel::cursorChanged, this, &QQuickItem::setCursor);
-    connect(m_foreground, &ParamCurveModel::editStarted, this, &ParamEditorItem::onEditStarted);
-    connect(m_foreground, &ParamCurveModel::editCommitted, this, &ParamEditorItem::onEditCommitted);
-    connect(m_foreground, &ParamCurveModel::editDiscarded, this, &ParamEditorItem::onEditDiscarded);
-    connect(m_foreground, &ParamCurveModel::editCompleted, this, &ParamEditorItem::onEditCompleted);
-    ObjectContext::connect(&m_edgeAutoScroller, &EdgeAutoScroller::frame, this, [this](double dt) {
-        const auto delta = m_edgeAutoScroller.computeDragStep(m_lastPointer, boundingRect(), dt);
-        if (delta.x() != 0) {
-            emit horizontalPanRequested(-delta.x());
-            m_anchorController.continueDragAtScene(
-                canvasPosition(EdgeAutoScroller::clampToRect(m_lastPointer, boundingRect())));
-        }
-    });
+    connect(m_curves, &ParamCurveEditor::drawingChanged, this, &ParamEditorItem::requestDrawing);
+    connect(m_curves, &ParamCurveEditor::horizontalPanRequested, this,
+            &ParamEditorItem::horizontalPanRequested);
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             &ParamEditorItem::refreshTheme);
     connect(this, &QQuickItem::windowChanged, this, &ParamEditorItem::observeWindow);
@@ -124,9 +51,8 @@ ParamEditorItem::~ParamEditorItem() {
     // QQuickItem detaches from its window during base destruction.
     disconnect(this, &QQuickItem::windowChanged, this, &ParamEditorItem::observeWindow);
     disconnect(m_windowActivation);
-    if (m_drawSessionId || m_anchorSession.active())
-        interruptPointer();
-    m_edgeAutoScroller.stopDrag();
+    if (m_curves->editing())
+        m_curves->interruptPointer();
 }
 
 void ParamEditorItem::observeWindow(QQuickWindow *target) {
@@ -144,22 +70,17 @@ void ParamEditorItem::refreshTheme() {
     m_canvasColor = theme->semanticColor(ThemeToken::EditorCanvas);
     m_playheadColor = theme->semanticColor(ThemeToken::EditorPlayhead);
     m_lastPlayheadColor = theme->semanticColor(ThemeToken::EditorLastPlayhead);
-    setParamGraduateColor(theme->semanticColor(ThemeToken::CurveGuide));
-    setParamOriginalCurveColor(theme->semanticColor(ThemeToken::CurveOriginal));
-    setParamEditedCurveColor(theme->semanticColor(ThemeToken::CurveEdited));
-    setParamUseTrackColorForEditedCurve(theme->colorType() == ThemeManager::ThemeColorType::Light);
-    setParamBackgroundLayerColor(theme->semanticColor(ThemeToken::EditorCanvasAlternate));
-    setAnchorColor(theme->semanticColor(ThemeToken::CurveAnchor));
-    setAnchorSelectedColor(theme->semanticColor(ThemeToken::CurveAnchorSelected));
-    setAnchorCurveColor(theme->semanticColor(ThemeToken::CurveAnchor));
-    setAnchorPreviewColor(theme->semanticColor(ThemeToken::CurveAnchorSelected));
+    m_curves->refreshTheme(*theme);
     updatePlayheads();
     requestDrawing();
 }
 
+ParamCurveModel *ParamEditorItem::foregroundLayer() const {
+    return m_curves->foregroundLayer();
+}
+
 void ParamEditorItem::setTrackColorIndex(int index) {
-    m_foreground->setTrackColorIndex(index);
-    m_background->setTrackColorIndex(index);
+    m_curves->setTrackColorIndex(index);
 }
 
 void ParamEditorItem::setCanvasFont(const QFont &font) {
@@ -173,10 +94,6 @@ void ParamEditorItem::requestDrawing() {
     m_drawingDirty = true;
     polish();
     update();
-}
-
-void ParamEditorItem::invalidateAnchors() {
-    requestDrawing();
 }
 
 void ParamEditorItem::updatePolish() {
@@ -202,9 +119,8 @@ void ParamEditorItem::updatePolish() {
         return;
     const SingletonRegistry::Scope scope(m_context);
     m_drawingDirty = false;
-    m_raster.render((target.size() * dpr).toSize(), dpr, m_pixelPhase, m_canvasColor,
-                    m_font, m_backgroundParam == ParamInfo::Unknown ? nullptr : m_background,
-                    m_speakerMixMode ? nullptr : m_foreground, *this);
+    m_curves->render(m_raster, (target.size() * dpr).toSize(), dpr, m_pixelPhase, m_canvasColor,
+                     m_font);
 }
 
 QSGNode *ParamEditorItem::updatePaintNode(QSGNode *old, UpdatePaintNodeData *) {
@@ -224,9 +140,7 @@ void ParamEditorItem::updateViewport() {
         m_scroll =
             std::clamp(m_scroll, 0, std::max(0, qRound(tickToSceneX(m_clip->length()) - width())));
     const auto visible = visibleRect();
-    m_foreground->setGeometry(visible, pixelsPerTick(), height());
-    m_background->setGeometry(visible, pixelsPerTick(), height());
-    setAnchorViewport(visible, pixelsPerTick());
+    m_curves->setViewport(visible, pixelsPerTick());
     m_speakerMixView->setSize(size());
     m_speakerMixView->setViewport(visible.left(), pixelsPerTick());
     updatePlayheads();
@@ -300,88 +214,41 @@ void ParamEditorItem::itemChange(ItemChange change, const ItemChangeData &data) 
         polish();
     if (change == ItemDevicePixelRatioHasChanged || change == ItemSceneChange)
         requestDrawing();
-    if (((change == ItemVisibleHasChanged && !data.boolValue) ||
-         (change == ItemSceneChange && !data.window)) &&
-        (m_drawSessionId || m_anchorSession.active()))
+    if ((change == ItemVisibleHasChanged && !data.boolValue) ||
+        (change == ItemSceneChange && !data.window))
         interruptPointer();
 }
 
 void ParamEditorItem::mousePressEvent(QMouseEvent *event) {
-    if (!m_clip || m_speakerMixMode) {
-        event->ignore();
-        return;
-    }
-    forceActiveFocus(Qt::MouseFocusReason);
-    m_lastPointer = event->position();
-    m_edgeAutoScroller.prepareDrag(m_lastPointer);
-    if (anchorActive())
-        m_anchorController.pressAt(canvasPosition(m_lastPointer), event->button());
-    else
-        m_foreground->pressAt(m_lastPointer, event->button());
-    event->accept();
+    m_targetEditor->mousePressEvent(event);
 }
 
 void ParamEditorItem::mouseMoveEvent(QMouseEvent *event) {
-    m_lastPointer = event->position();
-    if (anchorActive()) {
-        m_anchorController.moveAt(canvasPosition(m_lastPointer), event->buttons());
-        m_edgeAutoScroller.setDragAxes(m_anchorController.edgeAutoScrollAxes());
-        m_edgeAutoScroller.updateDragState(m_lastPointer, boundingRect(),
-                                           QGuiApplication::styleHints()->startDragDistance());
-    } else if (!m_speakerMixMode) {
-        m_foreground->moveAt(m_lastPointer);
-    }
-    event->accept();
+    m_targetEditor->mouseMoveEvent(event);
 }
 
 void ParamEditorItem::mouseReleaseEvent(QMouseEvent *event) {
-    if (anchorActive())
-        m_anchorController.releaseAt(canvasPosition(event->position()), event->button());
-    else if (!m_speakerMixMode)
-        m_foreground->releaseAt(event->position(), event->button());
-    m_edgeAutoScroller.stopDrag();
-    event->accept();
+    m_targetEditor->mouseReleaseEvent(event);
 }
 
 void ParamEditorItem::mouseDoubleClickEvent(QMouseEvent *event) {
-    if (anchorActive()) {
-        m_anchorController.doubleClickAt(canvasPosition(event->position()), event->button());
-        event->accept();
-    } else {
-        mousePressEvent(event);
-    }
+    m_targetEditor->mouseDoubleClickEvent(event);
 }
 
 void ParamEditorItem::mouseUngrabEvent() {
-    m_foreground->ungrab();
-    if (m_anchorController.state().dragging)
-        m_anchorController.cancel();
-    m_edgeAutoScroller.stopDrag();
-}
-
-void ParamEditorItem::hoverAt(const QPointF &position) {
-    if (anchorActive()) {
-        if (EditorPenController::eraseHintActive())
-            m_anchorController.suspendHoverFeedback();
-        else {
-            m_anchorController.hoverEnter();
-            m_anchorController.hoverMoveAt(canvasPosition(position));
-        }
-    } else if (!m_speakerMixMode)
-        m_foreground->hoverAt(position);
+    m_targetEditor->mouseUngrabEvent();
 }
 
 void ParamEditorItem::leaveCanvas() {
-    m_anchorController.hoverLeave();
-    m_foreground->leave();
+    m_targetEditor->clearHover();
 }
 
 void ParamEditorItem::hoverEnterEvent(QHoverEvent *event) {
-    hoverAt(event->position());
+    hoverMoveEvent(event);
 }
 
 void ParamEditorItem::hoverMoveEvent(QHoverEvent *event) {
-    hoverAt(event->position());
+    m_targetEditor->hoverAt(event->position(), event->globalPosition());
 }
 
 void ParamEditorItem::hoverLeaveEvent(QHoverEvent *) {
@@ -404,43 +271,13 @@ void ParamEditorItem::routeWheel(QWheelEvent *event) {
     event->accept();
 }
 
-void ParamEditorItem::contextMenuAt(const QPointF &position, const QPoint &globalPosition) {
-    if (m_speakerMixMode)
-        m_speakerMixView->showContextMenu(position, globalPosition);
-    else if (anchorActive())
-        showAnchorContextMenu(canvasPosition(position), globalPosition);
-}
-
 void ParamEditorItem::interruptPointer() {
     const SingletonRegistry::Scope scope(m_context);
-    if (!m_anchorContextMenu)
-        discardAction();
-    m_edgeAutoScroller.stopDrag();
-}
-
-bool ParamEditorItem::handleEditorKey(int key, bool activate) {
-    if (anchorActive() && AnchorEditor::AnchorEditController::handlesKey(key)) {
-        if (activate) {
-            m_anchorController.handleKeyPress(key);
-            if (key == Qt::Key_Escape)
-                m_edgeAutoScroller.stopDrag();
-        }
-        return true;
-    }
-    if (key == Qt::Key_Escape || (m_speakerMixMode && key == Qt::Key_Delete)) {
-        if (activate) {
-            if (key == Qt::Key_Delete)
-                deleteSelection();
-            else
-                discardAction();
-        }
-        return true;
-    }
-    return false;
+    m_targetEditor->interruptPointer();
 }
 
 void ParamEditorItem::keyPressEvent(QKeyEvent *event) {
-    if (handleEditorKey(event->key(), true))
+    if (m_targetEditor->handleEditorKey(event->key(), true))
         event->accept();
     else
         QQuickItem::keyPressEvent(event);
@@ -456,12 +293,12 @@ bool ParamEditorItem::event(QEvent *event) {
             menu->ignore();
             return false;
         }
-        contextMenuAt(position, menu->globalPos());
+        m_targetEditor->showContextMenu(position, menu->globalPos());
         menu->accept();
         return true;
     }
     if (event->type() == QEvent::ShortcutOverride &&
-        handleEditorKey(static_cast<QKeyEvent *>(event)->key(), false)) {
+        m_targetEditor->handleEditorKey(static_cast<QKeyEvent *>(event)->key(), false)) {
         event->accept();
         return true;
     }
@@ -469,241 +306,16 @@ bool ParamEditorItem::event(QEvent *event) {
 }
 
 void ParamEditorItem::setDataContext(SingingClip *clip) {
-    m_anchorController.cancel();
-    m_foreground->discardAction();
-    m_speakerMixView->discard();
-    m_edgeAutoScroller.stopDrag();
-    clip == nullptr ? moveToNullClipState() : moveToSingingClipState(clip);
-}
-
-QColor ParamEditorItem::paramGraduateColor() const {
-    return m_foreground->graduateColor();
-}
-
-void ParamEditorItem::setParamGraduateColor(const QColor &color) {
-    m_foreground->setGraduateColor(color);
-    m_background->setGraduateColor(color);
-}
-
-QColor ParamEditorItem::paramOriginalCurveColor() const {
-    return m_foreground->originalCurveColor();
-}
-
-void ParamEditorItem::setParamOriginalCurveColor(const QColor &color) {
-    m_foreground->setOriginalCurveColor(color);
-    m_background->setOriginalCurveColor(color);
-}
-
-QColor ParamEditorItem::paramEditedCurveColor() const {
-    return m_foreground->editedCurveColor();
-}
-
-void ParamEditorItem::setParamEditedCurveColor(const QColor &color) {
-    m_foreground->setEditedCurveColor(color);
-    m_background->setEditedCurveColor(color);
-}
-
-bool ParamEditorItem::paramUseTrackColorForEditedCurve() const {
-    return m_foreground->useTrackColorForEditedCurve();
-}
-
-void ParamEditorItem::setParamUseTrackColorForEditedCurve(bool on) {
-    m_foreground->setUseTrackColorForEditedCurve(on);
-    m_background->setUseTrackColorForEditedCurve(on);
-}
-
-QColor ParamEditorItem::paramBackgroundLayerColor() const {
-    return m_foreground->backgroundLayerColor();
-}
-
-void ParamEditorItem::setParamBackgroundLayerColor(const QColor &color) {
-    m_foreground->setBackgroundLayerColor(color);
-    m_background->setBackgroundLayerColor(color);
-}
-
-bool ParamEditorItem::fingerEditingEnabled() const {
-    // Read once per gesture, straight from the options singleton: the settings
-    // page takes effect on the next gesture, and a stream already in flight
-    // keeps the mode it started with. The speaker mix editor is its own editing
-    // surface and keeps the finger tool driven (the setting names parameter
-    // curves, and those are not what it draws).
-    if (m_speakerMixMode)
-        return true;
-    return appOptions->general()->drawParamWithFinger;
-}
-
-EditorPenEraser ParamEditorItem::penEraserAction() const {
-    if (m_speakerMixMode || !m_clip)
-        return EditorPenEraser::Unsupported;
-    return EditorPenPolicy::parameterEditor(m_editMode);
-}
-
-void ParamEditorItem::beginPenEraserStroke() {
-    // Borrow the erase variant of the armed tool for this stroke: the toolbar
-    // is left alone, so the highlight never jumps.
-    if (m_foreground)
-        m_foreground->setEraseMode(true);
-}
-
-void ParamEditorItem::endPenEraserStroke() {
-    if (!m_foreground)
-        return;
-    m_foreground->setEraseMode(m_editMode == ParamEditorEditMode::Erase);
-    m_foreground->setTraceMode(m_editMode == ParamEditorEditMode::Trace);
-}
-
-void ParamEditorItem::discardAction() {
-    if (m_speakerMixMode) {
-        m_speakerMixView->discard();
-        return;
-    }
-    if (m_editMode == ParamEditorEditMode::Anchor) {
-        m_anchorController.cancel();
-        m_edgeAutoScroller.stopDrag();
-        return;
-    }
-    if (m_editMode == ParamEditorEditMode::Shape || m_editMode == ParamEditorEditMode::Scale) {
-        if (m_foreground)
-            m_foreground->discardAction();
-        return;
-    }
-    if (appStatus->currentEditObject != AppStatus::EditObjectType::Param)
-        return;
-    if (m_foreground)
-        m_foreground->discardAction();
-}
-
-void ParamEditorItem::commitAction() {
-    if (m_speakerMixMode || appStatus->currentEditObject != AppStatus::EditObjectType::Param)
-        return;
-    if (m_editMode == ParamEditorEditMode::Anchor)
-        return;
-    if (m_foreground)
-        m_foreground->commitAction();
-}
-
-void ParamEditorItem::setEditMode(const ParamEditorEditMode mode) {
-    if (m_editMode == mode)
-        return;
-    if (m_editMode == ParamEditorEditMode::Anchor)
-        m_anchorController.setEditActive(false);
-    else
-        m_foreground->discardAction();
-    m_edgeAutoScroller.stopDrag();
-
-    m_editMode = mode;
-    const bool anchorActive = mode == ParamEditorEditMode::Anchor && !m_speakerMixMode;
-    m_foreground->setEraseMode(mode == ParamEditorEditMode::Erase);
-    m_foreground->setTraceMode(mode == ParamEditorEditMode::Trace);
-    refreshCurveTransformMode();
-    m_anchorController.setEditActive(anchorActive);
-}
-
-ParamEditorEditMode ParamEditorItem::editMode() const {
-    return m_editMode;
-}
-
-std::pair<double, double> ParamEditorItem::normalizedValueViewport() const {
-    return m_foreground->normalizedValueViewport();
-}
-
-bool ParamEditorItem::setValueViewport(const double centerRatio, const double verticalScale) {
-    if (m_speakerMixMode || !std::isfinite(centerRatio) || centerRatio < 0.0 || centerRatio > 1.0 ||
-        !std::isfinite(verticalScale) || verticalScale < 1.0) {
-        return false;
-    }
-    const auto span = 1.0 / verticalScale;
-    const auto minimum = std::clamp(centerRatio - span * 0.5, 0.0, 1.0 - span);
-    const auto maximum = minimum + span;
-    if (!m_foreground->setNormalizedValueViewport(minimum, maximum) ||
-        !m_background->setNormalizedValueViewport(minimum, maximum)) {
-        return false;
-    }
-    requestDrawing();
-    return true;
-}
-
-void ParamEditorItem::setForegroundBaseCurveVisible(const bool visible) {
-    m_foreground->setBaseCurveVisible(visible);
-}
-
-void ParamEditorItem::setBackgroundBaseCurveVisible(const bool visible) {
-    m_background->setBaseCurveVisible(visible);
-}
-
-void ParamEditorItem::setForeground(const ParamInfo::Name name, const ParamProperties &properties) {
-    if (m_editMode == ParamEditorEditMode::Anchor)
-        m_anchorController.cancel();
-    else
-        m_foreground->discardAction();
-    m_edgeAutoScroller.stopDrag();
-    m_foregroundParam = name;
-    if (name == ParamInfo::SpeakerMix) {
-        if (m_editMode == ParamEditorEditMode::Anchor)
-            m_anchorController.setEditActive(false);
-        m_anchorController.setAlwaysVisible(false);
-        m_speakerMixMode = true;
-        requestDrawing();
-        updateSpeakerMixViewData();
-        m_speakerMixView->setVisible(true);
-        return;
-    }
-
-    if (m_speakerMixMode) {
-        m_speakerMixMode = false;
-        m_speakerMixView->setVisible(false);
-        requestDrawing();
-    }
-
-    m_foreground->setParamProperties(properties);
-    refreshCurveTransformMode();
-    if (!m_clip) {
-        m_foreground->clearParams();
-        m_anchorController.loadFromModel({});
-        m_anchorController.setAlwaysVisible(false);
-        return;
-    }
-    updateForeground(Param::Original, *m_clip->params.getParamByName(m_foregroundParam));
-    updateForeground(Param::Edited, *m_clip->params.getParamByName(m_foregroundParam));
-    m_anchorController.setAlwaysVisible(true);
-    if (m_editMode == ParamEditorEditMode::Anchor) {
-        m_anchorController.setEditActive(true);
-    }
-}
-
-void ParamEditorItem::setBackground(const ParamInfo::Name name, const ParamProperties &properties) {
-    m_backgroundParam = name;
-    const bool none = name == ParamInfo::Unknown;
-    requestDrawing();
-    m_background->setParamProperties(properties);
-    if (!m_clip || none) {
-        m_background->clearParams();
-        return;
-    }
-    updateBackground(Param::Original, *m_clip->params.getParamByName(m_backgroundParam));
-    updateBackground(Param::Edited, *m_clip->params.getParamByName(m_backgroundParam));
-}
-
-void ParamEditorItem::updateForeground(const Param::Type type, const Param &param) {
-    if (type == Param::Original) {
-        m_foreground->loadOriginal(getDrawCurves(param.curves(Param::Original)));
-    } else if (type == Param::Edited) {
-        m_foreground->loadEdited(getDrawCurves(param.curves(Param::Edited)));
-        m_anchorController.loadFromModel(getAnchorCurves(param.curves(Param::Edited)));
-    } else if (type == Param::Envelope) {
-        // TODO: handle envelope param
-    }
-}
-
-void ParamEditorItem::updateBackground(const Param::Type type, const Param &param) const {
-    if (type == Param::Original) {
-        m_background->loadOriginal(getDrawCurves(param.curves(Param::Original)));
-    } else if (type == Param::Edited) {
-        m_background->loadEdited(getDrawCurves(param.curves(Param::Edited)));
-        m_background->loadAnchorEdited(getAnchorCurves(param.curves(Param::Edited)));
-    } else if (type == Param::Envelope) {
-        // TODO: handle envelope param
-    }
+    if (m_clip)
+        disconnect(m_clip, nullptr, this, nullptr);
+    m_clip = clip;
+    m_offset = clip ? clip->start() : 0;
+    m_curves->setDataContext(clip);
+    m_speakerMixView->setDataContext(clip);
+    setEnabled(clip != nullptr);
+    if (clip)
+        connect(clip, &SingingClip::propertyChanged, this, &ParamEditorItem::onClipPropertyChanged);
+    updateViewport();
 }
 
 void ParamEditorItem::onClipPropertyChanged() {
@@ -711,204 +323,73 @@ void ParamEditorItem::onClipPropertyChanged() {
     updateViewport();
 }
 
-void ParamEditorItem::onParamChanged(const ParamInfo::Name name, const Param::Type type) {
-    const auto param = m_clip->params.getParamByName(name);
-    if (m_foregroundParam == name)
-        updateForeground(type, *param);
-    if (m_backgroundParam == name)
-        updateBackground(type, *param);
+bool ParamEditorItem::fingerEditingEnabled() const {
+    return m_targetEditor->fingerEditingEnabled();
 }
 
-void ParamEditorItem::onSpeakerMixChanged() const {
-    updateSpeakerMixViewData();
+EditorPenEraser ParamEditorItem::penEraserAction() const {
+    return m_targetEditor->penEraserAction();
 }
 
-void ParamEditorItem::onEditCompleted(const QList<DrawCurve *> &curves) {
-    if (!m_clip)
-        return;
-    const auto *param = m_clip->params.getParamByName(m_foregroundParam);
-    auto list = AnchorEditor::replaceDrawCurves(param->curves(Param::Edited), curves);
-    clipController->onParamEdited(m_foregroundParam, list);
-    qDeleteAll(list);
+void ParamEditorItem::beginPenEraserStroke() {
+    m_curves->beginPenEraserStroke();
 }
 
-void ParamEditorItem::onEditStarted() {
-    if (!m_clip || m_speakerMixMode)
-        return;
-    if (m_drawSessionId != 0 || editSessionManager->hasActiveTransaction())
-        return;
-    m_drawSessionId = editSessionManager->beginTransaction(
-        AppStatus::EditObjectType::Param, m_clip->id(), {}, {}, {}, {m_foregroundParam});
-    if (m_drawSessionId != 0)
-        appStatus->currentEditObject = AppStatus::EditObjectType::Param;
+void ParamEditorItem::endPenEraserStroke() {
+    m_curves->endPenEraserStroke();
 }
 
-void ParamEditorItem::onEditCommitted() {
-    const auto sessionId = m_drawSessionId;
-    m_drawSessionId = 0;
-    if (sessionId != 0 && editSessionManager->hasActiveTransaction() &&
-        editSessionManager->activeSession().sessionId == sessionId) {
-        editSessionManager->endTransaction(sessionId, EditSessionEndReason::Commit);
-    }
-    if (!editSessionManager->hasActiveTransaction())
-        appStatus->currentEditObject = AppStatus::EditObjectType::None;
+void ParamEditorItem::discardAction() {
+    m_targetEditor->discardAction();
 }
 
-void ParamEditorItem::onEditDiscarded() {
-    const auto sessionId = m_drawSessionId;
-    m_drawSessionId = 0;
-    if (sessionId != 0 && editSessionManager->hasActiveTransaction() &&
-        editSessionManager->activeSession().sessionId == sessionId) {
-        editSessionManager->endTransaction(sessionId, EditSessionEndReason::Discard);
-    }
-    if (!editSessionManager->hasActiveTransaction())
-        appStatus->currentEditObject = AppStatus::EditObjectType::None;
+void ParamEditorItem::commitAction() {
+    m_targetEditor->commitAction();
 }
 
 void ParamEditorItem::deleteSelection() {
-    if (m_speakerMixMode) {
-        m_speakerMixView->deleteSelection();
-    } else if (m_editMode == ParamEditorEditMode::Anchor) {
-        m_anchorController.deleteSelectedNodes();
-    }
+    m_targetEditor->deleteSelection();
 }
 
-void ParamEditorItem::moveToNullClipState() {
-    m_anchorController.setEditActive(false);
-    m_anchorController.setAlwaysVisible(false);
-    m_anchorController.loadFromModel({});
-    setEnabled(false);
-    m_offset = 0;
-    m_background->clearParams();
-    m_foreground->clearParams();
-    if (m_clip) {
-        disconnect(m_clip, nullptr, this, nullptr);
-    }
-    m_clip = nullptr;
-    updateViewport();
-    updateSpeakerMixViewData();
+void ParamEditorItem::setEditMode(ParamEditorEditMode mode) {
+    m_curves->setEditMode(mode);
 }
 
-void ParamEditorItem::moveToSingingClipState(SingingClip *clip) {
-    if (m_clip) {
-        disconnect(m_clip, nullptr, this, nullptr);
-    }
-
-    m_clip = clip;
-    setEnabled(true);
-    m_offset = clip->start();
-    updateViewport();
-    updateSpeakerMixViewData();
-
-    if (!m_speakerMixMode) {
-        const auto *foreground = m_clip->params.getParamByName(m_foregroundParam);
-        updateForeground(Param::Original, *foreground);
-        updateForeground(Param::Edited, *foreground);
-    }
-    if (m_backgroundParam != ParamInfo::Unknown) {
-        updateBackground(Param::Original, *m_clip->params.getParamByName(m_backgroundParam));
-        updateBackground(Param::Edited, *m_clip->params.getParamByName(m_backgroundParam));
-    }
-    const bool anchorActive = m_editMode == ParamEditorEditMode::Anchor && !m_speakerMixMode;
-    m_anchorController.setAlwaysVisible(!m_speakerMixMode);
-    m_anchorController.setEditActive(anchorActive);
-
-    connect(clip, &SingingClip::propertyChanged, this, &ParamEditorItem::onClipPropertyChanged);
-    connect(clip, &SingingClip::paramChanged, this, &ParamEditorItem::onParamChanged);
-    connect(clip, &SingingClip::voiceContextChanged, this,
-            [this](const VoiceContextChange &) { onSpeakerMixChanged(); });
+ParamEditorEditMode ParamEditorItem::editMode() const {
+    return m_curves->editMode();
 }
 
-void ParamEditorItem::updateSpeakerMixViewData() const {
-    if (!m_speakerMixView)
-        return;
-
-    if (!m_clip) {
-        m_speakerMixView->setReferenceSpeakers({});
-        m_speakerMixView->setSpeakerMixData({});
-        return;
-    }
-
-    m_speakerMixView->setReferenceSpeakers(m_clip->singerInfo().speakers());
-    m_speakerMixView->setSpeakerMixData(m_clip->speakerMixData());
+std::pair<double, double> ParamEditorItem::normalizedValueViewport() const {
+    return foregroundLayer()->normalizedValueViewport();
 }
 
-QList<DrawCurve *> ParamEditorItem::getDrawCurves(const QList<Curve *> &curves) {
-    QList<DrawCurve *> result;
-    for (const auto curve : curves)
-        if (curve->type() == Curve::Draw)
-            MathUtils::binaryInsert(result, static_cast<DrawCurve *>(curve));
-    return result;
+bool ParamEditorItem::setValueViewport(double centerRatio, double verticalScale) {
+    return m_targetEditor->setValueViewport(centerRatio, verticalScale);
 }
 
-QList<AnchorCurve *> ParamEditorItem::getAnchorCurves(const QList<Curve *> &curves) {
-    QList<AnchorCurve *> result;
-    for (auto *curve : curves) {
-        if (curve->type() == Curve::Anchor)
-            MathUtils::binaryInsert(result, static_cast<AnchorCurve *>(curve));
-    }
-    return result;
+void ParamEditorItem::setForegroundBaseCurveVisible(bool visible) {
+    foregroundLayer()->setBaseCurveVisible(visible);
 }
 
-void ParamEditorItem::onAnchorStateChanged() {
-    if (m_renderedAnchorRevision != m_anchorController.curveRevision()) {
-        m_renderedAnchorRevision = m_anchorController.curveRevision();
-        m_foreground->loadAnchorEdited(m_anchorController.curves());
+void ParamEditorItem::setBackgroundBaseCurveVisible(bool visible) {
+    m_curves->setBackgroundBaseCurveVisible(visible);
+}
+
+void ParamEditorItem::setForeground(ParamInfo::Name name, const ParamProperties &properties) {
+    m_targetEditor->clearHover();
+    m_targetEditor->discardAction();
+    if (name == ParamInfo::SpeakerMix) {
+        m_curves->clearForeground();
+        m_targetEditor = m_speakerMixView;
+        m_speakerMixView->setVisible(true);
+    } else {
+        m_speakerMixView->setVisible(false);
+        m_targetEditor = m_curves;
+        m_curves->setForeground(name, properties);
     }
     requestDrawing();
 }
 
-void ParamEditorItem::refreshCurveTransformMode() {
-    std::optional<CurveTransform::Kind> kind;
-    if (m_editMode == ParamEditorEditMode::Shape)
-        kind = CurveTransform::Kind::Shape;
-    else if (m_editMode == ParamEditorEditMode::Scale)
-        kind = CurveTransform::Kind::Scale;
-
-    std::function<double(int)> tickToMilliseconds;
-    if (kind) {
-        tickToMilliseconds = [this](const int localTick) {
-            const auto clipStart = m_clip ? m_clip->start() : 0;
-            return appModel->tickToMs(clipStart + localTick);
-        };
-    }
-    m_foreground->setCurveTransformMode(kind, std::move(tickToMilliseconds));
-}
-
-void ParamEditorItem::showAnchorContextMenu(const QPointF scenePos, const QPoint screenPos) {
-    AnchorEditor::MenuInfo info;
-    if (!m_anchorController.prepareMenu(scenePos, info))
-        return;
-
-    auto actions = std::make_unique<QuickMenu>();
-    auto &menu = *actions;
-    auto *linear = menu.addAction(tr("Linear"));
-    linear->setCheckable(true);
-    linear->setChecked(!info.mixedInterpolation && info.interpolation == AnchorNode::Linear);
-    linear->setEnabled(info.interpolationEnabled);
-    connect(linear, &QAction::triggered, this,
-            [this] { m_anchorController.setSelectedInterpolation(AnchorNode::Linear); });
-
-    auto *hermite =
-        menu.addAction(tr("Hermite"));
-    hermite->setCheckable(true);
-    hermite->setChecked(!info.mixedInterpolation && info.interpolation == AnchorNode::Hermite);
-    hermite->setEnabled(info.interpolationEnabled);
-    connect(hermite, &QAction::triggered, this,
-            [this] { m_anchorController.setSelectedInterpolation(AnchorNode::Hermite); });
-
-    auto *interpolationGroup = new QActionGroup(&menu);
-    interpolationGroup->setExclusive(true);
-    interpolationGroup->addAction(linear);
-    interpolationGroup->addAction(hermite);
-
-    menu.addSeparator();
-    auto *remove =
-        menu.addAction(tr("&Delete"));
-    remove->setIcon(IconUtils::menuIcon(QStringLiteral(":/svg/icons/delete_16_regular.svg")));
-    connect(remove, &QAction::triggered, this,
-            [this] { m_anchorController.deleteSelectedNodes(); });
-    // Popup activation must preserve the selection used by the menu actions.
-    m_anchorContextMenu = actions.get();
-    EditorContextMenuPresenter::popup(std::move(actions), this, screenPos);
+void ParamEditorItem::setBackground(ParamInfo::Name name, const ParamProperties &properties) {
+    m_curves->setBackground(name, properties);
 }

@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import DsEditor.Theme
 import "qrc:/ui" as Controls
 
@@ -38,7 +39,7 @@ Column {
                 height: description.visible ? implicitHeight : entry.height - 6
                 objectName: row.modelData.name + "Label"
                 text: row.modelData.label
-                font: row.settingsForm.labelFont(13)
+                font: row.settingsForm.labelFont(UiMetrics.labelPixels)
                 color: Theme.textPrimary
             }
             Controls.ThemedLabel {
@@ -49,7 +50,7 @@ Column {
                 objectName: row.modelData.name + "Description"
                 text: row.help
                 wrapMode: Text.WordWrap
-                font: row.settingsForm.labelFont(12)
+                font: row.settingsForm.labelFont(UiMetrics.captionPixels)
                 color: Theme.textSecondary
             }
         }

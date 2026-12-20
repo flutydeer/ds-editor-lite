@@ -3,7 +3,7 @@
 #include "UI/Views/Common/EditorStrokeRasterizer.h"
 
 #include <lite/ProjectModel/AppModel/AnchorCurve.h>
-#include "UI/Views/Common/EditorItemGeometry.h"
+#include "UI/Views/Common/EditorRoundedRect.h"
 
 #include <QLineF>
 #include <QPainter>
@@ -28,53 +28,8 @@ void AnchorOverlayPainter::setDisplayMode(const PitchDisplayMode mode) {
     invalidateAnchors();
 }
 
-void AnchorOverlayPainter::setValueMappers(ValueMapper valueToSceneY, ValueMapper sceneYToValue) {
-    m_valueToSceneY = std::move(valueToSceneY);
-    m_sceneYToValue = std::move(sceneYToValue);
-    invalidateAnchors();
-}
-
-QColor AnchorOverlayPainter::anchorColor() const {
-    return m_anchorColor;
-}
-
-void AnchorOverlayPainter::setAnchorColor(const QColor &color) {
-    if (m_anchorColor == color)
-        return;
-    m_anchorColor = color;
-    invalidateAnchors();
-}
-
-QColor AnchorOverlayPainter::anchorSelectedColor() const {
-    return m_anchorSelectedColor;
-}
-
-void AnchorOverlayPainter::setAnchorSelectedColor(const QColor &color) {
-    if (m_anchorSelectedColor == color)
-        return;
-    m_anchorSelectedColor = color;
-    invalidateAnchors();
-}
-
-QColor AnchorOverlayPainter::anchorCurveColor() const {
-    return m_anchorCurveColor;
-}
-
-void AnchorOverlayPainter::setAnchorCurveColor(const QColor &color) {
-    if (m_anchorCurveColor == color)
-        return;
-    m_anchorCurveColor = color;
-    invalidateAnchors();
-}
-
-QColor AnchorOverlayPainter::anchorPreviewColor() const {
-    return m_anchorPreviewColor;
-}
-
-void AnchorOverlayPainter::setAnchorPreviewColor(const QColor &color) {
-    if (m_anchorPreviewColor == color)
-        return;
-    m_anchorPreviewColor = color;
+void AnchorOverlayPainter::applyAnchorTheme(const ThemeManager &theme) {
+    m_style.applyTheme(theme);
     invalidateAnchors();
 }
 
@@ -113,32 +68,12 @@ void AnchorOverlayPainter::drawAnchorCurves(QPainter *painter, double dpr) const
         return;
 
     const bool active = m_state->anchorEditActive;
-    constexpr double anchorRadius = 2.0;
-    constexpr double hoverRadius = 6.0;
-    QColor normalColor = m_anchorColor;
-    QColor curveColor = m_anchorCurveColor;
-    const auto opacity = PitchDisplayStrategy::anchorOpacity(m_displayMode);
-    normalColor.setAlpha(std::min(normalColor.alpha(), opacity.nodeMaximumAlpha));
-    curveColor.setAlpha(std::min(curveColor.alpha(), opacity.curveMaximumAlpha));
-    const QColor selectedColor = m_anchorSelectedColor;
-
+    const auto colors = m_style.colors(m_displayMode);
     auto drawNodeAt = [&](double x, double y, AnchorNode *node) {
-        const bool isSelected = active && m_state->selectedNodes.contains(node);
-        const bool isHovered = active && (node == m_state->hoveredNode);
-
-        QColor color = isSelected ? selectedColor : normalColor;
-        double radius = anchorRadius;
-
-        painter->setBrush(color);
-        painter->setPen(Qt::NoPen);
-        painter->drawEllipse(QPointF(x, y), radius, radius);
-
-        if (isHovered || isSelected) {
-            QPen pen(color, 1.5);
-            painter->setPen(pen);
-            painter->setBrush(Qt::NoBrush);
-            painter->drawEllipse(QPointF(x, y), hoverRadius, hoverRadius);
-        }
+        const bool selected = active && m_state->selectedNodes.contains(node);
+        const bool hovered = active && node == m_state->hoveredNode;
+        AnchorStyle::paintNode(*painter, {x, y}, selected ? m_style.selected : colors.node,
+                               selected || hovered);
     };
 
     auto tickToLocalX = [this](int tick) { return localX(tick); };
@@ -150,7 +85,7 @@ void AnchorOverlayPainter::drawAnchorCurves(QPainter *painter, double dpr) const
         if (nodes.isEmpty())
             return;
 
-        QPen pen(curveColor, 1.5);
+        QPen pen(colors.curve, AnchorStyle::strokeWidth);
         painter->setPen(pen);
         painter->setBrush(Qt::NoBrush);
 
@@ -204,9 +139,7 @@ void AnchorOverlayPainter::drawPreviewCurve(QPainter *painter, double dpr) const
     virtualNode.setInterpMode(insertion.interpolation);
     allNodes.insert(insertion.index, &virtualNode);
 
-    QColor previewColor = m_anchorPreviewColor;
-    previewColor.setAlpha(PitchDisplayStrategy::anchorPreviewAlpha());
-    QPen pen(previewColor, 1.5, Qt::DashLine);
+    QPen pen(m_style.preview, AnchorStyle::strokeWidth, Qt::DashLine);
     painter->setPen(pen);
     painter->setBrush(Qt::NoBrush);
 
@@ -214,9 +147,7 @@ void AnchorOverlayPainter::drawPreviewCurve(QPainter *painter, double dpr) const
 
     const double cx = localX(virtualNode.pos());
     const double cy = localY(valueToSceneY(virtualNode.value()));
-    painter->setPen(Qt::NoPen);
-    painter->setBrush(previewColor);
-    painter->drawEllipse(QPointF(cx, cy), 2.0, 2.0);
+    AnchorStyle::paintNode(*painter, {cx, cy}, m_style.preview, false);
 }
 
 void AnchorOverlayPainter::drawMergePreviewCurve(QPainter *painter, double dpr) const {
@@ -232,9 +163,7 @@ void AnchorOverlayPainter::drawMergePreviewCurve(QPainter *painter, double dpr) 
     if (allNodes.size() < 2)
         return;
 
-    QColor mergePreviewColor = m_anchorPreviewColor;
-    mergePreviewColor.setAlpha(PitchDisplayStrategy::anchorInteractionPreviewAlpha());
-    QPen pen(mergePreviewColor, 1.5, Qt::DashLine);
+    QPen pen(m_style.interactionPreview, AnchorStyle::strokeWidth, Qt::DashLine);
     painter->setPen(pen);
     painter->setBrush(Qt::NoBrush);
 
@@ -257,9 +186,7 @@ void AnchorOverlayPainter::drawDragPreviewCurve(QPainter *painter, double dpr) c
     auto tickToLocalX = [this](int tick) { return localX(tick); };
     auto valueToLocalY = [this](int value) { return localY(valueToSceneY(value)); };
 
-    QColor dragPreviewColor = m_anchorPreviewColor;
-    dragPreviewColor.setAlpha(PitchDisplayStrategy::anchorInteractionPreviewAlpha());
-    QPen pen(dragPreviewColor, 1.5, Qt::DashLine);
+    QPen pen(m_style.interactionPreview, AnchorStyle::strokeWidth, Qt::DashLine);
     painter->setPen(pen);
     painter->setBrush(Qt::NoBrush);
 
@@ -281,12 +208,10 @@ void AnchorOverlayPainter::drawDragPreviewCurve(QPainter *painter, double dpr) c
 
         painter->drawPath(interpolatedPath(allNodes, dpr));
 
-        painter->setPen(Qt::NoPen);
-        painter->setBrush(dragPreviewColor);
         for (auto *node : draggedNodes) {
             const double x = tickToLocalX(node->pos());
             const double y = valueToLocalY(node->value());
-            painter->drawEllipse(QPointF(x, y), 2.0, 2.0);
+            AnchorStyle::paintNode(*painter, {x, y}, m_style.interactionPreview, false);
         }
         painter->setPen(pen);
         painter->setBrush(Qt::NoBrush);
@@ -304,14 +229,8 @@ void AnchorOverlayPainter::drawSelectionRect(QPainter *painter) const {
     const double y2 = localY(rect.bottom());
     QRectF localRect(QPointF(x1, y1), QPointF(x2, y2));
 
-    const auto radius = EditorItemGeometry::adaptiveCornerRadius(localRect, 6.0);
-    QColor selectionBorderColor = m_anchorPreviewColor;
-    selectionBorderColor.setAlpha(PitchDisplayStrategy::anchorSelectionBorderAlpha());
-    QColor selectionFillColor = m_anchorPreviewColor;
-    selectionFillColor.setAlpha(PitchDisplayStrategy::anchorSelectionFillAlpha());
-    painter->setPen(QPen(selectionBorderColor, 1.5));
-    painter->setBrush(selectionFillColor);
-    painter->drawRoundedRect(localRect, radius, radius);
+    EditorRoundedRect::selection(localRect).paint(*painter, m_style.selectionFill,
+                                                  m_style.selectionBorder);
 }
 
 QPainterPath AnchorOverlayPainter::interpolatedPath(const QList<AnchorNode *> &nodes,

@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 
 Item {
     id: control
@@ -7,7 +8,7 @@ Item {
     required property var setting
     implicitWidth: 480
     implicitHeight: Math.max(field.implicitHeight, browse.implicitHeight)
-    readonly property int spacing: 6
+    readonly property int spacing: UiMetrics.controlSpacing
     SettingsTextField {
         id: field
         width: Math.max(0, control.width - browse.width - control.spacing)

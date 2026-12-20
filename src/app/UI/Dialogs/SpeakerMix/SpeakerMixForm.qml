@@ -10,15 +10,9 @@ FocusScope {
     objectName: "speakerMixForm"
     focus: true
     required property QtObject editor
-    required property var sources
+    readonly property var sources: editor.sources
     readonly property font controlFont: ControlStyle.controlFont
-    FontMetrics { id: metrics; font: form.controlFont }
-    readonly property int speakerNameWidth: {
-        let widest = 0
-        for (const speaker of sources.speakers)
-            widest = Math.max(widest, metrics.advanceWidth(speaker.name))
-        return Math.ceil(widest)
-    }
+    readonly property int speakerNameWidth: sources.speakerNameWidth(controlFont)
     required property Item mixBar
     Component.onCompleted: {
         mixBar.parent = barSlot
@@ -26,7 +20,7 @@ FocusScope {
     }
     readonly property color surface: Theme.surfaceWindow
     implicitWidth: 424
-    implicitHeight: toolbar.height + tags.height + 36 + 192 + barSlot.height
+    implicitHeight: toolbar.height + tags.height + 3 * UiMetrics.sectionSpacing + 192 + barSlot.height
 
     Connections {
         target: form.editor
@@ -42,19 +36,14 @@ FocusScope {
     }
 
     Rectangle { anchors.fill: parent; color: form.surface }
-    Connections {
-        target: form.editor
-        function onSourceDragCanceled() { rows.cancelDrag() }
-    }
-
     Row {
         id: toolbar
         width: parent.width
-        spacing: 6
+        spacing: UiMetrics.controlSpacing
         Ui.ThemedChoice {
             id: presets
             objectName: "mixPresets"
-            width: Math.max(0, toolbar.width - save.width - more.width - 12)
+            width: Math.max(0, toolbar.width - save.width - more.width - 2 * toolbar.spacing)
             font: form.controlFont
             model: form.editor.presetNames
             currentIndex: form.editor.presetIndex
@@ -71,22 +60,27 @@ FocusScope {
             id: more
             objectName: "mixMore"
             text: qsTranslate("SpeakerMixDialog", "More...")
-            onClicked: menu.openBelow(more)
+            onClicked: menu.open()
             Ui.ThemedMenu {
                 id: menu
                 objectName: "mixMenu"
+                // Keep the grab in the dialog when a menu action opens a modal prompt.
+                popupType: Basic.Popup.Item
+                x: more.width - width
+                y: more.height
+                margins: UiMetrics.tightSpacing
                 Ui.QuickMenuChoice {
                     menuFont: menu.font
                     objectName: "mixInitialize"
                     text: qsTranslate("SpeakerMixDialog", "Initialize")
-                    onTriggered: Qt.callLater(() => form.editor.promptInitializePreset())
+                    onTriggered: form.editor.promptInitializePreset()
                 }
                 Ui.QuickMenuChoice {
                     menuFont: menu.font
                     objectName: "mixDelete"
                     text: qsTranslate("SpeakerMixDialog", "Delete")
                     enabled: form.editor.presetIndex > 0
-                    onTriggered: Qt.callLater(() => form.editor.promptDeletePreset())
+                    onTriggered: form.editor.promptDeletePreset()
                 }
             }
         }
@@ -94,10 +88,10 @@ FocusScope {
 
     Flickable {
         id: tagViewport
-        y: toolbar.height + 12
+        y: toolbar.height + UiMetrics.sectionSpacing
         width: parent.width
         height: Math.min(tags.implicitHeight,
-                         Math.max(30, form.height - toolbar.height - barSlot.height - 36 - Math.min(108, form.height / 2)))
+                         Math.max(30, form.height - toolbar.height - barSlot.height - 3 * UiMetrics.sectionSpacing - Math.min(108, form.height / 2)))
         contentWidth: width
         contentHeight: tags.implicitHeight
         clip: true
@@ -107,7 +101,7 @@ FocusScope {
         Flow {
             id: tags
             width: tagViewport.width
-            spacing: 6
+            spacing: UiMetrics.controlSpacing
             Button {
                 objectName: "mixAll"
                 text: qsTranslate("SpeakerMixDialog", "All")
@@ -165,9 +159,9 @@ FocusScope {
         id: rows
         objectName: "mixRows"
         anchors.top: tagViewport.bottom
-        anchors.topMargin: 12
+        anchors.topMargin: UiMetrics.sectionSpacing
         anchors.bottom: barSlot.top
-        anchors.bottomMargin: 12
+        anchors.bottomMargin: UiMetrics.sectionSpacing
         width: Math.max(0, parent.width - rowScroll.gutter)
         clip: true
         model: form.sources
@@ -177,38 +171,17 @@ FocusScope {
             id: rowScroll
             viewport: rows
         }
-        readonly property int rowHeight: 36
-        property int dragIndex: -1
-        property real dragY: -1
-        readonly property int insertion: {
-            const y = dragY + contentY - originY
-            if (dragIndex < 0 || dragY < 0 || dragY > height || y < 0 || y >= count * rowHeight)
-                return -1
-            const slot = Math.floor(y / rowHeight + 0.5)
-            return slot === dragIndex || slot === dragIndex + 1 ? -1 : slot
-        }
-        function cancelDrag() {
-            grip.sourceIndex = -1
-            grip.preview = null
-            dragIndex = -1
-            dragY = -1
-        }
-        function finishDrag() {
-            const from = dragIndex
-            const to = insertion
-            cancelDrag()
-            if (to >= 0) form.sources.moveSource(from, to)
-        }
+        readonly property int rowHeight: UiMetrics.controlHeight + 2 * UiMetrics.tightSpacing
+        readonly property QtObject reorder: form.sources.reorder
         Keys.onEscapePressed: event => {
-            event.accepted = dragIndex >= 0
-            if (event.accepted) cancelDrag()
+            event.accepted = reorder.sourceRow >= 0
+            if (event.accepted) reorder.cancel()
         }
-        Timer {
-            interval: 30
-            repeat: true
-            running: rows.dragIndex >= 0 && (rows.dragY < 20 || rows.dragY > rows.height - 20)
-            onTriggered: rows.contentY = Math.max(rows.originY, Math.min(rows.originY + rows.contentHeight - rows.height,
-                rows.contentY + (rows.dragY < 20 ? -8 : 8)))
+        Connections {
+            target: rows.reorder
+            function onScrollRequested(offset) {
+                rows.contentY = rows.originY + Math.max(0, Math.min(offset, rows.contentHeight - rows.height))
+            }
         }
         delegate: SpeakerMixRow {
             width: rows.width
@@ -216,69 +189,41 @@ FocusScope {
             editorForm: form
             list: rows
         }
-        MouseArea {
-            id: grip
+        Ui.ReorderGrip {
             parent: rows
             z: 2
-            x: 8; width: 28; height: rows.height
-            preventStealing: true
+            x: UiMetrics.rowPadding
+            width: UiMetrics.gripWidth
+            height: rows.height
+            view: rows
+            reorder: rows.reorder
+            rowHeight: rows.rowHeight
+            scrollOffset: rows.contentY - rows.originY
+            previewTouch: true
             cursorShape: Qt.SizeAllCursor
-            property int sourceIndex: -1
-            property point origin
-            property point current
-            property real hotSpotY: 0
-            property var preview: null
-            onPressed: mouse => {
-                const content = mapToItem(rows.contentItem, mouse.x, mouse.y)
-                sourceIndex = rows.indexAt(content.x, content.y)
-                mouse.accepted = sourceIndex >= 0
-                if (mouse.accepted) {
-                    rows.currentIndex = sourceIndex
-                    rows.forceActiveFocus(Qt.MouseFocusReason)
-                    origin = Qt.point(mouse.x, mouse.y)
-                    current = origin
-                    const item = rows.itemAtIndex(sourceIndex)
-                    hotSpotY = content.y - item.y
-                    preview = {speakerId: item.speakerId, options: item.options, optionIndex: item.optionIndex,
-                               speakerColor: item.speakerColor, positionPercent: item.positionPercent}
-                }
+            onRowPressed: row => {
+                rows.currentIndex = row
+                rows.forceActiveFocus(Qt.MouseFocusReason)
             }
-            onPositionChanged: mouse => {
-                if (!pressed || sourceIndex < 0) return
-                current = Qt.point(mouse.x, mouse.y)
-                if (rows.dragIndex < 0 && Math.abs(mouse.x - origin.x) + Math.abs(mouse.y - origin.y) >= Qt.styleHints.startDragDistance)
-                    rows.dragIndex = sourceIndex
-                if (rows.dragIndex >= 0)
-                    rows.dragY = mouse.x + x >= 0 && mouse.x + x < rows.width ? mouse.y : -1
-            }
-            onReleased: rows.finishDrag()
-            onCanceled: rows.cancelDrag()
         }
-        Loader {
+        Image {
             parent: rows
             z: 2
-            active: rows.dragIndex >= 0 && grip.preview !== null
-            x: grip.current.x - grip.origin.x
-            y: grip.current.y - grip.hotSpotY
-            width: rows.width; height: rows.rowHeight
+            visible: rows.reorder.sourceRow >= 0
+            source: rows.reorder.previewUrl
+            cache: false
+            x: rows.reorder.previewOrigin.x
+            y: rows.reorder.previewOrigin.y
+            width: rows.width
+            height: rows.rowHeight
             opacity: 0.65
-            sourceComponent: SpeakerMixRow {
-                editorForm: form
-                list: rows
-                index: rows.dragIndex
-                speakerId: grip.preview?.speakerId ?? ""
-                options: grip.preview?.options ?? []
-                optionIndex: grip.preview?.optionIndex ?? -1
-                speakerColor: grip.preview?.speakerColor ?? "transparent"
-                positionPercent: grip.preview?.positionPercent ?? 0
-                Accessible.ignored: true
-            }
+            Accessible.ignored: true
         }
         Ui.RowDropIndicator {
             objectName: "mixDropIndicator"
             parent: rows
-            visible: rows.insertion >= 0
-            boundaryY: rows.insertion * rows.rowHeight + rows.originY - rows.contentY
+            visible: boundaryY >= 0
+            boundaryY: rows.reorder.boundaryY
             color: Theme.speakerMixDividerDragging
             z: 3
         }
@@ -325,7 +270,7 @@ FocusScope {
                     y: part.labelInset
                     height: part.lineHeight - y
                     text: part.segment?.name ?? ""
-                    font.pointSize: 9
+                    font.pointSize: UiMetrics.segmentNamePoints
                     horizontalAlignment: Text.AlignHCenter
                     color: Theme.speakerMixSegmentText
                 }
@@ -335,7 +280,7 @@ FocusScope {
                     y: part.lineHeight
                     height: part.lineHeight
                     text: (part.segment?.percentage ?? 0).toLocaleString(Qt.locale(), "f", 0) + "%"
-                    font.pointSize: 8.5
+                    font.pointSize: UiMetrics.segmentValuePoints
                     horizontalAlignment: Text.AlignHCenter
                     color: Theme.speakerMixSegmentText
                 }

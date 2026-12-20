@@ -1,10 +1,6 @@
-# 平滑滚动引擎重构（Plan B：三层拆分）——进行中方向
+# Qt Widgets 平滑滚动引擎重构草案
 
-> 状态：**方向文档，暂不实施**。2026-08-11 已先用最小补丁修复「动画关闭后滚轮失效」：
-> `SmoothScroller::eventFilter` 在 `getEffectiveAnimationTime()==0` 时直接 `bar->setValue()`，
-> 不再启动 0 时长动画。本方案是收敛重复实现、根治该类问题的**远期重构方向**，
-> 因核心改动涉及编辑区（TimeGraphicsView，含 scale 动画 / auto-page / edge-scroll 物理），
-> 风险较高，当前阶段不宜实施；待补丁方案稳定后再评估推进。
+> 这是 2026-08-11 针对 `SmoothScroller` 和 `TimeGraphicsView` 提出的备选方案，当时未实施。当前编辑器的输入路径见[应用架构](../design/app-architecture.md#从输入到画布)。
 
 ## 现状问题清单（重构要解决的根子）
 
@@ -89,6 +85,6 @@ namespace WheelScroll {
 
 ## 参考
 
-- `docs/plans/smooth-scrolling-plan.md`（原始方案）
+- [原始方案](smooth-scrolling-plan.md)
 - 代码：`src/libs/GUI/Controls/SmoothScroller.cpp`、`src/app/UI/Views/Common/TimeGraphicsView.cpp`
 - 本次补丁 commit 说明 + skill 记录（smooth-scrolling-wheel-input / smooth-scroller-outcubic-scrolling）

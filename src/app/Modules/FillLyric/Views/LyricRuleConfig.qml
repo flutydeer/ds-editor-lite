@@ -17,11 +17,8 @@ FocusScope {
     required property Component details
     property int minimumDetailsWidth: 270
 
-    component Info: Ui.ThemedLabel {
-        font.family: config.controlFont.family
-        font.pointSize: 9
-        color: Theme.statusInfo
-        wrapMode: Text.WordWrap
+    component Info: Ui.RuleHint {
+        controlFont: config.controlFont
     }
     component Action: Ui.ThemedTextButton {
         font: config.controlFont
@@ -32,7 +29,7 @@ FocusScope {
     ColumnLayout {
         anchors.fill: parent
         anchors.margins: 8
-        spacing: 6
+        spacing: UiMetrics.controlSpacing
 
         Basic.SplitView {
             id: panes
@@ -70,10 +67,10 @@ FocusScope {
         }
 
         RowLayout {
-            spacing: 6
+            spacing: UiMetrics.controlSpacing
             Info {
                 Layout.fillWidth: true
-                Layout.minimumHeight: 28
+                Layout.minimumHeight: UiMetrics.controlHeight
                 text: config.description
             }
             Action {

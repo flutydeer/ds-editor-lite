@@ -31,7 +31,6 @@ SpeakerMixDialog::SpeakerMixDialog(const SingerInfo &singerInfo, const SpeakerMi
     setFormSource(QUrl(QStringLiteral("qrc:/ui/SpeakerMixForm.qml")),
                   {
                       {"editor",  QVariant::fromValue(this)     },
-                      {"sources", QVariant::fromValue(m_mixList)},
                       {"mixBar",  QVariant::fromValue(bar)      }
     });
     fitToForm();
@@ -44,12 +43,14 @@ SpeakerMixDialog::~SpeakerMixDialog() {
 }
 
 bool SpeakerMixDialog::event(QEvent *event) {
-    if (event->type() == QEvent::TouchCancel)
-        emit sourceDragCanceled();
+    if (m_mixList && (event->type() == QEvent::TouchCancel ||
+                      event->type() == QEvent::WindowDeactivate))
+        m_mixList->reorder()->cancel();
     return OKCancelDialog::event(event);
 }
 
 void SpeakerMixDialog::hideEvent(QHideEvent *event) {
+    m_mixList->reorder()->cancel();
     if (m_prompt) {
         m_prompt.clear();
         updatePromptCommands(true);

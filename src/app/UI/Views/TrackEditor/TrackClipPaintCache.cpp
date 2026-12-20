@@ -1,4 +1,5 @@
 #include "TrackClipPaintCache.h"
+#include "UI/Views/Common/EditorRoundedRect.h"
 
 #include <QImage>
 #include <QPainter>
@@ -13,18 +14,19 @@ void TrackClipPaintCache::append(QVector<EditorSolidVertex> &vertices, const QRe
     if (rect.isEmpty())
         return;
     const auto aligned = rect.translated(-rasterCamera);
-    const auto margin = style.penWidth * 0.5 + 1.0;
+    const EditorRoundedRect shape(rect, style.radius, style.penWidth);
+    const auto margin = shape.halfPen + 1.0;
     const QPointF topLeft(std::floor(aligned.left() - margin),
                           std::floor(aligned.top() - margin));
-    const auto corner = style.radius + margin + 1.0;
-    const auto topBand = std::max(style.radius, style.titleHeight) + margin + 1.0;
+    const auto corner = shape.radius + margin + 1.0;
+    const auto topBand = std::max(shape.radius, style.titleHeight) + margin + 1.0;
     // Remove whole pixels from the flat interior. The four corners and every
     // horizontal and vertical edge keep their device-pixel phase.
     const auto extendX = std::max(0.0, std::floor(rect.width() - 2 * corner - 1.0));
     const auto extendY = std::max(0.0, std::floor(rect.height() - topBand - corner - 1.0));
     const QRectF local(aligned.topLeft() - topLeft,
                        QSizeF(rect.width() - extendX, rect.height() - extendY));
-    const Key key{{local.x(), local.y(), local.width(), local.height(), style.radius,
+    const Key key{{local.x(), local.y(), local.width(), local.height(), shape.radius,
                    style.titleHeight, style.penWidth},
                   style.body.rgba(), style.title.rgba(), style.border.rgba()};
     auto *runs = m_shapes.object(key);
@@ -54,11 +56,10 @@ QVector<TrackClipPaintCache::Run> TrackClipPaintCache::rasterize(const QSize &si
     {
         QPainter painter(&pixels);
         painter.setRenderHint(QPainter::Antialiasing);
-        painter.setPen(Qt::NoPen);
-        painter.setBrush(style.body);
-        painter.drawRoundedRect(rect, style.radius, style.radius);
+        const EditorRoundedRect shape(rect, style.radius, style.penWidth);
+        shape.paintFill(painter, style.body);
         if (style.titleHeight > 0.0) {
-            const auto r = style.radius;
+            const auto r = shape.radius;
             const auto bottom = rect.top() + style.titleHeight;
             QPainterPath band;
             band.moveTo(rect.left(), bottom);
@@ -68,14 +69,11 @@ QVector<TrackClipPaintCache::Run> TrackClipPaintCache::rasterize(const QSize &si
             band.lineTo(rect.left() + r, rect.top());
             band.arcTo(rect.left(), rect.top(), 2 * r, 2 * r, 90, 90);
             band.closeSubpath();
+            painter.setPen(Qt::NoPen);
             painter.setBrush(style.title);
             painter.drawPath(band);
         }
-        if (style.penWidth > 0.0) {
-            painter.setBrush(Qt::NoBrush);
-            painter.setPen(QPen(style.border, style.penWidth));
-            painter.drawRoundedRect(rect, style.radius, style.radius);
-        }
+        shape.paintBorder(painter, style.border);
     }
     QVector<Run> runs;
     QVector<int> previous(size.width(), -1), current(size.width());

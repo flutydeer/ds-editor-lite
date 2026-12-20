@@ -10,30 +10,17 @@ import QtQml.Models
 ScreenRoot {
     id: viewer
     required property QtObject controller
-    required property var messages
-    required property ItemSelectionModel selection
+    required property QtObject viewport
+    readonly property var messages: controller.messages
+    readonly property ItemSelectionModel selection: controller.selection
     readonly property font controlFont: ControlStyle.controlFont
     required property font logFont
     required property int windowMargin
-    required property int spacing
-    required property int rowExtent
+    readonly property int spacing: UiMetrics.controlSpacing
+    readonly property int rowExtent: viewport.rowExtent
     required property int rowTextTop
-    readonly property var levelNames: [qsTranslate("LogWindow", "Debug"),
-                                       qsTranslate("LogWindow", "Info"),
-                                       qsTranslate("LogWindow", "Warning"),
-                                       qsTranslate("LogWindow", "Error"),
-                                       qsTranslate("LogWindow", "Fatal")]
-    readonly property var tagNames: [qsTranslate("LogWindow", "All tags"),
-                                     ...(messages?.sourceModel?.knownTags ?? [])]
-    property string selectedTag
 
     FocusDismissal {}
-    function updateScrollPosition() { Qt.callLater(table.updateScrollPosition) }
-    Connections {
-        target: viewer.controller
-        function onScrollRestoreRequested() { viewer.updateScrollPosition() }
-    }
-    FontMetrics { id: normalMetrics; font: viewer.controlFont }
 
     RowLayout {
         id: toolbar
@@ -46,27 +33,22 @@ ScreenRoot {
             id: level
             objectName: "logLevel"
             font: viewer.controlFont
-            model: viewer.levelNames
+            model: viewer.controller.levelNames
             showIndicator: false
-            Layout.preferredWidth: Math.ceil(viewer.levelNames.reduce(
-                (width, name) => Math.max(width, normalMetrics.advanceWidth(name)), 0)) + 46
-            Accessible.name: viewer.levelNames[currentIndex] ?? ""
+            Layout.preferredWidth: ControlStyle.widestText(model, font) + 46
+            Accessible.name: currentText
             onActivated: (index) => viewer.controller.selectLevel(index)
         }
         ThemedChoice {
             id: tag
             objectName: "logTag"
             font: viewer.controlFont
-            model: viewer.tagNames
+            model: viewer.controller.tagNames
             showIndicator: false
-            currentIndex: viewer.selectedTag ? Math.max(0, viewer.tagNames.indexOf(viewer.selectedTag)) : 0
-            Layout.preferredWidth: Math.max(160, Math.ceil(viewer.tagNames.reduce(
-                (width, name) => Math.max(width, normalMetrics.advanceWidth(name)), 0)) + 46)
+            currentIndex: viewer.controller.tagIndex
+            Layout.preferredWidth: Math.max(160, ControlStyle.widestText(model, font) + 46)
             Accessible.name: currentText
-            onActivated: (index) => {
-                viewer.selectedTag = index > 0 ? viewer.tagNames[index] : ""
-                viewer.messages.setTagFilter(viewer.selectedTag)
-            }
+            onActivated: index => viewer.controller.selectTag(index)
         }
         ThemedTextField {
             id: search
@@ -82,7 +64,7 @@ ScreenRoot {
             onTextChanged: viewer.messages.setSearchText(text)
             Basic.ToolButton {
                 visible: search.text.length > 0
-                width: 24
+                width: UiMetrics.compactHeight
                 anchors.right: parent.right
                 anchors.verticalCenter: parent.verticalCenter
                 text: "\u00d7"
@@ -96,36 +78,14 @@ ScreenRoot {
                 background: Item {}
             }
         }
-        Basic.CheckBox {
+        DialogCheckBox {
             id: follow
             objectName: "logFollow"
-            checked: true
+            checked: viewer.viewport.following
             font: viewer.controlFont
             text: qsTranslate("LogWindow", "Auto-scroll")
-            padding: 0
-            spacing: 6
-            implicitWidth: indicator.width + spacing + followText.implicitWidth
-            implicitHeight: 28
-            hoverEnabled: true
-            onToggled: viewer.updateScrollPosition()
-            indicator: CheckIndicator {
-                checkState: follow.checkState
-                down: follow.down
-                hovered: follow.hovered
-                y: Math.floor((follow.height - height - 1) / 2)
-            }
-            contentItem: Item {
-                ThemedLabel {
-                    id: followText
-                    x: follow.indicator.width + follow.spacing
-                    y: -1 / Screen.devicePixelRatio
-                    width: parent.width - x
-                    height: parent.height
-                    text: follow.text
-                    font: follow.font
-                    color: Theme.controlForegroundDefault
-                }
-            }
+            implicitHeight: UiMetrics.controlHeight
+            onToggled: viewer.viewport.following = checked
         }
         ThemedTextButton {
             objectName: "logClear"
@@ -146,7 +106,7 @@ ScreenRoot {
         anchors.bottomMargin: viewer.windowMargin
         ControlSurface {
             anchors.fill: parent
-            radius: 4
+            radius: UiMetrics.fieldRadius
             fill: tableFrame.color
             stroke: Theme.borderDefault
         }
@@ -195,27 +155,14 @@ ScreenRoot {
             animate: false
             // TableView reads the content height during layout, before it publishes its new rows.
             contentHeight: viewer.messages.count * viewer.rowExtent
-            columnWidthProvider: function(column) {
-                const explicit = explicitColumnWidth(column)
-                if (explicit >= 0)
-                    return explicit
-                if (column < 3)
-                    return [100, 48, 180][column]
-                return Math.max(32, width - columnWidthProvider(0)
-                                          - columnWidthProvider(1) - columnWidthProvider(2))
-            }
-            rowHeightProvider: (row) => viewer.rowExtent
-            onWidthChanged: Qt.callLater(forceLayout)
-            onRowsChanged: viewer.updateScrollPosition()
-            onHeightChanged: viewer.updateScrollPosition()
-            property bool waitingForLayout: false
-            onLayoutChanged: {
-                if (waitingForLayout && topRow >= 0)
-                    viewer.updateScrollPosition()
-                else if (scroll.travel === 0)
-                    Qt.callLater(alignShortTable)
-            }
-            onMovementEnded: follow.checked = atYEnd
+            columnWidthProvider: column => viewer.viewport.columnWidth(column, width,
+                [explicitColumnWidth(0), explicitColumnWidth(1), explicitColumnWidth(2), explicitColumnWidth(3)])
+            rowHeightProvider: row => viewer.rowExtent
+            onWidthChanged: viewer.viewport.requestRestore(true)
+            onRowsChanged: viewer.viewport.resize(rows, height)
+            onHeightChanged: viewer.viewport.resize(rows, height)
+            onLayoutChanged: viewer.viewport.layoutReady(topRow)
+            onMovementEnded: viewer.viewport.following = atYEnd
             function rowOffset() {
                 if (topRow < 0 || leftColumn < 0)
                     return 0
@@ -223,56 +170,37 @@ ScreenRoot {
                 const first = itemAtCell(Qt.point(leftColumn, topRow))
                 return first ? topRow * viewer.rowExtent + contentY - first.y : 0
             }
-            function scrollToOffset(offset) {
-                if (!rows || !scroll.travel)
-                    return
-                const position = Math.max(0, Math.min(offset, scroll.travel))
-                const row = Math.floor(position / viewer.rowExtent)
-                positionViewAtRow(row, TableView.AlignTop, position - row * viewer.rowExtent)
-            }
-            function updateScrollPosition() {
-                // A preloaded model can have rows before TableView has any cells to position.
-                waitingForLayout = rows > 0 && topRow < 0
-                if (!rows || waitingForLayout)
-                    return
-                if (!scroll.travel)
-                    alignShortTable()
-                else if (follow.checked)
-                    positionViewAtRow(rows - 1, TableView.AlignBottom)
-                else if (rowOffset() > scroll.travel)
-                    scrollToOffset(scroll.travel)
-            }
-            function alignShortTable() {
-                if (!rows || scroll.travel)
-                    return
-                // Filtering and showing a hidden window can rebuild delegates after the
-                // row count changes. Align using the new first delegate's actual position.
-                const first = itemAtCell(Qt.point(Math.max(0, leftColumn), 0))
-                if (first)
-                    contentY = first.y
-                else if (topRow >= 0)
-                    positionViewAtRow(0, TableView.AlignTop)
-                else
-                    contentY = originY
+            Connections {
+                target: viewer.viewport
+                function onRestoreRequested(resizeColumns) {
+                    if (resizeColumns)
+                        table.forceLayout()
+                    viewer.viewport.restore(table.topRow, table.rowOffset())
+                }
+                function onAlignFirstRow() {
+                    // Filtering can rebase the visible cells in a short table.
+                    const first = table.itemAtCell(Qt.point(Math.max(0, table.leftColumn), 0))
+                    if (first)
+                        table.contentY = first.y
+                    else
+                        table.positionViewAtRow(0, TableView.AlignTop)
+                }
+                function onAlignLastRow() {
+                    table.positionViewAtRow(table.rows - 1, TableView.AlignBottom)
+                }
+                function onAlignRow(row, inset) {
+                    table.positionViewAtRow(row, TableView.AlignTop, inset)
+                }
+                function onScrollHorizontally(delta) {
+                    const maximum = table.originX + Math.max(0, table.contentWidth - table.width)
+                    table.contentX = Math.max(table.originX, Math.min(maximum, table.contentX + delta))
+                }
             }
             WheelHandler {
                 target: null
                 acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
-                onWheel: (event) => {
-                    const unit = viewer.rowExtent * Qt.styleHints.wheelScrollLines / 120
-                    const delta = event.pixelDelta.x || event.pixelDelta.y ? event.pixelDelta
-                        : Qt.point(event.angleDelta.x * unit, event.angleDelta.y * unit)
-                    const shifted = event.modifiers & Qt.ShiftModifier
-                    const dx = delta.x || (shifted ? delta.y : 0)
-                    if (dx) {
-                        const maximum = table.originX + Math.max(0, table.contentWidth - table.width)
-                        table.contentX = Math.max(table.originX, Math.min(maximum, table.contentX - dx))
-                    }
-                    if (delta.y && !shifted) {
-                        const offset = table.rowOffset() - delta.y
-                        follow.checked = offset >= scroll.travel
-                        table.scrollToOffset(offset)
-                    }
+                onWheel: event => {
+                    viewer.viewport.wheel(event.pixelDelta, event.angleDelta, event.modifiers, table.rowOffset())
                     event.accepted = true
                 }
             }
@@ -282,16 +210,7 @@ ScreenRoot {
                 rowCount: table.rows
                 currentRow: table.currentRow
                 rowHeight: viewer.rowExtent
-                onNavigate: (next, modifiers) => {
-                    if ((modifiers & Qt.ControlModifier) && !(modifiers & Qt.ShiftModifier))
-                        viewer.selection.setCurrentIndex(table.index(next, 0),
-                                                         ItemSelectionModel.NoUpdate)
-                    else
-                        viewer.controller.selectRow(next, modifiers)
-                    if (scroll.travel > 0)
-                        table.positionViewAtRow(next, TableView.Contain)
-                    Qt.callLater(() => follow.checked = table.atYEnd)
-                }
+                onNavigate: (next, modifiers) => viewer.controller.navigateToRow(next, modifiers, table.rowOffset())
             }
             Keys.onPressed: (event) => {
                 if (event.matches(StandardKey.SelectAll)) {
@@ -326,11 +245,9 @@ ScreenRoot {
                     verticalAlignment: Qt.AlignTop
                     elide: Qt.ElideRight
                 }
-                TapHandler {
-                    onTapped: {
-                        table.forceActiveFocus(Qt.MouseFocusReason)
-                        viewer.controller.selectRow(cell.row, point.modifiers)
-                    }
+                RowTapHandler {
+                    view: table
+                    onActivated: modifiers => viewer.controller.selectRow(cell.row, modifiers)
                 }
             }
             Basic.ScrollBar.horizontal: ScrollAreaBar {
@@ -347,28 +264,13 @@ ScreenRoot {
             headerItem: header
             needed: table.contentHeight > tableFrame.height - 10 - header.height
                     - (table.contentWidth > tableFrame.width - 10 ? horizontal.extent : 0)
-            readonly property real travel: Math.max(0, table.contentHeight - table.height)
-            size: Math.min(1, Math.max(1, Math.floor(table.height / viewer.rowExtent)) / Math.max(1, table.rows))
+            readonly property real travel: viewer.viewport.travel
+            size: viewer.viewport.pageFraction
             position: travel > 0 ? Math.max(0, Math.min(1, table.rowOffset() / travel)) * (1 - size) : 0
-            onPositionChanged: {
-                if (pressed && size < 1) {
-                    table.scrollToOffset(travel * position / (1 - size))
-                    follow.checked = position + size >= 0.9999
-                }
+            onPositionChanged: if (pressed && size < 1) {
+                const offset = position + size >= 0.9999 ? travel : travel * position / (1 - size)
+                viewer.viewport.seek(offset)
             }
-            contentItem: Item {
-                ControlSurface {
-                    readonly property real margin: scroll.hovered || scroll.pressed ? 5 : 6
-                    x: margin
-                    y: Math.round(parent.y) - parent.y + margin
-                    width: Math.max(0, parent.width - 2 * margin)
-                    height: Math.max(0, Math.floor(parent.height) - 2 * margin)
-                    radius: scroll.hovered || scroll.pressed ? 3 : 2
-                    fill: scroll.pressed ? Theme.scrollbarHandlePressed :
-                                        scroll.hovered ? Theme.scrollbarHandleHover : Theme.scrollbarHandle
-                }
-            }
-            background: Item {}
         }
         Basic.SelectionRectangle { target: table }
     }

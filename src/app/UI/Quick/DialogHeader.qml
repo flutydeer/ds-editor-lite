@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 import QtQuick.Layouts
 import DsEditor.Theme
 
@@ -49,9 +50,9 @@ Item {
     ColumnLayout {
         id: labels
         anchors.fill: parent
-        anchors.leftMargin: 12
-        anchors.rightMargin: 12
-        anchors.topMargin: 12
+        anchors.leftMargin: UiMetrics.sectionSpacing
+        anchors.rightMargin: UiMetrics.sectionSpacing
+        anchors.topMargin: UiMetrics.sectionSpacing
         spacing: 8
         Label { objectName: "DialogTitleLabel"; entry: header.summary.heading }
         Label { objectName: "DialogMessageLabel"; entry: header.summary.description }

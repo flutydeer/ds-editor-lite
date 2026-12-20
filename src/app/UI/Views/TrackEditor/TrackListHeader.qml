@@ -2,7 +2,6 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import DsEditor.Controls
 import DsEditor.Theme
-import QtQuick.Controls.Basic as Basic
 
 Item {
     id: root
@@ -15,34 +14,20 @@ Item {
 
     Rectangle {
         anchors.fill: parent
-        topLeftRadius: 6
+        topLeftRadius: UiMetrics.itemRadius
         color: Theme.editorTrackListHeader
     }
 
-    component HeaderButton: Basic.Button {
+    component HeaderButton: ToolbarIconButton {
         id: button
-        required property string glyph
-        width: 28
-        height: 28
         anchors.verticalCenter: parent.verticalCenter
-        padding: 0
-        hoverEnabled: true
-        Accessible.name: text
-        HoverHandler { id: pointer }
-        ScreenToolTip {
-            parent: button
-            pointerPosition: pointer.point.position
+        HoverToolTip {
             text: button.text
-            visible: root.visible && button.hovered && !button.down && !laneMenu.visible
+            pressed: button.down || laneMenu.visible
         }
-        background: ControlSurface {
-            radius: 6
-            fill: button.down ? Theme.accentMuted
-                  : button.hovered ? Theme.accentSubtle : "transparent"
-            focusColor: button.visualFocus && Qt.styleHints.accessibility.contrastPreference === Qt.HighContrast
-                        ? button.palette.highlight : "transparent"
-        }
-        contentItem: EditorIcon { glyph: button.glyph }
+        fill: down ? Theme.accentMuted : hovered ? Theme.accentSubtle : "transparent"
+        focusColor: visualFocus && Qt.styleHints.accessibility.contrastPreference === Qt.HighContrast
+                    ? palette.highlight : "transparent"
     }
     HeaderButton {
         objectName: "btnNewTrack"

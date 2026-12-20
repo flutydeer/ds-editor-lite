@@ -54,7 +54,7 @@ Item {
         visible: form.popup
         clip: true
         text: form.editor.isTempo ? qsTranslate("TempoPopup", "Tempo") : qsTranslate("TimeSignaturePopup", "Time Signature")
-        font: Qt.font({family: form.editor.controlFont.family, pixelSize: 12})
+        font: UiMetrics.labelFont(form.editor.controlFont, UiMetrics.captionPixels)
         color: Theme.textSecondary
     }
     Item {
@@ -66,7 +66,7 @@ Item {
             objectName: form.editor.isTempo ? "spinTempo" : "spinNumerator"
             Accessible.name: form.editor.isTempo ? qsTranslate("TempoPopup", "Tempo") : qsTranslate("TimeSignaturePopup", "Time Signature")
             width: form.editor.isTempo ? body.width : Math.max(0, Math.round((body.width - form.meterSeparatorWidth) / 2))
-            height: 28
+            height: UiMetrics.controlHeight
             font: form.editor.controlFont
             formattedValue: form.editor.numberText
             commitValue: text => form.editor.submitNumber(text)
@@ -78,10 +78,10 @@ Item {
             id: slash
             visible: !form.editor.isTempo
             x: number.width + form.fieldSpacing
-            width: implicitWidth; height: 28
+            width: implicitWidth; height: UiMetrics.controlHeight
             text: "/"; horizontalAlignment: Qt.AlignHCenter
             clip: true
-            font: form.popup ? Qt.font({family: form.editor.controlFont.family, pixelSize: 14, bold: true}) : form.editor.controlFont
+            font: form.popup ? Qt.font({family: form.editor.controlFont.family, pixelSize: UiMetrics.emphasisPixels, bold: true}) : form.editor.controlFont
             color: form.popup ? Theme.textEmphasis : Theme.textPrimary
         }
         ThemedChoice {
@@ -89,7 +89,7 @@ Item {
             objectName: "cbDenominator"
             visible: !form.editor.isTempo
             x: slash.x + slash.width + form.fieldSpacing; width: Math.max(0, body.width - x)
-            height: 28
+            height: UiMetrics.controlHeight
             model: form.editor.denominators
             currentIndex: form.editor.denominatorIndex
             onActivated: index => form.editor.selectDenominator(index)
@@ -112,7 +112,7 @@ Item {
             visible: form.editor.isTempo
             y: 34; width: body.width; height: 48
             text: form.editor.tapText
-            font: form.popup && form.editor.stable ? Qt.font({family: form.editor.controlFont.family, bold: true, pixelSize: 18}) : form.editor.controlFont
+            font: form.popup && form.editor.stable ? Qt.font({family: form.editor.controlFont.family, bold: true, pixelSize: UiMetrics.readoutPixels}) : form.editor.controlFont
             Accessible.name: text
             onPressed: form.editor.recordTap()
             property real progress: 0
@@ -155,7 +155,7 @@ Item {
                     ControlSurface {
                         width: tap.width; height: tap.height
                         fill: Theme.selectionFill
-                        radius: 4
+                        radius: UiMetrics.fieldRadius
                     }
                 }
             }
@@ -167,7 +167,7 @@ Item {
         Row {
             id: presets
             visible: !form.editor.isTempo
-            y: 36; width: parent.width; height: 28; spacing: 6
+            y: 36; width: parent.width; height: UiMetrics.controlHeight; spacing: UiMetrics.controlSpacing
             component Preset: ThemedTextButton {
                 required property int cell
                 required property int beats
@@ -175,7 +175,7 @@ Item {
                 objectName: "preset" + beats + "_" + unit
                 text: beats.toLocaleString(Qt.locale(), "f", 0) + "/" + unit.toLocaleString(Qt.locale(), "f", 0)
                 readonly property real cellWidth: (presets.width - 3 * presets.spacing) / 4
-                width: Math.round((cell + 1) * cellWidth) - Math.round(cell * cellWidth); height: 28
+                width: Math.round((cell + 1) * cellWidth) - Math.round(cell * cellWidth); height: UiMetrics.controlHeight
                 font: form.editor.controlFont
                 onClicked: form.editor.selectPreset(beats, unit)
             }

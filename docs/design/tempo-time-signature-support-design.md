@@ -49,14 +49,11 @@
 - `timeToTick` 对负分量直接返回 -1（未沿用 svscraft 的负 beat 归一化循环）；beat 溢出按该小节拍长向后顺延
 - 同位置多点由 Timeline 归一化（保留第一个并 warn）
 
-## AppModel 收敛（纯重构，行为不变）
+## 工程时间轴
 
-- `src/app/Model/AppModel/AppModel.h` / `AppModel_p.h`：`m_tempo` + `m_timeSignature` → 单个 `Timeline`（此时仍只有一个点）
-- 信号 `tempoChanged(double)` + `timeSignatureChanged(int,int)` → **收敛为单个 `timelineChanged()`**；`ModelChangeHandler` 内部对曲速侧做 diff，改拍号不会误触推理重建。`setTempo` / `setTimeSignature` 是位置 0 锚点的兼容入口，标题栏按播放头当前区段编辑
-- 21 处 `appModel->tempo()` / 9 处 `appModel->timeSignature()` 全部改走 Timeline API
-- 14 个持有 `m_tempo` 副本的文件改为持有 Timeline 快照（`PlaybackController`、`WaveformPainter`、`AudioClipView`、`GetPhonemeNameTask`、`TempoComboBox`、`PlaybackView` 等）
-- **两条音频刷新链路都要改接** `timelineChanged`：`AudioContext::handleTimeChanged`（音频 clip）与 `TrackSynthesizer`（演唱 clip 与 note）——漏一个就静默失效
-- `ProjectModelData.h` 的 `tempo` + `timeSignature` → `Timeline`
+[AppModel](../../src/libs/ProjectModel/AppModel/AppModel.h) 和 `ProjectModelData` 使用 `Timeline` 保存曲速和拍号序列。改变任一序列都会发出 `timelineChanged()`。`ModelChangeHandler` 单独比较曲速，避免仅修改拍号就重建推理结果。
+
+播放、波形采样、音素对齐与标题栏按对应位置换算时间。音频剪辑和演唱剪辑都要响应时间轴变化，保证音频位置、音符和波形对齐。
 
 ## 序列化贯通（多点可读可存）
 
@@ -69,21 +66,13 @@
 
 # 拍号线
 
-## 网格重写
+## 网格与标尺
 
-`src/app/UI/Utils/ITimelinePainter.cpp` 有三处**结构性**失效，需换骨架：
+[ITimelinePainter](../../src/app/UI/Utils/ITimelinePainter.cpp) 按小节号遍历可见范围，通过 `Timeline::barToTick()` 找到每小节的起点。拍长和小节长度取决于该小节生效的拍号。拍号变化后，重新计算拍线与细分线的间距和不透明度。
 
-| 现状 | 改法 |
-|---|---|
-| `for (tick += barTicks)` 假设小节等宽 | 外层按**小节号**迭代，`timeline.barToTick(bar)` 反查 |
-| `tick % barTicks == 0` 判层级 | 用 `MusicTime::tick() == 0` / `beat() == 0` 判层级 |
-| `logicalGridStepForScale(ticksPerPixel)` 返回单一全局 step | 签名改为 `(ticksPerPixel, atTick)`，**每小节各算一次** |
-
-每小节迭代骨架（参照 scopicflow）：每小节取自己的拍号，`ticksPerBeat`/`ticksPerBar` 由本小节拍号算出，ratio 逐级降 2 的幂直到间距 ≥ 阈值，段内均匀步进。
-
-**保留 lite 现有的 opacity 淡入淡出**（`spacingVisibility` / `smoothStep` / `buildSubdivisionLevels`）——只换迭代骨架，不换视觉分层。同步更新继承者：`TimelineView.cpp`、`TimeGridView.cpp`。
-
-标尺顺带加拍号标签：仅当 `nearestBarWithTimeSignatureTo(bar) == bar` 时，在小节号右侧多画一个 "n/d"；复用 `TextPixmapCache`（`src/libs/GUI/Utils/`），加一种 key 即可。
+- `spacingVisibility()` 根据屏幕间距决定淡入淡出程度。细分层级以节拍和量化步长为依据。三连音步长不能整除拍长时，按小节起点铺设细分线，避免叠加不对齐的拍线。
+- `logicalGridStepForScale(ticksPerPixel, atTick)` 根据目标位置的拍号和当前缩放，选择可见度达到吸附阈值的网格间隔。
+- [TimelineLineEmitter](../../src/app/UI/Views/Common/TimelineLineEmitter.cpp) 将同一网格规则用于画布。[TimelineItem](../../src/app/UI/Views/Common/TimelineItem.cpp) 绘制小节号和标尺刻度，拍号变化在拍号轨上显示。
 
 ## 吸附与 Bar:Beat 双向
 
@@ -94,15 +83,13 @@
 
 ## 拍号编辑 UI 与撤销
 
-> 交互方案按用户的 Lunacy 设计稿实现为轨道编辑器标尺下方的**拍号轨**，未采用"标尺右键菜单"方案。
+拍号轨使用 `InfoLaneItem::Kind::TimeSignature`，位于轨道编辑器标尺下方。`InfoLaneItem` 负责标记绘制和命中、网格、播放头及横向同步，`InfoLaneActions` 处理编辑命令。
 
-- **拍号轨**：轨道编辑器标尺下方 28px 信息行（`src/app/UI/Views/TrackEditor/InfoLane/`）。`InfoLaneView` 为可复用基类（chip 绘制/命中/横向同步/与画布同款小节-拍-细分网格线/播放头实线+上次位置虚线，全走 qproperty 主题 token），曲速轨与标记轨将来复用；`TimeSignatureLaneView` 提供 chip 数据与交互；左侧面板对应 `InfoLaneHeaderView` 标题行。工具栏音符图标 toggle 控制显隐（占位图标，待重新设计）
-- **交互**：双击空白 = 在鼠标所在小节插入；双击 chip = 编辑；chip 右键菜单 = 编辑/删除，**小节 0 删除置灰**。无 +/− 按钮（有意砍掉降复杂度）
-- **编辑器**：模态对话框 `EditTimeSignatureDialog`（OK/取消，确认才提交 = 一条撤销记录）；分子 SpinBox + **分母下拉只给 2 的幂** + 常用拍号快捷（4/4、2/4、3/4、6/8）抽为 `TimeSignatureEditWidget`（`UI/Views/Common/`），与标题栏 popup 共用；无"位置输入"（位置由双击处/chip 决定）
+- 双击空白在所在小节插入拍号，双击标记进入编辑，右键可以编辑或删除。第 0 小节的拍号不能删除。
+- `EditTimeSignatureDialog` 与标题栏弹层共用 `TimelineMarkerEditor` 和 `TimelineMarkerForm.qml`。位置由插入或命中的小节确定。分母只允许 2 的幂，并提供常用拍号快捷选项。确认变化后提交一条撤销记录。
 - **撤销**：插入/删除/改值三类语义统一由 `EditTimeSignaturesAction` 整序列替换实现（`TimeSignatureActions::setTimeSignatureAt/removeTimeSignatureAt`，undo 栈名称区分三类；无变化时不产生记录）；单点 `EditTimeSignatureAction` 已删除。控制器入口 `AppController::onSetTimeSignatureAt/onRemoveTimeSignatureAt`
 - **标题栏**：`TimeSignatureComboBox` 显示/编辑**播放头所在段**，编辑开始（popup 打开或行内编辑）时快照所在段小节号，播放中改动落在快照段上
-- 已知小项：拍号轨行与轨道列表间分隔线与列表自带上边框叠加（视觉略粗，待打磨）
-- 后续复用：第三类信息轨（时间（秒）轨，即区别于 tick 的秒坐标时间轴）已按同一基类落地，排在标尺正下方、曲速轨之前，见 [time-axis-and-timecode-design.md](time-axis-and-timecode-design.md)，`InfoLaneView` 为此新增了 `paintLaneBackground` / `paintLaneContent` 两个绘制钩子
+- 时间（秒）轨在曲速轨之前，刻度和显隐见[时间轨与时间码](time-axis-and-timecode-design.md)。
 
 ---
 
@@ -144,7 +131,7 @@ clipLen'   = f⁻¹( f(P) + L · sr ) − P // L = 播放时长（实时秒）
 
 ### 波形与播放
 
-- 波形分段绘制：`AudioClipView` 与 `WaveformPainter` 的单一 `samplesPerTick` 改为按曲速段分段；未采用显式 section 列表，改为逐像素边界的绝对 tick→ms 映射（`tickToSamplePos`/`samplePosAtTick`），单曲速下与旧公式数学等价；PhonemeView 在 timelineChanged 时重对齐存活 piece 波形
+- `AudioWaveformSampler` 用时间轴把绘制范围的 tick 映射到音频采样位置，使波形在曲速变化前后都能与音符对齐。音素波形由 `PhonemeItem` 呈现。
 - 循环范围、播放头位置在 timeline 变化后重算
 
 ## 参数曲线非均匀重采样（最易静默出错）
@@ -166,7 +153,7 @@ clipLen'   = f⁻¹( f(P) + L · sr ) − P // L = 播放时长（实时秒）
 ## 曲速编辑 UI 与撤销
 
 - 新增独立曲速信息轨（结构与拍号轨同构，曲速点锚在 tick 而非小节）和显式开关；空白处双击按当前可见网格吸附插入，曲速 chip 可双击或右键编辑，tick 0 删除项置灰
-- 编辑对话框与标题栏弹窗复用 `TempoEditWidget`（数值输入 + Tap Tempo）；标题栏显示播放头当前区段，并在开始编辑时锁定目标断点
+- 编辑对话框和标题栏弹层共用 `TimelineMarkerEditor` 的曲速输入与 Tap Tempo。标题栏显示播放头所在区段，开始编辑时锁定目标断点。
 - 编辑对话框头部按标题栏时间码同款 `003:01:000`（小节:拍:tick）显示断点位置，小节长度取该 tick 实际生效的拍号。位置只读，移动断点仍靠删除后重新插入
 - 撤销 Action 统一为整张曲速表的插入 / 编辑 / 删除，历史名称可翻译；冗余同值操作不写入历史
 - **交互明确不支持拖拽**：曲速是纯阶梯断点，不提供渐变或斜坡语义；移动断点通过删除后重新插入完成
@@ -192,10 +179,10 @@ clipLen'   = f⁻¹( f(P) + L · sr ) − P // L = 播放时长（实时秒）
 |---|---|
 | Timeline 核心 | `src/libs/MusicBase/Timeline.h/.cpp`、`MusicTime.h`、`TimeSignature.h`、`TimelineSnapUtils.h` |
 | 模型 | `src/libs/ProjectModel/AppModel/AppModel.h/.cpp`、`AudioClip.h`、`Clip.h`、`ProjectModelData.h` |
-| 序列化 | `src/app/Modules/ProjectConverters/DspxProjectConverter.cpp`、`MidiConverter.cpp`、`src/app/Controller/Actions/AppModel/ImportProjectActions.cpp` |
-| 网格/吸附 | `src/app/UI/Utils/ITimelinePainter.cpp`、`src/app/UI/Views/Common/TimelineView.cpp`、`TimeGridView.cpp`、`PlaybackView.cpp` |
-| 拍号轨 | `src/app/UI/Views/TrackEditor/InfoLane/`（`InfoLaneView`、`TimeSignatureLaneView`、`InfoLaneHeaderView`）、`src/app/UI/Views/Common/EditTimeSignatureDialog`、`TimeSignatureEditWidget`、`TimeSignatureActions` |
-| 曲速轨 | `TempoEditWidget`、`TempoActions`、`src/app/UI/Views/MainTitleBar/TempoComboBox` |
-| 音频 | `src/app/Modules/Audio/AudioContext.cpp`、`TrackSynthesizer.cpp`、`src/app/UI/Utils/WaveformPainter.cpp`、`src/app/UI/Views/TrackEditor/GraphicsItem/AudioClipView.cpp` |
+| 序列化 | [DSPX](../../src/libs/ProjectConverters/DspxProjectConverter.cpp)、[MIDI](../../src/libs/ProjectConverters/MidiConverter.cpp)、[导入操作](../../src/app/Controller/Actions/AppModel/ImportProjectActions.cpp) |
+| 网格与吸附 | `ITimelinePainter`、`TimelineItem`、`PlaybackView` |
+| 信息轨 | `InfoLaneItem`、`InfoLaneActions`、`TimelineMarkerEditor`、`TimelineMarkerForm.qml` |
+| 拍号与曲速 | `TimeSignatureActions`、`TempoActions`、`TimeSignatureComboBox`、`TempoComboBox` |
+| 音频 | `AudioContext`、`TrackSynthesizer`、`AudioWaveformSampler` |
 | 推理 | `src/app/Modules/Inference/Tasks/InferAcousticTask.cpp`、`InferPitchTask.cpp`、`src/libs/Support/MathUtils.h` |
-| 测试 | `src/tests/TestMusicTimeline`、`TestAudioAnchor`、`TestParamResample` |
+| 测试 | [时间轴](../../src/tests/TestMusicTime/tst_music_timeline.cpp)、[音频锚点](../../src/tests/TestMusicTime/tst_audio_anchor.cpp)、[参数重采样](../../src/tests/TestParameters/tst_param_resample.cpp) |

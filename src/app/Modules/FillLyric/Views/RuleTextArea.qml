@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import DsEditor.Theme
+import DsEditor.Controls
 import "qrc:/ui" as Ui
 
 Ui.ControlSurface {
@@ -23,7 +24,7 @@ Ui.ControlSurface {
             scrollView: scroll
             Accessible.name: frame.accessibleName
             font.family: frame.controlFont.family
-            font.pointSize: 9
+            font.pointSize: UiMetrics.ruleTextPoints
             placeholderTextColor: Qt.rgba(color.r, color.g, color.b, 0.5)
             padding: 4; leftPadding: 4
             onTextEdited: frame.edited(text)

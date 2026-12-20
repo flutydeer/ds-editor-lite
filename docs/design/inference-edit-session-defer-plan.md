@@ -107,7 +107,7 @@ struct EditSession {
 - 擦除音符：拖动中持续增加待删音符可在事务内追加 `noteIds`；否则第一版用 `wholeClipScope`。
 - Clip 编辑：多选记录 `clipIds`；单 clip 用 `clipId` 简写。
 - 音素编辑：找到目标 phoneme 后再 begin，scope 至少包含所属 `noteIds`。
-- Param 编辑：由知道 `ParamInfo::Name` 的外层 view 创建事务，`CommonParamEditorView` 不独自推断 scope。
+- 参数编辑由知道 `ParamInfo::Name` 的编辑目标创建事务，作用域由正在编辑的参数决定。
 
 第一版只支持**一个 active transaction**（无嵌套/多事务并发）；begin 后因失焦、视图销毁或异常路径退出必须兜底 `endTransaction(Cancel/Discard)`。
 
@@ -153,4 +153,4 @@ pending 让 task result 在 task 清理后继续存活，因此以下入口都�
 - `src/app/Modules/Inference/States/AwaitingEditSessionApplyState.cpp/.h`
 - `src/app/Modules/Inference/InferPipeline.cpp/.h`（`resolveApplyContext()`）
 - `src/app/Modules/Inference/InferController.cpp`（pending store / flush）
-- UI 入口：`PianoRoll/DrawNoteHandler.cpp`、`EditPitchAnchorHandler.cpp`、`EraseNoteHandler.cpp`、`PhonemeView.cpp`、`ParamEditor/ParamEditorCanvas.cpp`
+- [编辑器职责](app-architecture.md#从输入到画布)说明了如何将输入分发给当前编辑目标。音符和音高会话由 `PianoRollNoteEditor` 和 `PianoRollPitchEditor` 协调，音素和参数曲线分别由 `PhonemeItem` 和 `ParamCurveEditor` 处理。

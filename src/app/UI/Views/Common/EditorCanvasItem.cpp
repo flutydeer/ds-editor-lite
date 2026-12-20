@@ -1,8 +1,10 @@
 #include "EditorCanvasItem.h"
 #include "EditorScrollBars.h"
 #include "EditorGeometry.h"
+#include "EditorRoundedRect.h"
 #include "EditorSceneNodes.h"
 #include "EditorCanvasRaster.h"
+#include <lite/GUI/Theme/ThemeManager.h>
 
 #include <QPainter>
 #include <QQuickWindow>
@@ -19,51 +21,11 @@
 #include <algorithm>
 #include <cstring>
 #include <memory>
+#include <numbers>
 #include <utility>
 
 namespace {
     using BatchType = EditorDrawCommand::Type;
-
-    constexpr int cornerSamples = 8;
-    constexpr float maxSampledRadius = 16;
-
-    QImage cornerCoverage(qreal radius, qreal halfPen, qreal scale) {
-        const int inset = qCeil(radius + halfPen + 2);
-        const int cell = inset * 3 + 4;
-        QImage samples(cell * cornerSamples, cell * cornerSamples, QImage::Format_RGB32);
-        samples.fill(Qt::black);
-        samples.setDevicePixelRatio(scale);
-        QPainter painter(&samples);
-        painter.setRenderHint(QPainter::Antialiasing);
-        painter.setCompositionMode(QPainter::CompositionMode_Plus);
-        painter.setBrush(Qt::red);
-        painter.setPen(halfPen > 0 ? QPen(Qt::green, 2 * halfPen / scale) : QPen(Qt::NoPen));
-        for (int y = 0; y < cornerSamples; ++y) {
-            for (int x = 0; x < cornerSamples; ++x) {
-                const QPointF center(x * cell + inset + qreal(x) / cornerSamples,
-                                     y * cell + inset + qreal(y) / cornerSamples);
-                painter.drawRoundedRect(
-                    {(center - QPointF(radius, radius)) / scale,
-                     QSizeF(2 * inset + 1, 2 * inset + 1) / scale}, radius / scale, radius / scale);
-            }
-        }
-        painter.end();
-        // Each texel holds fill and stroke coverage of one device pixel at a
-        // subpixel offset from the corner's centre. Integer translations reuse it.
-        const int size = (inset + 1) * cornerSamples + 1;
-        QImage table(size, size, QImage::Format_RGB32);
-        const auto sample = [cell, inset](int i) {
-            const int offset = i + cornerSamples / 2;
-            return (offset % cornerSamples) * cell + inset + 1 - offset / cornerSamples;
-        };
-        for (int y = 0; y < size; ++y) {
-            const auto *source = reinterpret_cast<const QRgb *>(samples.constScanLine(sample(y)));
-            auto *target = reinterpret_cast<QRgb *>(table.scanLine(y));
-            for (int x = 0; x < size; ++x)
-                target[x] = source[sample(x)];
-        }
-        return table;
-    }
 
     class CanvasMaterial final : public QSGMaterial {
     public:
@@ -399,18 +361,18 @@ namespace {
             // use the shader's area integral without changing this texture.
             for (qsizetype i = 0; i < vertices.size(); i += 6) {
                 const auto &shape = vertices[i];
-                if (shape.radius <= 0 || shape.radius > maxSampledRadius ||
-                    shape.halfPenWidth > maxSampledRadius ||
-                    std::min(shape.halfWidth, shape.halfHeight) - shape.radius <= 0.5f)
+                if (!EditorRoundedRect::canSampleCorner(shape.halfWidth, shape.halfHeight,
+                                                        shape.radius, shape.halfPenWidth))
                     continue;
                 if (cornerScale == scale && cornerParams.x() == shape.radius &&
                     cornerParams.y() == shape.halfPenWidth && cornerTexture)
                     return;
-                const auto table = cornerCoverage(shape.radius, shape.halfPenWidth, scale);
+                const auto table =
+                    EditorRoundedRect::cornerCoverage(shape.radius, shape.halfPenWidth, scale);
                 cornerTexture.reset(window->createTextureFromImage(table));
                 if (cornerTexture) {
                     cornerTexture->setFiltering(QSGTexture::Linear);
-                    cornerParams = {shape.radius, shape.halfPenWidth, cornerSamples,
+                    cornerParams = {shape.radius, shape.halfPenWidth, EditorRoundedRect::cornerSamples,
                                     1.0f / table.width()};
                     cornerScale = scale;
                     return;
@@ -574,6 +536,24 @@ void EditorCanvasItem::appendPlayhead(QVector<EditorOverlayRect> &rects, qreal v
     EditorGeometry::appendAntialiasedVerticalOverlay(
         rects, center, 0.0, physicalViewportSize().height(), scale, color,
         raster.sceneGraphCamera.x() - raster.rasterCamera.x());
+}
+
+void EditorCanvasItem::appendSplitIndicator(QVector<EditorSolidVertex> &vertices, qreal physicalX,
+                                            qreal physicalTop, qreal physicalBottom) const {
+    const auto dpr = deviceScale();
+    const auto color = ThemeManager::instance()->semanticColor(ThemeToken::EditorSplitLine,
+                                                               QColor(255, 100, 100));
+    const auto segment = [&](QPointF from, QPointF to) {
+        EditorGeometry::appendAntialiasedStroke(vertices, {from, to}, 2.0 * dpr, color);
+    };
+    const QPointF top(physicalX, physicalTop - 8.0 * dpr);
+    const QPointF bottom(physicalX, physicalBottom + 8.0 * dpr);
+    const auto offset = 6.0 * dpr / std::numbers::sqrt2;
+    segment(top, bottom);
+    for (const auto dx : {-offset, offset}) {
+        segment(top, top + QPointF(dx, -offset));
+        segment(bottom, bottom + QPointF(dx, offset));
+    }
 }
 
 void EditorCanvasItem::appendPreviousPlayhead(QVector<EditorSolidVertex> &vertices,

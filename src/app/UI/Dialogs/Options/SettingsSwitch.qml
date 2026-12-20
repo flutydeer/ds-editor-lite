@@ -12,13 +12,16 @@ Controls.ThemedSwitch {
     signal changeRequested(bool value)
     objectName: setting.name
     animationScale: form.panel.animationScale
-    checked: button.saved
+    SettingsBinding on checked {
+        id: selection
+        value: button.saved
+        onRequested: proposed => button.changeRequested(proposed)
+    }
     Accessible.name: setting.label
     Accessible.description: typeof setting.help === "function" ? setting.help() : (setting.help || "")
     onClicked: {
         form.errorText = ""
-        changeRequested(checked)
-        checked = Qt.binding(() => button.saved)
+        selection.submit(checked)
     }
     onActiveFocusChanged: if (activeFocus) form.revealControl(button)
 }

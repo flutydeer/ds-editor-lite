@@ -7,7 +7,15 @@
 #include <QQuickItem>
 #include <QtTest/QTest>
 
+class LyricDialog;
+
 namespace LyricInput {
+    QString commandLabel(bool importing);
+    bool canImport(LyricDialog &dialog);
+    void answerPreviewQuestion(LyricDialog &owner, bool yes);
+    void splitIntoPreview(LyricDialog &dialog, const QString &lyric, int splitMode,
+                          bool singleWord = false);
+
     inline QQuickItem *item(QQuickItem *view, const QString &name) {
         if (!view)
             return nullptr;

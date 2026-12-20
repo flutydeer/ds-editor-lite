@@ -207,7 +207,7 @@ namespace FillLyric {
         auto *dialog = new MessageDialog(tr("Preview Lyric"), question, window());
         dialog->setModality(Qt::WindowModal);
         const auto add = [dialog](bool yes) {
-            dialog->addButton(QCoreApplication::translate("QPlatformTheme", yes ? "&Yes" : "&No"),
+            dialog->addButton(MessageDialog::standardButtonText(yes ? "&Yes" : "&No"),
                               int(yes), yes ? DialogCommand::YesRole : DialogCommand::NoRole);
         };
         add(defaultYes);
