@@ -7,6 +7,7 @@
 #include <QQuickWindow>
 #include <QShortcut>
 #include <lite/GUI/Utils/WindowDialogs.h>
+#include "UI/Quick/PopupWindowStyle.h"
 #include <utility>
 
 namespace EditorShortcutUtils {
@@ -32,6 +33,10 @@ namespace EditorShortcutUtils {
                 setContext(ownsFocus ? Qt::WindowShortcut : Qt::WidgetShortcut);
                 if (!ownsFocus)
                     return false;
+                if (PopupWindowStyle::hasOpenPopup(m_window)) {
+                    event->setAccepted(true);
+                    return true;
+                }
 
                 // A popup can receive the key while its transient parent keeps native focus.
                 const auto *target = qobject_cast<const QWindow *>(watched);

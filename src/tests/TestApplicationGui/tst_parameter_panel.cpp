@@ -432,9 +432,6 @@ void ApplicationGuiTests::parameterAnchorEditingPreviewsAndUsesTheContextMenu() 
         const auto close = qScopeGuard(TestSupport::dismissEditorContextMenu);
         QQuickItem *menu = nullptr;
         QTRY_VERIFY((menu = TestSupport::editorContextMenu()));
-        // A popup can deactivate its editor while the menu remains open.
-        QEvent deactivate(QEvent::WindowDeactivate);
-        QApplication::sendEvent(&editor.window, &deactivate);
         auto *choice = TestSupport::editorContextAction(*menu, label);
         QVERIFY(choice && choice->isEnabled() && choice->window());
         auto *command = qvariant_cast<QAction *>(choice->property("modelAction"));

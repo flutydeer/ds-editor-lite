@@ -15,6 +15,7 @@
 #include <lite/GUI/Utils/WindowDialogs.h>
 #include <QAction>
 #include "UI/Quick/ControlStyle.h"
+#include "UI/Quick/PopupWindowStyle.h"
 #include <QGuiApplication>
 #include <QClipboard>
 #include <QFontMetrics>
@@ -306,7 +307,8 @@ bool MainMenuView::eventFilter(QObject *watched, QEvent *event) {
     }
     if (m_quickStrip && watched == m_presentationWindow && isInWindowMenu() &&
         (event->type() == QEvent::ShortcutOverride || event->type() == QEvent::KeyPress) &&
-        !WindowDialogs::blocks(*m_presentationWindow)) {
+        !WindowDialogs::blocks(*m_presentationWindow) &&
+        !PopupWindowStyle::hasOpenPopup(m_presentationWindow)) {
         const auto *keyEvent = static_cast<QKeyEvent *>(event);
         const int index = mnemonicIndex(QKeySequence(keyEvent->keyCombination()));
         if (index >= 0) {

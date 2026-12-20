@@ -1,0 +1,77 @@
+# 窗口内弹层行为对齐清单
+
+本文记录窗口内弹层（`Popup.Item` 与 `OverlayPopup`）和独立 `Qt::Popup` 窗口弹层之间尚未对齐的行为、处理状态和后续验收项。实现契约见 [窗口内弹层设计](../design/in-window-popups.md)。
+
+## 背景
+
+独立 `Qt::Popup` 窗口除了把弹层画在窗口外，还自带输入抓取、窗口激活生命周期和快捷键作用域。换成窗口内 Overlay 后，Qt Quick 只提供弹层导航、子菜单和焦点链，其余行为需要由编辑器自己补齐。同时，一批旧代码仍按 `QWindow::type() == Qt::Popup` 或 `QQuickWindow::activeFocusItem()` 识别弹层，需要逐步迁移。
+
+## P0：输入与关闭
+
+### P0-1 点击弹层外会穿透到底层控件
+
+现象：非模态 `Popup.Item` 的关闭按下会继续派发给命中项，关闭弹层的同时触发下面的按钮或编辑器。再次点击打开它的锚点会“关了又开”。
+
+处理：`PopupWindowStyle` 维护当前窗口内已打开的弹层，并在 Overlay 中放置一个位于弹层下方的透明输入屏障 `PopupShieldItem`。屏障截获落在所有弹层之外的 hover、滚轮、按下和抬起，Qt Quick Overlay 仍按原有 `closePolicy` 关闭弹层，但同一次手势不会再到达窗口内容。嵌套弹层外层内的点击由注册表在关闭顶层弹层时吞掉。右键关闭手势同样被吞掉，随后由 Windows 生成的 `ContextMenu` 事件也不会落到下面的画布。屏障只在弹层登记后的下一次指针事件前按需挂载，避免在 `aboutToShow` 阶段改动 Overlay 子项而影响菜单首次布局。
+
+验收：`inWindowPopupOutsidePressDismissesWithoutActivation`。点击底层按钮只关闭弹层，下一次点击才生效。重复点击锚点只关闭，不会重新打开。
+
+### P0-2 非模态弹层不再是输入屏障
+
+现象：指针在弹层外时底层仍会 hover、刷新光标、滚轮滚动。
+
+处理：`PopupShieldItem` 接受 hover、wheel、touch 和鼠标事件并覆盖整个窗口内容区，显示期间位于弹层之下。弹层关闭后立即从 Overlay 脱离。
+
+验收：`inWindowPopupBlocksUnderlyingPointerAndWheel`。弹层打开时底层 HoverHandler 不触发，WheelHandler 不计数，关闭后两者恢复。
+
+### P0-3 窗口失活、切换窗口或最小化后弹层不关闭
+
+现象：旧 `EditorPopupWindow` 监听焦点窗口变化，Qt 弹层窗口会随 owner 失活或隐藏而关闭。窗口内弹层只有 `CloseOnPressOutside`，同一窗口之外的事件到不了这里。
+
+处理：`PopupWindowStyle` 的弹层注册表监听目标窗口的 `WindowDeactivate`、`Hide` 以及应用的 `ApplicationDeactivate`，关闭该窗口内全部已打开弹层。
+
+验收：`inWindowPopupClosesWhenOwnerDeactivates`。真实 Alt+Tab、点击其他文档窗口和最小化恢复另行实机确认。
+
+## P1：键盘与焦点
+
+### P1-1 主窗口快捷键和菜单助记符在弹层打开时仍然生效
+
+现象：焦点窗口仍是 owner，`Space`、`Alt+L`、`Delete`、`Ctrl+S` 等窗口快捷键会透过菜单或下拉执行。`EditorShortcutUtils` 仍按焦点窗口是否为 `Qt::Popup` 判断是否抑制快捷键。
+
+处理：注册表在窗口内存在打开的已注册弹层时接受 `ShortcutOverride`。`EditorShortcutUtils` 和 `MainMenuView` 的助记符处理显式查询 `PopupWindowStyle::hasOpenPopup()`，与旧窗口抓取下的快捷键作用域一致。弹层内获得焦点的文本输入仍由控件自己处理输入键。
+
+验收：`inWindowPopupBlocksWindowShortcuts`。弹层内按 `Space` 不触发窗口 `QShortcut`，关闭后恢复。
+
+### P1-2 曲速、拍号、时间码表单打开后 Esc 不生效
+
+现象：`OverlayPopup` 的 Escape 只挂在 `formHost` 的 `Keys.onEscapePressed`，`focus: true` 后 active focus 落在 Popup 包装项，表单还没有被点击时 handler 收不到。旧 `TransportPopupWindow::keyPressEvent` 在窗口层无条件处理 Escape。
+
+处理：`OverlayPopup` 的 `formHost` 自身声明 `focus: true`，弹层打开时 active focus 直接落在表单 FocusScope。Escape 仍通过 `escapePressed` 信号走原来的取消编辑和丢弃草稿流程。
+
+验收：`transportPopupsCancelWithEscapeBeforeFieldFocus`。点击打开曲速弹层、右键打开拍号弹层和时间码弹层后，不点击任何字段直接按 Esc 都会关闭。
+
+### P1-3 焦点模型的取舍
+
+旧 `EditorPopupWindow` 使用 `Qt::WindowDoesNotAcceptFocus`，不改变 owner 的 active focus。窗口内弹层必须接管 owner 的 `activeFocusItem` 才能支持键盘导航和文本输入。
+
+决定：窗口内弹层统一采用 `Popup.Item` 取 `activeFocusItem` 的模型。关闭时依赖 Qt Quick 的 `lastActiveFocusItem` 恢复此前焦点，表单在打开时主动把焦点放到自身 FocusScope。原先围绕“窗口不接收焦点”写的恢复代码按 P2 清理，不再作为行为依据。
+
+## P2：待验证或清理的旧窗口假设
+
+- `ToolTip.cpp` 只在顶层 `Qt::Popup` 窗口中识别弹层。窗口内弹层打开时已有 tooltip 不会消失，hover 定时器也可能继续弹新 tooltip。`ToolTipFilter` 只在 `WindowDeactivate` 时取消。
+- `EditorContextMenuPresenter::presented` 仅在 `content->window()` 是 `Qt::Popup` 时安装 `Leave` 过滤器并绑定上下文。
+- `ClipEditorToolBarViewPrivate::ownPopup` 与 `restorePopupFocus` 因 `content->window()` 等于工具栏窗口而直接返回，不再恢复焦点或扫描其他弹层窗口。
+- `ParamEditorToolBarView::bindPopupWindow` 与 `popupVisibilityChanged` 同样因窗口相同提前返回，`m_openPopup` 永远为空。
+- `TextContextTarget::popupWindow` 现在是 owner，`popupHasFocus()` 恒为 false，等待隐藏弹层焦点事件的分支不会执行。
+- `PopupFocus::restore` 中针对隐藏中 `Qt::Popup` 窗口的分支不再出现，需要按窗口内焦点恢复重新核对。
+
+## P3：待验证的触摸、尺寸与边界行为
+
+- 旧 `PopupWindowStyle::eventFilter` 对触摸提升鼠标、子菜单触摸按下、空 `TouchCancel` 和触控笔事件的处理已整体删除，只有主菜单的 `MainMenuPopupPresenter` 仍调用 `consumeTouchMouse`。需要重新判定哪些修补在 Item 弹层下仍必要。
+- 位置和尺寸从 `QScreen::availableGeometry()` 改为 owner 窗口内容区，`kWindowInset` 为 6，`OverlayPopup` 和菜单定位使用 8。窗口过小时 `ThemedMenu` 被限制到 `window - 16`，`OverlayPopup` 把表单压到 `window - 16`。需要验收小窗口下菜单所有行可滚动到、工程切换框头部不被压掉、时间码最小宽度 320 不被横向裁切、子菜单翻转后不遮住父菜单所有行。
+
+## 验证记录
+
+- `cmake --preset tests` 的 `TestApplicationGui` 目标构建通过，使用独立目录 `build/Tests`，没有打断正在运行的 `build/Debug` 实例。
+- 新增和改动的弹层用例全部通过：`inWindowPopupOutsidePressDismissesWithoutActivation`、`inWindowPopupBlocksUnderlyingPointerAndWheel`、`inWindowPopupBlocksWindowShortcuts`、`inWindowPopupClosesWhenOwnerDeactivates`、`transportPopupsCancelWithEscapeBeforeFieldFocus`，以及受契约变化影响的工程切换框、播放控制、工具条、轨道选择、参数面板和设置路径用例。
+- 完整 `TestApplicationGui`：**384 passed，0 failed，1 skipped**（`QT_QPA_PLATFORM=offscreen`，约 278 秒）。该轮包含上面的新增行为用例和合并后的主分支测试。

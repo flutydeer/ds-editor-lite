@@ -296,6 +296,11 @@ private slots:
     void trackHeaderAndInfoLaneWheelsKeepTheCanvasAligned();
     void playbackPopupsEditTheMarkerChosenWhenTheyOpen();
     void timePopupEditsPositionAndDisplayFormat();
+    void transportPopupsCancelWithEscapeBeforeFieldFocus();
+    void inWindowPopupOutsidePressDismissesWithoutActivation();
+    void inWindowPopupBlocksUnderlyingPointerAndWheel();
+    void inWindowPopupBlocksWindowShortcuts();
+    void inWindowPopupClosesWhenOwnerDeactivates();
     void timelineLaneInputsEditAndRemoveMarkers_data();
     void timelineLaneInputsEditAndRemoveMarkers();
     void tempoDialogReportsTheBarBeatTickPosition();

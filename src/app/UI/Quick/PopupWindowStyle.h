@@ -33,6 +33,11 @@ public:
     Q_INVOKABLE static QColor popupSurface(const QColor &surface, bool light);
     Q_INVOKABLE static QQuickItem *workspaceBackdrop(QQuickItem *item);
     Q_INVOKABLE static bool blurAvailable(QQuickItem *item);
+    Q_INVOKABLE void watchPopup(QObject *popup);
+    Q_INVOKABLE void unwatchPopup(QObject *popup);
+    // True while a Popup.Item tracked by watchPopup() is visible in the window.
+    // Window-level shortcuts and mnemonics must yield to such a popup.
+    [[nodiscard]] static bool hasOpenPopup(const QWindow *window);
     [[nodiscard]] qreal motionScale() const;
 
 signals:

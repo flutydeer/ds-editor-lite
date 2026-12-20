@@ -65,6 +65,8 @@ Item {
         }
         contentItem: FocusScope {
             id: formHost
+            // Keep Escape on the form even before a child control takes focus.
+            focus: true
             implicitWidth: host.form ? host.form.implicitWidth : 0
             implicitHeight: host.form ? host.form.implicitHeight : 0
             Keys.onEscapePressed: (event) => {
@@ -80,8 +82,12 @@ Item {
                 easing.type: Easing.OutCubic
             }
         }
+        onAboutToShow: PopupWindowStyle.watchPopup(popup)
         onVisibleChanged: host.visibilityChanged()
         onOpened: host.opened()
-        onClosed: host.closed()
+        onClosed: {
+            PopupWindowStyle.unwatchPopup(popup)
+            host.closed()
+        }
     }
 }

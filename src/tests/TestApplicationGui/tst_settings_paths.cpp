@@ -168,6 +168,12 @@ namespace {
             QWheelEvent burst(position, panel.mapToGlobal(position), {}, {0, -360},
                               Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
             QCoreApplication::sendEvent(&panel, &burst);
+            QCOMPARE(offset(), 0.0);
+            QVERIFY(popup->property("visible").toBool());
+            QTest::keyClick(&panel, Qt::Key_Escape);
+            QTRY_VERIFY(!popup->property("visible").toBool());
+            QCoreApplication::processEvents();
+            QCoreApplication::sendEvent(&panel, &burst);
             QTRY_VERIFY(visibleViewport().contains(pathBounds()));
             QVERIFY(!popup->property("visible").toBool());
         }

@@ -66,6 +66,7 @@ lite_add_test(${PROJECT_NAME} SOURCES
     tst_track_controls.cpp
     tst_mixer_inputs.cpp
     tst_playback_controls.cpp
+    tst_popup_behavior.cpp
     tst_timeline_lanes.cpp
     tst_piano_clipboard_scroll.cpp
     tst_lyric_grid.cpp

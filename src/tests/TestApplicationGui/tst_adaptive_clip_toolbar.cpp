@@ -573,6 +573,9 @@ static void verifyMirroredToolbarPopups(Bar::Window &window, const Clip &clip) {
     QVERIFY(available.contains(toolsWindow->geometry()));
 
     Bar::click(toolbar, nameGroup);
+    QTRY_VERIFY(!toolsPopup->property("visible").toBool());
+    QVERIFY(!namePopup->property("visible").toBool());
+    Bar::click(toolbar, nameGroup);
     QPointer<QQuickWindow> nameWindow;
     QTRY_VERIFY((nameWindow = toolbarPopupWindow(nameGroup))
                 && namePopup->property("visible").toBool()

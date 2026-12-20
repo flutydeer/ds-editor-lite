@@ -40,7 +40,7 @@ namespace {
         PlaybackView &controls = *title.playbackView();
 
         void show() {
-            window.resize(720, title.height());
+            window.resize(720, 320);
             title.attachQuickPresentation(window.contentItem());
             window.show();
             window.requestActivate();
@@ -416,6 +416,54 @@ void ApplicationGuiTests::timePopupEditsPositionAndDisplayFormat() {
         return;
     QTRY_VERIFY(qAbs(playbackController->position() - 3840.0) < 1.0);
     QCOMPARE(combo->text(), QStringLiteral("003:01:000 · 00:04.000"));
+}
+
+void ApplicationGuiTests::transportPopupsCancelWithEscapeBeforeFieldFocus() {
+    auto &runtime = *context->m_coreRuntime;
+    QVERIFY(runtime.timeline().setTempo(commandContext(), 0, 120));
+    QVERIFY(runtime.timeline().setTimeSignature(commandContext(), 0, 4, 4));
+    playbackController->setPosition(0);
+
+    TransportSurface surface;
+    surface.show();
+    auto &controls = surface.controls;
+    auto *tempo = controls.findChild<TempoComboBox *>();
+    auto *signature = controls.findChild<TimeSignatureComboBox *>();
+    auto *position = controls.findChild<TimeComboBox *>(QStringLiteral("elTime"));
+    QVERIFY(tempo && signature && position);
+    auto *tempoPopup = tempo->findChild<TempoPopup *>();
+    auto *signaturePopup = signature->findChild<TimeSignaturePopup *>();
+    auto *timePopup = position->findChild<TimecodePopup *>();
+    QVERIFY(tempoPopup && signaturePopup && timePopup);
+    const auto closePopups = qScopeGuard([&] {
+        tempoPopup->close();
+        signaturePopup->close();
+        timePopup->close();
+    });
+    const auto popupWindow = [](const auto *popup) {
+        return popup->rootObject() ? popup->rootObject()->window() : nullptr;
+    };
+
+    TransportInput::click(tempo, Qt::LeftButton);
+    QTRY_VERIFY(tempoPopup->isVisible() && tempoPopup->isExposed());
+    auto *window = popupWindow(tempoPopup);
+    QVERIFY(window);
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!tempoPopup->isVisible());
+
+    TransportInput::click(signature, Qt::RightButton);
+    QTRY_VERIFY(signaturePopup->isVisible() && signaturePopup->isExposed());
+    window = popupWindow(signaturePopup);
+    QVERIFY(window);
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!signaturePopup->isVisible());
+
+    TransportInput::click(position, Qt::RightButton);
+    QTRY_VERIFY(timePopup->isVisible() && timePopup->isExposed());
+    window = popupWindow(timePopup);
+    QVERIFY(window);
+    QTest::keyClick(window, Qt::Key_Escape);
+    QTRY_VERIFY(!timePopup->isVisible());
 }
 
 void ApplicationGuiTests::loopControlsCommitAndUndoTheSelectedRange_data() {

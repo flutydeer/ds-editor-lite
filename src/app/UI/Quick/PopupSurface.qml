@@ -21,6 +21,12 @@ Item {
             return null
         return PopupWindowStyle.workspaceBackdrop(frame)
     }
+    Connections {
+        target: frame.popup
+        enabled: frame.popup !== null
+        function onAboutToShow() { PopupWindowStyle.watchPopup(frame.popup) }
+        function onClosed() { PopupWindowStyle.unwatchPopup(frame.popup) }
+    }
 
     // Collect ancestor offsets so the captured strip tracks popup moves and
     // menu cascades without polling during the open animation.
