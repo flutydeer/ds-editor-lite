@@ -4,9 +4,10 @@
 
 二期工具面按业务域组织。Editor 提供 **179** 个公共工具，DS Connector Lite 提供 **6** 个桥接工具，合计 **185** 个。MCP tool name 是跨 Contract、Registry、Editor 与 Connector 的稳定身份，不使用依赖表内顺序的编号。
 
-公共工具集维持 v1：`toolset_version = 1`。每个工具只声明自己的
-`minimum_toolset_version`，当前均为 1；兼容性只由这两个版本字段决定。Schema 不一致属于
-同一工具集版本下的实现缺陷，由 MCP 输入校验和契约测试发现，不参与 Connector 的子集证明。
+Editor 和 Connector 各自公布全局 [`toolset_version`](../../../src/libs/AutomationWire/PublicToolContract.h)。
+同名类型化工具要求双方的全局版本分别满足对方声明的
+[`minimum_toolset_version`](../../../src/libs/AutomationWire/PublicToolDefinitions.inc)。
+Connector 不比较 Schema 子集。泛化调用以 Editor 公布的实际 Schema 为准。
 
 标记说明：
 
@@ -186,7 +187,7 @@
 
 | 工具 | 控制层级 | 类型 | 契约要点 |
 |---|---|---|---|
-| `notes.list` | L1 | Q/S | 有序音符快照与分页 |
+| `notes.list` | L1 | Q/S | 有序音符快照与分页，含生效的音素及名称、边界各自的来源 |
 | `notes.search` | L1 | Q/S | 歌词查询、匹配模式与大小写/正则选项 |
 | `notes.insert` | L1 | C/S | 叶节点完整初始 draft，不要求 voice context；批量形成一条历史记录 |
 | `notes.duplicate` | L1 | C/S | 深复制音符及关联参数；锚点仅在所选范围内有界采样，保持相对布局并整体撤销 |
@@ -200,11 +201,50 @@
 | `notes.set_language` | L1 | C/S | 批量语言与声音能力校验 |
 | `notes.set_pronunciation` | L1 | C/S | 发音值与来源 |
 | `notes.reset_pronunciation` | L1 | C/S | 恢复自动发音 |
-| `notes.set_phonemes` | L1 | C/S | 音素名称序列替换 |
+| `notes.set_phonemes` | L1 | C/S | 整列替换手工音素名称、语言和 onset，清除手工边界 |
 | `notes.set_phoneme_offsets` | L1 | C/S | 音素边界序列校验 |
 | `notes.reset_phoneme_offsets` | L1 | C/S | 重置所选词根，并无弹窗地纳入恢复后会重叠的右邻级联闭包；整体形成一条历史记录 |
 | `notes.reset_phonemes` | L1 | C/S | 恢复自动音素与边界 |
 | `notes.fill_lyrics` | L1 | C/S | 批量歌词填充与分词/语言选项 |
+
+#### 音素读写
+
+`notes.insert`、`notes.set_phonemes` 和 `notes.list` 的类型化调用要求双方工具集版本至少为 3。
+前两项共用音素名称输入规则，查询会返回完整的语言和 onset 标记。旧版的封闭 Schema 无法接受
+新增字段或提供完整的查询结果。
+
+`notes.insert` 在每个音符的 `phonemes` 中给出音素，省略或传空数组时使用自动音素。
+`notes.set_phonemes` 的 `phonemes` 必须非空。以下示例为已有音符替换手工音素。
+
+```json
+{
+  "document_id": "550e8400-e29b-41d4-a716-446655440000",
+  "expected_revision": 12,
+  "clip_id": 1,
+  "note_id": 42,
+  "phonemes": [
+    {"symbol": "m", "language": "cmn"},
+    {"symbol": "a", "language": "cmn", "onset": true},
+    {"symbol": "n", "language": "cmn"}
+  ]
+}
+```
+
+- `symbol` 去除首尾空白后必须非空。
+- 每项可以指定独立的 `language`。省略时使用音符声明的语言，音符未声明时使用剪辑有效声源的回退语言。
+  无法确定语言时须显式指定。写入手工音素不会修改音符级语言。
+- 整列省略 `onset` 时，按连续的同语种片段使用声源规则推导。缺少规则或未能得到任何 onset 时，
+  需手工标记。只要有一项指定了 `onset`，其余项就默认为 `false`，整列至少有一项为 `true`。
+
+`notes.insert` 还可用 `offset` 初始化边界，单位为相对音符起点的整数毫秒，允许负值。
+边界须整列提供且不降序，或整列省略。已有音符通过 `notes.set_phonemes` 替换音素后会清除
+手工边界。要重新设置边界，使用返回的新修订号调用 `notes.set_phoneme_offsets`。
+
+`notes.list` 返回当前生效的 `phonemes`，每项包含 `symbol`、`language`、`onset`。
+有完整边界时每项还包含 `offset`。音符上的 `phoneme_source` 和 `phoneme_offset_source`
+分别说明名称序列和边界的来源，取值为 `original`（自动）、`edited`（手工）或 `none`（无可用结果）。
+将查询结果用于 `notes.set_phonemes` 时只传 `symbol`、`language` 和 `onset`。
+把自动值显式写回会将其设为手工值。
 
 ### 3.11 参数曲线与锚点（15）
 

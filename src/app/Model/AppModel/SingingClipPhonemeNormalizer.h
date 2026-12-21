@@ -3,6 +3,7 @@
 
 #include <QList>
 #include <QHash>
+#include <QSet>
 #include <QString>
 
 class AppModel;
@@ -51,9 +52,11 @@ public:
     static WordStates captureWordStates(const SingingClip &clip);
     static WordStates captureWordStates(const SingingClip &clip, const Timeline &timeline);
     static QList<Note *> collectInvalidEditedOffsetNotes(SingingClip &clip);
+    static QSet<Note *> invalidSuppliedTimings(SingingClip &clip, const Timeline &timeline);
     static QList<ResetRecord> normalizeEditedOffsets(SingingClip &clip);
-    static QList<ResetRecord> normalizeEditedOffsets(SingingClip &clip,
-                                                     const WordStates &previousWordStates);
+    static QList<ResetRecord> normalizeEditedOffsets(
+        SingingClip &clip, const WordStates &previousWordStates,
+        const QSet<Note *> &suppliedTimings = {});
     static QList<ResetRecord> normalizeEditedOffsets(SingingClip &clip,
                                                      const WordStates &previousWordStates,
                                                      const Timeline &timeline);

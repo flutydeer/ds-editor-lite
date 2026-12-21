@@ -835,24 +835,30 @@ namespace Automation {
             return result;
         }
 
-        Phonemes decodePhonemes(const QJsonArray &array) {
-            Phonemes result;
-            bool allOffsetsPresent = !array.isEmpty();
+        PhonemeInputMode decodePhonemes(const QJsonArray &array, Phonemes &result) {
+            if (array.isEmpty())
+                return PhonemeInputMode::Stored;
+            auto mode = PhonemeInputMode::InferOnsets;
             for (const auto &value : array) {
                 const auto object = value.toObject();
                 PhonemeName name;
                 name.language = object.value(QStringLiteral("language")).toString();
                 name.name = object.value(QStringLiteral("symbol")).toString();
-                result.nameSeq.edited.append(std::move(name));
-                if (object.contains(QStringLiteral("offset"))) {
-                    result.offsetSeq.edited.append(object.value(QStringLiteral("offset")).toInt());
-                } else {
-                    allOffsetsPresent = false;
+                if (object.contains(QStringLiteral("onset"))) {
+                    mode = PhonemeInputMode::ExplicitOnsets;
+                    name.isOnset = object.value(QStringLiteral("onset")).toBool();
                 }
+                result.nameSeq.edited.append(std::move(name));
+                if (object.contains(QStringLiteral("offset")))
+                    result.offsetSeq.edited.append(object.value(QStringLiteral("offset")).toInt());
             }
-            if (!allOffsetsPresent)
-                result.offsetSeq.edited.clear();
-            return result;
+            return mode;
+        }
+
+        QString phonemeSource(const auto &sequence) {
+            if (sequence.result().isEmpty())
+                return QStringLiteral("none");
+            return sequence.isEdited() ? QStringLiteral("edited") : QStringLiteral("original");
         }
 
         QJsonArray encodePhonemes(const Phonemes &phonemes) {
@@ -864,8 +870,9 @@ namespace Automation {
                 QJsonObject encoded{
                     {QStringLiteral("symbol"),   name.name    },
                     {QStringLiteral("language"), name.language},
+                    {QStringLiteral("onset"),    name.isOnset },
                 };
-                if (index < offsets.size())
+                if (offsets.size() == names.size())
                     encoded.insert(QStringLiteral("offset"), offsets.at(index));
                 result.append(encoded);
             }
@@ -934,7 +941,8 @@ namespace Automation {
                  object.value(QStringLiteral("pronunciation_candidates")).toArray()) {
                 result.pronunciationCandidates.append(candidate.toString());
             }
-            result.phonemes = decodePhonemes(object.value(QStringLiteral("phonemes")).toArray());
+            result.phonemeInput =
+                decodePhonemes(object.value(QStringLiteral("phonemes")).toArray(), result.phonemes);
             result.lineFeed = object.value(QStringLiteral("line_feed")).toBool();
             return result;
         }
@@ -954,6 +962,11 @@ namespace Automation {
                 {QStringLiteral("pronunciation"),            encodePronunciation(note.pronunciation)},
                 {QStringLiteral("pronunciation_candidates"), pronunciationCandidates                },
                 {QStringLiteral("phonemes"),                 encodePhonemes(note.phonemes)          },
+                {QStringLiteral("phoneme_source"),           phonemeSource(note.phonemes.nameSeq)   },
+                {QStringLiteral("phoneme_offset_source"),
+                 note.phonemes.offsetSeq.result().size() == note.phonemes.nameSeq.result().size()
+                     ? phonemeSource(note.phonemes.offsetSeq)
+                     : QStringLiteral("none")                                                       },
                 {QStringLiteral("line_feed"),                note.lineFeed                          },
             };
         }
@@ -2856,22 +2869,6 @@ namespace Automation {
             notes.reserve(inputNotes.size());
             for (qsizetype index = 0; index < inputNotes.size(); ++index) {
                 const auto object = inputNotes.at(index).toObject();
-                if (object.contains(QStringLiteral("phonemes"))) {
-                    bool anyOffset = false;
-                    bool allOffsets = true;
-                    for (const auto &phoneme : object.value(QStringLiteral("phonemes")).toArray()) {
-                        const auto hasOffset =
-                            phoneme.toObject().contains(QStringLiteral("offset"));
-                        anyOffset = anyOffset || hasOffset;
-                        allOffsets = allOffsets && hasOffset;
-                    }
-                    if (anyOffset && !allOffsets) {
-                        return AutomationResult<QJsonObject>(AutomationError::invalidArgument(
-                            QStringLiteral("notes.%1.phonemes").arg(index),
-                            QStringLiteral("Phoneme offsets must be provided for every phoneme or "
-                                           "omitted from all phonemes")));
-                    }
-                }
                 auto note = decodeNote(object, {}, QString());
                 if (!object.contains(QStringLiteral("lyric"))) {
                     const auto lyricLanguage =
@@ -4748,41 +4745,11 @@ namespace Automation {
             [this](const QJsonObject &arguments, const PublicInvocationContext &invocation) {
                 const auto clipId = ClipId(arguments.value(QStringLiteral("clip_id")).toInt());
                 const auto noteId = NoteId(arguments.value(QStringLiteral("note_id")).toInt());
-                auto notes = m_runtime.notes().getNotes(documentId(arguments), clipId);
-                if (!notes)
-                    return AutomationResult<QJsonObject>(notes.getError());
-                std::optional<NoteSnapshotDto> selectedNote;
-                for (const auto &note : notes.get()) {
-                    if (note.id == noteId) {
-                        selectedNote = note;
-                        break;
-                    }
-                }
-                if (!selectedNote) {
-                    return AutomationResult<QJsonObject>(AutomationError::notFound(
-                        {ObjectKind::Note, noteId.value()}, QStringLiteral("Note was not found")));
-                }
-                auto language = selectedNote->data.language;
-                if (language.isEmpty()) {
-                    auto project = m_runtime.project().getProject(documentId(arguments));
-                    if (!project)
-                        return AutomationResult<QJsonObject>(project.getError());
-                    // An unspecified note takes the language its voice source
-                    // resolves to.
-                    language = LanguageCompatibility::fallbackLanguage(
-                        effectiveClipSinger(project.get(), clipId));
-                }
-                auto phonemes = selectedNote->data.phonemes;
-                phonemes.nameSeq.edited.clear();
-                for (const auto &value : arguments.value(QStringLiteral("names")).toArray()) {
-                    PhonemeName name;
-                    name.language = language;
-                    name.name = value.toString();
-                    phonemes.nameSeq.edited.append(std::move(name));
-                }
-                phonemes.offsetSeq.edited.clear();
+                Phonemes phonemes;
+                const auto mode =
+                    decodePhonemes(arguments.value(QStringLiteral("phonemes")).toArray(), phonemes);
                 return mutationResult(m_runtime.notes().setPhonemes(
-                    commandContext(arguments, invocation), clipId, noteId, phonemes));
+                    commandContext(arguments, invocation), clipId, noteId, phonemes, mode));
             });
 
         addBinding(ToolNames::notes_reset_phonemes,

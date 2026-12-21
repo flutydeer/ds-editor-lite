@@ -33,6 +33,7 @@ namespace Automation {
         std::optional<Pronunciation> pronunciation;
         std::optional<QStringList> pronunciationCandidates;
         std::optional<Phonemes> phonemes;
+        PhonemeInputMode phonemeInput = PhonemeInputMode::Stored;
     };
 
     struct NoteSearchMatchDto {
@@ -112,8 +113,9 @@ namespace Automation {
                                                           const QString &pronunciation);
         AutomationResult<MutationResult> resetPronunciation(const CommandContext &context,
                                                             ClipId clipId, NoteId noteId);
-        AutomationResult<MutationResult> setPhonemes(const CommandContext &context, ClipId clipId,
-                                                     NoteId noteId, const Phonemes &phonemes);
+        AutomationResult<MutationResult>
+            setPhonemes(const CommandContext &context, ClipId clipId, NoteId noteId,
+                        const Phonemes &phonemes, PhonemeInputMode input = PhonemeInputMode::Stored);
         AutomationResult<MutationResult> resetPhonemes(const CommandContext &context, ClipId clipId,
                                                        NoteId noteId);
 

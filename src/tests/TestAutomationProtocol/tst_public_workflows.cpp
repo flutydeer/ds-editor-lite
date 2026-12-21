@@ -10,6 +10,8 @@
 #include "../TestSupport/AsyncFileDomainSupport.h"
 
 #include <lite/AutomationWire/PublicToolNames.h>
+#include <lite/AutomationWire/PublicToolContract.h>
+#include <lite/AutomationWire/JsonSchema.h>
 #include <lite/ProjectConverters/DspxProjectConverter.h>
 #include <lite/ProjectModel/AppModel/Note.h>
 #include <lite/ProjectModel/AppModel/Track.h>
@@ -1871,6 +1873,7 @@ void AutomationProtocolTests::phonemeNamesUseTheEffectiveLanguageAndResetOffsets
     PhonemeName vowel;
     vowel.name = QStringLiteral("a");
     vowel.language = expectedLanguage;
+    vowel.isOnset = true;
     draft.phonemes.nameSeq.original = {onset, vowel};
     draft.phonemes.offsetSeq.original = {0, 50};
     draft.phonemes.offsetSeq.edited = {0, 80};
@@ -1887,7 +1890,11 @@ void AutomationProtocolTests::phonemeNamesUseTheEffectiveLanguageAndResetOffsets
     auto arguments = commandArguments(runtime.documentVersion());
     arguments.insert(QStringLiteral("clip_id"), clip.value());
     arguments.insert(QStringLiteral("note_id"), original.id.value());
-    arguments.insert(QStringLiteral("names"), QJsonArray{"m", "a", "n"});
+    arguments.insert(QStringLiteral("phonemes"), QJsonArray{
+                                                     QJsonObject{{"symbol", "m"}},
+                                                     QJsonObject{{"symbol", "a"}, {"onset", true}},
+                                                     QJsonObject{{"symbol", "n"}}
+    });
     fixture.runtimeFixture.history()->reset();
     const auto originalModel = TestSupport::projectSnapshot(fixture.runtimeFixture.model());
     const auto offsetVersion = runtime.documentVersion();
@@ -1940,6 +1947,19 @@ void AutomationProtocolTests::phonemeNamesUseTheEffectiveLanguageAndResetOffsets
         QCOMPARE(phoneme.language, expectedLanguage);
     }
     QCOMPARE(names, (QStringList{QStringLiteral("m"), QStringLiteral("a"), QStringLiteral("n")}));
+    const QJsonObject query{
+        {"document_id", runtime.documentVersion().documentId.toString()},
+        {"clip_id",     clip.value()                                   }
+    };
+    const auto listed = registry.invoke(QStringLiteral("notes.list"), query);
+    QVERIFY2(listed, qPrintable(errorMessage(listed)));
+    const auto snapshot = listed.get()["notes"].toArray().first().toObject();
+    QCOMPARE(snapshot["phoneme_source"].toString(), QStringLiteral("edited"));
+    QCOMPARE(snapshot["phoneme_offset_source"].toString(), QStringLiteral("none"));
+    const auto sequence = snapshot["phonemes"].toArray();
+    QVERIFY(!sequence.first().toObject().contains("offset"));
+    QCOMPARE(sequence.first().toObject()["onset"].toBool(true), false);
+    QCOMPARE(sequence.at(1).toObject()["onset"].toBool(), true);
     const auto editedModel = TestSupport::projectSnapshot(fixture.runtimeFixture.model());
     auto resetArguments = commandArguments(runtime.documentVersion());
     resetArguments.insert(QStringLiteral("clip_id"), clip.value());
@@ -1953,6 +1973,13 @@ void AutomationProtocolTests::phonemeNamesUseTheEffectiveLanguageAndResetOffsets
     QCOMPARE(phonemes.offsetSeq.original, original.data.phonemes.offsetSeq.original);
     QVERIFY(phonemes.nameSeq.edited.isEmpty());
     QVERIFY(phonemes.offsetSeq.edited.isEmpty());
+    const auto resetSnapshot = registry.invoke(QStringLiteral("notes.list"), query);
+    QVERIFY(resetSnapshot);
+    const auto resetNote = resetSnapshot.get()["notes"].toArray().first().toObject();
+    QCOMPARE(resetNote["phoneme_source"].toString(), QStringLiteral("original"));
+    QCOMPARE(resetNote["phoneme_offset_source"].toString(), QStringLiteral("original"));
+    QCOMPARE(resetNote["phonemes"].toArray().last().toObject()["offset"].toInt(), 50);
+    QVERIFY(resetNote["phonemes"].toArray().last().toObject()["onset"].toBool());
     const auto resetVersion = runtime.documentVersion();
     const auto *resetUndo = fixture.runtimeFixture.history()->nextUndoEntry();
     resetArguments.insert(QStringLiteral("expected_revision"), qint64(resetVersion.revision));
@@ -1985,8 +2012,10 @@ void AutomationProtocolTests::insertedPhonemesPreserveTimingAndRejectPartialOffs
                                       fixture.admission);
     const QJsonArray names{
         QJsonObject{{QStringLiteral("symbol"), QStringLiteral("l")},
+                    {QStringLiteral("onset"), false},
                     {QStringLiteral("language"), QStringLiteral("eng")}},
         QJsonObject{{QStringLiteral("symbol"), QStringLiteral("a")},
+                    {QStringLiteral("onset"), true},
                     {QStringLiteral("language"), QStringLiteral("eng")}},
     };
     auto timed = names;
@@ -2006,7 +2035,11 @@ void AutomationProtocolTests::insertedPhonemesPreserveTimingAndRejectPartialOffs
     };
     auto input = commandArguments(runtime.documentVersion());
     input.insert(QStringLiteral("clip_id"), clipId.value());
-    auto manual = note(0, names);
+    auto manual =
+        note(0, {
+                    QJsonObject{{"symbol", "l"}},
+                    QJsonObject{{"symbol", "a"}, {"onset", true}}
+    });
     manual.insert(QStringLiteral("pronunciation"), QStringLiteral("la"));
     const QJsonArray candidates{QStringLiteral("la"), QStringLiteral("lah")};
     manual.insert(QStringLiteral("pronunciation_candidates"), candidates);
@@ -2039,6 +2072,8 @@ void AutomationProtocolTests::insertedPhonemesPreserveTimingAndRejectPartialOffs
     QCOMPARE(notes.first().toObject().value(QStringLiteral("phonemes")).toArray(), names);
     QCOMPARE(notes.last().toObject().value(QStringLiteral("phonemes")).toArray(), timed);
     const auto manualResult = notes.first().toObject();
+    QCOMPARE(manualResult["phoneme_source"].toString(), QStringLiteral("edited"));
+    QCOMPARE(manualResult["phoneme_offset_source"].toString(), QStringLiteral("none"));
     QCOMPARE(manualResult.value(QStringLiteral("pronunciation")).toObject(),
              QJsonObject({
                  {QStringLiteral("value"),  QStringLiteral("la")    },
@@ -2047,6 +2082,7 @@ void AutomationProtocolTests::insertedPhonemesPreserveTimingAndRejectPartialOffs
     QCOMPARE(manualResult.value(QStringLiteral("pronunciation_candidates")).toArray(), candidates);
     QCOMPARE(manualResult.value(QStringLiteral("language")).toString(), QStringLiteral("eng"));
     const auto unknownResult = notes.last().toObject();
+    QCOMPARE(unknownResult["phoneme_offset_source"].toString(), QStringLiteral("edited"));
     // An empty language means the note leaves the language to the voice source.
     QVERIFY(unknownResult.value(QStringLiteral("language")).toString().isEmpty());
     QCOMPARE(unknownResult.value(QStringLiteral("pronunciation"))
@@ -2064,10 +2100,277 @@ void AutomationProtocolTests::insertedPhonemesPreserveTimingAndRejectPartialOffs
     QVERIFY(!rejected);
     QCOMPARE(rejected.getError().code, AutomationErrorCode::InvalidArgument);
     QCOMPARE(rejected.getError().fieldPath, QStringLiteral("notes.1.phonemes"));
+    for (const auto offset : {-10, 9999}) {
+        auto invalid = timed;
+        auto last = timed.last().toObject();
+        last["offset"] = offset;
+        invalid[1] = last;
+        input["notes"] = QJsonArray{note(960, names), note(1440, invalid)};
+        const auto result = registry.invoke("notes.insert", input);
+        QVERIFY(!result);
+        QCOMPARE(result.getError().code, AutomationErrorCode::InvalidArgument);
+        QCOMPARE(result.getError().fieldPath, QStringLiteral("notes.1.phonemes"));
+    }
     QCOMPARE(runtime.documentVersion(), version);
     QCOMPARE(TestSupport::projectSnapshot(fixture.runtimeFixture.model()), model);
     QCOMPARE(fixture.runtimeFixture.history()->nextUndoEntry(), undo);
     QVERIFY(runtime.history().undo(commandContext(runtime)));
     const auto restored = runtime.notes().getNotes(runtime.documentVersion().documentId, clipId);
     QVERIFY(restored && restored.get().isEmpty());
+}
+
+void AutomationProtocolTests::phonemesUseSingerRulesOnlyWhenAllOnsetsAreOmitted() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto rules = dir.filePath("cmn.json");
+    QVERIFY(writeFile(rules, R"({"phonemeTypes":{"m":"C","a":"V"},
+        "rules":[{"pattern":["C","V"],"onsets":[1]}]})"));
+    auto track = lyricTrack();
+    auto languages = track.singerInfo.languages();
+    languages[0].setOnsetMode("rule");
+    languages[0].setOnsetFile(rules);
+    track.singerInfo.setLanguages(languages);
+    track.clips.first().notes.clear();
+    RegistryFixture fixture;
+    auto &runtime = fixture.runtime;
+    QVERIFY(runtime.project().insertTrack(commandContext(runtime), 0, track));
+    const auto project = runtime.project().getProject(runtime.documentVersion().documentId);
+    QVERIFY(project);
+    const auto clip = project.get().tracks.first().clips.first().id;
+    PublicAutomationRegistry registry(runtime, fixture.access, fixture.fileGuard,
+                                      fixture.admission);
+    const QJsonObject query{
+        {"document_id", runtime.documentVersion().documentId.toString()},
+        {"clip_id",     clip.value()                                   }
+    };
+    const QJsonArray symbols{QJsonObject{{"symbol", "m"}}, QJsonObject{{"symbol", "a"}}};
+    auto insert = commandArguments(runtime.documentVersion());
+    insert["clip_id"] = clip.value();
+    insert["idempotency_key"] = "infer-once";
+    insert["notes"] = QJsonArray{
+        QJsonObject{{"local_start", 0}, {"length", 480}, {"key_index", 60}, {"phonemes", symbols}}
+    };
+    const auto inserted = registry.invoke("notes.insert", insert);
+    QVERIFY2(inserted, qPrintable(errorMessage(inserted)));
+    const auto listed = registry.invoke("notes.list", query);
+    QVERIFY2(listed, qPrintable(errorMessage(listed)));
+    const auto note = listed.get()["notes"].toArray().first().toObject();
+    const QJsonArray inferred{
+        QJsonObject{{"symbol", "m"}, {"language", "cmn"}, {"onset", false}},
+        QJsonObject{{"symbol", "a"}, {"language", "cmn"}, {"onset", true} }
+    };
+    QCOMPARE(note["phonemes"].toArray(), inferred);
+    const auto version = runtime.documentVersion();
+    auto edit = commandArguments(version);
+    edit["clip_id"] = clip.value();
+    edit["note_id"] = note["note_id"];
+    auto partial = symbols;
+    partial[0] = QJsonObject{
+        {"symbol", "m"  },
+        {"onset",  false}
+    };
+    edit["phonemes"] = partial;
+    QVERIFY(!registry.invoke("notes.set_phonemes", edit));
+    QCOMPARE(runtime.documentVersion(), version);
+
+    const QJsonArray mixed{
+        QJsonObject{{"symbol", "m"}, {"language", "eng"}, {"onset", true}},
+        QJsonObject{{"symbol", "a"}, {"language", "cmn"}, {"onset", false}}
+    };
+    edit["phonemes"] = mixed;
+    const auto changed = registry.invoke("notes.set_phonemes", edit);
+    QVERIFY2(changed, qPrintable(errorMessage(changed)));
+    const auto updated = registry.invoke("notes.list", query);
+    QVERIFY(updated);
+    const auto snapshot = updated.get()["notes"].toArray().first().toObject();
+    QCOMPARE(snapshot["phonemes"].toArray(), mixed);
+    QCOMPARE(snapshot["phoneme_offset_source"].toString(), QStringLiteral("none"));
+    QCOMPARE(runtime.documentVersion().revision, version.revision + 1);
+    edit["expected_revision"] = qint64(runtime.documentVersion().revision);
+    edit["phonemes"] = symbols;
+    QVERIFY(registry.invoke("notes.set_phonemes", edit));
+    const auto automatic = registry.invoke("notes.list", query);
+    QVERIFY(automatic);
+    QCOMPARE(automatic.get()["notes"].toArray().first().toObject()["phonemes"].toArray(), inferred);
+    QVERIFY(runtime.history().undo(commandContext(runtime)));
+    const auto undone = registry.invoke("notes.list", query);
+    QVERIFY(undone);
+    QCOMPARE(undone.get()["notes"].toArray().first().toObject(), snapshot);
+
+    QVERIFY(QFile::remove(rules));
+    const auto beforeRetry = runtime.documentVersion();
+    QVERIFY(registry.invoke("notes.insert", insert));
+    QCOMPARE(runtime.documentVersion(), beforeRetry);
+    edit["expected_revision"] = qint64(beforeRetry.revision);
+    QVERIFY(!registry.invoke("notes.set_phonemes", edit));
+    QCOMPARE(runtime.documentVersion(), beforeRetry);
+}
+
+void AutomationProtocolTests::syllabifiedPhonemesKeepSuppliedTimingAcrossLanguages() {
+    QTemporaryDir dir;
+    QVERIFY(dir.isValid());
+    const auto json = dir.filePath("cmn.json");
+    const auto lua = dir.filePath("eng.lua");
+    QVERIFY(writeFile(json, R"({"phonemeTypes":{"m":"C","a":"V"},
+        "rules":[{"pattern":["C","V"],"onsets":[1]}]})"));
+    QVERIFY(writeFile(lua, R"(function markonset(phones)
+        return {phones[1] == "n" and #phones == 1}
+    end)"));
+    auto track = lyricTrack();
+    auto languages = track.singerInfo.languages();
+    languages[0].setOnsetMode("rule");
+    languages[0].setOnsetFile(json);
+    languages[1].setOnsetMode("custom");
+    languages[1].setOnsetFile(lua);
+    track.singerInfo.setLanguages(languages);
+    track.clips.first().notes.clear();
+    RegistryFixture fixture;
+    auto &runtime = fixture.runtime;
+    QVERIFY(runtime.project().insertTrack(commandContext(runtime), 0, track));
+    const auto project = runtime.project().getProject(runtime.documentVersion().documentId);
+    QVERIFY(project);
+    const auto clip = project.get().tracks.first().clips.first().id;
+    PublicAutomationRegistry registry(runtime, fixture.access, fixture.fileGuard,
+                                      fixture.admission);
+    const QJsonObject query{
+        {"document_id", runtime.documentVersion().documentId.toString()},
+        {"clip_id",     clip.value()                                   }
+    };
+    auto insert = commandArguments(runtime.documentVersion());
+    insert["clip_id"] = clip.value();
+    const QJsonArray symbols{
+        QJsonObject{{"symbol", "m"}, {"offset", 0}},
+        QJsonObject{{"symbol", "a"}, {"offset", 50}},
+        QJsonObject{{"symbol", "n"}, {"language", "eng"}, {"offset", 300}}
+    };
+    insert["notes"] = QJsonArray{
+        QJsonObject{{"local_start", 0},
+                    {"length", 240},
+                    {"key_index", 60},
+                    {"lyric", "man"},
+                    {"phonemes", symbols}},
+        QJsonObject{{"local_start", 240}, {"length", 240}, {"key_index", 61}, {"lyric", "+"}}
+    };
+    const auto inserted = registry.invoke("notes.insert", insert);
+    QVERIFY2(inserted, qPrintable(errorMessage(inserted)));
+    const auto listed = registry.invoke("notes.list", query);
+    QVERIFY(listed);
+    const auto notes = listed.get()["notes"].toArray();
+    QCOMPARE(notes.last().toObject()["phoneme_source"].toString(), QStringLiteral("none"));
+    const auto root = notes.first().toObject();
+    const QJsonArray expected{
+        QJsonObject{{"symbol", "m"}, {"language", "cmn"}, {"onset", false}, {"offset", 0}  },
+        QJsonObject{{"symbol", "a"}, {"language", "cmn"}, {"onset", true},  {"offset", 50} },
+        QJsonObject{{"symbol", "n"}, {"language", "eng"}, {"onset", true},  {"offset", 300}}
+    };
+    QCOMPARE(root["phonemes"].toArray(), expected);
+    const auto version = runtime.documentVersion();
+    auto edit = commandArguments(version);
+    edit["clip_id"] = clip.value();
+    edit["note_id"] = root["note_id"];
+    edit["phonemes"] = expected;
+    const auto rejected = registry.invoke("notes.set_phonemes", edit);
+    QVERIFY(!rejected);
+    QCOMPARE(rejected.getError().code, AutomationErrorCode::InvalidArgument);
+    QCOMPARE(runtime.documentVersion(), version);
+    const QJsonArray changed{
+        QJsonObject{{"symbol", "b"}, {"language", "cmn"}, {"onset", true}},
+        QJsonObject{{"symbol", "a"}, {"language", "cmn"}, {"onset", false}},
+        QJsonObject{{"symbol", "n"}, {"language", "eng"}, {"onset", true}}
+    };
+    edit["phonemes"] = changed;
+    QVERIFY(registry.invoke("notes.set_phonemes", edit));
+    const auto after = registry.invoke("notes.list", query);
+    QVERIFY(after);
+    QCOMPARE(after.get()["notes"].toArray().first().toObject()["phonemes"].toArray(), changed);
+    auto timing = commandArguments(runtime.documentVersion());
+    timing["clip_id"] = clip.value();
+    timing["note_id"] = root["note_id"];
+    timing["offsets"] = QJsonArray{0, 70, 310};
+    QVERIFY(registry.invoke("notes.set_phoneme_offsets", timing));
+    const auto retimed = registry.invoke("notes.list", query);
+    QVERIFY(retimed);
+    const auto result = retimed.get()["notes"].toArray().first().toObject();
+    QCOMPARE(result["phoneme_offset_source"].toString(), QStringLiteral("edited"));
+    QCOMPARE(result["phonemes"].toArray().last().toObject()["offset"].toInt(), 310);
+    QVERIFY(runtime.history().undo(commandContext(runtime)));
+    const auto untimed = registry.invoke("notes.list", query);
+    QVERIFY(untimed);
+    QCOMPARE(untimed.get()["notes"].toArray(), after.get()["notes"].toArray());
+    QVERIFY(runtime.history().undo(commandContext(runtime)));
+    const auto restored = registry.invoke("notes.list", query);
+    QVERIFY(restored);
+    QCOMPARE(restored.get()["notes"].toArray(), notes);
+}
+
+void AutomationProtocolTests::phonemeEditsRequireResolvableMetadataAndValidTiming() {
+    RegistryFixture fixture;
+    auto &runtime = fixture.runtime;
+    auto track = lyricTrack();
+    track.singerInfo = {};
+    track.clips.first().notes.first().language.clear();
+    QVERIFY(runtime.project().insertTrack(commandContext(runtime), 0, track));
+    const auto version = runtime.documentVersion();
+    const auto project = runtime.project().getProject(version.documentId);
+    QVERIFY(project);
+    const auto clip = project.get().tracks.first().clips.first().id;
+    const auto notes = runtime.notes().getNotes(version.documentId, clip);
+    QVERIFY(notes && !notes.get().isEmpty());
+    PublicAutomationRegistry registry(runtime, fixture.access, fixture.fileGuard,
+                                      fixture.admission);
+    auto edit = commandArguments(version);
+    edit["clip_id"] = clip.value();
+    edit["note_id"] = notes.get().first().id.value();
+    const QJsonObject last{
+        {"symbol",   "a"  },
+        {"language", "cmn"},
+        {"onset",    true }
+    };
+    const auto model = TestSupport::projectSnapshot(fixture.runtimeFixture.model());
+    const auto *undo = fixture.runtimeFixture.history()->nextUndoEntry();
+    const QList<QJsonArray> invalid{
+        {},
+        {QJsonObject{{"symbol", "a"}, {"onset", true}}},
+        {QJsonObject{{"symbol", "a"}, {"language", "cmn"}}},
+        {QJsonObject{{"symbol", "  "}, {"language", "cmn"}, {"onset", true}}},
+        {QJsonObject{{"symbol", "a"}, {"language", "cmn"}, {"onset", false}}},
+    };
+    for (const auto &sequence : invalid) {
+        edit["phonemes"] = sequence;
+        const auto result = registry.invoke("notes.set_phonemes", edit);
+        QVERIFY(!result);
+        QCOMPARE(result.getError().code, AutomationErrorCode::InvalidArgument);
+        QCOMPARE(runtime.documentVersion(), version);
+        QCOMPARE(TestSupport::projectSnapshot(fixture.runtimeFixture.model()), model);
+        QCOMPARE(fixture.runtimeFixture.history()->nextUndoEntry(), undo);
+    }
+    edit["phonemes"] = QJsonArray{last};
+    const auto explicitEdit = registry.invoke("notes.set_phonemes", edit);
+    QVERIFY2(explicitEdit, qPrintable(errorMessage(explicitEdit)));
+}
+
+void AutomationProtocolTests::phonemeToolsRequireCompatibleSchemas() {
+    for (const auto &name : {"notes.insert", "notes.list", "notes.set_phonemes"}) {
+        const auto *tool = AutomationWire::findPublicTool(name);
+        QVERIFY(tool);
+        QCOMPARE(tool->minimumToolsetVersion, 3u);
+    }
+    const auto *replace = AutomationWire::findPublicTool("notes.set_phonemes");
+    QJsonObject input{
+        {"document_id",       QUuid::createUuid().toString(QUuid::WithoutBraces)},
+        {"expected_revision", 0                                                 },
+        {"clip_id",           1                                                 },
+        {"note_id",           2                                                 },
+        {"phonemes",          QJsonArray{QJsonObject{{"symbol", "a"}}}          }
+    };
+    QVERIFY(AutomationWire::validateJsonValue(input, replace->inputSchema).valid());
+    input["phonemes"] = QJsonArray{
+        QJsonObject{{"symbol", "a"}, {"onset", 1}}
+    };
+    QVERIFY(!AutomationWire::validateJsonValue(input, replace->inputSchema).valid());
+    input["phonemes"] = QJsonArray{QJsonObject{{"symbol", "a"}, {"unknown", true}}};
+    QVERIFY(!AutomationWire::validateJsonValue(input, replace->inputSchema).valid());
+    input.remove("phonemes");
+    input["names"] = QJsonArray{"a"};
+    QVERIFY(!AutomationWire::validateJsonValue(input, replace->inputSchema).valid());
 }

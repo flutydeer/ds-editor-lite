@@ -94,9 +94,11 @@ namespace {
     void appendChangedWordRoots(const SingingClip &clip,
                                 const SingingClipPhonemeNormalizer::WordStates &previousStates,
                                 const SingingClipPhonemeNormalizer::WordStates &currentStates,
+                                const QSet<Note *> &suppliedTimings,
                                 QList<Note *> &result, QSet<Note *> &resultSet) {
         for (const auto root : clip.notes()) {
-            if (!root || !root->phonemeOffsetSeq().isEdited())
+            // Timing supplied with the new word already refers to the new syllable layout.
+            if (!root || !root->phonemeOffsetSeq().isEdited() || suppliedTimings.contains(root))
                 continue;
             const auto previous = previousStates.constFind(root);
             const auto current = currentStates.constFind(root);
@@ -265,7 +267,8 @@ namespace {
 
     QList<Note *> collectInvalidEditedOffsetNotes(
         SingingClip &clip, const Timeline &timeline,
-        const SingingClipPhonemeNormalizer::WordStates *previousWordStates) {
+        const SingingClipPhonemeNormalizer::WordStates *previousWordStates,
+        const QSet<Note *> &suppliedTimings = {}) {
         QList<Note *> result;
         QSet<Note *> resultSet;
 
@@ -276,7 +279,8 @@ namespace {
 
         if (previousWordStates) {
             const auto currentWordStates = captureWordStates(clip, timeline);
-            appendChangedWordRoots(clip, *previousWordStates, currentWordStates, result, resultSet);
+            appendChangedWordRoots(clip, *previousWordStates, currentWordStates, suppliedTimings,
+                                   result, resultSet);
         }
 
         const auto sliceResult = SingingClipSlicer::slice(timeline, clip.notes().toList());
@@ -311,9 +315,11 @@ namespace {
 
     QList<SingingClipPhonemeNormalizer::ResetRecord> normalizeEditedOffsetsWithTimeline(
         SingingClip &clip, const Timeline &timeline,
-        const SingingClipPhonemeNormalizer::WordStates *previousWordStates = nullptr) {
+        const SingingClipPhonemeNormalizer::WordStates *previousWordStates = nullptr,
+        const QSet<Note *> &suppliedTimings = {}) {
         QList<SingingClipPhonemeNormalizer::ResetRecord> records;
-        const auto notes = collectInvalidEditedOffsetNotes(clip, timeline, previousWordStates);
+        const auto notes = collectInvalidEditedOffsetNotes(clip, timeline, previousWordStates,
+                                                           suppliedTimings);
         for (const auto note : notes) {
             if (!note || !note->phonemeOffsetSeq().isEdited())
                 continue;
@@ -343,6 +349,19 @@ QList<Note *> SingingClipPhonemeNormalizer::collectInvalidEditedOffsetNotes(Sing
     return ::collectInvalidEditedOffsetNotes(clip, appModel->timeline(), nullptr);
 }
 
+QSet<Note *> SingingClipPhonemeNormalizer::invalidSuppliedTimings(SingingClip &clip,
+                                                                  const Timeline &timeline) {
+    const auto notes = ::collectInvalidEditedOffsetNotes(clip, timeline, nullptr);
+    QSet<Note *> invalid(notes.cbegin(), notes.cend());
+    for (const auto &word : buildWordSpans(clip.notes().toList())) {
+        const auto &offsets = word.root->phonemeOffsetSeq().edited;
+        const auto duration = timeline.tickToMs(word.endTick) - timeline.tickToMs(word.startTick);
+        if (!offsets.isEmpty() && offsets.last() > qRound(duration))
+            invalid.insert(word.root);
+    }
+    return invalid;
+}
+
 QList<SingingClipPhonemeNormalizer::ResetRecord>
     SingingClipPhonemeNormalizer::normalizeEditedOffsets(SingingClip &clip) {
     return normalizeEditedOffsetsWithTimeline(clip, appModel->timeline());
@@ -350,8 +369,10 @@ QList<SingingClipPhonemeNormalizer::ResetRecord>
 
 QList<SingingClipPhonemeNormalizer::ResetRecord>
     SingingClipPhonemeNormalizer::normalizeEditedOffsets(SingingClip &clip,
-                                                         const WordStates &previousWordStates) {
-    return normalizeEditedOffsetsWithTimeline(clip, appModel->timeline(), &previousWordStates);
+                                                         const WordStates &previousWordStates,
+                                                         const QSet<Note *> &suppliedTimings) {
+    return normalizeEditedOffsetsWithTimeline(clip, appModel->timeline(), &previousWordStates,
+                                               suppliedTimings);
 }
 
 QList<SingingClipPhonemeNormalizer::ResetRecord>
