@@ -93,6 +93,7 @@ public:
     EditorGlyphAtlas glyphAtlas;
     TrackClipPaintCache clipPaint;
     std::optional<TrackClipRenderer::PianoRollPreview> pianoRollPreview;
+    QImage clipMuteIcon;
     // Shared inline rename session for clip titles (see ClipTitleInlineEdit).
     ClipTitleInlineEdit *titleEditor = nullptr;
     // Viewport offset when the title editor was anchored. Used to tell a real
@@ -1102,6 +1103,7 @@ void TrackCanvasItem::rebuildSnapshot(EditorCanvasFrame &frame) {
                                      d->pixels.rasterCamera,
                                      d->pixels.windowPixelOrigin,
                                      d->pianoRollPreview,
+                                     d->clipMuteIcon,
                                      d->clipSelectedBorderColor,
                                      canvasFont()};
     const bool loading = d->clips.append(renderer);

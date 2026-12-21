@@ -24,6 +24,11 @@ public:
     QColor clipBackgroundTransparent(int index) const;
     QColor clipBorder(int index) const;
     QColor clipForeground(int index) const;
+    QColor clipMutedBackground() const;
+    QColor clipMutedBackgroundTransparent() const;
+    QColor clipMutedBorder() const;
+    QColor clipMutedForeground() const;
+    QColor clipMutedContent() const;
 
     QColor noteBackground(int index) const;
     QColor noteBackgroundSelected(int index) const;

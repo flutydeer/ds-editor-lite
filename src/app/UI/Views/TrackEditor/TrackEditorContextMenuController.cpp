@@ -253,16 +253,22 @@ void TrackEditorContextMenuController::showMenu(const TrackEditorMenuContext &co
         }
 
         menu.addSeparator();
-        auto *mute = menu.addAction(tr("Mute"));
+        auto *mute = menu.addAction(
+            IconUtils::menuIcon(QStringLiteral(":/svg/icons/speaker_mute_16_regular.svg")),
+            tr("Mute"));
         mute->setEnabled(hasUnmuted);
         connect(mute, &QAction::triggered, this,
                 [clipIds] { trackController->setClipsMute(clipIds, true); });
-        auto *unmute = menu.addAction(tr("Unmute"));
+        auto *unmute = menu.addAction(
+            IconUtils::menuIcon(QStringLiteral(":/svg/icons/speaker_2_16_regular.svg")),
+            tr("Unmute"));
         unmute->setEnabled(hasMuted);
         connect(unmute, &QAction::triggered, this,
                 [clipIds] { trackController->setClipsMute(clipIds, false); });
         menu.addSeparator();
-        auto *properties = menu.addAction(tr("Properties..."));
+        auto *properties = menu.addAction(
+            IconUtils::menuIcon(QStringLiteral(":/svg/icons/info_16_regular.svg")),
+            tr("Properties..."));
         properties->setEnabled(clipIds.size() == 1);
         connect(properties, &QAction::triggered, this, [this, clipIds, anchor] {
             if (clipIds.size() == 1)

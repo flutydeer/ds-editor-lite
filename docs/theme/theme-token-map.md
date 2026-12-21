@@ -177,6 +177,10 @@ Mute/Solo 可覆盖 checked 色相；未覆盖的状态继续使用通用矩阵�
 |---|---|
 | `editor.canvas` | 轨道、钢琴卷帘和参数编辑器主画布 |
 | `editor.canvasAlternate` | 相邻行、黑键行或局部层的交替底色 |
+| `editor.clipMuted.fill` | 静音剪辑标题带的实色填充，主体透明层也由它派生 |
+| `editor.clipMuted.line` | 静音剪辑边框 |
+| `editor.clipMuted.foreground` | 静音剪辑标题文字与前置静音图标 |
+| `editor.clipMuted.content` | 静音剪辑的音符与波形 |
 | `editor.trackListHeader` | 轨道列表表头背景 |
 | `editor.grid.bar` | 小节主网格线 |
 | `editor.grid.beat` | 拍网格线 |

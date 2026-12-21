@@ -6,6 +6,7 @@
 #include "Model/AppStatus/EditorPreview.h"
 #include <lite/ProjectModel/AppModel/Clip.h>
 #include <QFontMetricsF>
+#include <QImage>
 #include <optional>
 
 class AppColorPalette;
@@ -29,6 +30,7 @@ struct TrackClipSnapshot {
     bool titleEditing = false;
     bool selected = false;
     bool active = false;
+    bool muted = false;
     bool pastePreview = false;
     // Only loaded audio clips have waveform data.
     AppGlobal::AudioClipLoadState loadState = AppGlobal::AudioClipLoadState::Loaded;
@@ -59,6 +61,7 @@ struct TrackClipRenderer {
     QPointF rasterCamera;
     QPointF windowPixelOrigin;
     std::optional<PianoRollPreview> &pianoRollPreview;
+    QImage &muteIcon;
     QColor selectionBorder;
     QFont font;
     QFontMetricsF metrics{font};

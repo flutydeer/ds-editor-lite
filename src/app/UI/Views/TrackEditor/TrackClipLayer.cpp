@@ -27,9 +27,8 @@ namespace {
                             const double scaleX, const double scaleY) {
         const auto showDebug = appOptions->developer()->showClipDebugInfo;
         const auto control = (showDebug ? QStringLiteral("id: %1 ").arg(id) : QString()) +
-                             QStringLiteral("%1 %2dB %3 ")
-                                 .arg(properties.name, QLocale().toString(properties.gain),
-                                      properties.mute ? QStringLiteral("M") : QString());
+                             QStringLiteral("%1 %2dB ")
+                                 .arg(properties.name, QLocale().toString(properties.gain));
         if (!showDebug)
             return control;
         return control + QStringLiteral("s: %1 l: %2 cs: %3 cl: %4 sx: %5 sy: %6")
@@ -85,6 +84,7 @@ TrackClipSnapshot TrackClipLayer::geometry(const Clip::ClipCommonProperties &pro
     result.contentLength = props.length;
     result.visibleStartTick = props.start + props.clipStart;
     result.visibleEndTick = result.visibleStartTick + props.clipLen;
+    result.muted = props.mute;
     result.modelPhysicalRect =
         EditorItemGeometry::scaledRect(modelRect(m_viewport, props, row), dpr);
     result.paintPhysicalRect = EditorItemGeometry::clipPaintRect(result.modelPhysicalRect, dpr);
