@@ -261,6 +261,7 @@
         <!-- ======== AppOptionsDialog Sidebar (16px main menu / 20px sidebar) ======== -->
         <file>svg/icons/settings_20_regular.svg</file>
         <file>svg/icons/speaker_2_16_regular.svg</file>
+        <file>svg/icons/speaker_mute_16_regular.svg</file>
         <file>svg/icons/speaker_2_20_regular.svg</file>
         <file>svg/icons/midi_16_regular.svg</file>
         <file>svg/icons/midi_20_regular.svg</file>

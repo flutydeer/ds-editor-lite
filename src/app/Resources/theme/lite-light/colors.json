@@ -187,6 +187,10 @@
 
         "editor.canvas": "{neutral.50}",
         "editor.canvasAlternate": "{neutral.0}",
+        "editor.clipMuted.fill": "{neutral.150}",
+        "editor.clipMuted.line": "{neutral.350}",
+        "editor.clipMuted.foreground": "{text.secondary}",
+        "editor.clipMuted.content": "{neutral.500}",
         "editor.trackListHeader": "{transparent.default}",
         "editor.grid.bar": "{neutral.150}",
         "editor.grid.beat": "{neutral.100}",

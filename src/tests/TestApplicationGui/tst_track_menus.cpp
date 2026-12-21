@@ -28,6 +28,7 @@
 #include <lite/Tasking/TaskManager.h>
 
 #include <QApplication>
+#include <QAction>
 #include <QClipboard>
 #include <QContextMenuEvent>
 #include <QCursor>
@@ -579,6 +580,12 @@ void ApplicationGuiTests::clipContextMenuMuteActionsFollowSelection() {
         auto *properties = TestSupport::editorContextAction(
             menu, TrackEditorContextMenuController::tr("Properties..."));
         QVERIFY(mute && unmute && properties);
+        for (auto *row : {mute, unmute, properties}) {
+            auto *action = qobject_cast<QAction *>(
+                row->property("modelAction").value<QObject *>());
+            QVERIFY(action);
+            QVERIFY(!action->icon().isNull());
+        }
         QCOMPARE(mute->isEnabled(), muteEnabled);
         QCOMPARE(unmute->isEnabled(), unmuteEnabled);
         QCOMPARE(properties->isEnabled(), propertiesEnabled);

@@ -128,6 +128,37 @@ QColor AppColorPalette::clipForeground(int index) const {
     return lch.L > 0.7 ? QColor(0, 0, 0) : QColor(255, 255, 255);
 }
 
+QColor AppColorPalette::clipMutedBackground() const {
+    const auto *theme = ThemeManager::instance();
+    if (const auto color = theme->semanticColor(ThemeToken::EditorClipMutedFill); color.isValid())
+        return color;
+    const auto canvas = theme->semanticColor(ThemeToken::EditorCanvasAlternate);
+    return ColorUtils::adjustLightness(canvas.isValid() ? canvas : QColor(30, 32, 36),
+                                       isLight() ? -0.12 : 0.10);
+}
+
+QColor AppColorPalette::clipMutedBackgroundTransparent() const {
+    return ColorUtils::adjustAlpha(clipMutedBackground(), 64);
+}
+
+QColor AppColorPalette::clipMutedBorder() const {
+    const auto *theme = ThemeManager::instance();
+    if (const auto color = theme->semanticColor(ThemeToken::EditorClipMutedLine); color.isValid())
+        return color;
+    return ColorUtils::adjustLightness(clipMutedBackground(), isLight() ? -0.06 : 0.06);
+}
+
+QColor AppColorPalette::clipMutedForeground() const {
+    const auto *theme = ThemeManager::instance();
+    return theme->semanticColor(ThemeToken::EditorClipMutedForeground,
+                                theme->semanticColor(ThemeToken::TextSecondary));
+}
+
+QColor AppColorPalette::clipMutedContent() const {
+    const auto *theme = ThemeManager::instance();
+    return theme->semanticColor(ThemeToken::EditorClipMutedContent, clipMutedForeground());
+}
+
 QColor AppColorPalette::noteBackground(int index) const {
     return baseColor(index);
 }

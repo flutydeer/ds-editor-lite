@@ -6887,7 +6887,7 @@ All current mix settings will be lost.</source>
 <context>
     <name>TrackCanvasItem</name>
     <message>
-        <location filename="../../UI/Views/TrackEditor/TrackClipLayer.cpp" line="51"/>
+        <location filename="../../UI/Views/TrackEditor/TrackClipLayer.cpp" line="50"/>
         <source>(No singer)</source>
         <translation>(无歌手)</translation>
     </message>
@@ -6995,23 +6995,23 @@ All current mix settings will be lost.</source>
         <translation>分割剪辑</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="256"/>
+        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="258"/>
         <source>Mute</source>
         <translation>静音</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="260"/>
+        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="264"/>
         <source>Unmute</source>
         <translation>取消静音</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="265"/>
+        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="271"/>
         <source>Properties...</source>
         <translation>属性...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="331"/>
-        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="342"/>
+        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="337"/>
+        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="348"/>
         <source>Select an Audio File</source>
         <translation>选择音频文件</translation>
     </message>

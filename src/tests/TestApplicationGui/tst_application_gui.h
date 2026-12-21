@@ -71,6 +71,8 @@ private slots:
     void trackHitTestingFollowsEditsBeforeTheNextFrame();
     void trackGridIsVisibleBeyondClips();
     void trackSplitPreviewFollowsTheActiveTheme();
+    void mutedClipAppearanceFollowsTheme_data();
+    void mutedClipAppearanceFollowsTheme();
     void trackClipDragContinuesDuringEdgeScrollingAndStopsOnFinish_data();
     void trackClipDragContinuesDuringEdgeScrollingAndStopsOnFinish();
     void trackClipGroupDragCommitsAtomically_data();
