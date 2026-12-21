@@ -1,6 +1,8 @@
 #include "TrackEditorContextMenuController.h"
 
 #include "TrackEditorView.h"
+#include "AppContext.h"
+#include "Automation/CoreRuntime.h"
 #include "Controller/AudioDecodingController.h"
 #include "Controller/TrackController.h"
 #include "Controller/PlaybackController.h"
@@ -9,6 +11,7 @@
 #include "Model/ClipboardDataModel/DecodedClipboardPayload.h"
 #include "Modules/Audio/AudioContext.h"
 #include "Modules/Extractors/MidiExtractController.h"
+#include "UI/Dialogs/Clip/ClipPropertiesDialog.h"
 #include "UI/Utils/QuickMenu.h"
 #include "UI/Views/Common/EditorContextMenuPresenter.h"
 #include <lite/GUI/Utils/QuickItemCoordinates.h>
@@ -233,6 +236,38 @@ void TrackEditorContextMenuController::showMenu(const TrackEditorMenuContext &co
                         trackController->onSplitClip(clipId, splitTick);
                     });
         }
+
+        QList<int> clipIds;
+        clipIds.reserve(selectedIds.size());
+        bool hasMuted = false;
+        bool hasUnmuted = false;
+        for (const auto id : selectedIds) {
+            const auto *clip = appModel->findClipById(id);
+            if (!clip)
+                continue;
+            clipIds.append(id);
+            if (clip->mute())
+                hasMuted = true;
+            else
+                hasUnmuted = true;
+        }
+
+        menu.addSeparator();
+        auto *mute = menu.addAction(tr("Mute"));
+        mute->setEnabled(hasUnmuted);
+        connect(mute, &QAction::triggered, this,
+                [clipIds] { trackController->setClipsMute(clipIds, true); });
+        auto *unmute = menu.addAction(tr("Unmute"));
+        unmute->setEnabled(hasMuted);
+        connect(unmute, &QAction::triggered, this,
+                [clipIds] { trackController->setClipsMute(clipIds, false); });
+        menu.addSeparator();
+        auto *properties = menu.addAction(tr("Properties..."));
+        properties->setEnabled(clipIds.size() == 1);
+        connect(properties, &QAction::triggered, this, [this, clipIds, anchor] {
+            if (clipIds.size() == 1)
+                showClipProperties(clipIds.first(), anchor);
+        });
     }
 
     new EditorMenuPreviewGuard(&menu, previewAction, [anchor, previewHost] {
@@ -308,4 +343,28 @@ void TrackEditorContextMenuController::relocateAudioClip(const int clipId) const
             if (target && appModel->findClipById(clipId) == target)
                 trackController->onRelocateAudioClip(clipId, file.path, file.io.release(), file.workspace);
         });
+}
+
+void TrackEditorContextMenuController::showClipProperties(const int clipId,
+                                                          QQuickItem *anchor) const {
+    const auto *clip = appModel->findClipById(clipId);
+    if (!clip || !anchor)
+        return;
+    const QPointer<Automation::CoreRuntime> runtime(
+        AppContext::instance<Automation::CoreRuntime>());
+    if (!runtime)
+        return;
+    auto *dialog = new ClipPropertiesDialog(clip->name(), clip->gain(), clip->mute(),
+                                            quickItemWindow(anchor));
+    dialog->setProjectModal();
+    const auto documentId = runtime->documentVersion().documentId;
+    connect(anchor, &QObject::destroyed, dialog, &QObject::deleteLater);
+    connect(anchor, &QQuickItem::windowChanged, dialog, &QuickFormDialog::reject);
+    connect(dialog, &QuickFormDialog::finished, dialog, &QObject::deleteLater);
+    connect(dialog, &QuickFormDialog::accepted, this, [runtime, documentId, clipId, dialog] {
+        if (runtime && runtime->documentVersion().documentId == documentId)
+            trackController->setClipGainAndMute(clipId, dialog->gain(), dialog->muted());
+    });
+    dialog->show();
+    dialog->requestActivate();
 }

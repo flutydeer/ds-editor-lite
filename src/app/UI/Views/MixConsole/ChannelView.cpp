@@ -125,7 +125,7 @@ void ChannelView::commitGain(double gain) {
     if (!std::isfinite(gain))
         return;
     auto edited = m_control;
-    edited.setGain(std::clamp(gain, VolumeUtils::minGain, VolumeUtils::maxGain));
+    edited.setGain(VolumeUtils::clampGain(gain));
     submit(edited);
 }
 
@@ -185,17 +185,7 @@ QString ChannelView::panText(double pan) const {
 }
 
 bool ChannelView::tryParseGainValue(const QString &text, double &gain) {
-    const auto value = text.trimmed();
-    if (value == QStringLiteral("-∞")) {
-        gain = VolumeUtils::minGain;
-        return true;
-    }
-    bool ok = false;
-    const auto parsed = QLocale().toDouble(value, &ok);
-    if (!ok || !std::isfinite(parsed))
-        return false;
-    gain = parsed;
-    return true;
+    return VolumeUtils::tryParseGainText(text, gain);
 }
 
 bool ChannelView::tryParsePanValue(const QString &text, double &pan) {

@@ -98,6 +98,7 @@
         <file alias="ui/CheckIndicator.qml">../UI/Quick/CheckIndicator.qml</file>
         <file alias="ui/DialogCheckBox.qml">../UI/Quick/DialogCheckBox.qml</file>
         <file alias="ui/QuantizeForm.qml">../UI/Dialogs/Note/QuantizeForm.qml</file>
+        <file alias="ui/ClipPropertiesForm.qml">../UI/Dialogs/Clip/ClipPropertiesForm.qml</file>
         <file alias="ui/PitchSourceList.qml">../UI/Dialogs/Extractor/PitchSourceList.qml</file>
         <file alias="ui/AudioResourceTable.qml">../UI/Dialogs/ResourceCheck/AudioResourceTable.qml</file>
         <file alias="ui/ProjectImportForm.qml">../UI/Dialogs/Import/ProjectImportForm.qml</file>

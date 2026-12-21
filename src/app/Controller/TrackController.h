@@ -67,6 +67,10 @@ public slots:
     static void confirmAudioClipPath(int clipId);
     static void onClipPropertyChanged(const Clip::ClipCommonProperties &args);
     static void onClipPropertyChanged(const Clip::ClipCommonProperties &args, int newTrackIndex);
+    // Sets the same mute state on every selected clip in one history entry.
+    static void setClipsMute(const QList<int> &clipIds, bool mute);
+    // Applies gain and mute together so one confirmation adds one history entry.
+    static void setClipGainAndMute(int clipId, double gain, bool mute);
     static void onRemoveClips(const QList<int> &clipsId);
     // Commits one arrangement gesture over the whole selection as a single history entry. Both
     // entry points ignore clips that disappeared between the gesture and the commit, and skip the

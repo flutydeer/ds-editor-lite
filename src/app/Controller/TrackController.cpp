@@ -4,6 +4,7 @@
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
 #include "Automation/OperationIds.h"
+#include "Automation/ProjectAutomationDtos.h"
 #include "EditorViewController.h"
 #include "Controller/DocumentWorkflow/DocumentWorkflowController.h"
 #include "Controller/Tasks/DocumentTaskCompletion.h"
@@ -255,6 +256,34 @@ void TrackController::onClipPropertyChanged(const Clip::ClipCommonProperties &ar
         targetTrackId = Automation::TrackId(appModel->tracks().at(newTrackIndex)->id());
     (void) runtime->project().setClipProperties(commandContext(*runtime), clipPropertiesDto(args),
                                                 targetTrackId);
+}
+
+void TrackController::setClipsMute(const QList<int> &clipIds, const bool mute) {
+    auto *runtime = automationRuntime();
+    if (!runtime || clipIds.isEmpty())
+        return;
+    QList<Automation::ClipPropertiesDto> batch;
+    batch.reserve(clipIds.size());
+    for (const auto clipId : clipIds) {
+        const auto *clip = appModel->findClipById(clipId);
+        if (!clip)
+            continue;
+        auto properties = Automation::clipPropertiesDto(*clip);
+        properties.mute = mute;
+        batch.append(std::move(properties));
+    }
+    if (batch.isEmpty())
+        return;
+    (void) runtime->project().setClipsProperties(commandContext(*runtime), batch);
+}
+
+void TrackController::setClipGainAndMute(const int clipId, const double gain, const bool mute) {
+    auto *runtime = automationRuntime();
+    if (!runtime || !appModel->findClipById(clipId))
+        return;
+    (void) runtime->project().patchClipProperties(
+        commandContext(*runtime),
+        {.id = Automation::ClipId(clipId), .gain = gain, .mute = mute});
 }
 
 void TrackController::onRemoveClips(const QList<int> &clipsId) {
