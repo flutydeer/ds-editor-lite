@@ -76,6 +76,7 @@ public:
 private:
     void insertAudioClip(int trackIndex, int tick) const;
     void relocateAudioClip(int clipId) const;
+    void showClipProperties(int clipId, QQuickItem *anchor) const;
     // WYSIWYG grid step from the owning TrackEditorView; 1 (no snap) when
     // the view is unavailable.
     [[nodiscard]] int gridStepAt(int tick) const;

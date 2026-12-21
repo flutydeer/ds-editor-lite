@@ -10,6 +10,8 @@ ThemedTextField {
     required property var commitValue
     property Item nextFocusItem: null
     property bool dirty: false
+    // Keep rejected text visible so the user can correct it instead of reverting.
+    property bool retainInvalidText: false
     signal stepped(int steps)
     signal confirmed()
     leftPadding: 11
@@ -20,13 +22,13 @@ ThemedTextField {
     function finish(): bool {
         if (!dirty) return true
         const ok = commitValue(text)
-        dirty = false
+        dirty = !ok && field.retainInvalidText
         return ok
     }
     function discard() { dirty = false }
     function step(amount) {
-        finish()
-        stepped(amount)
+        if (finish())
+            stepped(amount)
     }
     Binding on text {
         when: !field.dirty

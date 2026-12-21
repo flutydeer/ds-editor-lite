@@ -105,7 +105,7 @@ HistoryManager::record            // 一步撤销
 
 - 方向键自动重复不合并历史，按住不放会连续产生撤销记录。
 - 不做块级刚性裁边极限：裁边是逐剪辑钳制的，到达极限的剪辑停住，其它继续跟随。
-- 不做多选 Duplicate（Ctrl+D）、批量 Split、批量增益/静音/改名面板。拖动复制（Ctrl 拖出副本）见[拖动复制](drag-copy-design.md)。
+- 不做多选 Duplicate（Ctrl+D）、批量 Split、批量改名面板和批量属性编辑。拖动复制（Ctrl 拖出副本）见[拖动复制](drag-copy-design.md)。右键菜单的静音与取消静音可作用于整个选择集，见[剪辑右键菜单的静音与属性编辑](clip-properties-editing-design.md)。
 
 ## 关键文件
 

@@ -319,6 +319,9 @@ private slots:
     void trackAudioMenuPreparesClipOrCancels_data();
     void trackAudioMenuPreparesClipOrCancels();
     void trackAudioRelinkKeepsClipIdentityAndCanBeCanceled();
+    void clipContextMenuMuteActionsFollowSelection();
+    void clipPropertiesDialogEditsGainAndMute_data();
+    void clipPropertiesDialogEditsGainAndMute();
     void trackClipTitleRenamesInline();
     void trackClipTitleEndsOnTrackInsert();
     void trackClipTitleSurvivesUnrelatedClipUpdates();

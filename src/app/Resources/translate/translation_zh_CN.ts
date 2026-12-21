@@ -1739,6 +1739,35 @@ Right drag: Erase</source>
     </message>
 </context>
 <context>
+    <name>ClipPropertiesDialog</name>
+    <message>
+        <location filename="../../UI/Dialogs/Clip/ClipPropertiesDialog.cpp" line="9"/>
+        <location filename="../../UI/Dialogs/Clip/ClipPropertiesDialog.cpp" line="10"/>
+        <source>Clip Properties</source>
+        <translation>剪辑属性</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Clip/ClipPropertiesForm.qml" line="21"/>
+        <source>Gain (dB)</source>
+        <translation>增益 (dB)</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Clip/ClipPropertiesForm.qml" line="43"/>
+        <source>Reset</source>
+        <translation>重置</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Clip/ClipPropertiesForm.qml" line="45"/>
+        <source>Reset gain to 0 dB</source>
+        <translation>将增益重置为 0 dB</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Clip/ClipPropertiesForm.qml" line="54"/>
+        <source>Mute</source>
+        <translation>静音</translation>
+    </message>
+</context>
+<context>
     <name>ClipTitleInlineEdit</name>
     <message>
         <location filename="../../UI/Views/Common/ClipTitleInlineEdit.cpp" line="49"/>
@@ -6229,13 +6258,13 @@ Only continue if you have confirmed that no work needs to be saved.</source>
 <context>
     <name>SVS::ExpressionSpinBox</name>
     <message>
-        <location filename="../../UI/Quick/ExpressionField.qml" line="70"/>
+        <location filename="../../UI/Quick/ExpressionField.qml" line="72"/>
         <location filename="../../UI/Quick/TextEditMenu.qml" line="122"/>
         <source>Step Up</source>
         <translation>增加</translation>
     </message>
     <message>
-        <location filename="../../UI/Quick/ExpressionField.qml" line="70"/>
+        <location filename="../../UI/Quick/ExpressionField.qml" line="72"/>
         <location filename="../../UI/Quick/TextEditMenu.qml" line="129"/>
         <source>Step Down</source>
         <translation>减少</translation>
@@ -6891,29 +6920,29 @@ All current mix settings will be lost.</source>
     <name>TrackController</name>
     <message>
         <location filename="../../Automation/Public/PublicAutomationRegistry.cpp" line="2711"/>
-        <location filename="../../Controller/TrackController.cpp" line="94"/>
-        <location filename="../../Controller/TrackController.cpp" line="318"/>
+        <location filename="../../Controller/TrackController.cpp" line="95"/>
+        <location filename="../../Controller/TrackController.cpp" line="347"/>
         <source>New Track</source>
         <translation>新轨道</translation>
     </message>
     <message>
         <location filename="../../Automation/Public/PublicAutomationRegistry.cpp" line="2790"/>
-        <location filename="../../Controller/TrackController.cpp" line="454"/>
+        <location filename="../../Controller/TrackController.cpp" line="483"/>
         <source>New Singing Clip</source>
         <translation>新歌声剪辑</translation>
     </message>
     <message>
-        <location filename="../../Controller/TrackController.cpp" line="542"/>
+        <location filename="../../Controller/TrackController.cpp" line="571"/>
         <source>Error</source>
         <translation>错误</translation>
     </message>
     <message>
-        <location filename="../../Controller/TrackController.cpp" line="542"/>
+        <location filename="../../Controller/TrackController.cpp" line="571"/>
         <source>Failed to open audio file:</source>
         <translation>无法打开音频文件：</translation>
     </message>
     <message>
-        <location filename="../../Controller/TrackController.cpp" line="543"/>
+        <location filename="../../Controller/TrackController.cpp" line="572"/>
         <source>Close</source>
         <translation>关闭</translation>
     </message>
@@ -6921,53 +6950,68 @@ All current mix settings will be lost.</source>
 <context>
     <name>TrackEditorContextMenuController</name>
     <message>
-        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="129"/>
+        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="132"/>
         <source>New singing clip</source>
         <translation>新建歌声剪辑</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="135"/>
+        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="138"/>
         <source>Insert audio clip...</source>
         <translation>插入音频剪辑...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="143"/>
+        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="146"/>
         <source>&amp;Paste</source>
         <translation>粘贴(&amp;P)</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="166"/>
+        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="169"/>
         <source>Relink Audio File...</source>
         <translation>重新链接音频文件...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="171"/>
+        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="174"/>
         <source>Extract MIDI Score</source>
         <translation>提取 MIDI 乐谱</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="192"/>
+        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="195"/>
         <source>Cu&amp;t</source>
         <translation>剪切(&amp;T)</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="196"/>
+        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="199"/>
         <source>&amp;Copy</source>
         <translation>复制(&amp;C)</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="200"/>
+        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="203"/>
         <source>&amp;Delete</source>
         <translation>删除(&amp;D)</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="207"/>
+        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="210"/>
         <source>Split Clip</source>
         <translation>分割剪辑</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="296"/>
-        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="307"/>
+        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="256"/>
+        <source>Mute</source>
+        <translation>静音</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="260"/>
+        <source>Unmute</source>
+        <translation>取消静音</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="265"/>
+        <source>Properties...</source>
+        <translation>属性...</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="331"/>
+        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="342"/>
         <source>Select an Audio File</source>
         <translation>选择音频文件</translation>
     </message>

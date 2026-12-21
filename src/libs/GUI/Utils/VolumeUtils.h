@@ -3,6 +3,7 @@
 
 #include <QtGlobal>
 #include <QLocale>
+#include <QString>
 #include <cmath>
 
 class VolumeUtils {
@@ -34,6 +35,24 @@ public:
         if (gain <= -70)
             return 0;
         return std::pow(10, gain / 20.0);
+    }
+
+    static bool tryParseGainText(const QString &text, double &gain) {
+        const auto value = text.trimmed();
+        if (value == QStringLiteral("-∞")) {
+            gain = minGain;
+            return true;
+        }
+        bool ok = false;
+        const auto parsed = QLocale().toDouble(value, &ok);
+        if (!ok || !std::isfinite(parsed))
+            return false;
+        gain = parsed;
+        return true;
+    }
+
+    static double clampGain(const double gain) {
+        return gain < minGain ? minGain : gain > maxGain ? maxGain : gain;
     }
 };
 
