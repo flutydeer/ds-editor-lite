@@ -76,9 +76,14 @@ ThemedMenu {
             presenter.currentActionChanged(sourceMenu, entry?.modelAction ?? null)
         }
     }
-    onAboutToShow: if (!prepared) rebuild()
-    onOpened: {
+    onAboutToShow: {
+        if (!prepared)
+            rebuild()
+        // Register before the enter transition so pointer hover can switch
+        // menus during the fade instead of waiting for onOpened.
         presenter.presented(sourceMenu, contentItem)
+    }
+    onOpened: {
         if (topLevel && keyboardNavigation)
             firstEnabled()
     }

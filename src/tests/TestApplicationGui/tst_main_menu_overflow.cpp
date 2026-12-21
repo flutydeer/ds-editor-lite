@@ -2,6 +2,7 @@
 
 #include "../TestSupport/MainWindowFixture.h"
 #include "../TestSupport/MainMenuControls.h"
+#include "../TestSupport/GuiAppFixture.h"
 #include "UI/Views/MainTitleBar/MainMenuView.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 
@@ -504,4 +505,48 @@ void ApplicationGuiTests::mainMenuKeepsSubmenuAlongDiagonalPointerPath() {
     QVERIFY(bar.menuSurface(file));
     QTest::keyClick(window, Qt::Key_Escape);
     QTRY_VERIFY(!bar.menuSurface(file));
+}
+
+void ApplicationGuiTests::mainMenuHoverFollowsPointerAcrossTitleBar() {
+    const auto animations = TestSupport::enableAnimationsForScope();
+    MenuBarProbe probe;
+    QVERIFY(probe.menuBar);
+    probe.setWidth(probe.menuBar->sizeHint().width());
+    auto &bar = *probe.menuBar;
+    const auto actions = bar.topLevelMenuActions();
+    QVERIFY(actions.size() >= 3);
+    auto *strip = bar.quickStrip();
+    auto *owner = probe.fixture.window.get();
+    QVERIFY(strip && owner);
+    auto *first = QuickMenu::fromAction(actions.first());
+    QVERIFY(first);
+    const auto hoverButton = [&](int index) {
+        const auto global = strip->mapToGlobal(bar.actionGeometry(actions.at(index)).center());
+        QMouseEvent move(QEvent::MouseMove, owner->mapFromGlobal(global), global, Qt::NoButton,
+                         Qt::NoButton, Qt::NoModifier);
+        QCoreApplication::sendEvent(owner, &move);
+    };
+
+    // Switching must stay responsive while the menu is still fading in.
+    const auto firstGlobal = strip->mapToGlobal(bar.actionGeometry(actions.first()).center());
+    QTest::mouseClick(owner, Qt::LeftButton, Qt::NoModifier,
+                      owner->mapFromGlobal(firstGlobal).toPoint());
+    hoverButton(actions.size() - 1);
+    auto *last = QuickMenu::fromAction(actions.back());
+    QVERIFY(last);
+    QTRY_VERIFY(bar.menuSurface(last));
+    QVERIFY(!bar.menuSurface(first));
+    QTest::keyClick(owner, Qt::Key_Escape);
+    QTRY_VERIFY(!bar.menuSurface(last));
+
+    TestSupport::openMainMenu(bar, *first);
+    if (QTest::currentTestFailed())
+        return;
+    // Rapid traversal must leave the menu owned by the final hovered button.
+    for (int i = 0; i < actions.size(); ++i)
+        hoverButton(i);
+    QTRY_VERIFY(bar.menuSurface(last));
+    QVERIFY(!bar.menuSurface(first));
+    QTest::keyClick(owner, Qt::Key_Escape);
+    QTRY_VERIFY(!bar.menuSurface(last));
 }

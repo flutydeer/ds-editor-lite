@@ -74,4 +74,12 @@
 
 - `cmake --preset tests` 的 `TestApplicationGui` 目标构建通过，使用独立目录 `build/Tests`，没有打断正在运行的 `build/Debug` 实例。
 - 新增和改动的弹层用例全部通过：`inWindowPopupOutsidePressDismissesWithoutActivation`、`inWindowPopupBlocksUnderlyingPointerAndWheel`、`inWindowPopupBlocksWindowShortcuts`、`inWindowPopupClosesWhenOwnerDeactivates`、`inWindowPopupDismissesAndBlocksToolTips`、`transportPopupsCancelWithEscapeBeforeFieldFocus`，以及受契约变化影响的工程切换框、播放控制、工具条、轨道选择、参数面板和设置路径用例。
-- 完整 `TestApplicationGui`：**385 passed，0 failed，1 skipped**（`QT_QPA_PLATFORM=offscreen`，约 272 秒）。该轮包含上面的新增行为用例和合并后的主分支测试。
+- 完整 `TestApplicationGui`：**386 passed，0 failed，1 skipped**（`QT_QPA_PLATFORM=offscreen`，约 294 秒）。该轮包含上面的新增行为用例、主菜单淡入期间切换用例和合并后的主分支测试。
+
+## 追加：主菜单悬停切换在淡入期间丢失
+
+现象：指针在主菜单条上快速左右移动时菜单切换不跟手，指针已经停在“帮助”上，展开的仍是之前的菜单。
+
+原因：`ApplicationMenuPopup` 原来在 `onOpened` 才调用 `presenter.presented()` 登记菜单和安装 qGuiApp 指针过滤器，而菜单有 `enter` 淡入动画，`onOpened` 要等 120ms 的淡入结束才触发。这段时间主菜单悬停切换的过滤器还没有安装，移动到其他菜单按钮的事件不会触发切换，停在那里后菜单也不会再改。
+
+处理：把 `presenter.presented(sourceMenu, contentItem)` 移到 `onAboutToShow`，在 `rebuild()` 之后、淡入开始前登记菜单和安装过滤器。`firstEnabled()` 仍留在 `onOpened`。验收：`mainMenuHoverFollowsPointerAcrossTitleBar` 开启动画后点击一个顶级菜单，立即移动到最后一个菜单按钮，最终展开的必须是最后一个菜单。

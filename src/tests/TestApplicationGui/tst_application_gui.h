@@ -203,6 +203,7 @@ private slots:
     void mainMenuPitchSourceCancellationKeepsDocument();
     void mainMenuOverflowsFromRightToLeft();
     void mainMenuKeepsSubmenuAlongDiagonalPointerPath();
+    void mainMenuHoverFollowsPointerAcrossTitleBar();
     void mainMenuOverflowRestoresWithoutHysteresis();
     void mainMenuOverflowRecalculatesAfterTitleChange();
     void mainMenuFitsAtSizeHint();
