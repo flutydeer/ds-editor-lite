@@ -217,7 +217,6 @@ Item {
             contentItem: FocusScope {
                 id: overflowContent
                 focus: true
-                Window.onWindowChanged: strip.commands.ownPopup(overflowContent)
                 Keys.onEscapePressed: event => {
                     overflowPopup.close()
                     event.accepted = true
@@ -235,7 +234,6 @@ Item {
             }
             onOpened: {
                 strip.openedGroup = anchor.index;
-                strip.commands.ownPopup(overflowContent);
                 for (let i = 0; i < controls.count; ++i) {
                     const item = controls.itemAt(i);
                     if (item && item.spec.group === anchor.index && item.overflow && item.enabled) {
@@ -362,7 +360,6 @@ Item {
                     controlFont: strip.controlFont
                     accessibleTitle: cell.spec.title
                     containingPopup: cell.overflow && cell.group ? cell.group.popup : null
-                    onOpened: strip.commands.ownPopup(contentItem)
                 }
             }
             Loader {

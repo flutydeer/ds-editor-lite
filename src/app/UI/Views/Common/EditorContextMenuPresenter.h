@@ -33,7 +33,6 @@ private:
     bool open(QPointF globalPosition);
     void close();
     void finish();
-    bool eventFilter(QObject *watched, QEvent *event) override;
 
     const SingletonRegistry::Context m_context;
     QPointer<QuickMenu> m_menu;

@@ -3,6 +3,7 @@
 
 #include <lite/GUI/Animation/IAnimatable.h>
 #include <QQuickWindow>
+#include <functional>
 
 class ToolTipItem;
 class QPropertyAnimation;
@@ -27,6 +28,11 @@ public:
     void showAbovePointer(const QPoint &screenPos, const QScreen *screen = nullptr);
     void moveAbovePointer(const QPoint &screenPos, const QScreen *screen = nullptr);
     static int pointerClearance(const QScreen *screen = nullptr);
+    // Hides every visible C++ tooltip. The application calls this when an
+    // in-window popup opens, replacing the native show event of a Qt::Popup.
+    static void dismissAll();
+    // Lets the application report popups that live inside a regular window.
+    static void setPopupOpenQuery(std::function<bool()> query);
     void hideWithAnimation();
     void hideImmediately();
     QRect visibleCardGeometry() const;

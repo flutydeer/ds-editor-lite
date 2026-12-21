@@ -91,15 +91,10 @@ ApplicationMenuSpec EditorContextMenuPresenter::prepare(QObject *source) {
 }
 
 void EditorContextMenuPresenter::presented(QObject *source, QQuickItem *content) {
-    const SingletonRegistry::Scope scope(m_context);
+    Q_UNUSED(source);
     if (!content)
         return;
     content->setObjectName(QStringLiteral("editorContextMenuContent"));
-    if (auto *window = content->window(); window && window->type() == Qt::Popup) {
-        ObjectContext::bind(window);
-        if (source == m_menu)
-            window->installEventFilter(this);
-    }
 }
 
 void EditorContextMenuPresenter::dismissed(QObject *source, QQuickItem *) {
@@ -124,12 +119,6 @@ void EditorContextMenuPresenter::currentActionChanged(QObject *source, QObject *
 
 void EditorContextMenuPresenter::trigger(QObject *action) {
     m_triggered = qobject_cast<QAction *>(action);
-}
-
-bool EditorContextMenuPresenter::eventFilter(QObject *watched, QEvent *event) {
-    if (event->type() == QEvent::Leave && m_menu)
-        currentActionChanged(m_menu, nullptr);
-    return QObject::eventFilter(watched, event);
 }
 
 void EditorContextMenuPresenter::close() {

@@ -3,6 +3,7 @@
 #include "UI/Utils/EditorQmlEngine.h"
 #include "../TestSupport/QuickEditorWindow.h"
 #include "../TestSupport/QuickItems.h"
+#include <lite/GUI/Controls/ToolTip.h>
 
 #include <QCoreApplication>
 #include <QQmlComponent>
@@ -235,4 +236,33 @@ void ApplicationGuiTests::inWindowPopupClosesWhenOwnerDeactivates() {
     QEvent deactivate(QEvent::WindowDeactivate);
     QCoreApplication::sendEvent(&window, &deactivate);
     QTRY_VERIFY(!popupVisible(scene));
+}
+
+void ApplicationGuiTests::inWindowPopupDismissesAndBlocksToolTips() {
+    QQuickWindow window;
+    TestSupport::showQuickEditorWindow(window, {420, 320});
+    QQuickItem *scene = createPopupScene(window);
+    QVERIFY(scene);
+    auto *opener = scene->findChild<QQuickItem *>(QStringLiteral("popupOpener"));
+    QVERIFY(opener);
+
+    ToolTip tip(QStringLiteral("Popup hint"), &window);
+    tip.setAnimationEnabled(false);
+    const auto position = window.mapToGlobal(QPoint(60, 260));
+    tip.showAt(position, &window);
+    QTRY_VERIFY(tip.isVisible());
+
+    QTest::mouseClick(&window, Qt::LeftButton, {}, TestSupport::quickCenter(opener));
+    QTRY_VERIFY(popupVisible(scene));
+    QTRY_VERIFY(!tip.isVisible());
+    tip.showAt(position, &window);
+    QCoreApplication::processEvents();
+    QVERIFY(!tip.isVisible());
+
+    QTest::keyClick(&window, Qt::Key_Escape);
+    QTRY_VERIFY(!popupVisible(scene));
+    QCoreApplication::processEvents();
+    tip.showAt(position, &window);
+    QTRY_VERIFY(tip.isVisible());
+    tip.hideImmediately();
 }

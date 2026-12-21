@@ -113,7 +113,14 @@ namespace {
         return nullptr;
     }
 
+    std::function<bool()> &popupOpenQuery() {
+        static std::function<bool()> query;
+        return query;
+    }
+
     bool popupIsOpen() {
+        if (const auto &query = popupOpenQuery(); query && query())
+            return true;
         const auto windows = QGuiApplication::topLevelWindows();
         return std::any_of(windows.cbegin(), windows.cend(), [](const QWindow *window) {
             return window->isVisible() && window->type() == Qt::Popup;
@@ -239,6 +246,19 @@ int ToolTip::pointerClearance(const QScreen *screen) {
     const qreal dpi = screen ? screen->physicalDotsPerInch() : 0;
     // Clear a fingertip by 10 mm, including screens that provide no physical size.
     return std::max(24, qRound(10 * (qIsFinite(dpi) && dpi > 0 ? dpi : 96.0) / 25.4));
+}
+
+void ToolTip::dismissAll() {
+    const auto windows = QGuiApplication::topLevelWindows();
+    for (auto *window : windows) {
+        auto *tip = qobject_cast<ToolTip *>(window);
+        if (tip && tip->isVisible())
+            tip->hideImmediately();
+    }
+}
+
+void ToolTip::setPopupOpenQuery(std::function<bool()> query) {
+    popupOpenQuery() = std::move(query);
 }
 
 QRect ToolTip::visibleCardGeometry() const {

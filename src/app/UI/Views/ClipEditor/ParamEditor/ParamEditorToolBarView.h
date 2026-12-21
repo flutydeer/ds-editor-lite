@@ -6,8 +6,6 @@
 
 #include <QFont>
 #include <QObject>
-#include <QPointer>
-
 class ToolTipFilter;
 class QQuickItem;
 class QWindow;
@@ -82,7 +80,6 @@ public slots:
         setBackground(entry.name);
     }
     void chooseEditMode(int mode);
-    void bindPopupWindow(QQuickItem *content);
     void openSelectorPopup(QQuickItem *selector);
     void showHint(const QString &text, QQuickItem *source);
 
@@ -99,9 +96,6 @@ signals:
     void bypassDynamicMix();
     void resumeDynamicMix();
     void stopDynamicMix();
-
-private slots:
-    void popupVisibilityChanged(bool visible);
 
 private:
     bool eventFilter(QObject *watched, QEvent *event) override;
@@ -128,5 +122,4 @@ private:
     ParamEditorEditMode m_mode = ParamEditorEditMode::Draw;
     ToolTipFilter *m_hint;
     QQuickItem *m_strip = nullptr;
-    QPointer<QWindow> m_openPopup;
 };

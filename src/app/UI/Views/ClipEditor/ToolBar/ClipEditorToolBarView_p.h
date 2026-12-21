@@ -70,7 +70,6 @@ public:
                               const QString &key);
     Q_INVOKABLE void cancelHint(QQuickItem *source);
     Q_INVOKABLE qreal overflowPopupOffset(QQuickItem *anchor, qreal height, qreal margin) const;
-    Q_INVOKABLE void ownPopup(QQuickItem *content);
     void finishEditing();
     void closePopups();
     void refreshSingerComboPresentation();
@@ -98,7 +97,6 @@ private:
                                std::function<void(Automation::LanguageRepair)> apply);
     template <typename Dialog>
     void closeWhenClipChanges(Dialog &dialog);
-    void restorePopupFocus(bool visible);
 
     ClipEditorToolBarView *q_ptr;
     SingletonRegistry::Context m_context;

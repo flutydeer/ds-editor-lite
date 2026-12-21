@@ -56,22 +56,22 @@
 
 决定：窗口内弹层统一采用 `Popup.Item` 取 `activeFocusItem` 的模型。关闭时依赖 Qt Quick 的 `lastActiveFocusItem` 恢复此前焦点，表单在打开时主动把焦点放到自身 FocusScope。原先围绕“窗口不接收焦点”写的恢复代码按 P2 清理，不再作为行为依据。
 
-## P2：待验证或清理的旧窗口假设
+## P2：旧窗口假设的迁移
 
-- `ToolTip.cpp` 只在顶层 `Qt::Popup` 窗口中识别弹层。窗口内弹层打开时已有 tooltip 不会消失，hover 定时器也可能继续弹新 tooltip。`ToolTipFilter` 只在 `WindowDeactivate` 时取消。
-- `EditorContextMenuPresenter::presented` 仅在 `content->window()` 是 `Qt::Popup` 时安装 `Leave` 过滤器并绑定上下文。
-- `ClipEditorToolBarViewPrivate::ownPopup` 与 `restorePopupFocus` 因 `content->window()` 等于工具栏窗口而直接返回，不再恢复焦点或扫描其他弹层窗口。
-- `ParamEditorToolBarView::bindPopupWindow` 与 `popupVisibilityChanged` 同样因窗口相同提前返回，`m_openPopup` 永远为空。
-- `TextContextTarget::popupWindow` 现在是 owner，`popupHasFocus()` 恒为 false，等待隐藏弹层焦点事件的分支不会执行。
-- `PopupFocus::restore` 中针对隐藏中 `Qt::Popup` 窗口的分支不再出现，需要按窗口内焦点恢复重新核对。
+- `ToolTip.cpp` 原来只按顶层 `Qt::Popup` 窗口识别弹层，窗口内弹层打开时已有 tooltip 不消失，底层的 hover 定时器也继续工作。现在 `ToolTip::setPopupOpenQuery` 由弹层注册表提供窗口内弹层查询，`ToolTip::present` 在弹层打开时拒绝显示，注册表在弹层登记时调用 `ToolTip::dismissAll` 隐藏已经显示的 C++ tooltip。原生 `Qt::Popup` 判断保留给仍存在的原生弹层。验收：`inWindowPopupDismissesAndBlocksToolTips`。
+- `EditorContextMenuPresenter` 原来的 `presented` 只在弹出窗口是 `Qt::Popup` 时绑定上下文和安装 `Leave` 过滤器。窗口内弹层没有窗口级 `Leave`，该分支和 `eventFilter` 已删除，悬停命令清理由菜单自身的 `currentIndex` 变化通知。上下文仍由 presenter 的 `SingletonRegistry::Scope` 维持。
+- `ClipEditorToolBarViewPrivate::ownPopup` 与 `restorePopupFocus` 已删除，QML 里的三处调用一并移除。关闭后的焦点恢复统一交给 Qt Quick 的 `lastActiveFocusItem`。
+- `ParamEditorToolBarView::bindPopupWindow`、`popupVisibilityChanged` 和 `m_openPopup` 已删除，参数选择器内容项不再挂 `bindPopupWindow`。选择器仍靠 `openSelectorPopup` 把键盘焦点放在字段上。
+- `TextContextTarget::popupHasFocus` 已删除，`TextEditContext` 不再保存 `popupWindow`，`ownsFocus()` 只看菜单的可见状态。`restoreEditorFocus(bool)` 去掉了等待隐藏原生弹层焦点事件的排队分支，只保留窗口激活和焦点恢复。
+- `PopupFocus::restore` 的隐藏 `Qt::Popup` 保护判断按通用原生弹层兼容保留，并补了说明。窗口内弹层的焦点恢复不再依赖这个分支。
 
-## P3：待验证的触摸、尺寸与边界行为
+## P3：边界行为与实机验证
 
-- 旧 `PopupWindowStyle::eventFilter` 对触摸提升鼠标、子菜单触摸按下、空 `TouchCancel` 和触控笔事件的处理已整体删除，只有主菜单的 `MainMenuPopupPresenter` 仍调用 `consumeTouchMouse`。需要重新判定哪些修补在 Item 弹层下仍必要。
-- 位置和尺寸从 `QScreen::availableGeometry()` 改为 owner 窗口内容区，`kWindowInset` 为 6，`OverlayPopup` 和菜单定位使用 8。窗口过小时 `ThemedMenu` 被限制到 `window - 16`，`OverlayPopup` 把表单压到 `window - 16`。需要验收小窗口下菜单所有行可滚动到、工程切换框头部不被压掉、时间码最小宽度 320 不被横向裁切、子菜单翻转后不遮住父菜单所有行。
+- 触摸和触控笔的旧窗口修补没有照搬。注册表已忽略系统提升的合成鼠标事件，和 Qt Quick 自己的去重规则一致。`MainMenuPopupPresenter` 的 `consumeTouchMouse` 保留给主菜单自己的 qGuiApp 指针过滤。旧 `PopupWindowStyle::eventFilter` 中针对空 `TouchCancel`、触摸生成鼠标和触控笔转发的事件修补是否仍必要，以及触摸长按、拖选、笔按下时弹层出现的表现，需要真实触屏和触控笔验证，按约定本轮暂缓。
+- 窗口内弹层的统一边距已从 6 改为 8，与 `OverlayPopup` 和 `ThemedMenu` 的定位边距一致。`ThemedMenu` 的 `window - 16` 限制和 `OverlayPopup` 的 `window - 16` 限制保持不变。极小窗口下菜单滚动可达性、工程切换框头部压缩、时间码 320 最小宽度和子菜单翻转遮挡需要真实桌面逐项验收，本轮暂缓。
 
 ## 验证记录
 
 - `cmake --preset tests` 的 `TestApplicationGui` 目标构建通过，使用独立目录 `build/Tests`，没有打断正在运行的 `build/Debug` 实例。
-- 新增和改动的弹层用例全部通过：`inWindowPopupOutsidePressDismissesWithoutActivation`、`inWindowPopupBlocksUnderlyingPointerAndWheel`、`inWindowPopupBlocksWindowShortcuts`、`inWindowPopupClosesWhenOwnerDeactivates`、`transportPopupsCancelWithEscapeBeforeFieldFocus`，以及受契约变化影响的工程切换框、播放控制、工具条、轨道选择、参数面板和设置路径用例。
-- 完整 `TestApplicationGui`：**384 passed，0 failed，1 skipped**（`QT_QPA_PLATFORM=offscreen`，约 278 秒）。该轮包含上面的新增行为用例和合并后的主分支测试。
+- 新增和改动的弹层用例全部通过：`inWindowPopupOutsidePressDismissesWithoutActivation`、`inWindowPopupBlocksUnderlyingPointerAndWheel`、`inWindowPopupBlocksWindowShortcuts`、`inWindowPopupClosesWhenOwnerDeactivates`、`inWindowPopupDismissesAndBlocksToolTips`、`transportPopupsCancelWithEscapeBeforeFieldFocus`，以及受契约变化影响的工程切换框、播放控制、工具条、轨道选择、参数面板和设置路径用例。
+- 完整 `TestApplicationGui`：**385 passed，0 failed，1 skipped**（`QT_QPA_PLATFORM=offscreen`，约 272 秒）。该轮包含上面的新增行为用例和合并后的主分支测试。

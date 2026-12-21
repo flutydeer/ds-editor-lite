@@ -20,6 +20,9 @@ namespace PopupFocus {
         if (!owner || !owner->isVisible() || WindowDialogs::blocks(*owner))
             return;
         const auto *active = QGuiApplication::focusWindow();
+        // Keep the generic native-popup guard for any remaining standalone
+        // popup windows. Popup.Item restoration is handled by Qt Quick's
+        // lastActiveFocusItem chain before this helper runs.
         if (active && active != owner && (active->type() != Qt::Popup || active->isVisible()))
             return;
         if (target && canRestore(*target))

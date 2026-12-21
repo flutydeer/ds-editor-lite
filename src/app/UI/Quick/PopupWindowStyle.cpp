@@ -1,6 +1,7 @@
 #include "PopupWindowStyle.h"
 #include "ControlStyle.h"
 
+#include <lite/GUI/Controls/ToolTip.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <QCoreApplication>
 #include <QGuiApplication>
@@ -14,7 +15,7 @@
 #include <algorithm>
 
 namespace {
-    constexpr qreal kWindowInset = 6;
+    constexpr qreal kWindowInset = 8;
     constexpr int kCloseOnPressOutside = 0x01;
     constexpr int kCloseOnPressOutsideParent = 0x02;
 
@@ -97,11 +98,13 @@ namespace {
         PopupRegistry() : QObject(qApp) {
             if (qApp)
                 qApp->installEventFilter(this);
+            ToolTip::setPopupOpenQuery([this] { return hasAnyOpenPopup(); });
         }
 
         void watch(QObject *popup) {
             if (!popup)
                 return;
+            ToolTip::dismissAll();
             const auto existing = std::find_if(m_popups.cbegin(), m_popups.cend(),
                                                [popup](const QPointer<QObject> &entry) {
                                                    return entry.data() == popup;
@@ -129,6 +132,13 @@ namespace {
                     return true;
             }
             return false;
+        }
+
+        [[nodiscard]] bool hasAnyOpenPopup() const {
+            return std::any_of(m_popups.cbegin(), m_popups.cend(),
+                               [](const QPointer<QObject> &entry) {
+                                   return popupIsOpen(entry.data());
+                               });
         }
 
     protected:
@@ -172,6 +182,8 @@ namespace {
             if (type == QEvent::MouseButtonPress || type == QEvent::MouseButtonDblClick) {
                 auto *window = qobject_cast<QWindow *>(watched);
                 auto *mouse = static_cast<QMouseEvent *>(event);
+                if (mouse->source() == Qt::MouseEventSynthesizedBySystem)
+                    return false;
                 if (!window || !hasOpenPopup(window))
                     return false;
                 if (m_swallowMouse) {

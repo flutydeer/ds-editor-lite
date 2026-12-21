@@ -10,7 +10,6 @@ TextContextTarget {
     property TextEditMenu editMenu: null
     property bool opening: false
     property bool closing: false
-    property var popupWindow: null
     readonly property bool visible: opening || closing || !!editMenu?.visible
     // The overlay menu owns focus while open, before a command is chosen.
     readonly property Binding preserveSelection: Binding {
@@ -22,7 +21,7 @@ TextContextTarget {
     signal focusLost()
 
     function ownsFocus(): bool {
-        return visible || popupHasFocus(popupWindow)
+        return visible
     }
 
     function popupAt(position: point) {
@@ -47,7 +46,7 @@ TextContextTarget {
     function notifyFocusLoss() {
         if (opening || editMenu?.visible)
             return
-        const restored = editor && restoreEditorFocus(popupWindow, editMenu.commandSelected)
+        const restored = editor && restoreEditorFocus(editMenu.commandSelected)
         closing = false
         if (editor && !restored && !editor.activeFocus) {
             if (!editor.persistentSelection)
@@ -63,7 +62,6 @@ TextContextTarget {
             editor: context.editor
             commandTarget: context
             step: context.step
-            onOpened: context.popupWindow = contentItem.Window.window
             onAboutToHide: context.closing = true
             onClosed: Qt.callLater(context.notifyFocusLoss)
         }

@@ -301,6 +301,7 @@ private slots:
     void inWindowPopupBlocksUnderlyingPointerAndWheel();
     void inWindowPopupBlocksWindowShortcuts();
     void inWindowPopupClosesWhenOwnerDeactivates();
+    void inWindowPopupDismissesAndBlocksToolTips();
     void timelineLaneInputsEditAndRemoveMarkers_data();
     void timelineLaneInputsEditAndRemoveMarkers();
     void tempoDialogReportsTheBarBeatTickPosition();

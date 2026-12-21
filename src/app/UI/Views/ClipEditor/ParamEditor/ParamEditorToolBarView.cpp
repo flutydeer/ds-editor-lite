@@ -12,13 +12,11 @@
 #include <QGuiApplication>
 #include <QFontMetrics>
 #include <QMetaEnum>
-#include <QPointer>
 #include <QQmlComponent>
 #include <QQmlEngine>
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QTextLayout>
-#include <QTimer>
 #include <algorithm>
 
 namespace {
@@ -71,10 +69,6 @@ QWindow *ParamEditorToolBarView::popupOwner() const {
 ParamEditorToolBarView::~ParamEditorToolBarView() {
     if (auto *strip = m_strip)
         disconnect(strip, nullptr, this, nullptr);
-    if (m_openPopup) {
-        disconnect(m_openPopup, nullptr, this, nullptr);
-        m_openPopup->hide();
-    }
     delete m_strip;
 }
 
@@ -204,23 +198,8 @@ void ParamEditorToolBarView::chooseEditMode(int mode) {
     setEditMode(static_cast<ParamEditorEditMode>(mode));
 }
 
-void ParamEditorToolBarView::bindPopupWindow(QQuickItem *content) {
-    auto *popup = content ? content->window() : nullptr;
-    if (!popup || !m_strip || popup == m_strip->window())
-        return;
-    if (!popup->handle()) {
-        auto flags = popup->flags() | Qt::WindowDoesNotAcceptFocus;
-        // The offscreen backend activates every newly shown window except tooltips.
-        if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
-            flags = (flags & ~Qt::WindowType_Mask) | Qt::ToolTip;
-        popup->setFlags(flags);
-    }
-    connect(popup, &QWindow::visibleChanged, this, &ParamEditorToolBarView::popupVisibilityChanged,
-            Qt::UniqueConnection);
-}
-
 void ParamEditorToolBarView::openSelectorPopup(QQuickItem *selector) {
-    // The field owns keyboard navigation while its separate list window handles the pointer.
+    // The field owns keyboard navigation while its list handles the pointer.
     if (auto *owner = popupOwner(); owner && QGuiApplication::focusWindow() != owner)
         owner->requestActivate();
     if (!selector->hasActiveFocus())
@@ -229,23 +208,6 @@ void ParamEditorToolBarView::openSelectorPopup(QQuickItem *selector) {
 
 void ParamEditorToolBarView::showHint(const QString &text, QQuickItem *source) {
     m_hint->updateHint(text, source);
-}
-
-void ParamEditorToolBarView::popupVisibilityChanged(bool visible) {
-    const QPointer<QWindow> popup(qobject_cast<QWindow *>(sender()));
-    if (visible) {
-        m_openPopup = popup;
-        return;
-    }
-    if (m_openPopup == popup) {
-        m_openPopup.clear();
-    }
-    QTimer::singleShot(0, this, [this, popup] {
-        // A list hosted by a render-control scene can leave keyboard focus in its hidden window.
-        if (auto *owner = popupOwner();
-            popup && !popup->isVisible() && QGuiApplication::focusWindow() == popup && owner)
-            owner->requestActivate();
-    });
 }
 
 bool ParamEditorToolBarView::eventFilter(QObject *watched, QEvent *event) {

@@ -114,7 +114,6 @@ Item {
             contentItem: ChoiceList {
                 id: options
                 selector: control
-                Window.onWindowChanged: strip.controller.bindPopupWindow(options)
                 highlightRangeMode: ListView.ApplyRange
                 boundsBehavior: Flickable.StopAtBounds
             }
