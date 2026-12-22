@@ -594,7 +594,7 @@ void ApplicationGuiTests::clipContextMenuMuteActionsFollowSelection() {
         return TrackEditorContextMenuController::tr(text);
     };
     const auto expectedRows = QStringList{
-        tr("Cu&t"),         tr("&Copy"), tr("&Delete"), tr("Split Clip"),
+        tr("Cu&t"),         tr("&Copy"), tr("&Delete"), tr("Split"),
         QStringLiteral("<separator>"), tr("Mute"), tr("Unmute"),
         QStringLiteral("<separator>"), tr("Properties..."),
     };
