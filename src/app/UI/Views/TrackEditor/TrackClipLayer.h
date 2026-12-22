@@ -2,6 +2,7 @@
 
 #include "TrackCanvasItem.h"
 #include "TrackClipRenderer.h"
+#include "UI/Views/Common/EditorPointerUtils.h"
 
 #include <QHash>
 #include <memory>
@@ -22,6 +23,10 @@ public:
     [[nodiscard]] static QRectF modelRect(const EditorViewportController &viewport,
                                           const Clip::ClipCommonProperties &properties, int row);
     [[nodiscard]] std::optional<ClipSnapshot> hitTest(const QPointF &position, double dpr) const;
+    [[nodiscard]] std::optional<ClipSnapshot>
+        framedClip(double dpr, bool touch = EditorPointer::touchAffordanceActive()) const;
+    [[nodiscard]] bool clipHandlesVisible(
+        double dpr, bool touch = EditorPointer::touchAffordanceActive()) const;
     [[nodiscard]] std::optional<ClipPresentation> presentation(int id, double dpr) const;
     [[nodiscard]] QList<ClipPresentation> pastePresentations(double dpr) const;
     [[nodiscard]] QRectF titleBandViewportRect(const ClipSnapshot &clip, double dpr) const;

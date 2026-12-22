@@ -22,7 +22,7 @@ void EditorInteractionTests::touchNoteResizeFramesExposeOnlyTheSideBands() {
     QCOMPARE(NoteHandleGeometry::resizeEdgeAt(QPointF(rightBandX, centerY), modelRect, 8, true),
              HorizontalEdge::Right);
     QCOMPARE(NoteHandleGeometry::resizeEdgeAt(
-                 QPointF(modelRect.left() - NoteHandleGeometry::grabExpansion - 0.5, centerY),
+                 QPointF(modelRect.left() - EditorHandleGeometry::grabExpansion - 0.5, centerY),
                  modelRect, 8, true),
              HorizontalEdge::None);
     QCOMPARE(NoteHandleGeometry::resizeEdgeAt(modelRect.center(), modelRect, 8, true),

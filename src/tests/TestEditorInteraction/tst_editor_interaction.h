@@ -64,6 +64,9 @@ private slots:
     void resizeHitTesting();
     void touchNoteResizeFramesExposeOnlyTheSideBands();
     void touchNoteResizeFrameVisibilityRespectsTheEditingContext();
+    void touchClipResizeFramesMatchTheNoteRing();
+    void touchClipHandlesHandleNarrowClips();
+    void touchClipResizeFrameVisibilityRespectsSelectionAndRename();
     void clipSelection();
     void singingClipRightResize();
     void pasteExtendsVisibleRange();

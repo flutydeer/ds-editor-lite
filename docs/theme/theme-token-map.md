@@ -191,6 +191,9 @@ Mute/Solo 可覆盖 checked 色相；未覆盖的状态继续使用通用矩阵�
 | `editor.loopDisabled` | 禁用的循环标记 |
 | `editor.selection.border` | 编辑器框选边框 |
 | `editor.selection.fill` | 编辑器框选填充 |
+| `editor.clipHandle.fill` | 触摸缩放的轨道剪辑把手环的环带填充 |
+| `editor.clipHandle.border` | 轨道剪辑把手环只描在外沿的那道细线 |
+| `editor.clipHandle.grip` | 轨道剪辑把手环左右两条竖带正中的握把指示线 |
 | `editor.splitLine` | 轨道和钢琴卷帘的分割预览线及端点 |
 | `editor.trackHover` | 轨道列表行悬停填充 |
 | `editor.transform.boundary` | 参数/音高变换工具边界线（默认态） |

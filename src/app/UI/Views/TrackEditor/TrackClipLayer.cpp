@@ -1,4 +1,5 @@
 #include "TrackClipLayer.h"
+#include "ClipHandleGeometry.h"
 #include "TrackClipGesture.h"
 #include "Controller/AudioDecodingController.h"
 #include "Global/TracksEditorGlobal.h"
@@ -121,6 +122,16 @@ std::optional<TrackClipSnapshot> TrackClipLayer::hitTest(const QPointF &position
                                                          double dpr) const {
     const auto scene = m_viewport.viewportToScene(position);
     const auto physical = scene * dpr;
+    // The selected clip's visible handles win over whatever is painted above
+    // them. A neighbour covering a band must not turn the grab into a pan or
+    // select the neighbour instead.
+    if (const auto framed = framedClip(dpr)) {
+        const auto model =
+            ClipHandleGeometry::viewportModelRect(framed->modelPhysicalRect,
+                                                  m_viewport.offset(), dpr);
+        if (ClipHandleGeometry::sideBandContains(model, position))
+            return framed;
+    }
     const auto &tracks = appModel->tracks();
     const auto height = trackHeight * m_viewport.verticalScale();
     // Iterate in reverse paint order. During a move the clip can be drawn on another row.
@@ -136,6 +147,26 @@ std::optional<TrackClipSnapshot> TrackClipLayer::hitTest(const QPointF &position
         }
     }
     return std::nullopt;
+}
+
+std::optional<TrackClipSnapshot> TrackClipLayer::framedClip(const double dpr,
+                                                            const bool touch) const {
+    const auto selected = appStatus->selectedClips.get();
+    if (selected.size() != 1)
+        return std::nullopt;
+    int row = -1;
+    const auto *clip = appModel->findClipById(selected.constFirst(), row);
+    if (!clip)
+        return std::nullopt;
+    auto snapshot = clipGeometry(*clip, row, dpr);
+    if (snapshot.pastePreview ||
+        !ClipHandleGeometry::frameVisible(touch, int(selected.size()), snapshot.titleEditing))
+        return std::nullopt;
+    return snapshot;
+}
+
+bool TrackClipLayer::clipHandlesVisible(const double dpr, const bool touch) const {
+    return framedClip(dpr, touch).has_value();
 }
 
 std::optional<double> TrackClipLayer::previewKeyAt(const ClipSnapshot &clip, QPointF position,
@@ -289,6 +320,8 @@ bool TrackClipLayer::append(const TrackClipRenderer &renderer) {
         preparePaste(preview, clip, dpr);
         renderer.append(preview);
     }
+    if (const auto framed = framedClip(dpr))
+        renderer.appendHandles(*framed);
     m_samplers.removeIf([&](auto it) { return !sampledIds.contains(it.key()); });
     return loading;
 }
