@@ -215,8 +215,6 @@ void PianoRollContextMenuController::showMenu(const PianoRollMenuContext &contex
         // baseline, cascading to adjacent edited words that would overlap.
         auto *resetPhonemes = menu.addAction(tr("Reset Phoneme Durations"));
         resetPhonemes->setEnabled(canResetPhonemeDurations(clip, context.selectedNoteIds));
-        resetPhonemes->setIcon(
-            IconUtils::menuIcon(QStringLiteral(":/svg/icons/history_16_regular.svg")));
         connect(resetPhonemes, &QAction::triggered, this,
                 [owner] { clipController->onResetPhonemeOffsets(owner.data()); });
 
@@ -235,9 +233,9 @@ void PianoRollContextMenuController::showMenu(const PianoRollMenuContext &contex
         connect(remove, &QAction::triggered, this,
                 [this, context] { deleteSelection(context.selectedNoteIds); });
 
-        auto *split = menu.addAction(tr("Split Note"));
+        auto *split = menu.addAction(tr("Split"));
         split->setIcon(
-            IconUtils::menuIcon(QStringLiteral(":/svg/icons/arrow_split_16_filled.svg")));
+            IconUtils::menuIcon(QStringLiteral(":/svg/icons/split_vertical_16_regular.svg")));
         const auto splitPos = PianoRollUtils::splitPreviewPosition(
             clip, clip->findNoteById(context.noteId), context.globalTick);
         split->setEnabled(splitPos.valid);

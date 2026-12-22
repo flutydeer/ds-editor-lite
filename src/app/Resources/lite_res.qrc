@@ -302,6 +302,7 @@
         <!-- ======== Split / Join ======== -->
         <file>svg/icons/arrow_split_16_filled.svg</file>
         <file>svg/icons/arrow_split_24_filled.svg</file>
+        <file>svg/icons/split_vertical_16_regular.svg</file>
         <file>svg/icons/arrow_join_20_filled.svg</file>
 
         <!-- ======== Editing Tools (custom-designed) ======== -->

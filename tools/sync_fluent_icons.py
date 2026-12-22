@@ -115,6 +115,7 @@ NEW_ICONS = [
     # 分割/合并 (箭头分叉和合并)
     "arrow_split_24_filled.svg",
     "arrow_split_16_filled.svg",
+    "split_vertical_16_regular.svg",
     "arrow_join_20_filled.svg",
 
     # 面板

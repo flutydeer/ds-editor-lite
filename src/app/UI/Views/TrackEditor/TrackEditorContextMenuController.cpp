@@ -207,9 +207,9 @@ void TrackEditorContextMenuController::showMenu(const TrackEditorMenuContext &co
         connect(remove, &QAction::triggered, this,
                 [this, selectedIds] { deleteSelection(selectedIds); });
 
-        auto *splitClip = menu.addAction(tr("Split Clip"));
+        auto *splitClip = menu.addAction(tr("Split"));
         splitClip->setIcon(
-            IconUtils::menuIcon(QStringLiteral(":/svg/icons/arrow_split_16_filled.svg")));
+            IconUtils::menuIcon(QStringLiteral(":/svg/icons/split_vertical_16_regular.svg")));
         // Snap the raw right-click tick to the same WYSIWYG grid the split
         // command commits with, mirroring the note split's snap-nearest rule
         const auto *contextClip = appModel->findClipById(context.clipId);

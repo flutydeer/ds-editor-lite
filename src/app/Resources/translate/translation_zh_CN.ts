@@ -4940,57 +4940,57 @@ type: %L1</source>
 <context>
     <name>NoteActions</name>
     <message>
-        <location filename="../../Controller/Actions/AppModel/Note/NoteActions.cpp" line="90"/>
+        <location filename="../../Controller/Actions/AppModel/Note/NoteActions.cpp" line="91"/>
         <source>Insert note(s)</source>
         <translation>插入音符</translation>
     </message>
     <message>
-        <location filename="../../Controller/Actions/AppModel/Note/NoteActions.cpp" line="104"/>
+        <location filename="../../Controller/Actions/AppModel/Note/NoteActions.cpp" line="105"/>
         <source>Remove note(s)</source>
         <translation>删除音符</translation>
     </message>
     <message>
-        <location filename="../../Controller/Actions/AppModel/Note/NoteActions.cpp" line="113"/>
+        <location filename="../../Controller/Actions/AppModel/Note/NoteActions.cpp" line="114"/>
         <source>Edit note start and length</source>
         <translation>编辑音符起始位置和长度</translation>
     </message>
     <message>
-        <location filename="../../Controller/Actions/AppModel/Note/NoteActions.cpp" line="124"/>
+        <location filename="../../Controller/Actions/AppModel/Note/NoteActions.cpp" line="125"/>
         <source>Edit note length</source>
         <translation>编辑音符长度</translation>
     </message>
     <message>
-        <location filename="../../Controller/Actions/AppModel/Note/NoteActions.cpp" line="138"/>
+        <location filename="../../Controller/Actions/AppModel/Note/NoteActions.cpp" line="139"/>
         <source>Edit note position</source>
         <translation>编辑音符位置</translation>
     </message>
     <message>
-        <location filename="../../Controller/Actions/AppModel/Note/NoteActions.cpp" line="155"/>
+        <location filename="../../Controller/Actions/AppModel/Note/NoteActions.cpp" line="156"/>
         <source>Edit note word properties</source>
         <translation>编辑音符文字属性</translation>
     </message>
     <message>
-        <location filename="../../Controller/Actions/AppModel/Note/NoteActions.cpp" line="163"/>
+        <location filename="../../Controller/Actions/AppModel/Note/NoteActions.cpp" line="164"/>
         <source>Edite phoneme offset</source>
         <translation>编辑音素偏移</translation>
     </message>
     <message>
-        <location filename="../../Controller/Actions/AppModel/Note/NoteActions.cpp" line="170"/>
+        <location filename="../../Controller/Actions/AppModel/Note/NoteActions.cpp" line="171"/>
         <source>Reset phoneme offsets</source>
         <translation>还原音素时长</translation>
     </message>
     <message>
-        <location filename="../../Controller/Actions/AppModel/Note/NoteActions.cpp" line="177"/>
+        <location filename="../../Controller/Actions/AppModel/Note/NoteActions.cpp" line="178"/>
         <source>Split note</source>
         <translation>分割音符</translation>
     </message>
     <message>
-        <location filename="../../Controller/Actions/AppModel/Note/NoteActions.cpp" line="194"/>
+        <location filename="../../Controller/Actions/AppModel/Note/NoteActions.cpp" line="195"/>
         <source>Quantize notes</source>
         <translation>量化音符</translation>
     </message>
     <message>
-        <location filename="../../Controller/Actions/AppModel/Note/NoteActions.cpp" line="201"/>
+        <location filename="../../Controller/Actions/AppModel/Note/NoteActions.cpp" line="202"/>
         <source>Resize notes</source>
         <translation>调整音符长度</translation>
     </message>
@@ -5700,8 +5700,8 @@ type: %L1</source>
     </message>
     <message>
         <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.cpp" line="238"/>
-        <source>Split Note</source>
-        <translation>分割音符</translation>
+        <source>Split</source>
+        <translation>分割</translation>
     </message>
     <message>
         <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.cpp" line="255"/>
@@ -6887,7 +6887,7 @@ All current mix settings will be lost.</source>
 <context>
     <name>TrackCanvasItem</name>
     <message>
-        <location filename="../../UI/Views/TrackEditor/TrackClipLayer.cpp" line="50"/>
+        <location filename="../../UI/Views/TrackEditor/TrackClipLayer.cpp" line="51"/>
         <source>(No singer)</source>
         <translation>(无歌手)</translation>
     </message>
@@ -6919,14 +6919,14 @@ All current mix settings will be lost.</source>
 <context>
     <name>TrackController</name>
     <message>
-        <location filename="../../Automation/Public/PublicAutomationRegistry.cpp" line="2711"/>
+        <location filename="../../Automation/Public/PublicAutomationRegistry.cpp" line="2724"/>
         <location filename="../../Controller/TrackController.cpp" line="95"/>
         <location filename="../../Controller/TrackController.cpp" line="347"/>
         <source>New Track</source>
         <translation>新轨道</translation>
     </message>
     <message>
-        <location filename="../../Automation/Public/PublicAutomationRegistry.cpp" line="2790"/>
+        <location filename="../../Automation/Public/PublicAutomationRegistry.cpp" line="2803"/>
         <location filename="../../Controller/TrackController.cpp" line="483"/>
         <source>New Singing Clip</source>
         <translation>新歌声剪辑</translation>
@@ -6991,8 +6991,8 @@ All current mix settings will be lost.</source>
     </message>
     <message>
         <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="210"/>
-        <source>Split Clip</source>
-        <translation>分割剪辑</translation>
+        <source>Split</source>
+        <translation>分割</translation>
     </message>
     <message>
         <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="258"/>
