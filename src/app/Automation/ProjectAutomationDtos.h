@@ -51,6 +51,10 @@ namespace Automation {
         double materialLengthMs = -1.0;
     };
 
+    // Snapshots and internal edits already have concrete phoneme layers. Public drafts
+    // resolve the edited layer against the destination clip after revision checks.
+    enum class PhonemeInputMode { Stored, ExplicitOnsets, InferOnsets };
+
     struct NoteDraftDto {
         QString clientRef;
         int localStart = 0;
@@ -62,6 +66,7 @@ namespace Automation {
         Pronunciation pronunciation;
         QStringList pronunciationCandidates;
         Phonemes phonemes;
+        PhonemeInputMode phonemeInput = PhonemeInputMode::Stored;
         bool lineFeed = false;
         QMap<QString, QJsonObject> workspace;
     };

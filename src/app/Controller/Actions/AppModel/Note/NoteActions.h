@@ -16,7 +16,8 @@ class NoteActions : public ActionSequence {
     Q_OBJECT
 
 public:
-    void insertNotes(const QList<Note *> &notes, SingingClip *clip, Track *track);
+    void insertNotes(const QList<Note *> &notes, SingingClip *clip, Track *track,
+                     const QSet<Note *> &suppliedTimings = {});
     void removeNotes(const QList<Note *> &notes, SingingClip *clip);
 
     // Resize from left

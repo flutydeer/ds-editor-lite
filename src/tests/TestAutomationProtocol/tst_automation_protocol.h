@@ -49,6 +49,10 @@ private slots:
     void phonemeNamesUseTheEffectiveLanguageAndResetOffsets_data();
     void phonemeNamesUseTheEffectiveLanguageAndResetOffsets();
     void insertedPhonemesPreserveTimingAndRejectPartialOffsets();
+    void phonemesUseSingerRulesOnlyWhenAllOnsetsAreOmitted();
+    void syllabifiedPhonemesKeepSuppliedTimingAcrossLanguages();
+    void phonemeEditsRequireResolvableMetadataAndValidTiming();
+    void phonemeToolsRequireCompatibleSchemas();
     void rejectedInputs_data();
     void rejectedInputs();
     void sharedEditingScenario_data();

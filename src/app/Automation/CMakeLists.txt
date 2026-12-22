@@ -27,6 +27,7 @@ add_library(EditorAutomationCore STATIC
     HistoryAutomationFacade.cpp
     InferenceAutomationFacade.cpp
     NoteAutomationFacade.cpp
+    PhonemeResolver.cpp
     NoteTransfer.cpp
     PackageAutomationFacade.cpp
     ParameterAutomationFacade.cpp
@@ -80,5 +81,5 @@ target_include_directories(EditorAutomationCore PUBLIC
 )
 target_link_libraries(EditorAutomationCore PUBLIC
     lite::ADT lite::History lite::MusicBase lite::ProjectModel Qt6::Core re2::re2
-    PRIVATE lite::PackageManager
+    PRIVATE lite::PackageManager srt-s2p::srt-s2p
 )

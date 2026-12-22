@@ -1,5 +1,6 @@
 #include "NoteAutomationFacade.h"
 #include "OperationIds.h"
+#include "PhonemeResolver.h"
 
 #include "Controller/Actions/AppModel/Note/NoteActions.h"
 #include "Controller/Actions/AppModel/Note/EditNoteWordPropertiesAction.h"
@@ -65,6 +66,7 @@ namespace Automation {
             for (const auto &candidate : note.pronunciationCandidates)
                 hashString(hash, candidate);
             hash.addData(QJsonDocument(note.phonemes.serialize()).toJson(QJsonDocument::Compact));
+            hashInteger(hash, static_cast<int>(note.phonemeInput));
             hashInteger(hash, note.lineFeed);
             hashInteger(hash, note.workspace.size());
             for (auto it = note.workspace.cbegin(); it != note.workspace.cend(); ++it) {
@@ -122,6 +124,40 @@ namespace Automation {
             const auto end = static_cast<qint64>(note.localStart) + note.length;
             return note.localStart >= 0 && note.length > 0 && note.keyIndex >= 0 &&
                    note.keyIndex <= 127 && end <= std::numeric_limits<int>::max();
+        }
+
+        // Check the final phrase layout before committing. Normalization may reset stale
+        // neighboring edits, but must never silently discard timing in this request.
+        std::optional<AutomationError> validateSuppliedTimings(
+            const SingingClip &clip, const Timeline &timeline, const QList<NoteDraftDto> &inserts) {
+            SingingClip projection;
+            projection.setStart(clip.start());
+            QHash<Note *, QString> supplied;
+            for (const auto note : clip.notes()) {
+                auto copy = std::make_unique<Note>(&projection);
+                copy->setLocalStart(note->localStart());
+                copy->setLength(note->length());
+                copy->setLyric(note->lyric());
+                copy->setPhonemes(note->phonemes());
+                projection.insertNote(copy.release());
+            }
+            for (qsizetype i = 0; i < inserts.size(); ++i) {
+                const auto &draft = inserts.at(i);
+                auto copy = buildNote(draft, &projection);
+                if (draft.phonemeInput != PhonemeInputMode::Stored &&
+                    draft.phonemes.offsetSeq.isEdited())
+                    supplied.insert(copy.get(), QStringLiteral("notes.%1.phonemes").arg(i));
+                projection.insertNote(copy.release());
+            }
+            const auto invalid =
+                SingingClipPhonemeNormalizer::invalidSuppliedTimings(projection, timeline);
+            for (const auto note : projection.notes()) {
+                if (supplied.contains(note) && invalid.contains(note)) {
+                    return AutomationError::invalidArgument(
+                        supplied.value(note), QStringLiteral("Phoneme offsets exceed word bounds"));
+                }
+            }
+            return std::nullopt;
         }
 
         bool wordPropertiesEqual(const Note::WordProperties &left,
@@ -347,16 +383,34 @@ namespace Automation {
             context.idempotencyKey.isEmpty() ? QByteArray{} : insertFingerprint(clipId, notes);
         return m_dispatcher.dispatchIdempotentDocumentCommand(
             OperationIds::notes::insert, context, requestFingerprint,
-            [this, clipId, notes](DocumentSession &session, const bool validateOnly) {
+            [this, clipId, drafts = notes](DocumentSession &session, const bool validateOnly) {
                 auto resolved = m_objects.singingClip(session, clipId);
                 if (!resolved)
                     return AutomationResult<MutationResult>(resolved.getError());
-                for (const auto &note : notes) {
+                auto *clip = static_cast<SingingClip *>(resolved.get().clip);
+                PhonemeResolver resolver(*clip);
+                auto notes = drafts;
+                bool hasTiming = false;
+                for (qsizetype i = 0; i < notes.size(); ++i) {
+                    const auto &note = notes.at(i);
                     if (!validNoteDraft(note)) {
                         return AutomationResult<MutationResult>(AutomationError::invalidArgument(
                             QStringLiteral("notes"),
                             QStringLiteral("Note geometry or key is invalid")));
                     }
+                    if (note.phonemeInput != PhonemeInputMode::Stored) {
+                        auto &draft = notes[i];
+                        if (auto error =
+                                resolver.resolve(draft.phonemes, draft.phonemeInput, draft.language,
+                                                 QStringLiteral("notes.%1.phonemes").arg(i)))
+                            return AutomationResult<MutationResult>(*error);
+                        hasTiming |= draft.phonemes.offsetSeq.isEdited();
+                    }
+                }
+                if (hasTiming) {
+                    if (auto error =
+                            validateSuppliedTimings(*clip, session.model()->timeline(), notes))
+                        return AutomationResult<MutationResult>(*error);
                 }
                 auto clientRefValidation = validateClientRefs(notes);
                 if (!clientRefValidation)
@@ -367,20 +421,23 @@ namespace Automation {
                 if (notes.isEmpty())
                     return AutomationResult<MutationResult>(m_committer.unchanged(session));
 
-                auto *clip = static_cast<SingingClip *>(resolved.get().clip);
                 std::vector<std::unique_ptr<Note>> ownedNotes;
                 ownedNotes.reserve(static_cast<size_t>(notes.size()));
                 QList<Note *> rawNotes;
                 QList<ObjectRef> affected;
                 QList<CreatedObjectRef> createdObjects;
+                QSet<Note *> suppliedTimings;
                 for (const auto &draft : notes) {
                     auto note = buildNote(draft, clip, &createdObjects);
+                    if (draft.phonemeInput != PhonemeInputMode::Stored &&
+                        draft.phonemes.offsetSeq.isEdited())
+                        suppliedTimings.insert(note.get());
                     rawNotes.append(note.get());
                     affected.append({ObjectKind::Note, note->id()});
                     ownedNotes.push_back(std::move(note));
                 }
                 auto actions = std::make_unique<NoteActions>();
-                actions->insertNotes(rawNotes, clip, resolved.get().track);
+                actions->insertNotes(rawNotes, clip, resolved.get().track, suppliedTimings);
                 auto result = m_committer.commit(session, std::move(actions), affected,
                                                  std::move(createdObjects));
                 if (result) {
@@ -1212,10 +1269,12 @@ namespace Automation {
 
     AutomationResult<MutationResult>
         NoteAutomationFacade::setPhonemes(const CommandContext &context, const ClipId clipId,
-                                          const NoteId noteId, const Phonemes &phonemes) {
-        return patchWordProperties(OperationIds::notes::set_phonemes, context, clipId,
-                                   {
-                                       {.noteId = noteId, .phonemes = phonemes}
+                                          const NoteId noteId, const Phonemes &phonemes,
+                                          PhonemeInputMode input) {
+        return patchWordProperties(
+            OperationIds::notes::set_phonemes, context, clipId,
+            {
+                {.noteId = noteId, .phonemes = phonemes, .phonemeInput = input}
         });
     }
 
@@ -1283,6 +1342,16 @@ namespace Automation {
                     patch.pronunciationCandidates =
                         edit.pronunciationCandidates.value_or(previous.pronCandidates);
                     patch.phonemes = edit.phonemes.value_or(previous.phonemes);
+                    if (edit.phonemeInput != PhonemeInputMode::Stored) {
+                        patch.phonemes.nameSeq.original = previous.phonemes.nameSeq.original;
+                        patch.phonemes.offsetSeq = previous.phonemes.offsetSeq;
+                        patch.phonemes.offsetSeq.edited.clear();
+                        PhonemeResolver resolver(*resolved.get().clip);
+                        if (auto error =
+                                resolver.resolve(patch.phonemes, edit.phonemeInput, patch.language,
+                                                 QStringLiteral("phonemes")))
+                            return AutomationResult<MutationResult>(*error);
+                    }
                     patch.replacePronunciation = edit.pronunciation.has_value();
                     patch.replacePronunciationCandidates = edit.pronunciationCandidates.has_value();
                     auto next = normalizedWordProperties(

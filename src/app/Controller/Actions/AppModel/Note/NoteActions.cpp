@@ -86,7 +86,8 @@ void NoteActions::addClipExtensionToFit(const int contentEnd, SingingClip *clip,
     addAction(EditSingingClipPropertiesAction::build(oldProperties, newProperties, clip, track));
 }
 
-void NoteActions::insertNotes(const QList<Note *> &notes, SingingClip *clip, Track *track) {
+void NoteActions::insertNotes(const QList<Note *> &notes, SingingClip *clip, Track *track,
+                              const QSet<Note *> &suppliedTimings) {
     setTranslatableName("NoteActions", QT_TRANSLATE_NOOP("NoteActions", "Insert note(s)"));
     auto contentEnd = projectedContentEnd(
         clip, [](const Note *note) { return note->localStart() + note->length(); });
@@ -95,7 +96,7 @@ void NoteActions::insertNotes(const QList<Note *> &notes, SingingClip *clip, Tra
             contentEnd = std::max(contentEnd, note->localStart() + note->length());
     }
     addClipExtensionToFit(contentEnd, clip, track);
-    addAction(new InsertNoteAction(notes, clip));
+    addAction(new InsertNoteAction(notes, clip, suppliedTimings));
     const auto focus = noteFocus(notes, clip);
     setFocusTransition({focus, focus});
 }

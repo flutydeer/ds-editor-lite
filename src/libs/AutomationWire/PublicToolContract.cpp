@@ -259,14 +259,24 @@ namespace AutomationWire {
             return result;
         }
 
+        enum class PhonemeSchema { Insert, ReplaceNames, Snapshot };
+
+        QJsonObject phonemeSchema(PhonemeSchema kind) {
+            const bool snapshot = kind == PhonemeSchema::Snapshot;
+            QStringList required{QStringLiteral("symbol")};
+            if (snapshot)
+                required << QStringLiteral("language") << QStringLiteral("onset");
+            QJsonObject properties{
+                {QStringLiteral("symbol"), nonEmptyStringSchema()},
+                {QStringLiteral("language"), snapshot ? JsonSchema::string() : nonEmptyStringSchema()},
+                {QStringLiteral("onset"), JsonSchema::boolean()},
+            };
+            if (kind != PhonemeSchema::ReplaceNames)
+                properties.insert(QStringLiteral("offset"), modelIntegerSchema());
+            return JsonSchema::object(properties, required);
+        }
+
         QJsonObject noteDraftSchema() {
-            const auto phoneme = JsonSchema::object(
-                {
-                    {QStringLiteral("symbol"),   nonEmptyStringSchema()},
-                    {QStringLiteral("language"), JsonSchema::string()  },
-                    {QStringLiteral("offset"),   modelIntegerSchema()  },
-            },
-                {QStringLiteral("symbol")});
             return JsonSchema::object(
                 {
                     {QStringLiteral("client_ref"), JsonSchema::string()},
@@ -282,35 +292,12 @@ namespace AutomationWire {
                     {QStringLiteral("pronunciation_candidates"),
                      JsonSchema::array(JsonSchema::string(), {}, MaximumCommandCollectionItems)},
                     {QStringLiteral("phonemes"),
-                     JsonSchema::array(phoneme, {}, MaximumCommandCollectionItems)},
+                     JsonSchema::array(phonemeSchema(PhonemeSchema::Insert), {},
+                                       MaximumCommandCollectionItems)},
                     {QStringLiteral("line_feed"), JsonSchema::boolean()},
             },
                 {QStringLiteral("local_start"), QStringLiteral("length"),
                  QStringLiteral("key_index")});
-        }
-
-        QJsonObject noteWordEditSchema() {
-            const auto phoneme = JsonSchema::object(
-                {
-                    {QStringLiteral("symbol"),   nonEmptyStringSchema()},
-                    {QStringLiteral("language"), JsonSchema::string()  },
-                    {QStringLiteral("offset"),   modelIntegerSchema()  },
-            },
-                {QStringLiteral("symbol")});
-            auto result = JsonSchema::object(
-                {
-                    {QStringLiteral("note_id"), identifierSchema()},
-                    {QStringLiteral("lyric"), JsonSchema::string()},
-                    {QStringLiteral("language"), nonEmptyStringSchema()},
-                    {QStringLiteral("pronunciation"), JsonSchema::string()},
-                    {QStringLiteral("pronunciation_candidates"),
-                     JsonSchema::array(JsonSchema::string(), {}, MaximumCommandCollectionItems)},
-                    {QStringLiteral("phonemes"),
-                     JsonSchema::array(phoneme, {}, MaximumCommandCollectionItems)},
-            },
-                {QStringLiteral("note_id")});
-            result.insert(QStringLiteral("minProperties"), 2);
-            return result;
         }
 
         QJsonObject curveDraftSchema() {
@@ -741,8 +728,9 @@ namespace AutomationWire {
             if (name == QStringLiteral("values") || name == QStringLiteral("offsets")) {
                 return JsonSchema::array(modelIntegerSchema(), {}, MaximumCurveSampleItems);
             }
-            if (name == QStringLiteral("names")) {
-                return JsonSchema::array(nonEmptyStringSchema(), 1, MaximumCommandCollectionItems);
+            if (name == QStringLiteral("phonemes")) {
+                return JsonSchema::array(phonemeSchema(PhonemeSchema::ReplaceNames), 1,
+                                         MaximumCommandCollectionItems);
             }
             if (name == QStringLiteral("weights")) {
                 return JsonSchema::array(JsonSchema::number(MinimumMixWeight, MaximumMixWeight), 1,
@@ -1137,7 +1125,7 @@ namespace AutomationWire {
                 {PublicToolNames::notes_reset_pronunciation,
                  {QStringLiteral("clip_id"), QStringLiteral("note_id")}                                                 },
                 {PublicToolNames::notes_set_phonemes,
-                 {QStringLiteral("clip_id"), QStringLiteral("note_id"), QStringLiteral("names")}                        },
+                 {QStringLiteral("clip_id"), QStringLiteral("note_id"), QStringLiteral("phonemes")}                     },
                 {PublicToolNames::notes_set_phoneme_offsets,
                  {QStringLiteral("clip_id"), QStringLiteral("note_id"), QStringLiteral("offsets")}                      },
                 {PublicToolNames::notes_reset_phoneme_offsets,
@@ -1782,13 +1770,8 @@ namespace AutomationWire {
                      stringDomainSchema(PublicValueDomain::PronunciationSource)},
             },
                 {QStringLiteral("value")});
-            const auto phoneme = JsonSchema::object(
-                {
-                    {QStringLiteral("symbol"),   nonEmptyStringSchema()},
-                    {QStringLiteral("language"), JsonSchema::string()  },
-                    {QStringLiteral("offset"),   JsonSchema::integer() },
-            },
-                {QStringLiteral("symbol")});
+            const auto source = JsonSchema::string(
+                {QStringLiteral("none"), QStringLiteral("original"), QStringLiteral("edited")});
             return JsonSchema::object(
                 {
                     {QStringLiteral("note_id"), identifierSchema()},
@@ -1805,13 +1788,18 @@ namespace AutomationWire {
                     {QStringLiteral("pronunciation"), pronunciation},
                     {QStringLiteral("pronunciation_candidates"),
                      JsonSchema::array(JsonSchema::string())},
-                    {QStringLiteral("phonemes"), JsonSchema::array(phoneme)},
+                    {QStringLiteral("phonemes"),
+                     JsonSchema::array(phonemeSchema(PhonemeSchema::Snapshot))},
+                    {QStringLiteral("phoneme_source"), source},
+                    {QStringLiteral("phoneme_offset_source"), source},
                     {QStringLiteral("line_feed"), JsonSchema::boolean()},
             },
                 {QStringLiteral("note_id"), QStringLiteral("clip_id"), QStringLiteral("client_ref"),
                  QStringLiteral("local_start"), QStringLiteral("length"),
                  QStringLiteral("key_index"), QStringLiteral("cent_shift"), QStringLiteral("lyric"),
-                 QStringLiteral("language"), QStringLiteral("line_feed")});
+                 QStringLiteral("language"), QStringLiteral("line_feed"),
+                 QStringLiteral("phonemes"), QStringLiteral("phoneme_source"),
+                 QStringLiteral("phoneme_offset_source")});
         }
 
         QJsonObject parameterNameSchema() {
@@ -3999,6 +3987,25 @@ namespace AutomationWire {
                            "This changes application configuration without changing document "
                            "revision or History.")
                     .arg(action);
+            }
+            if (operationId == PublicToolNames::notes_list) {
+                return QStringLiteral(
+                    "List notes with effective phonemes and independent sources for names and "
+                    "offsets (original, edited or none). Offsets are in milliseconds relative "
+                    "to the note start.");
+            }
+            if (operationId == PublicToolNames::notes_insert ||
+                operationId == PublicToolNames::notes_set_phonemes) {
+                const auto action = operationId == PublicToolNames::notes_insert
+                    ? QStringLiteral("Insert notes. Omit phonemes or use [] for automatic phonemes. "
+                                     "Provide nondecreasing offsets in milliseconds relative to "
+                                     "the note start for all phonemes or none. ")
+                    : QStringLiteral("Replace all phoneme names and clear manual timing. "
+                                     "Use notes.set_phoneme_offsets separately for timing. ");
+                return action + QStringLiteral(
+                    "Each symbol inherits the effective note language unless overridden. "
+                    "Omit all onset flags to apply the singer's rules, or mark at least one "
+                    "onset true (other flags default to false).");
             }
             if (operationId == PublicToolNames::notes_reset_phoneme_offsets) {
                 return QStringLiteral(

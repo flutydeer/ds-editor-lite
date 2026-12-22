@@ -151,11 +151,11 @@ AUTOMATION_WIRE_PUBLIC_TOOL(speaker_mix_presets_delete, "speaker_mix.presets.del
 AUTOMATION_WIRE_PUBLIC_TOOL(speaker_mix_presets_apply, "speaker_mix.presets.apply", "speaker_mix",
                             L2, Command, Synchronous, 1, NonDestructive, Idempotent, ClosedWorld)
 
-AUTOMATION_WIRE_PUBLIC_TOOL(notes_list, "notes.list", "notes", L1, Query, Synchronous, 1, ReadOnly,
+AUTOMATION_WIRE_PUBLIC_TOOL(notes_list, "notes.list", "notes", L1, Query, Synchronous, 3, ReadOnly,
                             Idempotent, ClosedWorld)
 AUTOMATION_WIRE_PUBLIC_TOOL(notes_search, "notes.search", "notes", L1, Query, Synchronous, 1,
                             ReadOnly, Idempotent, ClosedWorld)
-AUTOMATION_WIRE_PUBLIC_TOOL(notes_insert, "notes.insert", "notes", L1, Command, Synchronous, 1,
+AUTOMATION_WIRE_PUBLIC_TOOL(notes_insert, "notes.insert", "notes", L1, Command, Synchronous, 3,
                             NonDestructive, Idempotent, ClosedWorld)
 AUTOMATION_WIRE_PUBLIC_TOOL(notes_duplicate, "notes.duplicate", "notes", L1, Command, Synchronous,
                             1, NonDestructive, Idempotent, ClosedWorld)
@@ -180,7 +180,7 @@ AUTOMATION_WIRE_PUBLIC_TOOL(notes_set_pronunciation, "notes.set_pronunciation", 
 AUTOMATION_WIRE_PUBLIC_TOOL(notes_reset_pronunciation, "notes.reset_pronunciation", "notes", L1,
                             Command, Synchronous, 1, NonDestructive, Idempotent, ClosedWorld)
 AUTOMATION_WIRE_PUBLIC_TOOL(notes_set_phonemes, "notes.set_phonemes", "notes", L1, Command,
-                            Synchronous, 1, NonDestructive, Idempotent, ClosedWorld)
+                            Synchronous, 3, NonDestructive, Idempotent, ClosedWorld)
 AUTOMATION_WIRE_PUBLIC_TOOL(notes_set_phoneme_offsets, "notes.set_phoneme_offsets", "notes", L1,
                             Command, Synchronous, 1, NonDestructive, Idempotent, ClosedWorld)
 AUTOMATION_WIRE_PUBLIC_TOOL(notes_reset_phoneme_offsets, "notes.reset_phoneme_offsets", "notes", L1,
