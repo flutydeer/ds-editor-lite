@@ -1,4 +1,5 @@
 #include "TrackCanvasItem.h"
+#include "ClipHandleGeometry.h"
 #include "TrackClipGesture.h"
 #include "TrackClipLayer.h"
 #include "TrackClipPaintCache.h"
@@ -123,12 +124,16 @@ public:
     QColor lastPlayPosIndicatorColor{160, 160, 160};
     QColor selectedTrackColor{0x31, 0x35, 0x3F};
     QColor clipSelectedBorderColor{255, 255, 255};
+    QColor clipHandleFillColor{230, 231, 235};
+    QColor clipHandleBorderColor{0, 0, 0};
+    QColor clipHandleGripColor{0, 0, 0};
     QColor rubberBandBorderColor{155, 186, 255, 200};
     QColor rubberBandFillColor{155, 186, 255, 64};
     QColor dropHighlightColor{0xA9, 0xC4, 0xFF, 0x50};
     QColor dropIndicatorColor{200, 200, 200};
 
     std::optional<TrackSplitPreviewData> splitPreview;
+    bool clipHandlesShown = false;
     TrackClipGesture gesture;
     TrackClipLayer clips;
 };
@@ -501,6 +506,9 @@ void TrackCanvasItem::applyTheme() {
     theme->applyColor(d->lastPlayPosIndicatorColor, ThemeToken::EditorLastPlayhead);
     theme->applyColor(d->selectedTrackColor, ThemeToken::SurfaceRaised);
     theme->applyColor(d->clipSelectedBorderColor, ThemeToken::EditorSelectedBorder);
+    theme->applyColor(d->clipHandleFillColor, ThemeToken::EditorClipHandleFill);
+    theme->applyColor(d->clipHandleBorderColor, ThemeToken::EditorClipHandleBorder);
+    theme->applyColor(d->clipHandleGripColor, ThemeToken::EditorClipHandleGrip);
     theme->applyColor(d->rubberBandBorderColor, ThemeToken::EditorSelectionBorder);
     theme->applyColor(d->rubberBandFillColor, ThemeToken::EditorSelectionFill);
     theme->applyColor(d->dropHighlightColor, ThemeToken::SelectionHoverFill);
@@ -684,6 +692,8 @@ void TrackCanvasItem::mouseMoveEvent(QMouseEvent *event) {
     if (d->gesture.active()) {
         d->gesture.update(event->position(), event->modifiers());
     } else {
+        if (d->clipHandlesShown != d->clips.clipHandlesVisible(deviceScale()))
+            scheduleSnapshot();
         updateCursor(event->position());
     }
     updateDragAutoScrollState(event->position());
@@ -722,6 +732,16 @@ void TrackCanvasItem::zoomTouchViewportBy(const double horizontalFactor,
 
 EditorTouchTarget::ContentHit
     TrackCanvasItem::touchContentAt(const QPointF &viewportPosition) const {
+    const auto dpr = deviceScale();
+    // A new contact owns the selected clip's visible handles even when a precise
+    // pointer cleared them between touches.
+    if (const auto framed = d->clips.framedClip(dpr, true)) {
+        const auto model =
+            ClipHandleGeometry::viewportModelRect(framed->modelPhysicalRect, d->viewport.offset(),
+                                                  dpr);
+        if (ClipHandleGeometry::sideBandContains(model, viewportPosition))
+            return ContentHit::Selected;
+    }
     const auto hit = d->clips.hitTest(viewportPosition, deviceScale());
     if (!hit)
         return ContentHit::None;
@@ -1062,8 +1082,12 @@ void TrackCanvasItem::keyPressEvent(QKeyEvent *event) {
 
 void TrackCanvasItem::hoverMoveEvent(QHoverEvent *event) {
     // Scene updates can deliver mouse hover while a stationary finger owns an edge drag.
-    if (!d->gesture.active() && !d->touchController->isGestureActive())
+    if (!d->gesture.active() && !d->touchController->isGestureActive()) {
+        // A precise pointer clears the touch affordance before the hover arrives.
+        if (d->clipHandlesShown != d->clips.clipHandlesVisible(deviceScale()))
+            scheduleSnapshot();
         updateCursor(event->position());
+    }
     event->accept();
 }
 
@@ -1105,8 +1129,12 @@ void TrackCanvasItem::rebuildSnapshot(EditorCanvasFrame &frame) {
                                      d->pianoRollPreview,
                                      d->clipMuteIcon,
                                      d->clipSelectedBorderColor,
+                                     d->clipHandleFillColor,
+                                     d->clipHandleBorderColor,
+                                     d->clipHandleGripColor,
                                      canvasFont()};
     const bool loading = d->clips.append(renderer);
+    d->clipHandlesShown = d->clips.clipHandlesVisible(dpr);
     const bool hintAnimated = loading && d->presentationEnabled && quickItemWindowVisible(this);
     if (hintAnimated && !d->hintTicker.isActive())
         d->hintTicker.start();

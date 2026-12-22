@@ -4,6 +4,7 @@
 #include "Automation/CoreRuntime.h"
 #include "Global/TracksEditorGlobal.h"
 #include "UI/Utils/AppColorPalette.h"
+#include "UI/Views/Common/EditorPointerUtils.h"
 #include "../TestSupport/QuickEditorWindow.h"
 #include "../TestSupport/QuickTrackCanvas.h"
 #include "../TestSupport/RenderedColors.h"
@@ -94,6 +95,61 @@ void ApplicationGuiTests::trackSplitPreviewFollowsTheActiveTheme() {
     QTRY_VERIFY(previewMatches(true));
     canvas.clearTrackSplitPreview();
     QTRY_VERIFY(previewMatches(false));
+}
+
+void ApplicationGuiTests::trackTouchClipHandlesMatchTheNoteRing() {
+    auto &runtime = *context->m_coreRuntime;
+    QVERIFY(runtime.documents().commitNewDocument(
+        commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false)));
+    Automation::TrackDraftDto track;
+    Automation::ClipDraftDto clip;
+    clip.properties.name = QStringLiteral("Handle clip");
+    clip.properties.start = 480;
+    clip.properties.length = 1920;
+    clip.properties.clipLen = 1920;
+    track.clips.append(clip);
+    QVERIFY(runtime.project().insertTrack(commandContext(), 0, track));
+    const auto id = (*context->m_appModel->tracks().first()->clips().begin())->id();
+    appStatus->selectedClips = QList<int>{id};
+    appStatus->selectedTrackIndex = -1;
+
+    auto *themes = ThemeManager::instance();
+    const auto previous = themes->currentThemeId();
+    const auto restore = qScopeGuard([&] {
+        EditorPointer::clearTouchAffordance();
+        themes->applyTheme(previous);
+    });
+    QVERIFY(themes->applyTheme(QStringLiteral("lite-dark")));
+    EditorPointer::clearTouchAffordance();
+    TestSupport::TrackCanvasWindow window;
+    showArrangement(window);
+    if (QTest::currentTestFailed())
+        return;
+    auto &canvas = window.canvas();
+    QTRY_VERIFY(canvas.clipPresentation(id).has_value());
+    const auto rect = canvas.clipPresentation(id)->viewportRect;
+    const auto handleFill = themes->semanticColor(ThemeToken::EditorClipHandleFill);
+    const auto countRegion = [&](const QRectF &region, int tolerance = 4) {
+        return TestSupport::countColor(TestSupport::grabQuickRect(window, region), handleFill,
+                                       tolerance);
+    };
+    const QRectF leftBand(rect.left() - 6, rect.center().y() - 10, 4, 20);
+    const QRectF rightBand(rect.right() + 2, rect.center().y() - 10, 4, 20);
+    const QRectF inside(rect.left() + 2, rect.center().y() - 10, 4, 20);
+    const QRectF outside(rect.left() - 20, rect.center().y() - 10, 3, 20);
+    const auto area = qRound(leftBand.width() * leftBand.height());
+
+    QTRY_COMPARE(countRegion(leftBand), 0);
+    EditorPointer::latchTouchAffordance();
+    canvas.requestSnapshot();
+    QTRY_VERIFY(countRegion(leftBand) >= area * 3 / 4);
+    QTRY_VERIFY(countRegion(rightBand) >= area * 3 / 4);
+    QCOMPARE(countRegion(inside), 0);
+    QCOMPARE(countRegion(outside), 0);
+
+    EditorPointer::clearTouchAffordance();
+    canvas.requestSnapshot();
+    QTRY_COMPARE(countRegion(leftBand), 0);
 }
 
 void ApplicationGuiTests::mutedClipAppearanceFollowsTheme_data() {

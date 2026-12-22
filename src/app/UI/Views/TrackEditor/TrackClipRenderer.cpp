@@ -1,11 +1,14 @@
 #include "TrackClipRenderer.h"
+#include "ClipHandleGeometry.h"
 #include "TrackClipPaintCache.h"
 #include "UI/Utils/AppColorPalette.h"
 #include "UI/Utils/WaveformMesh.h"
 #include "UI/Views/Common/AudioLoadHint.h"
 #include "UI/Views/Common/EditorCanvasFrame.h"
+#include "UI/Views/Common/EditorHandleGeometry.h"
 #include "UI/Views/Common/EditorGlyphAtlas.h"
 #include "UI/Views/Common/EditorItemGeometry.h"
+#include "UI/Views/Common/EditorGeometry.h"
 #include "UI/Views/Common/EditorViewportController.h"
 #include <lite/GUI/Utils/IconUtils.h>
 #include <algorithm>
@@ -14,6 +17,15 @@
 QRectF TrackClipSnapshot::previewRect(double dpr) const {
     const auto titleHeight = EditorItemGeometry::clipTitleHeight * dpr;
     return paintPhysicalRect.adjusted(0, titleHeight, 0, 0);
+}
+
+void TrackClipRenderer::appendHandles(const TrackClipSnapshot &clip) const {
+    const auto logicalModel =
+        ClipHandleGeometry::viewportModelRect(clip.modelPhysicalRect, viewport.offset(), dpr);
+    const auto model = EditorItemGeometry::scaledRect(logicalModel, dpr);
+    EditorHandleGeometry::paint(frame.solidVertices, ClipHandleGeometry::innerRect(model, dpr),
+                                ClipHandleGeometry::innerRadius(model, dpr), dpr, handleFill,
+                                handleBorder, handleGrip, 0.0);
 }
 
 void TrackClipRenderer::append(const TrackClipSnapshot &clip) const {

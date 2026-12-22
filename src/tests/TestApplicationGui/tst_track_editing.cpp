@@ -9,6 +9,7 @@
 #include "TestSupport/MainWindowFixture.h"
 #include "TestSupport/PointerInput.h"
 #include "Global/TracksEditorGlobal.h"
+#include "Global/AppGlobal.h"
 #include "UI/Controls/PianoKeyboardItem.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
 #include "../TestSupport/QuickTrackCanvas.h"
@@ -472,6 +473,87 @@ void ApplicationGuiTests::trackClipDragCommitsOrCancels() {
     QVERIFY(item);
     QCOMPARE(item->start() + item->clipStart(), expectedLeft);
     QCOMPARE(item->clipLen(), expectedLength);
+}
+
+void ApplicationGuiTests::trackTouchClipHandlesResizeNarrowClipsFromTheRightBand() {
+    auto &runtime = *context->m_coreRuntime;
+    QVERIFY(runtime.documents().commitNewDocument(
+        commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false)));
+    const auto clearParent = qScopeGuard([] { trackController->setPresentationWindow(nullptr); });
+    TestSupport::TrackEditorWindow editor;
+    auto *canvas = editor.editor().canvas();
+    QVERIFY(canvas);
+    Automation::TrackDraftDto trackDraft;
+    trackDraft.name = QStringLiteral("Handle track");
+    Automation::ClipDraftDto clipDraft;
+    clipDraft.type = Automation::ClipDraftDto::Type::Singing;
+    clipDraft.properties.name = QStringLiteral("Narrow clip");
+    clipDraft.properties.start = 480;
+    clipDraft.properties.length = 120;
+    clipDraft.properties.clipLen = 120;
+    trackDraft.clips = {clipDraft};
+    QVERIFY(runtime.project().insertTrack(commandContext(), 0, trackDraft));
+    auto *clip = *context->m_appModel->tracks().first()->clips().begin();
+    QVERIFY(clip);
+    const auto clipId = clip->id();
+    const auto originalStart = clip->start() + clip->clipStart();
+    const auto originalLength = clip->clipLen();
+
+    editor.resize(1200, 500);
+    editor.show();
+    editor.requestActivate();
+    canvas->forceActiveFocus();
+    QTRY_VERIFY(editor.isVisible() && canvas->width() > 600);
+    QVERIFY(canvas->setViewScale(2.0, 1.0));
+    TestSupport::setTrackStart(canvas, 0);
+    canvas->setVerticalOffset(0);
+    QCoreApplication::processEvents();
+    auto item = TestSupport::trackClip(editor, clipId);
+    QVERIFY(item);
+    historyManager->reset();
+
+    const auto bounds = item->sceneBounds();
+    QVERIFY(bounds.width() < EditorPointer::touchToleranceScale * AppGlobal::resizeTolerance);
+    const auto select =
+        TestSupport::trackScenePoint(canvas, QPointF(bounds.center().x(), bounds.center().y()));
+    const auto press =
+        TestSupport::trackScenePoint(canvas, QPointF(bounds.right() + 8, bounds.center().y()));
+    const auto release = press + QPoint(24, 0);
+    QVERIFY(canvas->boundingRect().toRect().contains(select));
+    QVERIFY(canvas->boundingRect().toRect().contains(press));
+    QVERIFY(canvas->boundingRect().toRect().contains(release));
+
+    auto *device = QTest::createTouchDevice();
+    TestSupport::TrackTouchSequence touch(*canvas, device);
+    bool pressed = false;
+    const auto releaseTouch = qScopeGuard([&] {
+        if (!pressed)
+            return;
+        QTouchEvent cancel(QEvent::TouchCancel, device);
+        QApplication::sendEvent(canvas, &cancel);
+        touch.release(0, release).commit();
+    });
+    touch.press(0, select).commit();
+    pressed = true;
+    touch.release(0, select).commit();
+    pressed = false;
+    QTRY_VERIFY(item->isSelected());
+    QCOMPARE(appStatus->selectedClips.get(), QList<int>{clipId});
+    QVERIFY(!historyManager->canUndo());
+
+    const auto before = runtime.documentVersion();
+    touch.press(0, press).commit();
+    pressed = true;
+    touch.move(0, release).commit();
+    QTRY_VERIFY(editSessionManager->hasActiveTransaction());
+    touch.release(0, release).commit();
+    pressed = false;
+    QVERIFY(!editSessionManager->hasActiveTransaction());
+    QCOMPARE(clip->start() + clip->clipStart(), originalStart);
+    QVERIFY2(clip->clipLen() > originalLength,
+             qPrintable(QStringLiteral("clip stayed at %1 ticks").arg(clip->clipLen())));
+    QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
+    QVERIFY(historyManager->canUndo());
 }
 
 void ApplicationGuiTests::activeClipMoveRebindsThePianoTrackColor_data() {

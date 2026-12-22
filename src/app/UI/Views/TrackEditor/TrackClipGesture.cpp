@@ -1,4 +1,5 @@
 #include "TrackClipGesture.h"
+#include "ClipHandleGeometry.h"
 #include "TrackCanvasItem.h"
 #include "TrackClipLayer.h"
 #include "Controller/EditorViewController.h"
@@ -126,11 +127,15 @@ void TrackClipGesture::beginClipDrag(const TrackClipSnapshot &clip, const QMouse
     const auto modelClip = appModel->findClipById(clip.id, track);
     if (!modelClip || !track)
         return;
-    const auto physicalScene = m_viewport.viewportToScene(event->position()) * dpr;
-    const auto relativeX = physicalScene.x() - clip.modelPhysicalRect.left();
-    const auto tolerance = EditorPointer::resizeTolerance() * dpr;
-    const auto edge =
-        EditorResizeUtils::horizontalEdgeAt(relativeX, clip.modelPhysicalRect.width(), tolerance);
+    const auto modelRect =
+        ClipHandleGeometry::viewportModelRect(clip.modelPhysicalRect, m_viewport.offset(), dpr);
+    const auto selected = appStatus->selectedClips.get();
+    const auto handlesActive =
+        ClipHandleGeometry::frameVisible(EditorPointer::touchAffordanceActive(),
+                                         int(selected.size()), clip.titleEditing) &&
+        selected.contains(clip.id);
+    const auto edge = ClipHandleGeometry::resizeEdgeAt(
+        event->position(), modelRect, EditorPointer::resizeTolerance(), handlesActive);
     auto gesture = ClipSelectionDrag::Gesture::Move;
     if (edge == EditorResizeUtils::HorizontalEdge::Left)
         gesture = ClipSelectionDrag::Gesture::ResizeLeft;

@@ -66,11 +66,13 @@ private slots:
     void pianoGroupDragClampsTheSelectedNotesAtTheKeyboardLimits();
     void trackClipDragCommitsOrCancels_data();
     void trackClipDragCommitsOrCancels();
+    void trackTouchClipHandlesResizeNarrowClipsFromTheRightBand();
     void activeClipMoveRebindsThePianoTrackColor_data();
     void activeClipMoveRebindsThePianoTrackColor();
     void trackHitTestingFollowsEditsBeforeTheNextFrame();
     void trackGridIsVisibleBeyondClips();
     void trackSplitPreviewFollowsTheActiveTheme();
+    void trackTouchClipHandlesMatchTheNoteRing();
     void mutedClipAppearanceFollowsTheme_data();
     void mutedClipAppearanceFollowsTheme();
     void trackClipDragContinuesDuringEdgeScrollingAndStopsOnFinish_data();

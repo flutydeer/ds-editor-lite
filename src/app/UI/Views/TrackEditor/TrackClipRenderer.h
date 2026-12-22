@@ -63,10 +63,14 @@ struct TrackClipRenderer {
     std::optional<PianoRollPreview> &pianoRollPreview;
     QImage &muteIcon;
     QColor selectionBorder;
+    QColor handleFill;
+    QColor handleBorder;
+    QColor handleGrip;
     QFont font;
     QFontMetricsF metrics{font};
 
     void append(const TrackClipSnapshot &clip) const;
+    void appendHandles(const TrackClipSnapshot &clip) const;
 
 private:
     void appendNotes(const TrackClipSnapshot &clip, const QRectF &preview,

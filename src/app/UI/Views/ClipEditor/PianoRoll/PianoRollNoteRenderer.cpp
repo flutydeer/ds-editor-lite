@@ -4,6 +4,7 @@
 #include "PianoRollCoord.h"
 #include "PianoRollUtils.h"
 #include "UI/Controls/PianoPaintUtils.h"
+#include "UI/Views/Common/EditorHandleGeometry.h"
 #include "UI/Views/Common/EditorGlyphAtlas.h"
 #include "UI/Views/Common/EditorViewportController.h"
 #include <lite/GUI/Utils/IconUtils.h>
@@ -52,31 +53,8 @@ void PianoRollNoteRenderer::appendHandles(const QRectF &modelRect, const QColor 
     const auto inner = NoteHandleGeometry::innerRect(physicalRect, dpr);
     if (inner.isEmpty())
         return;
-
-    const auto logicalToPhysical = [this](const double logical) { return logical * dpr; };
-
-    EditorGeometry::appendRoundedRectRing(
-        vertices, inner, NoteHandleGeometry::innerRadius(physicalRect, dpr),
-        logicalToPhysical(NoteHandleGeometry::sideBandWidth),
-        logicalToPhysical(NoteHandleGeometry::capBandWidth), fill, 0.5);
-
-    // Stroke only the outer edge
-    const auto outlineInset = logicalToPhysical(NoteHandleGeometry::outlineWidth) * 0.5;
-    const auto outer = NoteHandleGeometry::outerRect(physicalRect, dpr);
-    EditorGeometry::appendRoundedRectStroke(
-        vertices, outer.adjusted(outlineInset, outlineInset, -outlineInset, -outlineInset),
-        NoteHandleGeometry::outerRadius(physicalRect, dpr) - outlineInset,
-        logicalToPhysical(NoteHandleGeometry::outlineWidth), border);
-
-    // The grip indicator line centered in each vertical band
-    for (const auto right : {false, true}) {
-        const auto grip = NoteHandleGeometry::gripRect(physicalRect, right, dpr);
-        if (grip.isEmpty())
-            continue;
-        EditorGeometry::appendAntialiasedVerticalLine(vertices, grip.center().x(), grip.top(),
-                                                      grip.bottom(), grip.width(), gripColor,
-                                                      rasterCamera.x());
-    }
+    EditorHandleGeometry::paint(vertices, inner, NoteHandleGeometry::innerRadius(physicalRect, dpr),
+                                dpr, fill, border, gripColor, rasterCamera.x());
 }
 
 void PianoRollNoteRenderer::appendText(const QRectF &rect, const QString &lyric,
