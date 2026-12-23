@@ -4,11 +4,20 @@
 #include "Global/AppGlobal.h"
 #include "Interface/EditorViewState.h"
 
+#include <QKeySequence>
+#include <QList>
+#include <QString>
+
 namespace EditorInteraction {
 
     enum class Target { None, Tracks, PianoRoll, Parameters };
 
-    enum class Command { Cut, Copy, Paste, SelectAll, DeleteSelection };
+    enum class Command { Cut, Copy, Paste, SelectAll, DeleteSelection, FillLyrics, SearchLyrics };
+
+    [[nodiscard]] const QList<Command> &commands();
+    [[nodiscard]] QString commandText(Command command);
+    [[nodiscard]] QString commandIconResource(Command command);
+    [[nodiscard]] QList<QKeySequence> commandShortcuts(Command command);
 
     inline void executeSelectionCommand(Command command, const auto &controller) {
         switch (command) {
@@ -32,6 +41,11 @@ namespace EditorInteraction {
 
     [[nodiscard]] constexpr bool supportsCommand(const Target target,
                                                  const Command command) noexcept {
+        if (command == Command::FillLyrics)
+            return target == Target::PianoRoll;
+        if (command == Command::SearchLyrics)
+            return target == Target::Tracks || target == Target::PianoRoll ||
+                   target == Target::Parameters;
         if (target == Target::Parameters)
             return command == Command::DeleteSelection;
         return target == Target::Tracks || target == Target::PianoRoll;
@@ -42,6 +56,8 @@ namespace EditorInteraction {
                         const EditorViewGlobal::PianoRollEditMode pianoRollEditMode) noexcept {
         if (!supportsCommand(target, command))
             return false;
+        if (command == Command::SearchLyrics)
+            return true;
         if (target != Target::PianoRoll || !EditorViewGlobal::isPitchEditMode(pianoRollEditMode))
             return true;
         return pianoRollEditMode == EditorViewGlobal::EditPitchAnchor &&

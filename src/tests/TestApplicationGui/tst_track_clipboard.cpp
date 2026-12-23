@@ -1,4 +1,5 @@
 #include "tst_application_gui.h"
+#include "Interface/EditorInteraction.h"
 #include "../TestSupport/EditorContextMenus.h"
 
 #include "AppContext.h"
@@ -21,6 +22,7 @@
 #include "../TestSupport/WaveFixture.h"
 
 #include <QApplication>
+#include <QAction>
 #include <QClipboard>
 #include <QContextMenuEvent>
 #include <QCursor>
@@ -178,7 +180,8 @@ void ApplicationGuiTests::trackContextMenuPastePreviewCancelsAndMatchesCommitted
         interact(*menu);
     };
     runMenu(sourcePosition, [&](QQuickItem &menu) {
-        auto *copy = TestSupport::editorContextAction(menu, TrackEditorContextMenuController::tr("&Copy"));
+        auto *copy = TestSupport::editorContextAction(
+            menu, EditorInteraction::commandText(EditorInteraction::Command::Copy));
         QVERIFY(copy);
         TestSupport::clickEditorContextAction(copy);
     });
@@ -199,6 +202,9 @@ void ApplicationGuiTests::trackContextMenuPastePreviewCancelsAndMatchesCommitted
             auto *paste = TestSupport::editorContextAction(menu, TrackEditorContextMenuController::tr("&Paste"));
             QVERIFY(paste);
             QVERIFY(paste->isEnabled());
+            auto *pasteAction = qvariant_cast<QAction *>(paste->property("modelAction"));
+            QVERIFY(pasteAction);
+            QVERIFY(pasteAction->shortcut().isEmpty());
             TestSupport::hoverPopupControl(paste);
             QTRY_COMPARE(previewItems().size(), 1);
             const auto preview = previewItems().first();

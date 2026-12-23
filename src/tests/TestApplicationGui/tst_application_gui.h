@@ -230,6 +230,7 @@ private slots:
     void undoShortcutRevealsTheTrackEditBeforeChangingIt();
     void trackEditInputsFollowTheFocusedPanelAndUndo_data();
     void trackEditInputsFollowTheFocusedPanelAndUndo();
+    void editorCommandShortcutsRouteLyricsDialogs();
     void parameterDeleteMenuFollowsTheFocusedPanelAndUndo_data();
     void parameterDeleteMenuFollowsTheFocusedPanelAndUndo();
     void undoShortcutRevealsThePianoEditBeforeChangingIt_data();

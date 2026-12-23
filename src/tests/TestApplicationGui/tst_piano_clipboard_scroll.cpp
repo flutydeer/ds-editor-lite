@@ -1,4 +1,5 @@
 #include "tst_application_gui.h"
+#include "Interface/EditorInteraction.h"
 #include "../TestSupport/QuickPianoCoordinates.h"
 #include "../TestSupport/QuickEditorWindow.h"
 #include "../TestSupport/EditorContextMenus.h"
@@ -15,6 +16,7 @@
 #include <lite/ProjectModel/AppModel/SingingClip.h>
 
 #include <QApplication>
+#include <QAction>
 #include <QClipboard>
 #include <QContextMenuEvent>
 #include <QCursor>
@@ -101,7 +103,8 @@ void ApplicationGuiTests::pianoContextMenuPastePreservesRelativeNotesAndManualWo
     historyManager->reset();
     const auto before = runtime.documentVersion();
     withPianoMenu(*canvas, sourcePosition, [&](QQuickItem &menu) {
-        auto *copy = TestSupport::editorContextAction(menu, PianoRollContextMenuController::tr("&Copy"));
+        auto *copy = TestSupport::editorContextAction(
+            menu, EditorInteraction::commandText(EditorInteraction::Command::Copy));
         QVERIFY(copy);
         TestSupport::clickEditorContextAction(copy);
     });
@@ -135,6 +138,9 @@ void ApplicationGuiTests::pianoContextMenuPastePreservesRelativeNotesAndManualWo
             auto *paste = TestSupport::editorContextAction(menu, PianoRollContextMenuController::tr("&Paste"));
             QVERIFY(paste);
             QVERIFY(paste->isEnabled());
+            auto *pasteAction = qvariant_cast<QAction *>(paste->property("modelAction"));
+            QVERIFY(pasteAction);
+            QVERIFY(pasteAction->shortcut().isEmpty());
             TestSupport::hoverPopupControl(paste);
             const auto previewIsVisible = [&] {
                 previewRegions = noteAndPronunciationImages();

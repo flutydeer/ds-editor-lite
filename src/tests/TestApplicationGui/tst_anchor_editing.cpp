@@ -1,4 +1,5 @@
 #include "tst_application_gui.h"
+#include "Interface/EditorInteraction.h"
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
@@ -237,7 +238,8 @@ void ApplicationGuiTests::pitchAnchorRangeEditsUseTheViewAndMenu() {
     selectRange();
     if (QTest::currentTestFailed())
         return;
-    fixture.chooseMenu(fixture.pointAt(480, 62), PianoRollContextMenuController::tr("&Delete"));
+    fixture.chooseMenu(fixture.pointAt(480, 62),
+                       EditorInteraction::commandText(EditorInteraction::Command::DeleteSelection));
     if (QTest::currentTestFailed())
         return;
     QVERIFY(!anchorCurve(*singingClip));

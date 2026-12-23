@@ -2,6 +2,7 @@
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
+#include "ClipController.h"
 #include "Interface/IEditorView.h"
 #include "Interface/IPanel.h"
 
@@ -46,6 +47,10 @@ namespace {
 EditorViewController::EditorViewController(QObject *parent) : QObject(parent) {
     if (qApp)
         qApp->installEventFilter(this);
+    connect(clipController, &ClipController::hasSelectedNotesChanged, this, [this] {
+        if (m_activeEditTarget == EditorInteraction::Target::PianoRoll)
+            emit editCommandCapabilitiesChanged();
+    });
 }
 
 EditorViewController::~EditorViewController() {
@@ -514,16 +519,60 @@ void EditorViewController::syncPianoRollEditMode(const EditorViewGlobal::PianoRo
     emit editCommandCapabilitiesChanged();
 }
 
-bool EditorViewController::supportsEditCommand(const EditorInteraction::Command command) const {
-    if (m_activeEditTarget == EditorInteraction::Target::PianoRoll)
-        return EditorInteraction::supportsCommand(m_activeEditTarget, command, m_pianoRollEditMode);
-    return EditorInteraction::supportsCommand(m_activeEditTarget, command);
+void EditorViewController::activateEditTarget(const EditorInteraction::Target target) {
+    AppGlobal::PanelType panel = AppGlobal::Generic;
+    switch (target) {
+        case EditorInteraction::Target::Tracks:
+            panel = AppGlobal::TracksEditor;
+            break;
+        case EditorInteraction::Target::PianoRoll:
+        case EditorInteraction::Target::Parameters:
+            panel = AppGlobal::ClipEditor;
+            break;
+        case EditorInteraction::Target::None:
+            return;
+    }
+    setActiveContext(panel, target);
 }
 
-void EditorViewController::requestEditCommand(const EditorInteraction::Command command) {
-    if (!supportsEditCommand(command))
+bool EditorViewController::supportsEditCommand(const EditorInteraction::Command command) const {
+    return supportsEditCommand(command, m_activeEditTarget);
+}
+
+bool EditorViewController::supportsEditCommand(const EditorInteraction::Command command,
+                                              const EditorInteraction::Target target) const {
+    const auto supported =
+        target == EditorInteraction::Target::PianoRoll
+            ? EditorInteraction::supportsCommand(target, command, m_pianoRollEditMode)
+            : EditorInteraction::supportsCommand(target, command);
+    if (!supported)
+        return false;
+    if (command == EditorInteraction::Command::FillLyrics)
+        return clipController->hasSelectedNotes();
+    return true;
+}
+
+void EditorViewController::requestEditCommand(const EditorInteraction::Command command,
+                                              QWindow *ownerWindow) {
+    requestEditCommand(command, m_activeEditTarget, ownerWindow);
+}
+
+void EditorViewController::requestEditCommand(const EditorInteraction::Command command,
+                                              const EditorInteraction::Target target,
+                                              QWindow *ownerWindow) {
+    if (!supportsEditCommand(command, target))
         return;
-    emit editCommandRequested(m_activeEditTarget, command);
+    switch (command) {
+        case EditorInteraction::Command::FillLyrics:
+            clipController->onFillLyric(ownerWindow);
+            return;
+        case EditorInteraction::Command::SearchLyrics:
+            clipController->onSearchLyric(ownerWindow);
+            return;
+        default:
+            emit editCommandRequested(target, command);
+            return;
+    }
 }
 
 bool EditorViewController::eventFilter(QObject *watched, QEvent *event) {

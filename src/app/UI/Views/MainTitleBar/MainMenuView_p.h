@@ -149,6 +149,7 @@ public:
     QList<QShortcut *> initEditShortcuts(QWindow *surface);
     void setActionShortcut(QAction *action, const QKeySequence &key,
                            Qt::ShortcutContext context);
+    void applyEditCommandPresentation(QAction *action, EditorInteraction::Command command);
 
     QuickMenu *buildFileMenu();
     QuickMenu *buildApplicationFileMenu();
