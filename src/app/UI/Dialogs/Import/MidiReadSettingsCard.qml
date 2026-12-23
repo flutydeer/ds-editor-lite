@@ -28,7 +28,7 @@ ImportSettingsCard {
                 if (popup.visible || (event.key !== Qt.Key_Return && event.key !== Qt.Key_Enter))
                     return
                 event.accepted = true
-                card.dialog.accept()
+                card.dialog.triggerDefaultCommand()
             }
         }
     }

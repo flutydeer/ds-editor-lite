@@ -34,6 +34,7 @@ public:
     QQuickItem *formItem() const { return m_form; }
     const QList<Command> &commands() const { return m_commands; }
     int defaultCommand() const;
+    Q_INVOKABLE bool triggerDefaultCommand();
     void setCommands(const QList<Command> &commands);
     void setDefaultCommand(int id);
     int chromeHeight(int preferredWidth = -1) const;

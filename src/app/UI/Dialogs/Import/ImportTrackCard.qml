@@ -186,6 +186,7 @@ Item {
             currentIndex: card.controller.currentTrack
             keyNavigationEnabled: false
             activeFocusOnTab: true
+            property bool keyboardCursor: false
             boundsBehavior: Flickable.StopAtBounds
             topMargin: 3
             bottomMargin: 3
@@ -198,6 +199,7 @@ Item {
                 card.controller.currentTrack = row
                 positionViewAtIndex(row, ListView.Contain)
             }
+            onActiveFocusChanged: keyboardCursor = activeFocus
 
             RowNavigation {
                 id: navigation
@@ -208,10 +210,14 @@ Item {
                 onNavigate: row => trackList.select(row)
             }
             Keys.onSpacePressed: {
+                trackList.keyboardCursor = true
                 if (!card.busy && trackList.currentIndex >= 0)
                     card.controller.toggleTrack(trackList.currentIndex)
             }
-            Keys.onPressed: event => navigation.handle(event)
+            Keys.onPressed: event => {
+                trackList.keyboardCursor = true
+                navigation.handle(event)
+            }
 
             delegate: Item {
                 id: row
@@ -228,6 +234,8 @@ Item {
                     qsTranslate("ImportDialog", "%n note(s)", "", trackNoteCountValue)
                 readonly property bool inlineLyrics: card.showLyrics
                 readonly property int lineY: inlineLyrics ? 8 : Math.round((card.rowHeight - 20) / 2)
+                readonly property bool keyboardCurrent: trackList.keyboardCursor
+                    && trackList.activeFocus && row.index === trackList.currentIndex
 
                 objectName: "projectImportTrack-" + index
                 width: trackList.width
@@ -251,7 +259,8 @@ Item {
                     width: parent.width - 12
                     height: parent.height
                     radius: 6
-                    color: hover.hovered && !card.busy ? Theme.editorTrackHover : "transparent"
+                    color: row.keyboardCurrent ? Theme.selectionInactiveFill
+                        : hover.hovered && !card.busy ? Theme.editorTrackHover : "transparent"
                 }
 
                 CheckIndicator {
@@ -344,6 +353,7 @@ Item {
                 RowTapHandler {
                     view: trackList
                     onActivated: (modifiers, position) => {
+                        trackList.keyboardCursor = false
                         trackList.select(row.index)
                         if (!card.busy && row.trackAvailable)
                             card.controller.toggleTrack(row.index)

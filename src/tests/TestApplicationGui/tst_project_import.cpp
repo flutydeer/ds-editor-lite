@@ -129,7 +129,9 @@ namespace {
         }));
         const auto trackIndex = selected->property("index").toInt();
         QCOMPARE(tracks->property("currentIndex").toInt(), trackIndex);
+        QTRY_VERIFY(selected->property("keyboardCurrent").toBool());
         clickImportControl(dialog, selected);
+        QTRY_VERIFY(!selected->property("keyboardCurrent").toBool());
         QCOMPARE(page->selectedTracks(), QList<int>{trackIndex});
         if (cardRows) {
             QTRY_VERIFY(!dialog.commands().isEmpty() && dialog.commands().first().enabled);
@@ -584,8 +586,10 @@ void ApplicationGuiTests::midiImportShowsInlineTrackDetailsAndWarning() {
     QVERIFY(page);
     auto *loading = importControl(dialog, "projectImportLoading");
     auto *selectionSummary = importControl(dialog, "projectImportSelectionSummary");
+    auto *encoding = importControl(dialog, "projectImportEncoding");
     QVERIFY(loading && !loading->isVisible());
     QVERIFY(selectionSummary && selectionSummary->isVisible());
+    QVERIFY(encoding);
     page->setBusy(true);
     QTRY_VERIFY(!dialog.commands().first().enabled);
     QCOMPARE(dialog.commands().first().text,
@@ -593,6 +597,9 @@ void ApplicationGuiTests::midiImportShowsInlineTrackDetailsAndWarning() {
     QTRY_VERIFY(loading->isVisible());
     QTRY_VERIFY(!selectionSummary->isVisible());
     QTRY_VERIFY(!tracksView->isEnabled());
+    encoding->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(&dialog, Qt::Key_Return);
+    QVERIFY(dialog.isVisible());
     page->setBusy(false);
     QTRY_VERIFY(dialog.commands().first().enabled);
     QTRY_VERIFY(!loading->isVisible());
@@ -609,6 +616,9 @@ void ApplicationGuiTests::midiImportShowsInlineTrackDetailsAndWarning() {
     QVERIFY(tracksView->height() > 0);
     QCOMPARE(dialog.height(), initialHeight);
     QTRY_VERIFY(dialog.minimumHeight() > baseMinimumHeight);
+    encoding->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(&dialog, Qt::Key_Return);
+    QVERIFY(dialog.isVisible());
     QCOMPARE(dialog.commands().first().text,
              QCoreApplication::translate("ProjectImportConfigDialog", "Import"));
     QCOMPARE(leadLyrics->property("text").toString(), QStringLiteral("风 从 窗 边 经 过"));

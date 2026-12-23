@@ -103,6 +103,19 @@ int QuickFormDialog::defaultCommand() const {
     return m_commands.isEmpty() ? -1 : m_defaultCommand.value_or(m_commands.first().id);
 }
 
+bool QuickFormDialog::triggerDefaultCommand() {
+    const int id = defaultCommand();
+    for (const auto &command : m_commands) {
+        if (command.id != id)
+            continue;
+        if (!command.enabled)
+            return false;
+        emit commandTriggered(id);
+        return true;
+    }
+    return false;
+}
+
 int QuickFormDialog::chromeHeight(int preferredWidth) const {
     const int windowWidth = preferredWidth >= 0 ? preferredWidth : qMax(width(), minimumWidth());
     const int headerHeight = m_summary.heightForWidth(qMax(1, windowWidth - 24), preferredWidth < 0);
