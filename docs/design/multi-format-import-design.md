@@ -192,7 +192,21 @@ public:
 
 ### ProjectImportConfigPage
 
-`ProjectImportConfigPage` 是 Qt Quick 表单使用的轨道列表模型。它提供轨道勾选、全选、速度和拍号选项。`ProjectImportConfigDialog` 负责确认和取消。MIDI 配置页还维护编码预览与按通道解析，DSPX 配置页提供工程轨道选择。
+`ProjectImportConfigPage` 是 Qt Quick 表单使用的轨道列表模型。它提供轨道勾选、全选、选中数量、忙碌状态、速度和拍号选项。`ProjectImportConfigDialog` 负责确认、取消、主按钮状态和窗口高度协调。MIDI 配置页还维护编码和按通道解析，DSPX 配置页提供工程轨道选择。
+
+### 导入配置对话框展示层
+
+导入对话框由三层组成，格式差异只保留在页面模型和薄表单里：
+
+1. **窗口外壳**：`QuickFormDialog` / `QuickFormPage` 统一标题栏、模态行为、底部命令栏、Esc/Enter 和表单区域定位。外壳在表单上方与底栏上方各预留 12 px，导入表单内部的上下留白因此只保留 4 px，与左右 16 px 一起构成四边一致的视觉边距。
+2. **共享展示组件**：`ImportFormSurface` 提供单文件导入的版式骨架，`ImportTrackCard` 提供轨道选择列表，`ImportSettingsCard` / `ImportSettingRow` 提供设置分组和行，`ImportTimelineSettingsCard` 提供共用的“曲速、拍号”设置。组件只处理布局、主题和通用交互，不读取具体格式的解析字段。
+3. **格式表单**：`MidiImportForm`、`DspxImportForm` 和 `MidiBatchImportForm` 只负责把对应页面模型接到共享组件上。DiffScope 工程文件与 LibreSVIP 工程文件共享 `DspxImportForm`，不各自维护界面。
+
+单文件导入使用同一套响应式行为：左侧轨道卡片填满剩余高度，窗口拉高时列表随之扩展，窗口缩小时只缩短列表并启用滚动。轨道行分两种展示：MIDI 使用两行（名称、音域、音符数，加歌词预览），工程文件使用单行（名称、类型、音符数）。主按钮根据选中数量显示“导入 N 条轨道”，无选择时禁用并在底栏上方显示提示。进入忙碌状态时隐藏选中数量，只保留轨道区遮罩和命令栏状态。警告区占用列表让出的空间，并同步更新窗口最小高度，不依赖把整个窗口强制缩回初始高度。
+
+右侧设置按作用分组。“读取与解析”影响从源文件读出的轨道、名称和结构，MIDI 的编码与分离通道放在这里。“写入工程”决定导入时携带哪些时间线元数据，曲速和拍号放在这里。将来 LibreSVIP 这类外部转换器按格式提供的读取参数，应作为新的设置卡片或行由对应格式表单组合进右列，而不是把通用导入框架改成字段枚举，也不需要复制布局和样式。转换器目前仍通过 stdio 使用默认选项，把这些参数接到 GUI 与转换进程是后续独立工作。
+
+音频导出仍有自己的卡片组件，不在导入展示层范围内。
 
 ### UserInput DTO
 
@@ -334,6 +348,7 @@ DiffScope 的对比方案：内部统一 `opendspx::Model`，原生只实现 dsp
 ## 已知限制与遗留事项
 
 - 桥接格式**转换选项全默认**（stdio 交互问答无 GUI 通道）。
+- 导入对话框的共享展示层已能容纳随格式变化的设置卡片和行，LibreSVIP 选项后续主要缺的是把参数从界面传到转换通道。
 - libresvip 每次转换启动 5-6s（Python 打包，启动 = 解释器 + 30+ 插件注册）。
 - **转换警告未展示**：libresvip 的 warningMessages（rpc 模式字段）在 stdio 模式不可得，
   转换信息损失（如参数曲线映射）用户无感知。
@@ -380,5 +395,6 @@ stdio 模式的交互问答是唯一通道，选项 GUI 化有三条路：
 | `src/app/Controller/Tasks/{MidiParseTask,MidiReprocessTask,OpenDspxProjectTask,LibreSVIPConvertTask}.h/.cpp` | 后台解析任务 |
 | `src/app/Modules/ProjectFormats/{IProjectFormatHandler,ProjectImportConfigPage,ProjectFormatRegistry,LibreSVIPFormatHandler,ProjectImportConfigDialog,UserInput}.h` | 注册与契约 |
 | `src/app/Modules/ProjectConverters/{DspxConfigPage,MidiConfigPage}.h/.cpp` | 配置页 |
+| `src/app/UI/Dialogs/Import/` | 导入对话框展示层：共享表单、轨道卡片、设置卡片与各格式薄表单 |
 | `src/app/Model/AppOptions/Options/GeneralOption.h` | `libreSVIPPath` 配置项 |
 | `src/app/UI/Views/MainTitleBar/MainMenuView.cpp` | 菜单入口与打开对话框过滤器 |

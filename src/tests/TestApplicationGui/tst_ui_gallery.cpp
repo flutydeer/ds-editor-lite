@@ -932,7 +932,7 @@ void ApplicationGuiTests::captureUiGallery() try {
     {
         ProjectImportConfigDialog converter(controls);
         converter.setTitle(QCoreApplication::translate("MidiLoadSession", "Configure MIDI Import"));
-        converter.setPage(new MidiConfigPage(midiTracks), {720, 480});
+        converter.setPage(new MidiConfigPage(midiTracks));
         gallery.show(converter, Module::Audio, QStringLiteral("MIDI converter"));
     }
     MidiBatchImportDialog batchImport("UTF-8", controls);

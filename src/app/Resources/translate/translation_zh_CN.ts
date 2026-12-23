@@ -2320,50 +2320,6 @@ Right drag: Erase</source>
     </message>
 </context>
 <context>
-    <name>DspxConfigPage</name>
-    <message>
-        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="143"/>
-        <location filename="../../UI/Dialogs/Import/ProjectImportTrackList.qml" line="74"/>
-        <source>Track Selector</source>
-        <translation>轨道选择器</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="149"/>
-        <source>Select All</source>
-        <translation>全选</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="226"/>
-        <source>Options</source>
-        <translation>选项</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="241"/>
-        <source>Import tempo</source>
-        <translation>导入曲速</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="249"/>
-        <source>Import time signature</source>
-        <translation>导入拍号</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Import/ProjectImportTrackList.qml" line="15"/>
-        <source>Name</source>
-        <translation>名称</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Import/ProjectImportTrackList.qml" line="17"/>
-        <source>Type</source>
-        <translation>类型</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Import/ProjectImportTrackList.qml" line="19"/>
-        <source>Note Count</source>
-        <translation>音符数量</translation>
-    </message>
-</context>
-<context>
     <name>DspxLoadSession</name>
     <message>
         <location filename="../../Controller/DocumentWorkflow/DspxLoadSession.cpp" line="35"/>
@@ -3319,6 +3275,87 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
         <location filename="../../Modules/Inference/Tasks/GetPronunciationTask.cpp" line="60"/>
         <source>Fetch Pronunciation</source>
         <translation>获取发音</translation>
+    </message>
+</context>
+<context>
+    <name>ImportDialog</name>
+    <message>
+        <location filename="../../UI/Dialogs/Import/ImportFormSurface.qml" line="98"/>
+        <source>Select at least one track to import.</source>
+        <translation>至少选择一条轨道后才能导入。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Import/ImportTimelineSettingsCard.qml" line="10"/>
+        <source>Written to Project</source>
+        <translation>写入工程</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Import/ImportTimelineSettingsCard.qml" line="13"/>
+        <location filename="../../UI/Dialogs/Import/ImportTimelineSettingsCard.qml" line="18"/>
+        <source>Import tempo</source>
+        <translation>导入曲速</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Import/ImportTimelineSettingsCard.qml" line="23"/>
+        <location filename="../../UI/Dialogs/Import/ImportTimelineSettingsCard.qml" line="29"/>
+        <source>Import time signature</source>
+        <translation>导入拍号</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Import/ImportTrackCard.qml" line="90"/>
+        <location filename="../../UI/Dialogs/Import/ImportTrackCard.qml" line="193"/>
+        <source>Tracks</source>
+        <translation>轨道</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Import/ImportTrackCard.qml" line="105"/>
+        <source>Selected</source>
+        <translation>已选</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Import/ImportTrackCard.qml" line="156"/>
+        <source>Select All</source>
+        <translation>全选</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../UI/Dialogs/Import/ImportTrackCard.qml" line="228"/>
+        <source>%n note(s)</source>
+        <translation>
+            <numerusform>%n 个音符</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Import/ImportTrackCard.qml" line="240"/>
+        <location filename="../../UI/Dialogs/Import/ImportTrackCard.qml" line="320"/>
+        <source>No lyrics</source>
+        <translation>无歌词</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Import/ImportTrackCard.qml" line="377"/>
+        <source>Re-parsing MIDI channels...</source>
+        <translation>正在重新解析 MIDI 通道...</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Import/MidiReadSettingsCard.qml" line="11"/>
+        <source>Reading and Parsing</source>
+        <translation>读取与解析</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Import/MidiReadSettingsCard.qml" line="14"/>
+        <location filename="../../UI/Dialogs/Import/MidiReadSettingsCard.qml" line="26"/>
+        <source>Encoding</source>
+        <translation>编码</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Import/MidiReadSettingsCard.qml" line="41"/>
+        <location filename="../../UI/Dialogs/Import/MidiReadSettingsCard.qml" line="49"/>
+        <source>Separate MIDI channels</source>
+        <translation>分离 MIDI 通道</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Import/MidiReadSettingsCard.qml" line="42"/>
+        <source>Treat each channel as a separate track. Changing this re-reads the MIDI.</source>
+        <translation>将各通道作为独立轨道处理，修改后重新读取 MIDI。</translation>
     </message>
 </context>
 <context>
@@ -4590,96 +4627,11 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
     </message>
 </context>
 <context>
-    <name>MidiBatchImportDialog</name>
-    <message>
-        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="21"/>
-        <source>Encoding:</source>
-        <translation>编码：</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="239"/>
-        <source>Import tempo</source>
-        <translation>导入曲速</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="247"/>
-        <source>Import time signature</source>
-        <translation>导入拍号</translation>
-    </message>
-</context>
-<context>
     <name>MidiConfigPage</name>
-    <message>
-        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="22"/>
-        <source>Encoding:</source>
-        <translation>编码：</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="142"/>
-        <location filename="../../UI/Dialogs/Import/ProjectImportTrackList.qml" line="73"/>
-        <source>Track Selector</source>
-        <translation>轨道选择器</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="148"/>
-        <source>Select All</source>
-        <translation>全选</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="185"/>
-        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="198"/>
-        <source>Lyrics Preview</source>
-        <translation>歌词预览</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="225"/>
-        <source>Options</source>
-        <translation>选项</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="233"/>
-        <source>Separate MIDI channels</source>
-        <translation>分离 MIDI 通道</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="240"/>
-        <source>Import tempo</source>
-        <translation>导入曲速</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="248"/>
-        <source>Import time signature</source>
-        <translation>导入拍号</translation>
-    </message>
     <message>
         <location filename="../../Modules/ProjectConverters/MidiConfigPage.cpp" line="17"/>
         <source>%1 (auto detected)</source>
         <translation>%1（自动检测）</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Import/ProjectImportTrackList.qml" line="14"/>
-        <source>Name</source>
-        <translation>名称</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Import/ProjectImportTrackList.qml" line="16"/>
-        <source>Range</source>
-        <translation>范围</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Import/ProjectImportTrackList.qml" line="18"/>
-        <source>Note Count</source>
-        <translation>音符数量</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="203"/>
-        <source>Select a track to preview its lyrics</source>
-        <translation>选择轨道以预览其歌词</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Import/ProjectImportForm.qml" line="204"/>
-        <source>No lyrics in current track</source>
-        <translation>当前轨道无歌词</translation>
     </message>
 </context>
 <context>
@@ -4720,7 +4672,7 @@ Invalid time signature positions or values.</source>
 拍号的位置或数值无效。</translation>
     </message>
     <message>
-        <location filename="../../Controller/DocumentWorkflow/MidiLoadSession.cpp" line="166"/>
+        <location filename="../../Controller/DocumentWorkflow/MidiLoadSession.cpp" line="169"/>
         <location filename="../../../libs/ProjectConverters/MidiConverter.cpp" line="245"/>
         <source>No MIDI tracks were selected for import.</source>
         <translation>未选择要导入的 MIDI 轨道。</translation>
@@ -4797,8 +4749,8 @@ error: %2</source>
     </message>
     <message>
         <location filename="../../Controller/DocumentWorkflow/MidiLoadSession.cpp" line="105"/>
-        <location filename="../../Controller/DocumentWorkflow/MidiLoadSession.cpp" line="148"/>
-        <location filename="../../Controller/DocumentWorkflow/MidiLoadSession.cpp" line="165"/>
+        <location filename="../../Controller/DocumentWorkflow/MidiLoadSession.cpp" line="151"/>
+        <location filename="../../Controller/DocumentWorkflow/MidiLoadSession.cpp" line="168"/>
         <source>Failed to load MIDI</source>
         <translation>加载 MIDI 失败</translation>
     </message>
@@ -5895,14 +5847,34 @@ type: %L1</source>
 <context>
     <name>ProjectImportConfigDialog</name>
     <message>
-        <location filename="../../Modules/ProjectFormats/ProjectImportConfigDialog.cpp" line="22"/>
+        <location filename="../../Modules/ProjectFormats/ProjectImportConfigDialog.cpp" line="21"/>
+        <location filename="../../Modules/ProjectFormats/ProjectImportConfigDialog.cpp" line="67"/>
         <source>OK</source>
         <translation>确定</translation>
     </message>
     <message>
-        <location filename="../../Modules/ProjectFormats/ProjectImportConfigDialog.cpp" line="23"/>
+        <location filename="../../Modules/ProjectFormats/ProjectImportConfigDialog.cpp" line="22"/>
+        <location filename="../../Modules/ProjectFormats/ProjectImportConfigDialog.cpp" line="68"/>
+        <location filename="../../Modules/ProjectFormats/ProjectImportConfigDialog.cpp" line="100"/>
         <source>Cancel</source>
         <translation>取消</translation>
+    </message>
+    <message>
+        <location filename="../../Modules/ProjectFormats/ProjectImportConfigDialog.cpp" line="94"/>
+        <source>Re-parsing...</source>
+        <translation>正在重新解析...</translation>
+    </message>
+    <message numerus="yes">
+        <location filename="../../Modules/ProjectFormats/ProjectImportConfigDialog.cpp" line="96"/>
+        <source>Import %n track(s)</source>
+        <translation>
+            <numerusform>导入 %n 条轨道</numerusform>
+        </translation>
+    </message>
+    <message>
+        <location filename="../../Modules/ProjectFormats/ProjectImportConfigDialog.cpp" line="98"/>
+        <source>Import</source>
+        <translation>导入</translation>
     </message>
 </context>
 <context>

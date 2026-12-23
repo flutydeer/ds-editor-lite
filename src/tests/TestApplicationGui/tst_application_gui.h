@@ -143,6 +143,9 @@ private slots:
     void interactiveProjectImportRespectsSelectionAndCancellation();
     void midiChannelSelectionRebuildsTracksBeforeImport_data();
     void midiChannelSelectionRebuildsTracksBeforeImport();
+    void midiImportShowsInlineTrackDetailsAndWarning();
+    void projectImportCardsShowDspxTrackKindsAndSharedTimeline();
+    void batchMidiImportUsesSharedSettingsCards();
     void droppingAudioFilesCommitsOneBatchToTheSelectedTracks_data();
     void droppingAudioFilesCommitsOneBatchToTheSelectedTracks();
     void droppingMidiAndAudioFilesUsesOneBatchDecision_data();

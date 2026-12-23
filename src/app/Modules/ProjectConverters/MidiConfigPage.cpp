@@ -36,7 +36,7 @@ void MidiConfigPage::setSelectedCodec(const QByteArray &codec) {
     if (codec.isEmpty() || m_codec == codec)
         return;
     m_codec = codec;
-    updateTrackNames();
+    updateTrackTexts();
     emit codecChanged();
     emit lyricsPreviewChanged();
 }
@@ -94,6 +94,14 @@ MidiUserInput MidiConfigPage::collectInput() const {
 
 QString MidiConfigPage::decodeTrackName(const QByteArray &name) const {
     return decodeBytes(name);
+}
+
+QString MidiConfigPage::decodeTrackLyrics(const MidiImportTrackInfo &track) const {
+    QStringList words;
+    words.reserve(track.lyrics.size());
+    for (const auto &word : track.lyrics)
+        words.append(decodeBytes(word));
+    return words.join(QLatin1Char(' '));
 }
 
 QString MidiConfigPage::decodeBytes(const QByteArray &bytes) const {
