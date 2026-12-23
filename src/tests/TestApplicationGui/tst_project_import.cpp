@@ -105,10 +105,20 @@ namespace {
         auto *tempo = importControl(dialog, "projectImportTempo");
         auto *signature = importControl(dialog, "projectImportTimeSignature");
         QVERIFY(page && tracks && all && tempo && signature);
+        const auto formObjectName = dialog.formItem() ? dialog.formItem()->objectName() : QString();
+        const bool cardRows = formObjectName == QStringLiteral("midiImportForm") ||
+                              formObjectName == QStringLiteral("dspxImportForm");
+        QVERIFY(cardRows);
         QCOMPARE(all->property("checkState").toInt(), int(Qt::Checked));
         clickImportControl(dialog, all);
         QCOMPARE(all->property("checkState").toInt(), int(Qt::Unchecked));
         QVERIFY(page->selectedTracks().isEmpty());
+        if (cardRows) {
+            QTRY_VERIFY(!dialog.commands().isEmpty() && !dialog.commands().first().enabled);
+            auto *warning = importControl(dialog, "projectImportWarning");
+            QVERIFY(warning);
+            QTRY_VERIFY(warning->isVisible());
+        }
 
         tracks->forceActiveFocus(Qt::TabFocusReason);
         QTRY_VERIFY(tracks->hasActiveFocus());
@@ -119,10 +129,16 @@ namespace {
         }));
         const auto trackIndex = selected->property("index").toInt();
         QCOMPARE(tracks->property("currentIndex").toInt(), trackIndex);
+        QTRY_VERIFY(selected->property("keyboardCurrent").toBool());
         clickImportControl(dialog, selected);
-        QTRY_VERIFY(tracks->hasActiveFocus());
-        QTest::keyClick(&dialog, Qt::Key_Space);
+        QTRY_VERIFY(!selected->property("keyboardCurrent").toBool());
         QCOMPARE(page->selectedTracks(), QList<int>{trackIndex});
+        if (cardRows) {
+            QTRY_VERIFY(!dialog.commands().isEmpty() && dialog.commands().first().enabled);
+            auto *warning = importControl(dialog, "projectImportWarning");
+            QVERIFY(warning);
+            QTRY_VERIFY(!warning->isVisible());
+        }
         QCOMPARE(all->property("checkState").toInt(), int(Qt::PartiallyChecked));
         QVERIFY(tempo->property("checked").toBool());
         QVERIFY(signature->property("checked").toBool());
@@ -160,20 +176,25 @@ namespace {
     }
 
     void selectMidiEncoding(ProjectImportConfigDialog &dialog, MidiConfigPage *page) {
-        auto *preview = importControl(dialog, "projectImportLyricsPreview");
-        QVERIFY(preview);
+        QQuickItem *lyricsLabel = nullptr;
+        QTRY_VERIFY(lyricsLabel = TestSupport::findQuickItem(
+                        dialog.formItem(), [](const QQuickItem *item) {
+                            return item->objectName().startsWith(
+                                       QStringLiteral("projectImportTrackLyrics-")) &&
+                                   item->property("text").toString().trimmed() ==
+                                       QStringLiteral("你好");
+                        }));
         const auto selection = page->selectedTracks();
         selectMidiCodec(dialog, QByteArrayLiteral("ISO-8859-1"));
         if (QTest::currentTestFailed())
             return;
-        QVERIFY(preview->property("text").toString().trimmed() != QStringLiteral("你好"));
+        QTRY_VERIFY(lyricsLabel->property("text").toString().trimmed() != QStringLiteral("你好"));
         QCOMPARE(page->selectedTracks(), selection);
         selectMidiCodec(dialog);
         if (QTest::currentTestFailed())
             return;
         QCOMPARE(page->selectedCodec().toUpper(), QByteArrayLiteral("UTF-8"));
-        QVERIFY(preview->property("readOnly").toBool());
-        QCOMPARE(preview->property("text").toString().trimmed(), QStringLiteral("你好"));
+        QTRY_COMPARE(lyricsLabel->property("text").toString().trimmed(), QStringLiteral("你好"));
     }
 
     void chooseCurrentMidiCodecFromPopup(ProjectImportConfigDialog &dialog) {
@@ -314,10 +335,14 @@ void ApplicationGuiTests::interactiveProjectImportRespectsSelectionAndCancellati
             if (QTest::currentTestFailed())
                 return;
             configured = true;
-            if (accept)
-                QVERIFY(TestSupport::clickDialogButton(dialog, ProjectImportConfigDialog::tr("OK")));
-            else
+            if (accept) {
+                const auto commands = dialog.commands();
+                QVERIFY(!commands.isEmpty());
+                QVERIFY(TestSupport::clickDialogButton(
+                    dialog, QString(commands.first().text).remove(u'&')));
+            } else {
                 QTest::keyClick(&dialog, Qt::Key_Escape);
+            }
         });
         QVERIFY(importAction->isEnabled());
         if (midi && accept) {
@@ -486,6 +511,203 @@ void ApplicationGuiTests::midiChannelSelectionRebuildsTracksBeforeImport() {
     historyManager->undo();
     QCOMPARE(appModel->tracks(), originalTracks);
     QVERIFY(!historyManager->canUndo());
+}
+
+void ApplicationGuiTests::midiImportShowsInlineTrackDetailsAndWarning() {
+    const QList<MidiImportTrackInfo> tracks{
+        {.name = QByteArrayLiteral("主唱"),
+         .rangeText = QStringLiteral("C3 - G4"),
+         .noteCount = 642,
+         .lyrics = {"风", "从", "窗", "边", "经", "过"},
+         .selectedByDefault = true},
+        {.name = QByteArrayLiteral("和声"),
+         .rangeText = QStringLiteral("E3 - C5"),
+         .noteCount = 418,
+         .lyrics = {"啦", "啦", "啦", "啦"},
+         .selectedByDefault = true},
+        {.name = QByteArrayLiteral("钢琴"),
+         .rangeText = QStringLiteral("C2 - C7"),
+         .noteCount = 1284,
+         .lyrics = {},
+         .selectedByDefault = false},
+        {.name = QByteArrayLiteral("弦乐"),
+         .rangeText = QStringLiteral("G3 - D5"),
+         .noteCount = 356,
+         .lyrics = {"长", "音", "铺", "在", "旋", "律", "下", "面"},
+         .selectedByDefault = true},
+        {.name = QByteArrayLiteral("鼓组"),
+         .rangeText = QStringLiteral("C2 - B3"),
+         .noteCount = 908,
+         .lyrics = {},
+         .selectedByDefault = false}
+    };
+
+    ProjectImportConfigDialog dialog;
+    dialog.setTitle(QCoreApplication::translate("MidiLoadSession", "Configure MIDI Import"));
+    dialog.setPage(new MidiConfigPage(tracks));
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    QCOMPARE(dialog.formItem()->objectName(), QStringLiteral("midiImportForm"));
+
+    auto *tracksView = importControl(dialog, "projectImportTracks");
+    QVERIFY(tracksView);
+    QTRY_COMPARE(tracksView->property("count").toInt(), 5);
+    auto *leadLyrics = importControl(dialog, "projectImportTrackLyrics-0");
+    auto *pianoLyrics = importControl(dialog, "projectImportTrackLyrics-2");
+    QVERIFY(leadLyrics && pianoLyrics);
+    QCOMPARE(leadLyrics->property("text").toString(), QStringLiteral("风 从 窗 边 经 过"));
+    QCOMPARE(pianoLyrics->property("text").toString(),
+             QCoreApplication::translate("MidiImportForm", "No lyrics"));
+    QVERIFY(TestSupport::findQuickItem(dialog.formItem(), [](const QQuickItem *item) {
+        return item->property("text").toString() == QStringLiteral("C3 - G4");
+    }));
+    QVERIFY(TestSupport::findQuickItem(dialog.formItem(), [](const QQuickItem *item) {
+        return item->property("text").toString() ==
+               QCoreApplication::translate("MidiImportForm", "%n note(s)", nullptr, 642);
+    }));
+    QCOMPARE(dialog.commands().first().text,
+             QCoreApplication::translate("ProjectImportConfigDialog",
+                                         "Import %n track(s)", nullptr, 3));
+    QVERIFY(dialog.commands().first().enabled);
+    const auto initialHeight = dialog.height();
+    const auto initialListHeight = tracksView->height();
+    const auto baseMinimumHeight = dialog.minimumHeight();
+    QVERIFY(baseMinimumHeight < initialHeight);
+
+    dialog.resize(dialog.width(), initialHeight + 120);
+    QTRY_VERIFY(tracksView->height() > initialListHeight + 80);
+    dialog.resize(dialog.width(), baseMinimumHeight);
+    QTRY_VERIFY(tracksView->height() < initialListHeight);
+    QVERIFY(tracksView->height() > 0);
+    dialog.resize(dialog.width(), initialHeight);
+    QTRY_COMPARE(tracksView->height(), initialListHeight);
+
+    auto *page = qobject_cast<MidiConfigPage *>(dialog.page());
+    QVERIFY(page);
+    auto *loading = importControl(dialog, "projectImportLoading");
+    auto *selectionSummary = importControl(dialog, "projectImportSelectionSummary");
+    auto *encoding = importControl(dialog, "projectImportEncoding");
+    QVERIFY(loading && !loading->isVisible());
+    QVERIFY(selectionSummary && selectionSummary->isVisible());
+    QVERIFY(encoding);
+    page->setBusy(true);
+    QTRY_VERIFY(!dialog.commands().first().enabled);
+    QCOMPARE(dialog.commands().first().text,
+             QCoreApplication::translate("ProjectImportConfigDialog", "Re-parsing..."));
+    QTRY_VERIFY(loading->isVisible());
+    QTRY_VERIFY(!selectionSummary->isVisible());
+    QTRY_VERIFY(!tracksView->isEnabled());
+    encoding->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(&dialog, Qt::Key_Return);
+    QVERIFY(dialog.isVisible());
+    page->setBusy(false);
+    QTRY_VERIFY(dialog.commands().first().enabled);
+    QTRY_VERIFY(!loading->isVisible());
+    QTRY_VERIFY(selectionSummary->isVisible());
+    QTRY_VERIFY(tracksView->isEnabled());
+
+    page->toggleAllTracks();
+    page->toggleAllTracks();
+    auto *warning = importControl(dialog, "projectImportWarning");
+    QVERIFY(warning);
+    QTRY_VERIFY(!dialog.commands().first().enabled);
+    QTRY_VERIFY(warning->isVisible());
+    QTRY_VERIFY(tracksView->height() < initialListHeight);
+    QVERIFY(tracksView->height() > 0);
+    QCOMPARE(dialog.height(), initialHeight);
+    QTRY_VERIFY(dialog.minimumHeight() > baseMinimumHeight);
+    encoding->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(&dialog, Qt::Key_Return);
+    QVERIFY(dialog.isVisible());
+    QCOMPARE(dialog.commands().first().text,
+             QCoreApplication::translate("ProjectImportConfigDialog", "Import"));
+    QCOMPARE(leadLyrics->property("text").toString(), QStringLiteral("风 从 窗 边 经 过"));
+    page->toggleTrack(0);
+    QTRY_VERIFY(!warning->isVisible());
+    QTRY_COMPARE(tracksView->height(), initialListHeight);
+    QTRY_COMPARE(dialog.minimumHeight(), baseMinimumHeight);
+}
+
+void ApplicationGuiTests::projectImportCardsShowDspxTrackKindsAndSharedTimeline() {
+    const QList<MidiImportTrackInfo> tracks{
+        {.name = QByteArrayLiteral("Lead"),
+         .rangeText = QCoreApplication::translate("OpendspxImportLoadSession", "Singing"),
+         .noteCount = 12,
+         .selectedByDefault = true},
+        {.name = QByteArrayLiteral("Backing"),
+         .rangeText = QCoreApplication::translate("OpendspxImportLoadSession", "Audio"),
+         .noteCount = 0,
+         .selectedByDefault = true},
+        {.name = QByteArrayLiteral("Empty"),
+         .rangeText = QCoreApplication::translate("OpendspxImportLoadSession", "Empty"),
+         .noteCount = 0,
+         .selectedByDefault = false}
+    };
+
+    ProjectImportConfigDialog dialog;
+    dialog.setTitle(QCoreApplication::translate("OpendspxImportLoadSession", "Configure Import"));
+    auto *dspxPage = new DspxConfigPage(tracks);
+    dspxPage->setImportTempo(true);
+    dspxPage->setImportTimeSignature(true);
+    dialog.setPage(dspxPage);
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    QCOMPARE(dialog.formItem()->objectName(), QStringLiteral("dspxImportForm"));
+
+    auto *tracksView = importControl(dialog, "projectImportTracks");
+    auto *tempo = importControl(dialog, "projectImportTempo");
+    auto *signature = importControl(dialog, "projectImportTimeSignature");
+    QVERIFY(tracksView && tempo && signature);
+    QVERIFY(!importControl(dialog, "projectImportEncoding"));
+    QVERIFY(!importControl(dialog, "projectImportSeparateChannels"));
+    QTRY_COMPARE(tracksView->property("count").toInt(), 3);
+    auto *firstRow = importControl(dialog, "projectImportTrack-0");
+    QVERIFY(firstRow);
+    QCOMPARE(firstRow->height(), 44.);
+    QVERIFY(TestSupport::findQuickItem(dialog.formItem(), [](const QQuickItem *item) {
+        return item->property("text").toString() ==
+               QCoreApplication::translate("OpendspxImportLoadSession", "Singing");
+    }));
+    QVERIFY(TestSupport::findQuickItem(dialog.formItem(), [](const QQuickItem *item) {
+        return item->property("text").toString() ==
+               QCoreApplication::translate("ImportDialog", "%n note(s)", nullptr, 12);
+    }));
+    QVERIFY(tempo->property("checked").toBool());
+    QVERIFY(signature->property("checked").toBool());
+    QCOMPARE(dialog.commands().first().text,
+             QCoreApplication::translate("ProjectImportConfigDialog",
+                                         "Import %n track(s)", nullptr, 2));
+    QVERIFY(dialog.commands().first().enabled);
+
+    const auto initialHeight = dialog.height();
+    const auto initialListHeight = tracksView->height();
+    dialog.resize(dialog.width(), initialHeight + 90);
+    QTRY_VERIFY(tracksView->height() > initialListHeight + 60);
+    dialog.resize(dialog.width(), initialHeight);
+    QTRY_COMPARE(tracksView->height(), initialListHeight);
+
+    dspxPage->toggleAllTracks();
+    dspxPage->toggleAllTracks();
+    auto *warning = importControl(dialog, "projectImportWarning");
+    QVERIFY(warning);
+    QTRY_VERIFY(warning->isVisible());
+    QTRY_VERIFY(!dialog.commands().first().enabled);
+    QCOMPARE(dialog.commands().first().text,
+             QCoreApplication::translate("ProjectImportConfigDialog", "Import"));
+}
+
+void ApplicationGuiTests::batchMidiImportUsesSharedSettingsCards() {
+    MidiBatchImportDialog dialog(QByteArrayLiteral("UTF-8"));
+    dialog.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&dialog));
+    QCOMPARE(dialog.formItem()->objectName(), QStringLiteral("midiBatchImportForm"));
+    QVERIFY(importControl(dialog, "projectImportEncoding"));
+    QVERIFY(importControl(dialog, "projectImportTempo"));
+    QVERIFY(importControl(dialog, "projectImportTimeSignature"));
+    QVERIFY(!importControl(dialog, "projectImportSeparateChannels"));
+    QVERIFY(!importControl(dialog, "projectImportTracks"));
+    QCOMPARE(dialog.commands().first().text,
+             QCoreApplication::translate("ProjectImportConfigDialog", "OK"));
 }
 
 void ApplicationGuiTests::droppingAudioFilesCommitsOneBatchToTheSelectedTracks_data() {

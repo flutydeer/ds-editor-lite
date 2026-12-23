@@ -19,8 +19,12 @@ protected:
     ProjectImportConfigDialog(Variant variant, WindowDialogs::Owner parent);
 
 private:
+    void syncImportCommands();
+    void syncWindowHeight();
+
     const Variant m_variant;
     ProjectImportConfigPage *m_page = nullptr;
+    bool m_singleFileImport = false;
 };
 
 #endif // DS_EDITOR_LITE_PROJECTIMPORTCONFIGDIALOG_H

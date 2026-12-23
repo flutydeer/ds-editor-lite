@@ -72,7 +72,7 @@ void MidiLoadSession::startConfiguration() {
     midiPage->setImportTempo(true);
     midiPage->setImportTimeSignature(true);
     midiPage->detectCodec();
-    dialog->setPage(midiPage, {720, 480});
+    dialog->setPage(midiPage);
     connect(midiPage, &MidiConfigPage::separateMidiChannelsChanged, this,
             [this](const bool enabled) { requestReprocess(enabled); });
 
@@ -116,12 +116,13 @@ Task *MidiLoadSession::createReprocessTask() {
 void MidiLoadSession::handleReprocessResult(Task *task) {
     auto *reprocessTask = static_cast<MidiReprocessTask *>(task);
     auto result = reprocessTask->takeResult();
-    if (result.errorMessage.isEmpty()) {
-        m_parseData.mediate = std::move(result.mediate);
-        if (m_configDialog) {
-            auto *page = static_cast<MidiConfigPage *>(m_configDialog->page());
+    if (m_configDialog) {
+        auto *page = static_cast<MidiConfigPage *>(m_configDialog->page());
+        if (result.errorMessage.isEmpty()) {
+            m_parseData.mediate = std::move(result.mediate);
             page->setTrackInfoList(result.trackInfos);
         }
+        page->setBusy(false);
     }
     // On re-parse errors keep the previous track list; the user can still
     // proceed with the last valid layout.
@@ -129,6 +130,8 @@ void MidiLoadSession::handleReprocessResult(Task *task) {
 
 void MidiLoadSession::requestReprocess(const bool separateChannels) {
     m_separateChannels = separateChannels;
+    if (m_configDialog)
+        static_cast<MidiConfigPage *>(m_configDialog->page())->setBusy(true);
     ProjectLoadSessionBase::requestReprocess();
 }
 

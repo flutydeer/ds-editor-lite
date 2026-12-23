@@ -35,6 +35,7 @@ signals:
 
 private:
     QString decodeTrackName(const QByteArray &name) const override;
+    QString decodeTrackLyrics(const MidiImportTrackInfo &track) const override;
     QString decodeBytes(const QByteArray &bytes) const;
     void setAutoDetectedCodec(const QByteArray &codec);
 

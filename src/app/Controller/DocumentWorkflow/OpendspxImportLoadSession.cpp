@@ -112,7 +112,7 @@ void OpendspxImportLoadSession::startConfiguration() {
     // harmless (and desired on a fresh project). Loop stays untouched.
     dspxPage->setImportTempo(true);
     dspxPage->setImportTimeSignature(true);
-    dialog.setPage(dspxPage, {720, 480});
+    dialog.setPage(dspxPage);
 
     const auto cancelDialog = connect(this, &IProjectLoadSession::canceled, &dialog,
                                       &QuickFormDialog::reject);

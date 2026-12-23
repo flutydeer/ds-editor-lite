@@ -14,7 +14,7 @@ void ProjectImportConfigPage::setTrackInfoList(const QList<MidiImportTrackInfo> 
     const auto previousSelection = selectedTracks();
     beginResetModel();
     m_tracks = tracks;
-    updateTrackNamesCache();
+    updateTrackTextsCache();
     m_checked = QBitArray(tracks.size());
     m_selectableCount = 0;
     for (int row = 0; row < tracks.size(); ++row) {
@@ -44,6 +44,21 @@ QList<int> ProjectImportConfigPage::selectedTracks() const {
             selected.append(row);
     }
     return selected;
+}
+
+int ProjectImportConfigPage::selectedTrackCount() const {
+    return m_checked.count(true);
+}
+
+bool ProjectImportConfigPage::busy() const {
+    return m_busy;
+}
+
+void ProjectImportConfigPage::setBusy(bool enabled) {
+    if (m_busy == enabled)
+        return;
+    m_busy = enabled;
+    emit busyChanged();
 }
 
 Qt::CheckState ProjectImportConfigPage::selectAllState() const {
@@ -102,10 +117,14 @@ QVariant ProjectImportConfigPage::data(const QModelIndex &index, int role) const
             return track.rangeText;
         case TrackNoteCountRole:
             return QLocale().toString(track.noteCount);
+        case TrackNoteCountValueRole:
+            return track.noteCount;
         case TrackAvailableRole:
             return !track.disabled;
         case TrackCheckedRole:
             return m_checked.testBit(index.row());
+        case TrackLyricsRole:
+            return m_trackLyrics.at(index.row());
         default:
             return {};
     }
@@ -116,7 +135,9 @@ QHash<int, QByteArray> ProjectImportConfigPage::roleNames() const {
             {TrackDetailRole, "trackDetail"},
             {TrackNoteCountRole, "trackNoteCount"},
             {TrackAvailableRole, "trackAvailable"},
-            {TrackCheckedRole, "trackChecked"}};
+            {TrackCheckedRole, "trackChecked"},
+            {TrackLyricsRole, "trackLyrics"},
+            {TrackNoteCountValueRole, "trackNoteCountValue"}};
 }
 
 void ProjectImportConfigPage::toggleTrack(int row) {
@@ -153,15 +174,25 @@ QString ProjectImportConfigPage::decodeTrackName(const QByteArray &name) const {
     return QString::fromUtf8(name);
 }
 
-void ProjectImportConfigPage::updateTrackNames() {
-    updateTrackNamesCache();
-    if (!m_tracks.isEmpty())
-        emit dataChanged(index(0, 0), index(rowCount() - 1, 0), {Qt::DisplayRole, TrackNameRole});
+QString ProjectImportConfigPage::decodeTrackLyrics(const MidiImportTrackInfo &track) const {
+    Q_UNUSED(track)
+    return {};
 }
 
-void ProjectImportConfigPage::updateTrackNamesCache() {
+void ProjectImportConfigPage::updateTrackTexts() {
+    updateTrackTextsCache();
+    if (!m_tracks.isEmpty())
+        emit dataChanged(index(0, 0), index(rowCount() - 1, 0),
+                         {Qt::DisplayRole, TrackNameRole, TrackLyricsRole});
+}
+
+void ProjectImportConfigPage::updateTrackTextsCache() {
     m_trackNames.clear();
+    m_trackLyrics.clear();
     m_trackNames.reserve(m_tracks.size());
-    for (const auto &track : m_tracks)
+    m_trackLyrics.reserve(m_tracks.size());
+    for (const auto &track : m_tracks) {
         m_trackNames.append(decodeTrackName(track.name));
+        m_trackLyrics.append(decodeTrackLyrics(track));
+    }
 }

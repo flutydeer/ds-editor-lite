@@ -101,8 +101,15 @@
         <file alias="ui/ClipPropertiesForm.qml">../UI/Dialogs/Clip/ClipPropertiesForm.qml</file>
         <file alias="ui/PitchSourceList.qml">../UI/Dialogs/Extractor/PitchSourceList.qml</file>
         <file alias="ui/AudioResourceTable.qml">../UI/Dialogs/ResourceCheck/AudioResourceTable.qml</file>
-        <file alias="ui/ProjectImportForm.qml">../UI/Dialogs/Import/ProjectImportForm.qml</file>
-        <file alias="ui/ProjectImportTrackList.qml">../UI/Dialogs/Import/ProjectImportTrackList.qml</file>
+        <file alias="ui/ImportFormSurface.qml">../UI/Dialogs/Import/ImportFormSurface.qml</file>
+        <file alias="ui/ImportSettingRow.qml">../UI/Dialogs/Import/ImportSettingRow.qml</file>
+        <file alias="ui/ImportSettingsCard.qml">../UI/Dialogs/Import/ImportSettingsCard.qml</file>
+        <file alias="ui/ImportTimelineSettingsCard.qml">../UI/Dialogs/Import/ImportTimelineSettingsCard.qml</file>
+        <file alias="ui/ImportTrackCard.qml">../UI/Dialogs/Import/ImportTrackCard.qml</file>
+        <file alias="ui/MidiImportForm.qml">../UI/Dialogs/Import/MidiImportForm.qml</file>
+        <file alias="ui/MidiReadSettingsCard.qml">../UI/Dialogs/Import/MidiReadSettingsCard.qml</file>
+        <file alias="ui/MidiBatchImportForm.qml">../UI/Dialogs/Import/MidiBatchImportForm.qml</file>
+        <file alias="ui/DspxImportForm.qml">../UI/Dialogs/Import/DspxImportForm.qml</file>
         <file alias="ui/RecoveryTable.qml">../UI/Dialogs/Recovery/RecoveryTable.qml</file>
         <file alias="ui/AboutForm.qml">../UI/Dialogs/Help/AboutForm.qml</file>
         <file alias="ui/PhonemeForm.qml">../UI/Dialogs/Note/PhonemeForm.qml</file>
