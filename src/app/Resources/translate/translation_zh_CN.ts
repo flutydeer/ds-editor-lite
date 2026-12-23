@@ -2496,6 +2496,44 @@ errors: %1</source>
     </message>
 </context>
 <context>
+    <name>EditorInteraction</name>
+    <message>
+        <location filename="../../Interface/EditorInteraction.cpp" line="16"/>
+        <source>Cu&amp;t</source>
+        <translation>剪切(&amp;T)</translation>
+    </message>
+    <message>
+        <location filename="../../Interface/EditorInteraction.cpp" line="18"/>
+        <source>&amp;Copy</source>
+        <translation>复制(&amp;C)</translation>
+    </message>
+    <message>
+        <location filename="../../Interface/EditorInteraction.cpp" line="20"/>
+        <source>&amp;Paste</source>
+        <translation>粘贴(&amp;P)</translation>
+    </message>
+    <message>
+        <location filename="../../Interface/EditorInteraction.cpp" line="23"/>
+        <source>Select &amp;all</source>
+        <translation>全选(&amp;A)</translation>
+    </message>
+    <message>
+        <location filename="../../Interface/EditorInteraction.cpp" line="26"/>
+        <source>&amp;Delete</source>
+        <translation>删除(&amp;D)</translation>
+    </message>
+    <message>
+        <location filename="../../Interface/EditorInteraction.cpp" line="30"/>
+        <source>Fill lyrics...</source>
+        <translation>填入歌词...</translation>
+    </message>
+    <message>
+        <location filename="../../Interface/EditorInteraction.cpp" line="32"/>
+        <source>Search lyrics...</source>
+        <translation>搜索歌词...</translation>
+    </message>
+</context>
+<context>
     <name>EditorScrollBar</name>
     <message>
         <location filename="../../UI/Quick/EditorScrollBar.qml" line="13"/>
@@ -4050,7 +4088,7 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
 <context>
     <name>MainMenuView</name>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="882"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="897"/>
         <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="67"/>
         <source>&amp;Window</source>
         <translation>窗口(&amp;W)</translation>
@@ -4074,14 +4112,14 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
 <context>
     <name>MainMenuViewPrivate</name>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="482"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="873"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="492"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="888"/>
         <source>New Window</source>
         <translation>新建窗口</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="517"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="883"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="527"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="898"/>
         <source>Close</source>
         <translation>关闭</translation>
     </message>
@@ -4108,63 +4146,39 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
     </message>
     <message>
         <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="219"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="590"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="896"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="600"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="911"/>
         <source>&amp;Undo</source>
         <translation>撤销(&amp;U)</translation>
     </message>
     <message>
         <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="221"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="597"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="897"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="607"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="912"/>
         <source>&amp;Redo</source>
         <translation>重做(&amp;R)</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="477"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="872"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="487"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="887"/>
         <source>&amp;New</source>
         <translation>新建(&amp;N)</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="539"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="886"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="549"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="901"/>
         <source>&amp;Save</source>
         <translation>保存(&amp;S)</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="614"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="899"/>
-        <source>&amp;Delete</source>
-        <translation>删除(&amp;D)</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="620"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="900"/>
-        <source>Cu&amp;t</source>
-        <translation>剪切(&amp;T)</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="625"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="901"/>
-        <source>&amp;Copy</source>
-        <translation>复制(&amp;C)</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="630"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="902"/>
-        <source>&amp;Paste</source>
-        <translation>粘贴(&amp;P)</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="635"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="903"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="642"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="919"/>
         <source>Move an octave up</source>
         <translation>上移八度</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="639"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="904"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="646"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="920"/>
         <source>Move an octave down</source>
         <translation>下移八度</translation>
     </message>
@@ -4214,207 +4228,189 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
         <translation>请先添加一个音频文件</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="499"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="875"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="509"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="890"/>
         <source>Clear Recent Projects</source>
         <translation>清除最近工程</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="556"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="575"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="888"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="893"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="566"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="585"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="903"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="908"/>
         <source>MIDI file...</source>
         <translation>MIDI 文件...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="560"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="889"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="570"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="904"/>
         <source>DiffScope project file...</source>
         <translation>DiffScope 工程文件...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="564"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="890"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="574"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="905"/>
         <source>Project file (LibreSVIP)...</source>
         <translation>工程文件 (LibreSVIP)...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="568"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="891"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="578"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="906"/>
         <source>Audio file...</source>
         <translation>音频文件...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="579"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="894"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="589"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="909"/>
         <source>Manage packages</source>
         <translation>管理包</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="504"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="876"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="514"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="891"/>
         <source>E&amp;xit</source>
         <translation>退出(&amp;X)</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="494"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="874"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="504"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="889"/>
         <source>&amp;Open...</source>
         <translation>打开(&amp;O)...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="547"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="887"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="557"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="902"/>
         <source>Save &amp;as...</source>
         <translation>另存为(&amp;A)...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="571"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="892"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="581"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="907"/>
         <source>Audio file (advanced export)...</source>
         <translation>音频文件（高级导出）...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="608"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="898"/>
-        <source>Select &amp;all</source>
-        <translation>全选(&amp;A)</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="643"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="906"/>
-        <source>Fill lyrics...</source>
-        <translation>填入歌词...</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="650"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="907"/>
-        <source>Search lyrics...</source>
-        <translation>搜索歌词...</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="656"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="908"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="663"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="924"/>
         <source>Extract pitch parameter...</source>
         <translation>提取音高参数...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="659"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="905"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="666"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="921"/>
         <source>Quantize...</source>
         <translation>量化...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="698"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="877"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="713"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="892"/>
         <source>&amp;File</source>
         <translation>文件(&amp;F)</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="703"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="878"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="718"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="893"/>
         <source>Recent Projects</source>
         <translation>最近工程</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="723"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="922"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="738"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="938"/>
         <source>Import</source>
         <translation>导入</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="731"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="923"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="746"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="939"/>
         <source>Export</source>
         <translation>导出</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="750"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="924"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="765"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="940"/>
         <source>&amp;Edit</source>
         <translation>编辑(&amp;E)</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="791"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="910"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="806"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="926"/>
         <source>&amp;General...</source>
         <translation>常规(&amp;G)...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="795"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="911"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="810"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="927"/>
         <source>&amp;Audio...</source>
         <translation>音频(&amp;A)...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="799"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="912"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="814"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="928"/>
         <source>&amp;MIDI...</source>
         <translation>&amp;MIDI...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="803"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="913"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="818"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="929"/>
         <source>A&amp;ppearance...</source>
         <translation>外观(&amp;P)...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="812"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="914"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="827"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="930"/>
         <source>&amp;Inference...</source>
         <translation>推理(&amp;I)...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="816"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="915"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="831"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="931"/>
         <source>A&amp;utomation...</source>
         <translation>自动化(&amp;U)...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="820"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="916"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="835"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="932"/>
         <source>&amp;Developer Options...</source>
         <translation>开发者选项(&amp;D)...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="825"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="925"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="840"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="941"/>
         <source>&amp;Options</source>
         <translation>选项(&amp;O)</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="840"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="917"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="855"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="933"/>
         <source>Check for updates</source>
         <translation>检查更新</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="843"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="858"/>
         <source>You are already up to date</source>
         <translation>已是最新版本</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="844"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="918"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="859"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="934"/>
         <source>About...</source>
         <translation>关于...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="858"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="920"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="873"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="936"/>
         <source>Open Dump Folder...</source>
         <translation>打开转储目录...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="863"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="926"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="878"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="942"/>
         <source>&amp;Help</source>
         <translation>帮助(&amp;H)</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="853"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="919"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="868"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="935"/>
         <source>Open Log Folder...</source>
         <translation>打开日志目录...</translation>
     </message>
@@ -5633,45 +5629,34 @@ type: %L1</source>
 <context>
     <name>PianoRollContextMenuController</name>
     <message>
-        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.cpp" line="105"/>
+        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.cpp" line="108"/>
         <source>Linear</source>
         <translation>线性</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.cpp" line="113"/>
+        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.cpp" line="116"/>
         <source>Hermite</source>
         <translation>Hermite</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.cpp" line="131"/>
-        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.cpp" line="233"/>
-        <source>&amp;Delete</source>
-        <translation>删除(&amp;D)</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.cpp" line="143"/>
+        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.cpp" line="144"/>
         <source>Language</source>
         <translation>语种</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.cpp" line="148"/>
+        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.cpp" line="149"/>
         <source>Follow singer</source>
         <translation>跟随歌手</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.cpp" line="160"/>
+        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.cpp" line="161"/>
         <source> (default)</source>
         <translation>（默认）</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.cpp" line="181"/>
+        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.cpp" line="182"/>
         <source>%1 (not supported by the singer)</source>
         <translation>%1（歌手不支持）</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.cpp" line="194"/>
-        <source>Fill lyrics...</source>
-        <translation>填入歌词...</translation>
     </message>
     <message>
         <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.cpp" line="198"/>
@@ -5689,27 +5674,12 @@ type: %L1</source>
         <translation>还原音素时长</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.cpp" line="225"/>
-        <source>Cu&amp;t</source>
-        <translation>剪切(&amp;T)</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.cpp" line="229"/>
-        <source>&amp;Copy</source>
-        <translation>复制(&amp;C)</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.cpp" line="238"/>
+        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.cpp" line="231"/>
         <source>Split</source>
         <translation>分割</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.cpp" line="255"/>
-        <source>Search lyrics...</source>
-        <translation>搜索歌词...</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.cpp" line="262"/>
+        <location filename="../../UI/Views/ClipEditor/PianoRoll/PianoRollContextMenuController.cpp" line="252"/>
         <source>&amp;Paste</source>
         <translation>粘贴(&amp;P)</translation>
     </message>
@@ -6950,68 +6920,53 @@ All current mix settings will be lost.</source>
 <context>
     <name>TrackEditorContextMenuController</name>
     <message>
-        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="132"/>
+        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="136"/>
         <source>New singing clip</source>
         <translation>新建歌声剪辑</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="138"/>
+        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="142"/>
         <source>Insert audio clip...</source>
         <translation>插入音频剪辑...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="146"/>
+        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="150"/>
         <source>&amp;Paste</source>
         <translation>粘贴(&amp;P)</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="169"/>
+        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="173"/>
         <source>Relink Audio File...</source>
         <translation>重新链接音频文件...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="174"/>
+        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="178"/>
         <source>Extract MIDI Score</source>
         <translation>提取 MIDI 乐谱</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="195"/>
-        <source>Cu&amp;t</source>
-        <translation>剪切(&amp;T)</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="199"/>
-        <source>&amp;Copy</source>
-        <translation>复制(&amp;C)</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="203"/>
-        <source>&amp;Delete</source>
-        <translation>删除(&amp;D)</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="210"/>
+        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="209"/>
         <source>Split</source>
         <translation>分割</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="258"/>
+        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="257"/>
         <source>Mute</source>
         <translation>静音</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="264"/>
+        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="263"/>
         <source>Unmute</source>
         <translation>取消静音</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="271"/>
+        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="270"/>
         <source>Properties...</source>
         <translation>属性...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="337"/>
-        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="348"/>
+        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="336"/>
+        <location filename="../../UI/Views/TrackEditor/TrackEditorContextMenuController.cpp" line="347"/>
         <source>Select an Audio File</source>
         <translation>选择音频文件</translation>
     </message>

@@ -10,8 +10,10 @@
 #include "Utils/LanguageDisplayUtils.h"
 #include "Automation/CoreRuntime.h"
 #include "Controller/ClipController.h"
+#include "Controller/EditorViewController.h"
 #include "Controller/DocumentWorkflow/DocumentWorkflowController.h"
 #include "Controller/TrackController.h"
+#include "Interface/EditorInteraction.h"
 #include "Model/AppOptions/AppOptions.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include "Model/AppStatus/AppStatus.h"
@@ -123,10 +125,39 @@ void ApplicationGuiTests::noteLanguageMenuChangesOnlyTheSelectedWords() {
     historyManager->reset();
     const auto before = runtime.documentVersion();
     const auto point = pointAt(240);
+    editorViewController->setActiveRegion(EditorViewGlobal::Region::TrackPanel);
+    QCOMPARE(editorViewController->activeEditTarget(), EditorInteraction::Target::Tracks);
     TestSupport::requestPianoMenu(*canvas, point);
     const auto close = qScopeGuard(TestSupport::dismissEditorContextMenu);
     QQuickItem *menu = nullptr;
     QTRY_VERIFY((menu = TestSupport::editorContextMenu()));
+    QCOMPARE(editorViewController->activeEditTarget(), EditorInteraction::Target::PianoRoll);
+    using EditorInteraction::Command;
+    for (const auto command : {Command::Cut, Command::Copy, Command::DeleteSelection,
+                               Command::FillLyrics, Command::SearchLyrics}) {
+        auto *row = TestSupport::editorContextAction(*menu,
+                                                     EditorInteraction::commandText(command));
+        QVERIFY(row);
+        auto *action = qvariant_cast<QAction *>(row->property("modelAction"));
+        QVERIFY(action);
+        QCOMPARE(action->shortcut(), EditorInteraction::commandShortcuts(command).first());
+        QCOMPARE(action->icon().isNull(),
+                 EditorInteraction::commandIconResource(command).isEmpty());
+    }
+    auto *splitRow = TestSupport::editorContextAction(
+        *menu, PianoRollContextMenuController::tr("Split"));
+    QVERIFY(splitRow);
+    auto *splitAction = qvariant_cast<QAction *>(splitRow->property("modelAction"));
+    QVERIFY(splitAction);
+    QVERIFY(splitAction->shortcut().isEmpty());
+    for (const auto *text : {"Move Lyrics Backward", "Reset Phoneme Durations"}) {
+        auto *row = TestSupport::editorContextAction(*menu,
+                                                     PianoRollContextMenuController::tr(text));
+        QVERIFY(row);
+        auto *action = qvariant_cast<QAction *>(row->property("modelAction"));
+        QVERIFY(action);
+        QVERIFY(action->shortcut().isEmpty());
+    }
     auto *language = TestSupport::editorContextAction(
         *menu, PianoRollContextMenuController::tr("Language"));
     QVERIFY(language && language->isEnabled());

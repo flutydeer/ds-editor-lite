@@ -1,4 +1,5 @@
 #include "tst_native_desktop.h"
+#include "Interface/EditorInteraction.h"
 #include "TrackEditorFixture.h"
 #include "../TestSupport/WaveFixture.h"
 #include "../TestSupport/PointerInput.h"
@@ -159,7 +160,8 @@ void NativeDesktopTests::trackMenuPasteAndSelectionUseTheFullEditor() {
             TestSupport::dismissEditorContextMenu();
         QTRY_VERIFY(!TestSupport::editorContextMenu());
     };
-    menu(fixture.point(960, 0), TrackEditorContextMenuController::tr("&Copy"), true, false);
+    menu(fixture.point(960, 0), EditorInteraction::commandText(EditorInteraction::Command::Copy),
+         true, false);
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(requested.target, audioSource ? TrackEditorMenuContext::Target::AudioClip

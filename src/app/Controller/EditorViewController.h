@@ -92,8 +92,13 @@ public:
     // restores, so the commands cannot fall through to a hidden piano roll
     void setClipEditorReadOnly(bool readOnly);
     void syncPianoRollEditMode(EditorViewGlobal::PianoRollEditMode mode);
+    void activateEditTarget(EditorInteraction::Target target);
     [[nodiscard]] bool supportsEditCommand(EditorInteraction::Command command) const;
-    void requestEditCommand(EditorInteraction::Command command);
+    [[nodiscard]] bool supportsEditCommand(EditorInteraction::Command command,
+                                           EditorInteraction::Target target) const;
+    void requestEditCommand(EditorInteraction::Command command, QWindow *ownerWindow = nullptr);
+    void requestEditCommand(EditorInteraction::Command command,
+                            EditorInteraction::Target target, QWindow *ownerWindow = nullptr);
 
 signals:
     void activePanelChanged(AppGlobal::PanelType panel);

@@ -2,6 +2,7 @@
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
+#include "Controller/EditorViewController.h"
 #include "Controller/TrackController.h"
 #include "Global/ControllerGlobal.h"
 #include "Global/TracksEditorGlobal.h"
@@ -13,6 +14,7 @@
 #include "../TestSupport/EditorContextMenus.h"
 #include "UI/Views/TrackEditor/TrackEditorContextMenuController.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
+#include "Interface/EditorInteraction.h"
 #include "../TestSupport/QuickTrackCanvas.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
 #include "../TestSupport/AudioBackendFixture.h"
@@ -272,7 +274,8 @@ void ApplicationGuiTests::trackMenusCreateCutAndDeleteWithUndo() {
     const auto clipPosition = TestSupport::trackScenePoint(canvas, item->sceneBounds().center());
     QVERIFY(canvas->boundingRect().toRect().contains(clipPosition));
     TestSupport::trackMouseClick(canvas, Qt::LeftButton, Qt::NoModifier, clipPosition);
-    chooseTrackMenu(canvas, clipPosition, TrackEditorContextMenuController::tr("Cu&t"));
+    chooseTrackMenu(canvas, clipPosition,
+                    EditorInteraction::commandText(EditorInteraction::Command::Cut));
     if (QTest::currentTestFailed())
         return;
     QTRY_COMPARE(created->clips().count(), 0);
@@ -594,16 +597,36 @@ void ApplicationGuiTests::clipContextMenuMuteActionsFollowSelection() {
         return TrackEditorContextMenuController::tr(text);
     };
     const auto expectedRows = QStringList{
-        tr("Cu&t"),         tr("&Copy"), tr("&Delete"), tr("Split"),
+        EditorInteraction::commandText(EditorInteraction::Command::Cut),
+        EditorInteraction::commandText(EditorInteraction::Command::Copy),
+        EditorInteraction::commandText(EditorInteraction::Command::DeleteSelection),
+        tr("Split"),
         QStringLiteral("<separator>"), tr("Mute"), tr("Unmute"),
         QStringLiteral("<separator>"), tr("Properties..."),
+    };
+    const auto checkCommandShortcut = [&](QQuickItem &menu,
+                                          const EditorInteraction::Command command) {
+        auto *row = TestSupport::editorContextAction(menu,
+                                                      EditorInteraction::commandText(command));
+        QVERIFY(row);
+        auto *action = qvariant_cast<QAction *>(row->property("modelAction"));
+        QVERIFY(action);
+        QVERIFY(!action->icon().isNull());
+        QCOMPARE(action->shortcut(), EditorInteraction::commandShortcuts(command).first());
     };
 
     historyManager->reset();
     const auto beforeMute = runtime.documentVersion();
+    editorViewController->setActiveRegion(EditorViewGlobal::Region::PianoRoll);
+    QCOMPARE(editorViewController->activeEditTarget(), EditorInteraction::Target::PianoRoll);
     withTrackMenu(canvas, posA, [&](QQuickItem &menu) {
+        QCOMPARE(editorViewController->activeEditTarget(), EditorInteraction::Target::Tracks);
         checkStates(menu, true, false, true);
         QCOMPARE(menuRowTexts(menu), expectedRows);
+        using EditorInteraction::Command;
+        checkCommandShortcut(menu, Command::Cut);
+        checkCommandShortcut(menu, Command::Copy);
+        checkCommandShortcut(menu, Command::DeleteSelection);
         TestSupport::clickEditorContextAction(
             TestSupport::editorContextAction(menu, tr("Mute")));
     });

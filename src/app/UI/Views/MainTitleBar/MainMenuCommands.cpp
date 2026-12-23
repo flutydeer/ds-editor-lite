@@ -473,6 +473,16 @@ void MainMenuViewPrivate::setActionShortcut(QAction *action, const QKeySequence 
     action->setShortcutContext(context);
 }
 
+void MainMenuViewPrivate::applyEditCommandPresentation(QAction *action,
+                                                       const EditorInteraction::Command command) {
+    action->setText(EditorInteraction::commandText(command));
+    action->setShortcuts(EditorInteraction::commandShortcuts(command));
+    action->setShortcutContext(Qt::WidgetShortcut);
+    const auto iconResource = EditorInteraction::commandIconResource(command);
+    if (!iconResource.isEmpty())
+        setMenuIcon(action, iconResource);
+}
+
 void MainMenuViewPrivate::initApplicationFileActions() {
     actionNew = new QAction(tr("&New"), this);
     setMenuIcon(actionNew, QStringLiteral(":/svg/icons/document_add_16_regular.svg"));
@@ -605,31 +615,28 @@ void MainMenuViewPrivate::initEditActions() {
                 onUndoRedoChanged(canUndo, undoName, canRedo, redoName);
             });
 
-    actionSelectAll = new QAction(tr("Select &all"), this);
-    setMenuIcon(actionSelectAll, QStringLiteral(":/svg/icons/select_all_on_16_regular.svg"));
-    setActionShortcut(actionSelectAll, QKeySequence("Ctrl+A"), Qt::WidgetShortcut);
+    using EditorInteraction::Command;
+
+    actionSelectAll = new QAction(this);
+    applyEditCommandPresentation(actionSelectAll, Command::SelectAll);
     actionSelectAll->setEnabled(false);
     connect(actionSelectAll, &QAction::triggered, this, [this] { onSelectAll(); });
 
-    actionDelete = new QAction(tr("&Delete"), this);
-    setMenuIcon(actionDelete, QStringLiteral(":/svg/icons/delete_16_regular.svg"));
-    setActionShortcut(actionDelete, Qt::Key_Delete, Qt::WidgetShortcut);
+    actionDelete = new QAction(this);
+    applyEditCommandPresentation(actionDelete, Command::DeleteSelection);
     actionDelete->setEnabled(false);
     connect(actionDelete, &QAction::triggered, this, [this] { onDelete(); });
 
-    actionCut = new QAction(tr("Cu&t"), this);
-    setMenuIcon(actionCut, QStringLiteral(":/svg/icons/cut_16_regular.svg"));
-    setActionShortcut(actionCut, QKeySequence("Ctrl+X"), Qt::WidgetShortcut);
+    actionCut = new QAction(this);
+    applyEditCommandPresentation(actionCut, Command::Cut);
     connect(actionCut, &QAction::triggered, this, [this] { onCut(); });
 
-    actionCopy = new QAction(tr("&Copy"), this);
-    setMenuIcon(actionCopy, QStringLiteral(":/svg/icons/copy_16_regular.svg"));
-    setActionShortcut(actionCopy, QKeySequence("Ctrl+C"), Qt::WidgetShortcut);
+    actionCopy = new QAction(this);
+    applyEditCommandPresentation(actionCopy, Command::Copy);
     connect(actionCopy, &QAction::triggered, this, [this] { onCopy(); });
 
-    actionPaste = new QAction(tr("&Paste"), this);
-    setMenuIcon(actionPaste, QStringLiteral(":/svg/icons/clipboard_paste_16_regular.svg"));
-    setActionShortcut(actionPaste, QKeySequence("Ctrl+V"), Qt::WidgetShortcut);
+    actionPaste = new QAction(this);
+    applyEditCommandPresentation(actionPaste, Command::Paste);
     connect(actionPaste, &QAction::triggered, this, [this] { onPaste(); });
 
     actionOctaveUp = new QAction(tr("Move an octave up"), this);
@@ -640,18 +647,18 @@ void MainMenuViewPrivate::initEditActions() {
     setActionShortcut(actionOctaveDown, QKeySequence(Qt::CTRL | Qt::Key_Down), Qt::WindowShortcut);
     connect(actionOctaveDown, &QAction::triggered, this, [this] { onOctaveDown(); });
 
-    actionFillLyrics = new QAction(tr("Fill lyrics..."), this);
-    // TODO: 恢复工程文件图标后再补回这里的菜单图标。
-    setActionShortcut(actionFillLyrics, QKeySequence("Ctrl+L"), Qt::WindowShortcut);
+    actionFillLyrics = new QAction(this);
+    applyEditCommandPresentation(actionFillLyrics, Command::FillLyrics);
     actionFillLyrics->setEnabled(false);
-    connect(actionFillLyrics, &QAction::triggered, clipController,
-            [this, q] { clipController->onFillLyric(q->commandWindow()); });
+    connect(actionFillLyrics, &QAction::triggered, this, [q] {
+        editorViewController->requestEditCommand(Command::FillLyrics, q->commandWindow());
+    });
 
-    actionSearchLyrics = new QAction(tr("Search lyrics..."), this);
-    setMenuIcon(actionSearchLyrics, QStringLiteral(":/svg/icons/search_16_regular.svg"));
-    setActionShortcut(actionSearchLyrics, QKeySequence("Ctrl+F"), Qt::WindowShortcut);
-    connect(actionSearchLyrics, &QAction::triggered, clipController,
-            [this, q] { clipController->onSearchLyric(q->commandWindow()); });
+    actionSearchLyrics = new QAction(this);
+    applyEditCommandPresentation(actionSearchLyrics, Command::SearchLyrics);
+    connect(actionSearchLyrics, &QAction::triggered, this, [q] {
+        editorViewController->requestEditCommand(Command::SearchLyrics, q->commandWindow());
+    });
 
     actionExtractPitchParam = new QAction(tr("Extract pitch parameter..."), this);
     connect(actionExtractPitchParam, &QAction::triggered, this, [this] { onExtractPitchParam(); });
@@ -666,30 +673,38 @@ QList<QShortcut *> MainMenuViewPrivate::initEditShortcuts(QWindow *surface) {
     QList<QShortcut *> shortcuts;
     auto *editor = editorViewController;
     const auto context = ObjectContext::of(this);
-    const auto addShortcut = [&](const QKeySequence &key,
-                                 const EditorInteraction::Command command) {
-        const auto perform = [editor, command, context] {
-            const SingletonRegistry::Scope scope(context);
-            editor->requestEditCommand(command);
+    for (const auto command : EditorInteraction::commands()) {
+        const auto keys = EditorInteraction::commandShortcuts(command);
+        if (keys.isEmpty())
+            continue;
+        QList<QPointer<QShortcut>> commandShortcuts;
+        for (const auto &key : keys) {
+            auto *shortcut = EditorShortcutUtils::addWindow(
+                surface, key, editor, [editor, command, context, surface] {
+                    const SingletonRegistry::Scope scope(context);
+                    editor->requestEditCommand(command, surface);
+                });
+            commandShortcuts.append(shortcut);
+            shortcuts.append(shortcut);
+        }
+        const auto updateEnabled = [commandShortcuts, editor, command] {
+            const bool enabled = editor->supportsEditCommand(command);
+            for (const auto &shortcut : std::as_const(commandShortcuts)) {
+                if (shortcut)
+                    shortcut->setEnabled(enabled);
+            }
         };
-        auto *shortcut = EditorShortcutUtils::addWindow(surface, key, editor, perform);
-        const auto updateEnabled = [shortcut, editor, command] {
-            shortcut->setEnabled(editor->supportsEditCommand(command));
-        };
-        QObject::connect(editor, &EditorViewController::activeEditTargetChanged,
-                         shortcut, [updateEnabled](EditorInteraction::Target) { updateEnabled(); });
-        QObject::connect(editor, &EditorViewController::editCommandCapabilitiesChanged, shortcut,
-                         updateEnabled);
+        for (const auto &shortcut : std::as_const(commandShortcuts)) {
+            if (!shortcut)
+                continue;
+            QObject::connect(editor, &EditorViewController::activeEditTargetChanged,
+                             shortcut.data(),
+                             [updateEnabled](EditorInteraction::Target) { updateEnabled(); });
+            QObject::connect(editor, &EditorViewController::editCommandCapabilitiesChanged,
+                             shortcut.data(), updateEnabled);
+        }
         updateEnabled();
-        shortcuts.append(shortcut);
-    };
-
-    addShortcut(QKeySequence::Cut, EditorInteraction::Command::Cut);
-    addShortcut(QKeySequence::Copy, EditorInteraction::Command::Copy);
-    addShortcut(QKeySequence::Paste, EditorInteraction::Command::Paste);
-    addShortcut(QKeySequence::SelectAll, EditorInteraction::Command::SelectAll);
-    addShortcut(QKeySequence::Delete, EditorInteraction::Command::DeleteSelection);
-    addShortcut(QKeySequence(Qt::Key_Backspace), EditorInteraction::Command::DeleteSelection);
+    }
     return shortcuts;
 }
 
@@ -895,16 +910,17 @@ void MainMenuViewPrivate::retranslateUi() {
 
     actionUndo->setText(tr("&Undo") + " " + m_undoName);
     actionRedo->setText(tr("&Redo") + " " + m_redoName);
-    actionSelectAll->setText(tr("Select &all"));
-    actionDelete->setText(tr("&Delete"));
-    actionCut->setText(tr("Cu&t"));
-    actionCopy->setText(tr("&Copy"));
-    actionPaste->setText(tr("&Paste"));
+    using EditorInteraction::Command;
+    actionSelectAll->setText(EditorInteraction::commandText(Command::SelectAll));
+    actionDelete->setText(EditorInteraction::commandText(Command::DeleteSelection));
+    actionCut->setText(EditorInteraction::commandText(Command::Cut));
+    actionCopy->setText(EditorInteraction::commandText(Command::Copy));
+    actionPaste->setText(EditorInteraction::commandText(Command::Paste));
     actionOctaveUp->setText(tr("Move an octave up"));
     actionOctaveDown->setText(tr("Move an octave down"));
     actionQuantize->setText(tr("Quantize..."));
-    actionFillLyrics->setText(tr("Fill lyrics..."));
-    actionSearchLyrics->setText(tr("Search lyrics..."));
+    actionFillLyrics->setText(EditorInteraction::commandText(Command::FillLyrics));
+    actionSearchLyrics->setText(EditorInteraction::commandText(Command::SearchLyrics));
     actionExtractPitchParam->setText(tr("Extract pitch parameter..."));
 
     actionGeneralOptions->setText(tr("&General..."));

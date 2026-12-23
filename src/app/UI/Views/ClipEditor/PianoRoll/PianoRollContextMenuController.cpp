@@ -4,6 +4,7 @@
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
 #include "Controller/ClipController.h"
+#include "Controller/EditorViewController.h"
 #include "Controller/PlaybackController.h"
 #include "Global/AppGlobal.h"
 #include "Global/ControllerGlobal.h"
@@ -13,6 +14,7 @@
 #include "UI/Dialogs/Note/PhonemeEditorDialog.h"
 #include "UI/Views/Common/EditorContextMenuPresenter.h"
 #include "UI/Views/Common/EditorMenuPreviewGuard.h"
+#include "UI/Utils/EditorCommandMenu.h"
 #include "Utils/LanguageDisplayUtils.h"
 
 #include "UI/Utils/QuickMenu.h"
@@ -87,6 +89,7 @@ void PianoRollContextMenuController::showMenu(const PianoRollMenuContext &contex
     const QPointer<QWindow> owner(quickItemWindow(menuAnchor));
     if (!owner)
         return;
+    editorViewController->activateEditTarget(EditorInteraction::Target::PianoRoll);
 
     // Right-click on the pronunciation glyph opens a dedicated quick-switch
     // menu with only the candidate pronunciations for that note.
@@ -128,10 +131,8 @@ void PianoRollContextMenuController::showMenu(const PianoRollMenuContext &contex
         }
 
         menu.addSeparator();
-        auto *remove = menu.addAction(tr("&Delete"));
-        remove->setIcon(IconUtils::menuIcon(QStringLiteral(":/svg/icons/delete_16_regular.svg")));
-        connect(remove, &QAction::triggered, this,
-                [anchorHost] { anchorHost->deleteSelectedAnchors(); });
+        EditorCommandMenu::addAction(menu, EditorInteraction::Command::DeleteSelection,
+                                     EditorInteraction::Target::PianoRoll, owner.data());
     } else if (context.target == PianoRollMenuContext::Target::Note) {
         // For polyphonic characters, g2p returns multiple candidate
         // pronunciations; surface them at the top of the note context menu
@@ -191,9 +192,8 @@ void PianoRollContextMenuController::showMenu(const PianoRollMenuContext &contex
         }
         menu.addMenu(languageMenu);
 
-        auto *fillLyrics = menu.addAction(tr("Fill lyrics..."));
-        connect(fillLyrics, &QAction::triggered, clipController,
-                [owner] { clipController->onFillLyric(owner.data()); });
+        EditorCommandMenu::addAction(menu, EditorInteraction::Command::FillLyrics,
+                                     EditorInteraction::Target::PianoRoll, owner.data());
 
         auto *shiftLyricsBackward = menu.addAction(tr("Move Lyrics Backward"));
         shiftLyricsBackward->setEnabled(
@@ -220,18 +220,13 @@ void PianoRollContextMenuController::showMenu(const PianoRollMenuContext &contex
 
         menu.addSeparator();
 
-        auto *cut = menu.addAction(tr("Cu&t"));
-        cut->setIcon(IconUtils::menuIcon(QStringLiteral(":/svg/icons/cut_16_regular.svg")));
-        connect(cut, &QAction::triggered, this, &PianoRollContextMenuController::cutSelection);
-
-        auto *copy = menu.addAction(tr("&Copy"));
-        copy->setIcon(IconUtils::menuIcon(QStringLiteral(":/svg/icons/copy_16_regular.svg")));
-        connect(copy, &QAction::triggered, this, &PianoRollContextMenuController::copySelection);
-
-        auto *remove = menu.addAction(tr("&Delete"));
-        remove->setIcon(IconUtils::menuIcon(QStringLiteral(":/svg/icons/delete_16_regular.svg")));
-        connect(remove, &QAction::triggered, this,
-                [this, context] { deleteSelection(context.selectedNoteIds); });
+        using EditorInteraction::Command;
+        EditorCommandMenu::addAction(menu, Command::Cut, EditorInteraction::Target::PianoRoll,
+                                     owner.data());
+        EditorCommandMenu::addAction(menu, Command::Copy, EditorInteraction::Target::PianoRoll,
+                                     owner.data());
+        EditorCommandMenu::addAction(menu, Command::DeleteSelection,
+                                     EditorInteraction::Target::PianoRoll, owner.data());
 
         auto *split = menu.addAction(tr("Split"));
         split->setIcon(
@@ -250,11 +245,8 @@ void PianoRollContextMenuController::showMenu(const PianoRollMenuContext &contex
         });
         menu.addSeparator();
 
-        auto *searchLyrics = menu.addAction(tr("Search lyrics..."));
-        searchLyrics->setIcon(
-            IconUtils::menuIcon(QStringLiteral(":/svg/icons/search_16_regular.svg")));
-        connect(searchLyrics, &QAction::triggered, clipController,
-                [owner] { clipController->onSearchLyric(owner.data()); });
+        EditorCommandMenu::addAction(menu, Command::SearchLyrics,
+                                     EditorInteraction::Target::PianoRoll, owner.data());
     } else {
         const auto payload = decodeClipboardNotes();
         auto *paste = menu.addAction(tr("&Paste"));

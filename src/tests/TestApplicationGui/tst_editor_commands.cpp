@@ -16,12 +16,15 @@
 #include "Model/AppStatus/AppStatus.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
 #include "UI/Dialogs/Base/QuickFormDialog.h"
+#include "UI/Dialogs/FillLyric/LyricDialog.h"
 #include "UI/Dialogs/Note/QuantizeDialog.h"
+#include "UI/Dialogs/Search/SearchDialog.h"
 #include "UI/Dialogs/Extractor/ExtractPitchParamDialog.h"
 #include "UI/Views/BottomPanelView.h"
 #include "UI/Views/ClipEditor/ClipEditorView.h"
 #include "UI/Views/ClipEditor/ToolBar/ClipEditorToolBarView.h"
 #include "Controller/EditorViewController.h"
+#include "Interface/EditorInteraction.h"
 #include "UI/Views/ClipEditor/ParamEditor/ParamEditorCanvas.h"
 #include "UI/Views/ClipEditor/ParamEditor/ParamEditorView.h"
 #include "UI/Views/ClipEditor/ParamEditor/SpeakerMixEditorView.h"
@@ -539,6 +542,46 @@ void ApplicationGuiTests::trackEditInputsFollowTheFocusedPanelAndUndo() {
     QVERIFY(runtime.history().undo(commandContext()));
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), original);
     QVERIFY(!historyManager->canUndo());
+}
+
+void ApplicationGuiTests::editorCommandShortcutsRouteLyricsDialogs() {
+    MainWindowFixture host;
+    host.show();
+    if (QTest::currentTestFailed())
+        return;
+    createLyricSelection();
+    if (QTest::currentTestFailed())
+        return;
+    auto &window = *host.window;
+    QVERIFY(window.showBottomPanelPage(QStringLiteral("ClipEditor")));
+    auto *clipEditor = window.editor()->clipEditorView();
+    QVERIFY(clipEditor);
+    clipEditor->onActiveClipChanged(singingClip->id());
+    auto *piano = clipEditor->pianoRollView();
+    auto *canvas = piano->canvas();
+    QVERIFY(canvas && canvas->isVisible());
+    QVERIFY(window.setPianoRollScale(1.0, 1.0));
+    QVERIFY(window.centerPianoRollAt(1920, 60));
+    QVERIFY(window.focusEditorRegion(EditorViewGlobal::Region::PianoRoll));
+    QTRY_VERIFY(editorViewController->supportsEditCommand(
+        EditorInteraction::Command::FillLyrics));
+
+    bool fillOpened = false;
+    TestSupport::ModalDialogResponse<LyricDialog> fillResponse([&](LyricDialog &dialog) {
+        fillOpened = true;
+        QCOMPARE(dialog.transientParent(), &window);
+        dialog.reject();
+    });
+    QTest::keyClick(&window, Qt::Key_L, Qt::ControlModifier);
+    QTRY_VERIFY(fillOpened);
+    QVERIFY(!TestSupport::visibleDialogForWindow<LyricDialog>(window));
+
+    QTest::keyClick(&window, Qt::Key_F, Qt::ControlModifier);
+    QPointer<SearchDialog> search;
+    QTRY_VERIFY((search = TestSupport::visibleDialogForWindow<SearchDialog>(window)));
+    QCOMPARE(search->transientParent(), &window);
+    search->reject();
+    QTRY_VERIFY(!search);
 }
 
 void ApplicationGuiTests::parameterDeleteMenuFollowsTheFocusedPanelAndUndo_data() {

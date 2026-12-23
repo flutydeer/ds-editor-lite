@@ -416,6 +416,31 @@ void EditorInteractionTests::commandCapabilities() {
     QVERIFY2(fixture.initialize(), qPrintable(fixture.app.error));
     using EditorInteraction::Command;
     using EditorInteraction::Target;
+    for (const auto command : EditorInteraction::commands()) {
+        expect(!EditorInteraction::commandText(command).isEmpty(),
+               "every editor command must expose menu text");
+        expect(!EditorInteraction::commandShortcuts(command).isEmpty(),
+               "every editor command must expose its shortcut binding");
+    }
+    expect(EditorInteraction::commandShortcuts(Command::Cut).contains(
+               QKeySequence(QKeySequence::Cut)) &&
+               EditorInteraction::commandShortcuts(Command::Copy).contains(
+                   QKeySequence(QKeySequence::Copy)) &&
+               EditorInteraction::commandShortcuts(Command::Paste).contains(
+                   QKeySequence(QKeySequence::Paste)) &&
+               EditorInteraction::commandShortcuts(Command::SelectAll).contains(
+                   QKeySequence(QKeySequence::SelectAll)),
+           "clipboard and selection commands must use the standard key bindings");
+    const auto deleteShortcuts = EditorInteraction::commandShortcuts(Command::DeleteSelection);
+    expect(deleteShortcuts.contains(QKeySequence(QKeySequence::Delete)) &&
+               deleteShortcuts.contains(QKeySequence(Qt::Key_Backspace)),
+           "delete must register Delete as primary and Backspace as alternate");
+    expect(EditorInteraction::commandShortcuts(Command::FillLyrics).contains(
+               QKeySequence("Ctrl+L")) &&
+               EditorInteraction::commandShortcuts(Command::SearchLyrics).contains(
+                   QKeySequence("Ctrl+F")),
+           "lyrics commands must expose their existing shortcuts");
+
     expect(EditorInteraction::supportsCommand(Target::Tracks, Command::Cut) &&
                EditorInteraction::supportsCommand(Target::PianoRoll, Command::SelectAll),
            "track and piano-roll editors must expose their complete edit command set");
@@ -427,6 +452,15 @@ void EditorInteractionTests::commandCapabilities() {
            "the parameter editor must expose only its implemented delete command");
     expect(!EditorInteraction::supportsCommand(Target::None, Command::DeleteSelection),
            "a non-editor target must not expose edit commands");
+    expect(EditorInteraction::supportsCommand(Target::PianoRoll, Command::FillLyrics) &&
+               !EditorInteraction::supportsCommand(Target::Tracks, Command::FillLyrics) &&
+               !EditorInteraction::supportsCommand(Target::Parameters, Command::FillLyrics),
+           "filling lyrics must be available only on the piano-roll target");
+    expect(EditorInteraction::supportsCommand(Target::Tracks, Command::SearchLyrics) &&
+               EditorInteraction::supportsCommand(Target::PianoRoll, Command::SearchLyrics) &&
+               EditorInteraction::supportsCommand(Target::Parameters, Command::SearchLyrics) &&
+               !EditorInteraction::supportsCommand(Target::None, Command::SearchLyrics),
+           "searching lyrics must follow every editable panel");
 
     const auto supportsNoCommands = [](const EditorViewGlobal::PianoRollEditMode mode) {
         return !EditorInteraction::supportsCommand(Target::PianoRoll, Command::Cut, mode) &&
@@ -434,7 +468,9 @@ void EditorInteractionTests::commandCapabilities() {
                !EditorInteraction::supportsCommand(Target::PianoRoll, Command::Paste, mode) &&
                !EditorInteraction::supportsCommand(Target::PianoRoll, Command::SelectAll, mode) &&
                !EditorInteraction::supportsCommand(Target::PianoRoll, Command::DeleteSelection,
-                                                   mode);
+                                                   mode) &&
+               !EditorInteraction::supportsCommand(Target::PianoRoll, Command::FillLyrics, mode) &&
+               EditorInteraction::supportsCommand(Target::PianoRoll, Command::SearchLyrics, mode);
     };
     expect(supportsNoCommands(EditorViewGlobal::DrawPitch) &&
                supportsNoCommands(EditorViewGlobal::ErasePitch) &&
@@ -449,6 +485,10 @@ void EditorInteractionTests::commandCapabilities() {
                                                    EditorViewGlobal::EditPitchAnchor) &&
                !EditorInteraction::supportsCommand(Target::PianoRoll, Command::SelectAll,
                                                    EditorViewGlobal::EditPitchAnchor) &&
+               !EditorInteraction::supportsCommand(Target::PianoRoll, Command::FillLyrics,
+                                                   EditorViewGlobal::EditPitchAnchor) &&
+               EditorInteraction::supportsCommand(Target::PianoRoll, Command::SearchLyrics,
+                                                  EditorViewGlobal::EditPitchAnchor) &&
                EditorInteraction::supportsCommand(Target::PianoRoll, Command::DeleteSelection,
                                                   EditorViewGlobal::EditPitchAnchor),
            "pitch anchor editing must expose only anchor deletion");

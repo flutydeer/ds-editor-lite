@@ -1,4 +1,5 @@
 #include "tst_native_desktop.h"
+#include "Interface/EditorInteraction.h"
 #include "PianoEditorFixture.h"
 #include "../TestSupport/QuickTrackCanvas.h"
 #include "../TestSupport/QuickPianoCoordinates.h"
@@ -151,7 +152,8 @@ void NativeDesktopTests::pianoMenuPasteAndVisibilityUseTheFullEditor() {
             TestSupport::dismissEditorContextMenu();
         QTRY_VERIFY(!TestSupport::editorContextMenu());
     };
-    runMenu(point(720, 60), PianoRollContextMenuController::tr("&Copy"), false, true);
+    runMenu(point(720, 60), EditorInteraction::commandText(EditorInteraction::Command::Copy),
+            false, true);
     if (QTest::currentTestFailed())
         return;
     for (bool commit : {false, true}) {
@@ -242,7 +244,9 @@ void NativeDesktopTests::pianoMenuPasteAndVisibilityUseTheFullEditor() {
     QVERIFY(runtime.history().undo(command()));
     QCOMPARE(TestSupport::projectSnapshot(*fixture.context->m_appModel), beforeMixedMenu);
     QCOMPARE(historyManager->nextUndoEntry(), linearEntry);
-    runMenu(point(960, 61), PianoRollContextMenuController::tr("&Delete"), false, true);
+    runMenu(point(960, 61),
+            EditorInteraction::commandText(EditorInteraction::Command::DeleteSelection), false,
+            true);
     if (QTest::currentTestFailed())
         return;
     QCOMPARE(anchorNodes().size(), 2);

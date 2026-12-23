@@ -4,6 +4,7 @@
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
 #include "Controller/AudioDecodingController.h"
+#include "Controller/EditorViewController.h"
 #include "Controller/TrackController.h"
 #include "Controller/PlaybackController.h"
 #include "Global/ControllerGlobal.h"
@@ -12,6 +13,7 @@
 #include "Modules/Audio/AudioContext.h"
 #include "Modules/Extractors/MidiExtractController.h"
 #include "UI/Dialogs/Clip/ClipPropertiesDialog.h"
+#include "UI/Utils/EditorCommandMenu.h"
 #include "UI/Utils/QuickMenu.h"
 #include "UI/Views/Common/EditorContextMenuPresenter.h"
 #include <lite/GUI/Utils/QuickItemCoordinates.h>
@@ -123,10 +125,12 @@ void TrackEditorContextMenuController::showMenu(const TrackEditorMenuContext &co
     if (!m_owner || !menuAnchor || context.trackIndex < 0 ||
         context.trackIndex >= appModel->tracks().size())
         return;
+    editorViewController->activateEditTarget(EditorInteraction::Target::Tracks);
 
     auto actions = std::make_unique<QuickMenu>();
     auto &menu = *actions;
     const QPointer<QQuickItem> anchor(menuAnchor);
+    auto *ownerWindow = quickItemWindow(menuAnchor);
     QAction *previewAction = nullptr;
     if (context.target == TrackEditorMenuContext::Target::Background) {
         auto *create = menu.addAction(tr("New singing clip"));
@@ -192,20 +196,15 @@ void TrackEditorContextMenuController::showMenu(const TrackEditorMenuContext &co
             menu.addSeparator();
         }
 
-        auto *cut = menu.addAction(tr("Cu&t"));
-        cut->setIcon(IconUtils::menuIcon(QStringLiteral(":/svg/icons/cut_16_regular.svg")));
-        connect(cut, &QAction::triggered, this, &TrackEditorContextMenuController::cutSelection);
-
-        auto *copy = menu.addAction(tr("&Copy"));
-        copy->setIcon(IconUtils::menuIcon(QStringLiteral(":/svg/icons/copy_16_regular.svg")));
-        connect(copy, &QAction::triggered, this, &TrackEditorContextMenuController::copySelection);
-
-        auto *remove = menu.addAction(tr("&Delete"));
-        remove->setIcon(IconUtils::menuIcon(QStringLiteral(":/svg/icons/delete_16_regular.svg")));
+        using EditorInteraction::Command;
+        EditorCommandMenu::addAction(menu, Command::Cut, EditorInteraction::Target::Tracks,
+                                     ownerWindow);
+        EditorCommandMenu::addAction(menu, Command::Copy, EditorInteraction::Target::Tracks,
+                                     ownerWindow);
         const auto selectedIds = context.selectedClipIds.isEmpty() ? QList<int>{context.clipId}
                                                                    : context.selectedClipIds;
-        connect(remove, &QAction::triggered, this,
-                [this, selectedIds] { deleteSelection(selectedIds); });
+        EditorCommandMenu::addAction(menu, Command::DeleteSelection,
+                                     EditorInteraction::Target::Tracks, ownerWindow);
 
         auto *splitClip = menu.addAction(tr("Split"));
         splitClip->setIcon(
