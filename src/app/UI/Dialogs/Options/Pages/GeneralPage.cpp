@@ -1,38 +1,48 @@
 #include "GeneralPage.h"
 
-#include "Global/AppGlobal.h"
 #include "Model/AppOptions/AppOptions.h"
-#include "Modules/AutoRecover/AutoRecoverStore.h"
-#include "UI/Dialogs/Base/MessageDialog.h"
+#include "Model/AppOptions/Options/GraphicsBackend.h"
+#include "UI/Dialogs/Base/RestartDialog.h"
 #include "UI/Dialogs/Options/AppOptionsDialog.h"
-#include "UI/Window/DocumentWindowManager.h"
-#include "Utils/LanguageDisplayUtils.h"
 #include "Utils/UiLanguageManager.h"
-#include <lite/GUI/Utils/WindowDialogs.h>
+#include <lite/GUI/Theme/ThemeIds.h>
+#include <QFontDatabase>
 #include <QCoreApplication>
-#include <QDir>
-#include <QFileInfo>
-#include <QPointer>
+#include <QLocale>
 #include <QTimer>
 
 using AppOptionsGlobal::ProjectWindowMode;
 
-GeneralPage::GeneralPage(AppOptionsDialog *host) : OptionPageModel(host, AppOptionsGlobal::General) {
+GeneralPage::GeneralPage(AppOptionsDialog *host,
+                         const AppEnvironment::GraphicsBackendOverrides &graphics)
+    : OptionPageModel(host, {AppOptionsGlobal::General, AppOptionsGlobal::Appearance}),
+      m_fontFamilies(QFontDatabase::families()), m_graphics(graphics) {
+    m_fontFamilies.removeAll(QStringLiteral("System"));
 }
 
 OptionValues GeneralPage::values() const {
-    const auto *settings = appOptions->general();
+    const auto *general = appOptions->general();
+    const auto *appearance = appOptions->appearance();
+    const auto &active = GraphicsBackends::choiceFor(AppEnvironment::graphicsBackend(*m_host));
+    const bool locked = m_graphics.locked();
+    const auto backend = m_graphics.effective(appearance->graphicsBackend, active.backend);
+    const auto help = m_graphics.commandLine ? tr("Using %1. Locked by --graphics-backend.")
+                      : locked               ? tr("Using %1. Locked by Qt environment variables.")
+                                             : tr("Using %1. Try software rendering if the display "
+                                                  "looks wrong.");
     return {
-        {Key::UiLanguage, settings->uiLanguage},
-        {Key::ProjectWindow, int(settings->projectWindowMode)},
-        {Key::SingingLanguage, settings->defaultSingingLanguage},
-        {Key::Lyric, settings->defaultLyricForLanguage(settings->defaultSingingLanguage)},
-        {Key::FingerDraw, settings->drawParamWithFinger},
-        {Key::AutoRecovery, settings->autoRecoveryEnabled},
-        {Key::PackagePaths, settings->packageSearchPaths},
-        {Key::GameDirectory, settings->gameDir},
-        {Key::PitchModelPath, settings->rmvpePath},
-        {Key::LibreSvipPath, settings->libreSVIPPath}
+        {Key::UiLanguage, general->uiLanguage},
+        {Key::ProjectWindow, int(general->projectWindowMode)},
+        {Key::Theme, appearance->themeId},
+        {Key::Font,
+         m_fontFamilies.contains(appearance->uiFontFamily) ? appearance->uiFontFamily : QString()},
+        {Key::NativeFrame, appearance->useNativeFrame},
+        {Key::GraphicsBackend, GraphicsBackends::id(backend)},
+        {Key::GraphicsBackendEditable, !locked},
+        {Key::GraphicsBackendHelp,
+         help.arg(QCoreApplication::translate("AppearancePage", active.label))},
+        {Key::Animation, appearance->animationEnabled},
+        {Key::Duration, QLocale().toString(appearance->animationTimeScale)}
     };
 }
 
@@ -45,47 +55,43 @@ OptionChoices GeneralPage::choices() const {
         choice(tr("Always Ask"), int(ProjectWindowMode::Ask)),
         choice(tr("Current Window"), int(ProjectWindowMode::CurrentWindow)),
         choice(tr("New Window"), int(ProjectWindowMode::NewWindow))};
-    OptionChoiceList languages;
-    const auto current = appOptions->general()->defaultSingingLanguage;
-    for (const auto &id : AppGlobal::languageNames)
-        languages.append(choice(LanguageDisplayUtils::displayName(id), id));
-    if (!current.isEmpty() && !AppGlobal::languageNames.contains(current))
-        languages.append(choice(current, current));
+    const OptionChoiceList themes{choice(tr("System"), ThemeIds::systemThemePreferenceId()),
+                                  choice(tr("Light"), ThemeIds::lightThemePreferenceId()),
+                                  choice(tr("Dark"), ThemeIds::darkThemePreferenceId())};
+    OptionChoiceList fonts{choice(tr("Default"), QString())};
+    fonts.reserve(m_fontFamilies.size() + 1);
+    for (const auto &family : m_fontFamilies)
+        fonts.append(choice(family, family));
+    OptionChoiceList backends;
+    for (const auto &backend : GraphicsBackends::choices)
+        backends.append(choice(QCoreApplication::translate("AppearancePage", backend.label),
+                               backend.id.toString()));
     return {
-        {Key::UiLanguage, uiLanguages},
-        {Key::ProjectWindow, projectModes},
-        {Key::SingingLanguage, languages}
+        {Key::UiLanguage,      uiLanguages },
+        {Key::ProjectWindow,   projectModes},
+        {Key::Theme,           themes      },
+        {Key::Font,            fonts       },
+        {Key::GraphicsBackend, backends    }
     };
 }
 
 bool GeneralPage::commit(Setting::Key key, const QVariant &value) {
-    if (key == Key::AutoRecovery && !value.toBool() &&
-        appOptions->general()->autoRecoveryEnabled) {
-        const int pending = AutoRecover::storedBackupCount();
-        if (pending > 0) {
-            MessageDialog::confirmDestructive(
-                *m_host, tr("Disable automatic recovery"),
-                tr("Disabling automatic recovery deletes the %1 existing backup(s). Their "
-                   "unsaved content cannot be recovered.").arg(pending),
-                tr("Disable and Delete"), [page = QPointer(this), key] {
-                    if (page)
-                        page->apply(key, false);
-                });
-            return false;
-        }
-    }
-    return apply(key, value);
-}
-
-bool GeneralPage::apply(Setting::Key key, const QVariant &value) {
-    if (key == Key::PackagePaths) {
+    if (key == Key::Theme) {
         auto *facade = settingsFacade();
         if (!facade)
             return false;
-        const auto paths = value.toStringList();
-        const auto result = facade->setPackageSearchPaths({}, paths);
-        return result || fail(result.getError().message);
+        const auto result = facade->updateTheme({}, {.themeId = value.toString()});
+        if (!result)
+            return fail(result.getError().message, tr("Theme switch failed"));
+        emit valuesChanged();
+        return true;
     }
+    if (key == Key::UiLanguage || key == Key::ProjectWindow)
+        return applyGeneral(key, value);
+    return applyAppearance(key, value);
+}
+
+bool GeneralPage::applyGeneral(Setting::Key key, const QVariant &value) {
     const auto edit = readSettings();
     if (!edit)
         return false;
@@ -94,32 +100,11 @@ bool GeneralPage::apply(Setting::Key key, const QVariant &value) {
         general.uiLanguage = value.toString();
     else if (key == Key::ProjectWindow)
         general.projectWindowMode = static_cast<ProjectWindowMode>(value.toInt());
-    else if (key == Key::SingingLanguage)
-        general.defaultSingingLanguage = value.toString();
-    else if (key == Key::Lyric)
-        general.defaultLyrics[general.defaultSingingLanguage] = value.toString();
-    else if (key == Key::FingerDraw)
-        general.drawParamWithFinger = value.toBool();
-    else if (key == Key::AutoRecovery)
-        general.autoRecoveryEnabled = value.toBool();
-    else if (key == Key::GameDirectory)
-        general.gameDirectory = value.toString();
-    else if (key == Key::PitchModelPath)
-        general.pitchModelPath = value.toString();
-    else if (key == Key::LibreSvipPath)
-        general.libreSvipPath = value.toString();
     else
         return false;
-    const bool disabling =
-        edit->original.general.autoRecoveryEnabled && !general.autoRecoveryEnabled;
     const auto result = edit->facade.updateGeneral({}, general);
     if (!result)
         return fail(result.getError().message);
-    if (disabling) {
-        const auto remaining = DocumentWindowManager::clearRecoveryBackups();
-        if (!remaining.isEmpty())
-            emit writeFailed(tr("Could not delete backups"), remaining.join(u'\n'), true);
-    }
     if (key == Key::UiLanguage && general.uiLanguage != edit->original.general.uiLanguage) {
         if (auto *manager = UiLanguageManager::instance())
             QTimer::singleShot(0, manager, [manager] {
@@ -130,45 +115,41 @@ bool GeneralPage::apply(Setting::Key key, const QVariant &value) {
     return true;
 }
 
-void GeneralPage::browse(Setting::Key key) {
-    if (key == Key::PackagePaths) {
-        OptionPageModel::browse(key);
-        return;
+bool GeneralPage::applyAppearance(Setting::Key key, const QVariant &value) {
+    if (key == Key::GraphicsBackend && m_graphics.locked())
+        return false;
+    const auto edit = readSettings();
+    if (!edit)
+        return false;
+    const auto &previous = edit->original.appearance;
+    auto settings = previous;
+    if (key == Key::Font)
+        settings.uiFontFamily = value.toString();
+    else if (key == Key::NativeFrame)
+        settings.useNativeFrame = value.toBool();
+    else if (key == Key::GraphicsBackend) {
+        const auto backend = GraphicsBackends::fromId(value.toString());
+        if (!backend)
+            return fail(tr("Unsupported graphics backend."));
+        settings.graphicsBackend = *backend;
+    } else if (key == Key::Animation)
+        settings.animationEnabled = value.toBool();
+    else if (key == Key::Duration) {
+        bool valid = false;
+        settings.animationTimeScale = QLocale().toDouble(value.toString(), &valid);
+        if (!valid)
+            return fail(tr("Enter a valid duration scale."));
+    } else
+        return false;
+    const auto result = edit->facade.updateAppearance({}, settings);
+    if (!result)
+        return fail(result.getError().message);
+    emit valuesChanged();
+    if (settings.useNativeFrame != previous.useNativeFrame ||
+        settings.graphicsBackend != previous.graphicsBackend) {
+        RestartDialog::showPrompt(tr("The settings will take effect after restarting the "
+                                     "app. Do you want to restart now?"),
+                                  m_host);
     }
-    if (key == Key::GameDirectory) {
-        WindowDialogs::chooseDirectory(
-            m_host, QCoreApplication::translate("SettingsFileField", "Select a Folder"),
-            QDir::currentPath(), [page = QPointer(this), key](const QString &path) {
-                if (page)
-                    page->commit(key, path);
-            });
-    } else if (key == Key::PitchModelPath || key == Key::LibreSvipPath) {
-        const auto filter = key == Key::PitchModelPath
-                                ? tr("ONNX Files (*.onnx);;All Files (*)")
-                                : tr("Executable (*.exe)");
-        WindowDialogs::chooseFiles(m_host, WindowDialogs::FileMode::OpenFile,
-            QCoreApplication::translate("SettingsFileField", "Select a File"),
-            QDir::currentPath(), filter, [page = QPointer(this), key](const auto &selection) {
-                if (page && !selection.paths.isEmpty())
-                    page->commit(key, selection.paths.first());
-            });
-    }
-}
-
-QStringList GeneralPage::droppedPaths(Setting::Key key, const QList<QUrl> &urls) const {
-    if (key == Key::PackagePaths)
-        return OptionPageModel::droppedPaths(key, urls);
-    for (const auto &url : urls) {
-        if (!url.isLocalFile())
-            continue;
-        const auto path = url.toLocalFile();
-        const QFileInfo info(path);
-        if ((key == Key::GameDirectory && info.isDir()) ||
-            (key == Key::PitchModelPath && info.isFile() &&
-             info.suffix().compare(QStringLiteral("onnx"), Qt::CaseInsensitive) == 0) ||
-            key == Key::LibreSvipPath) {
-            return {path};
-        }
-    }
-    return {};
+    return true;
 }

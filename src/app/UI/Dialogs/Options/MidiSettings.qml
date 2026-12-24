@@ -10,6 +10,7 @@ import "qrc:/ui" as Controls
 
 OptionsForm {
     id: midiForm
+    readonly property OptionsCatalog catalog: OptionsCatalog {}
     readonly property int valueWidth: 92
     function parameterColumnWidth(parameter) {
         return valueWidth + 2 * labelSpacing
@@ -20,18 +21,17 @@ OptionsForm {
         (width, parameter) => width + parameterColumnWidth(parameter), 0)
     readonly property int columnGaps: parameters.length - 1
     minimumPageWidth: horizontalInsets + parameterWidths + columnGaps * labelSpacing
-    sections: [
-        {title: qsTranslate("MidiPage", "MIDI Input"), rows: [
-            {name: "midiDevice", key: Setting.Device, kind: OptionsForm.Choice,
-             label: ControlStyle.mnemonicText(qsTranslate("MidiPage", "&Device"))}
-        ]},
-        {title: qsTranslate("MidiPage", "Synthesizer"), header: synthHeader, rows: [
-            {name: "midiSynthesizer", label: qsTranslate("MidiPage", "Synthesizer"), fullWidth: true, component: synthBody}
-        ]},
-        {title: "", rows: [
-            {name: "midiKeyboard", label: "", fullWidth: true, component: preview}
-        ]}
-    ]
+    sections: catalog.bind(3, [
+        {rows: {
+            midiDevice: {key: Setting.Device, kind: OptionsForm.Choice}
+        }},
+        {header: synthHeader, rows: {
+            midiSynthesizer: {fullWidth: true, component: synthBody}
+        }},
+        {rows: {
+            midiKeyboard: {fullWidth: true, component: preview}
+        }}
+    ])
     readonly property var parameters: [
         {name: "midiAttack", key: Setting.Attack, min: 0, max: 100, step: 1, defaultValue: 10, label: qsTranslate("MidiPage", "Attack"), unit: "ms"},
         {name: "midiDecay", key: Setting.Decay, min: 0, max: 1000, step: 1, defaultValue: 1000, label: qsTranslate("MidiPage", "Decay"), unit: "ms"},

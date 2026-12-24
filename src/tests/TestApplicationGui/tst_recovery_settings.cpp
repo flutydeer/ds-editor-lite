@@ -14,7 +14,7 @@
 #include "Model/AppStatus/AppStatus.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
 #include "UI/Dialogs/Options/AppOptionsDialog.h"
-#include "UI/Dialogs/Options/Pages/InferencePage.h"
+#include "UI/Dialogs/Options/Pages/FileDataPage.h"
 #include "Modules/Inference/ExecutionProvider.h"
 #include "Modules/AutoRecover/AutoRecoverScheduler.h"
 #include "Modules/AutoRecover/AutoRecoverStore.h"
@@ -70,7 +70,7 @@ void ApplicationGuiTests::cacheCleanupRequiresConfirmationAndRefreshesThePage() 
     }
 
     AppOptionsDialog panel;
-    openOptionsPage(panel, AppOptionsGlobal::Inference);
+    openOptionsPage(panel, AppOptionsGlobal::FileData);
     if (QTest::currentTestFailed())
         return;
     auto *clean = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("inferenceCleanCache"));
@@ -90,7 +90,7 @@ void ApplicationGuiTests::cacheCleanupRequiresConfirmationAndRefreshesThePage() 
         const TestSupport::ModalDialogResponse<MessageDialog> respond([&](MessageDialog &dialog) {
             QVERIFY(QGuiApplication::modalWindow() == &dialog);
             QVERIFY(dialog.transientParent() == &panel);
-            const auto label = InferencePage::tr(accept ? "Clean Up" : "Cancel");
+            const auto label = FileDataPage::tr(accept ? "Clean Up" : "Cancel");
             responded = TestSupport::clickDialogButton(dialog, label);
             QVERIFY(responded);
         });
@@ -112,7 +112,7 @@ void ApplicationGuiTests::cacheCleanupRequiresConfirmationAndRefreshesThePage() 
         return;
     QTRY_VERIFY(refresh->isEnabled());
     QVERIFY(!QFileInfo::exists(cachePath));
-    QCOMPARE(stats->property("text").toString(), InferencePage::tr("No cache files"));
+    QCOMPARE(stats->property("text").toString(), FileDataPage::tr("No cache files"));
     QVERIFY(!clean->isEnabled());
     QVERIFY(QFileInfo::exists(otherPath));
     QVERIFY(!historyManager->canUndo());

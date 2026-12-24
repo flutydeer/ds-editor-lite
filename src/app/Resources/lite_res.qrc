@@ -45,7 +45,9 @@
         <file alias="ui/options/SettingsFileField.qml">../UI/Dialogs/Options/SettingsFileField.qml</file>
         <file alias="ui/options/SettingsButton.qml">../UI/Dialogs/Options/SettingsButton.qml</file>
         <file alias="ui/options/SettingsPathList.qml">../UI/Dialogs/Options/SettingsPathList.qml</file>
-        <file alias="ui/options/AppearanceSettings.qml">../UI/Dialogs/Options/AppearanceSettings.qml</file>
+        <file alias="ui/options/OptionsCatalog.qml">../UI/Dialogs/Options/OptionsCatalog.qml</file>
+        <file alias="ui/options/EditorSettings.qml">../UI/Dialogs/Options/EditorSettings.qml</file>
+        <file alias="ui/options/FileDataSettings.qml">../UI/Dialogs/Options/FileDataSettings.qml</file>
         <file alias="ui/options/OptionsForm.qml">../UI/Dialogs/Options/OptionsForm.qml</file>
         <file alias="ui/options/SettingsRow.qml">../UI/Dialogs/Options/SettingsRow.qml</file>
         <file alias="ui/options/SettingsChoice.qml">../UI/Dialogs/Options/SettingsChoice.qml</file>
@@ -192,6 +194,7 @@
         <file>svg/icons/folder_open_16_regular.svg</file>
         <file>svg/icons/document_16_filled.svg</file>
         <file>svg/icons/folder_16_filled.svg</file>
+        <file>svg/icons/folder_16_regular.svg</file>
         <file>svg/icons/open_16_regular.svg</file>
         <file>svg/icons/chevron_right_16_regular.svg</file>
         <file>svg/icons/chevron_left_16_regular.svg</file>
@@ -199,6 +202,7 @@
         <file>svg/icons/chevron_down_16_regular.svg</file>
         <file>svg/icons/dismiss_16_filled.svg</file>
         <file>svg/icons/dismiss_16_regular.svg</file>
+        <file>svg/icons/dismiss_12_regular.svg</file>
         <file>svg/icons/dismiss_circle_16_regular.svg</file>
         <file>svg/icons/dismiss_circle_16_filled.svg</file>
         <file>svg/icons/window_new_16_regular.svg</file>
@@ -267,6 +271,8 @@
 
         <!-- ======== AppOptionsDialog Sidebar (16px main menu / 20px sidebar) ======== -->
         <file>svg/icons/settings_20_regular.svg</file>
+        <file>svg/icons/folder_20_regular.svg</file>
+        <file>svg/icons/edit_20_regular.svg</file>
         <file>svg/icons/speaker_2_16_regular.svg</file>
         <file>svg/icons/speaker_mute_16_regular.svg</file>
         <file>svg/icons/speaker_2_20_regular.svg</file>

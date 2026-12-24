@@ -203,6 +203,9 @@ OptionValues AutomationPage::values() const {
                                "and exporting, to the listed folders")
                           : m_rootsError},
         {Key::State, state.isEmpty() ? tr("Not initialized") : runtimeStateDescription(state)},
+        {Key::StateTone, state == QStringLiteral("error")       ? 2
+                         : state == QStringLiteral("server_ready") ? 1
+                                                                   : 0},
         {Key::LastError, error}
     };
     QVariantMap toolStates, groupStates, groupTitles;

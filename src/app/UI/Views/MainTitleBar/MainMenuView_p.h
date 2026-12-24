@@ -74,10 +74,11 @@ public:
     QAction *actionExtractPitchParam = nullptr;
 
     QAction *actionGeneralOptions = nullptr;
+    QAction *actionEditorOptions = nullptr;
     QAction *actionAudioSettings = nullptr;
     QAction *actionMidiSettings = nullptr;
-    QAction *actionAppearanceOptions = nullptr;
     QAction *actionInferenceOptions = nullptr;
+    QAction *actionFileDataOptions = nullptr;
     QAction *actionAutomationOptions = nullptr;
     QAction *actionDeveloperOptions = nullptr;
     QAction *actionCheckForUpdates = nullptr;

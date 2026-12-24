@@ -43,6 +43,10 @@ namespace AppOptionsGlobal {
         G2pLanguage,
         FillLyric,
         Window,
+
+        // Page-only options used by the options dialog.
+        Editor,
+        FileData,
         // PreviewFunctions,
     };
 };

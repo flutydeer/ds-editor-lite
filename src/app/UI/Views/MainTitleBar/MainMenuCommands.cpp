@@ -807,6 +807,10 @@ QuickMenu *MainMenuViewPrivate::buildOptionsMenu() {
     setMenuIcon(actionGeneralOptions, QStringLiteral(":/svg/icons/settings_16_regular.svg"));
     connect(actionGeneralOptions, &QAction::triggered, this,
             [openOptions] { openOptions(AppOptionsGlobal::Option::General); });
+    actionEditorOptions = new QAction(tr("&Edit..."), this);
+    setMenuIcon(actionEditorOptions, QStringLiteral(":/svg/icons/edit_16_regular.svg"));
+    connect(actionEditorOptions, &QAction::triggered, this,
+            [openOptions] { openOptions(AppOptionsGlobal::Option::Editor); });
     actionAudioSettings = new QAction(tr("&Audio..."), this);
     setMenuIcon(actionAudioSettings, QStringLiteral(":/svg/icons/speaker_2_16_regular.svg"));
     connect(actionAudioSettings, &QAction::triggered, this,
@@ -815,10 +819,6 @@ QuickMenu *MainMenuViewPrivate::buildOptionsMenu() {
     setMenuIcon(actionMidiSettings, QStringLiteral(":/svg/icons/midi_16_regular.svg"));
     connect(actionMidiSettings, &QAction::triggered, this,
             [openOptions] { openOptions(AppOptionsGlobal::Option::Midi); });
-    actionAppearanceOptions = new QAction(tr("A&ppearance..."), this);
-    setMenuIcon(actionAppearanceOptions, QStringLiteral(":/svg/icons/color_16_regular.svg"));
-    connect(actionAppearanceOptions, &QAction::triggered, this,
-            [openOptions] { openOptions(AppOptionsGlobal::Option::Appearance); });
     // const auto actionLanguageOptions = new QAction(tr("&Language..."), this);
     // connect(actionLanguageOptions, &QAction::triggered, this, [] {
     //     AppOptionsDialog dialog(AppOptionsGlobal::Option::Language);
@@ -828,6 +828,10 @@ QuickMenu *MainMenuViewPrivate::buildOptionsMenu() {
     setMenuIcon(actionInferenceOptions, QStringLiteral(":/svg/icons/sparkle_16_regular.svg"));
     connect(actionInferenceOptions, &QAction::triggered, this,
             [openOptions] { openOptions(AppOptionsGlobal::Option::Inference); });
+    actionFileDataOptions = new QAction(tr("Files and &Data..."), this);
+    setMenuIcon(actionFileDataOptions, QStringLiteral(":/svg/icons/folder_16_regular.svg"));
+    connect(actionFileDataOptions, &QAction::triggered, this,
+            [openOptions] { openOptions(AppOptionsGlobal::Option::FileData); });
     actionAutomationOptions = new QAction(tr("A&utomation..."), this);
     setMenuIcon(actionAutomationOptions, QStringLiteral(":/svg/icons/flow_16_regular.svg"));
     connect(actionAutomationOptions, &QAction::triggered, this,
@@ -839,11 +843,12 @@ QuickMenu *MainMenuViewPrivate::buildOptionsMenu() {
 
     menuOptions = new QuickMenu(tr("&Options"), q);
     menuOptions->addAction(actionGeneralOptions);
+    menuOptions->addAction(actionEditorOptions);
     menuOptions->addAction(actionAudioSettings);
     menuOptions->addAction(actionMidiSettings);
-    menuOptions->addAction(actionAppearanceOptions);
     // menuOptions->addAction(actionLanguageOptions);
     menuOptions->addAction(actionInferenceOptions);
+    menuOptions->addAction(actionFileDataOptions);
     menuOptions->addAction(actionAutomationOptions);
     menuOptions->addSeparator();
     menuOptions->addAction(actionDeveloperOptions);
@@ -924,10 +929,11 @@ void MainMenuViewPrivate::retranslateUi() {
     actionExtractPitchParam->setText(tr("Extract pitch parameter..."));
 
     actionGeneralOptions->setText(tr("&General..."));
+    actionEditorOptions->setText(tr("&Edit..."));
     actionAudioSettings->setText(tr("&Audio..."));
     actionMidiSettings->setText(tr("&MIDI..."));
-    actionAppearanceOptions->setText(tr("A&ppearance..."));
     actionInferenceOptions->setText(tr("&Inference..."));
+    actionFileDataOptions->setText(tr("Files and &Data..."));
     actionAutomationOptions->setText(tr("A&utomation..."));
     actionDeveloperOptions->setText(tr("&Developer Options..."));
     actionCheckForUpdates->setText(tr("Check for updates"));

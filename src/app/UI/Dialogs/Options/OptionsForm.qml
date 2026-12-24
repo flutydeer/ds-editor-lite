@@ -41,6 +41,42 @@ FocusScope {
         scrollBars.stop()
         Viewport.revealControl(scroller, control, 6)
     }
+    function findRow(name) {
+        const target = "optionsRow_" + name
+        function visit(item) {
+            if (!item)
+                return null
+            if (item.objectName === target)
+                return item
+            const children = item.children
+            for (let index = 0; index < children.length; ++index) {
+                const match = visit(children[index])
+                if (match)
+                    return match
+            }
+            return null
+        }
+        const children = sectionsColumn.children
+        for (let index = 0; index < children.length; ++index) {
+            const match = visit(children[index])
+            if (match)
+                return match
+        }
+        return null
+    }
+    function revealRow(name) {
+        const row = form.findRow(name)
+        if (!row)
+            return false
+        scrollBars.stop()
+        const position = row.mapToItem(scroller.contentItem, 0, 0)
+        const maximum = Math.max(0, scroller.contentHeight - scroller.height)
+        const centered = position.y - Math.max(0, (scroller.height - row.height) / 2)
+        scroller.contentY = Math.min(maximum, Math.max(0, centered))
+        if (typeof row.playHighlight === "function")
+            row.playHighlight()
+        return true
+    }
     Connections {
         target: form.controller
         function onWriteFailed(title, message, modal) {

@@ -29,7 +29,9 @@ namespace Setting {
 
         Config, Logs, Dumps, EnableDiagnostics, ShowLogWindow, ShowTimelineDebugInfo,
         ShowClipDebugInfo, LogTouchEvents, EnablePanelDetach, HideMainMenuInWindow,
-        AutoRecoveryRetentionDays, RecoveryFolder
+        AutoRecoveryRetentionDays, RecoveryFolder,
+
+        StateTone
     };
     Q_ENUM_NS(Key)
 }

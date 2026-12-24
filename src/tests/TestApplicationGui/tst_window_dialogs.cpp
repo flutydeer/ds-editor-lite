@@ -293,7 +293,7 @@ void ApplicationGuiTests::standaloneOptionsDialogBlocksBackgroundInteraction() {
     const auto before = runtime.documentVersion();
     const auto *historyEntry = historyManager->nextUndoEntry();
     QVERIFY(historyEntry);
-    activateMainMenuAction(window, "A&ppearance...");
+    activateMainMenuAction(window, "&General...");
     QPointer<AppOptionsDialog> panel;
     QTRY_VERIFY((panel = qobject_cast<AppOptionsDialog *>(QGuiApplication::modalWindow())));
     auto *animation = TestSupport::settingsItem(panel->bodyItem(),

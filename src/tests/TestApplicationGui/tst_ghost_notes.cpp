@@ -104,7 +104,7 @@ void ApplicationGuiTests::ghostReferenceSwitchUpdatesTheCanvasAndKeepsInputOnThe
 
     const auto toggle = [&](bool enabled) {
         AppOptionsDialog panel;
-        TestSupport::openOptionsPage(panel, AppOptionsGlobal::Appearance);
+        TestSupport::openOptionsPage(panel, AppOptionsGlobal::Editor);
         if (QTest::currentTestFailed())
             return;
         auto *control =
