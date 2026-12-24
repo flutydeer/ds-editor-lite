@@ -148,28 +148,42 @@ namespace {
         }
 
         void verifyWheelScroll() const {
-            auto *lastPath =
-                TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("generalLibreSvipPath"));
-            QVERIFY(lastPath);
-            const auto pathBounds = [&] { return lastPath->mapRectToScene(lastPath->boundingRect()); };
             const auto animations = TestSupport::enableAnimationsForScope();
-            panel.resize(900, 600);
-            QTRY_VERIFY(viewport->mapToScene({0, viewport->height()}).y() <= panel.height());
-            QTRY_VERIFY(pathBounds().top() > visibleViewport().bottom());
-            QCOMPARE(offset(), 0.0);
+            panel.resize(900, 420);
+            panel.selectOption(AppOptionsGlobal::General);
+            QTRY_COMPARE(panel.currentOption(), AppOptionsGlobal::General);
+            auto *generalViewport =
+                TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("optionsPageViewport"));
             auto *language =
                 TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("generalUiLanguage"));
-            QVERIFY(language);
+            auto *lastRow = TestSupport::settingsItem(panel.bodyItem(),
+                                                      QStringLiteral("appearanceAnimationTimeScale"));
+            QVERIFY(generalViewport && language && lastRow);
+            const auto generalVisible = [&] {
+                return generalViewport->mapRectToScene(generalViewport->boundingRect())
+                    .intersected(QRectF(QPointF{}, panel.size()));
+            };
+            const auto rowBounds = [&] {
+                return lastRow->mapRectToScene(lastRow->boundingRect());
+            };
+            QTRY_VERIFY(generalViewport->mapToScene({0, generalViewport->height()}).y()
+                        <= panel.height());
+            QTRY_VERIFY(rowBounds().top() > generalVisible().bottom());
+            QCOMPARE(generalViewport->property("contentY").toReal(), 0.0);
             TestSupport::clickSetting(panel, language);
             auto *popup = language->property("popup").value<QObject *>();
             QVERIFY(popup);
             QTRY_VERIFY(popup->property("opened").toBool());
-            const auto position = viewport->mapToScene({8, 80}).toPoint();
+            const auto position = generalViewport->mapToScene({8, 80}).toPoint();
             QWheelEvent burst(position, panel.mapToGlobal(position), {}, {0, -360},
                               Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
             QCoreApplication::sendEvent(&panel, &burst);
-            QTRY_VERIFY(visibleViewport().contains(pathBounds()));
+            QTRY_VERIFY(generalVisible().contains(rowBounds()));
             QVERIFY(!popup->property("visible").toBool());
+            panel.selectOption(AppOptionsGlobal::FileData);
+            QTRY_COMPARE(panel.currentOption(), AppOptionsGlobal::FileData);
+            panel.resize(920, 720);
+            QTRY_VERIFY(viewport->height() > 0);
         }
 
         void verifySparseSelectionAndRetry() const {
@@ -292,7 +306,7 @@ namespace {
 
         void verifyTouchGestures() const {
             const auto expandedHeight = viewport->height();
-            panel.resize(920, 520);
+            panel.resize(920, 420);
             QTRY_VERIFY(viewport->height() < expandedHeight);
             const auto revealListRows = [&] {
                 TestSupport::revealSetting(panel, list);
@@ -306,6 +320,13 @@ namespace {
                 return true;
             };
             QTRY_VERIFY(!viewport->property("moving").toBool() && revealListRows());
+            const auto wheelPosition =
+                viewport->mapToScene(viewport->boundingRect().center()).toPoint();
+            QWheelEvent preScroll(wheelPosition, panel.mapToGlobal(wheelPosition), {}, {0, -240},
+                                  Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+            QCoreApplication::sendEvent(&panel, &preScroll);
+            QTRY_VERIFY(offset() > 20);
+            QTRY_VERIFY(revealListRows());
             auto *device = QTest::createTouchDevice();
             const auto selectedPoint = center(row(1));
             auto tap = QTest::touchEvent(&panel, device, false);
@@ -385,11 +406,11 @@ void ApplicationGuiTests::generalPathInputsCanBeEditedReorderedAndDropped() {
     QVERIFY(runtime.settings().setPackageSearchPaths({}, initial));
     const auto before = runtime.documentVersion();
     AppOptionsDialog panel;
-    openOptionsPage(panel, AppOptionsGlobal::General);
+    openOptionsPage(panel, AppOptionsGlobal::FileData);
     if (QTest::currentTestFailed())
         return;
-    auto *viewport =
-        TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("optionsPageViewport"));
+    auto *viewport = TestSupport::settingsItem(
+        TestSupport::currentSettingsContent(panel), QStringLiteral("optionsPageViewport"));
     auto *paths = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("generalPackagePaths"));
     QVERIFY(viewport && paths);
     auto *list = TestSupport::settingsItem(paths, QStringLiteral("generalPackagePathsList"));

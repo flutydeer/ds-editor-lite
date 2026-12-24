@@ -25,6 +25,8 @@ class AppOptionsDialog final : public QuickDialogWindow {
     Q_PROPERTY(QStringList pageNames READ pageNames NOTIFY pageNamesChanged)
     Q_PROPERTY(qreal animationScale READ animationScale NOTIFY animationScaleChanged)
     Q_PROPERTY(QFont controlFont READ controlFont NOTIFY appearanceChanged)
+    Q_PROPERTY(QString automationError READ automationError NOTIFY automationErrorChanged)
+    Q_PROPERTY(bool gpuRowVisible READ gpuRowVisible NOTIFY gpuRowVisibleChanged)
 public:
     explicit AppOptionsDialog(WindowDialogs::Owner owner = {}, OptionPageInputs inputs = {});
     ~AppOptionsDialog() override;
@@ -45,6 +47,8 @@ public:
     Q_INVOKABLE QUrl pageSource(int index) const;
     QFont controlFont() const;
     qreal animationScale() const;
+    QString automationError() const;
+    bool gpuRowVisible() const;
 
 signals:
     void searchRequested();
@@ -53,9 +57,12 @@ signals:
     void pageNamesChanged();
     void appearanceChanged();
     void animationScaleChanged();
+    void automationErrorChanged();
+    void gpuRowVisibleChanged();
 
 protected:
     bool event(QEvent *event) override;
+    bool eventFilter(QObject *watched, QEvent *event) override;
     void closeEvent(QCloseEvent *event) override;
     void showEvent(QShowEvent *event) override;
 

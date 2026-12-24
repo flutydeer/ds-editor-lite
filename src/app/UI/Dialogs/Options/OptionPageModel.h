@@ -64,6 +64,8 @@ class OptionPageModel : public QObject {
 public:
     using Key = Setting::Key;
     OptionPageModel(AppOptionsDialog *host, AppOptionsGlobal::Option option);
+    OptionPageModel(AppOptionsDialog *host,
+                    std::initializer_list<AppOptionsGlobal::Option> options);
     virtual OptionValues values() const = 0;
 
     virtual bool finish() {
@@ -102,4 +104,5 @@ protected:
     std::optional<SettingsEdit> readSettings();
     bool fail(const QString &message, const QString &modalTitle = {});
     AppOptionsDialog *const m_host;
+    QList<AppOptionsGlobal::Option> m_options;
 };

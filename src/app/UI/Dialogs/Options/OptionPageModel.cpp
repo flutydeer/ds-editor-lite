@@ -25,10 +25,15 @@ static void registerSettingsKeys() {
 Q_COREAPP_STARTUP_FUNCTION(registerSettingsKeys)
 
 OptionPageModel::OptionPageModel(AppOptionsDialog *host, AppOptionsGlobal::Option option)
-    : QObject(host), m_host(host) {
+    : OptionPageModel(host, {option}) {
+}
+
+OptionPageModel::OptionPageModel(AppOptionsDialog *host,
+                                 std::initializer_list<AppOptionsGlobal::Option> options)
+    : QObject(host), m_host(host), m_options(options) {
     connect(appOptions, &AppOptions::optionsChanged, this,
-            [this, option](AppOptionsGlobal::Option changed) {
-                if (changed == option || changed == AppOptionsGlobal::All)
+            [this](AppOptionsGlobal::Option changed) {
+                if (changed == AppOptionsGlobal::All || m_options.contains(changed))
                     emit valuesChanged();
             });
 }

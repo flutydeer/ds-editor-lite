@@ -8,40 +8,29 @@ import "qrc:/ui" as Ui
 
 OptionsForm {
     id: form
+    readonly property OptionsCatalog catalog: OptionsCatalog {}
     readonly property string folderButton: qsTranslate("DeveloperPage", "Open Folder...")
-    sections: [
-        {title: qsTranslate("DeveloperPage", "App Data"), rows: [
-            {name: "developerConfig", key: Setting.Config, kind: OptionsForm.Action, label: qsTranslate("DeveloperPage", "Config File"), text: folderButton},
-            {name: "developerLogs", key: Setting.Logs, kind: OptionsForm.Action, label: qsTranslate("DeveloperPage", "Log Folder"), text: folderButton},
-            {name: "developerDumps", key: Setting.Dumps, kind: OptionsForm.Action, label: qsTranslate("DeveloperPage", "Dump Folder"), text: folderButton}
-        ]},
-        {title: qsTranslate("DeveloperPage", "Diagnostics"), rows: [
-            {name: "developerDiagnostics", key: Setting.EnableDiagnostics, kind: OptionsForm.Toggle, label: qsTranslate("DeveloperPage", "Enable diagnostic output"),
-             help: qsTranslate("DeveloperPage", "Print event loop performance statistics to debug output")},
-            {name: "developerLogWindow", key: Setting.ShowLogWindow, kind: OptionsForm.Toggle, label: qsTranslate("DeveloperPage", "Show log window"),
-             help: qsTranslate("DeveloperPage", "Open a standalone window that shows application logs with level, tag and text filters")},
-            {name: "developerTimelineOverlay", key: Setting.ShowTimelineDebugInfo, kind: OptionsForm.Toggle, label: qsTranslate("DeveloperPage", "Show timeline debug overlay"),
-             help: qsTranslate("DeveloperPage", "Display piece boundaries and range overlays on the timeline")},
-            {name: "developerClipInfo", key: Setting.ShowClipDebugInfo, kind: OptionsForm.Toggle, label: qsTranslate("DeveloperPage", "Show clip debug info"),
-             help: qsTranslate("DeveloperPage", "Display clip ID and detailed time info on track clips")},
-            {name: "developerLogTouch", key: Setting.LogTouchEvents, kind: OptionsForm.Toggle, label: qsTranslate("DeveloperPage", "Log touch events"),
-             help: qsTranslate("DeveloperPage", "Record every touch event the editor receives, with point states and gesture phase. Filter the log window by the EditorTouchController tag")}
-        ]},
-        {title: qsTranslate("DeveloperPage", "Document Recovery"), rows: [
-            {name: "developerRecoveryRetention", key: Setting.AutoRecoveryRetentionDays, kind: OptionsForm.Choice, label: qsTranslate("DeveloperPage", "Keep unhandled backups"),
-             help: qsTranslate("DeveloperPage", "Backups of documents that were not closed normally are kept this long. Entries you handle in the recovery dialog are deleted immediately.")},
-            {name: "developerRecoveryFolder", key: Setting.RecoveryFolder, kind: OptionsForm.Action, label: qsTranslate("DeveloperPage", "Backup Folder"), text: folderButton}
-        ]},
-        {title: qsTranslate("DeveloperPage", "Experimental"), rows: [
-            {name: "developerDetachPanels", key: Setting.EnablePanelDetach, kind: OptionsForm.Toggle, label: qsTranslate("DeveloperPage", "Enable panel detach"),
-             help: qsTranslate("DeveloperPage", "Show the detach button on panel title bars to separate panels into standalone windows")},
-            {name: "developerHideMainMenuInWindow", key: Setting.HideMainMenuInWindow, kind: OptionsForm.Toggle, label: qsTranslate("DeveloperPage", "Hide the main menu bar in the window"),
-             help: qsTranslate("DeveloperPage", "Drop the menu bar section from the title bar to preview the macOS chrome, where the menu lives in the system menu bar")}
-        ]},
-        {title: qsTranslate("DeveloperPage", "Inference Engine State"), rows: [
-            {name: "developerEngineState", label: qsTranslate("DeveloperPage", "Inference Engine State"), fullWidth: true, component: engineState}
-        ]}
-    ]
+    sections: catalog.bind(7, [
+        {rows: {
+            developerConfig: {key: Setting.Config, kind: OptionsForm.Action, text: folderButton},
+            developerLogs: {key: Setting.Logs, kind: OptionsForm.Action, text: folderButton},
+            developerDumps: {key: Setting.Dumps, kind: OptionsForm.Action, text: folderButton}
+        }},
+        {rows: {
+            developerDiagnostics: {key: Setting.EnableDiagnostics, kind: OptionsForm.Toggle},
+            developerLogWindow: {key: Setting.ShowLogWindow, kind: OptionsForm.Toggle},
+            developerTimelineOverlay: {key: Setting.ShowTimelineDebugInfo, kind: OptionsForm.Toggle},
+            developerClipInfo: {key: Setting.ShowClipDebugInfo, kind: OptionsForm.Toggle},
+            developerLogTouch: {key: Setting.LogTouchEvents, kind: OptionsForm.Toggle}
+        }},
+        {rows: {
+            developerDetachPanels: {key: Setting.EnablePanelDetach, kind: OptionsForm.Toggle},
+            developerHideMainMenuInWindow: {key: Setting.HideMainMenuInWindow, kind: OptionsForm.Toggle}
+        }},
+        {rows: {
+            developerEngineState: {fullWidth: true, component: engineState}
+        }}
+    ])
     Component {
         id: engineState
         Ui.ControlSurface {

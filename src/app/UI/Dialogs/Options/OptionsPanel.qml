@@ -10,42 +10,128 @@ Item {
     id: root
     required property QtObject panel
     required property int sidebarWidth
-    property bool searching: false
-
+    readonly property OptionsCatalog catalog: OptionsCatalog {}
+    readonly property string query: search.text.trim()
+    readonly property bool hasQuery: query.length > 0
+    readonly property var results: catalog.search(query, {
+        hasAutomationError: panel.automationError.length > 0,
+        hasGpu: panel.gpuRowVisible
+    })
+    readonly property var groups: hasQuery ? buildGroups() : []
+    readonly property string accentHex: {
+        const accent = Theme.textAccent
+        function channel(value) {
+            const text = Math.round(value * 255).toString(16)
+            return text.length === 1 ? "0" + text : text
+        }
+        return "#" + channel(accent.r) + channel(accent.g) + channel(accent.b)
+    }
+    onQueryChanged: resultsScroller.contentY = 0
     Connections {
         target: root.panel
         function onSearchRequested() { root.openSearch() }
         function onCancelRequested() { if (!root.dismissTransient()) root.panel.close() }
     }
     function openSearch() {
-        searching = true
         search.forceActiveFocus(Qt.ShortcutFocusReason)
         search.selectAll()
     }
-    function closeSearch() {
-        search.clear()
-        searching = false
-        navigation.forceActiveFocus(Qt.OtherFocusReason)
+    function clearQuery() {
+        search.text = ""
     }
     function dismissTransient(): bool {
-        if (searching) {
-            closeSearch()
+        if (hasQuery) {
+            clearQuery()
+            search.forceActiveFocus(Qt.OtherFocusReason)
+            return true
+        }
+        if (search.activeFocus) {
+            navigation.forceActiveFocus(Qt.OtherFocusReason)
             return true
         }
         const page = pages.itemAt(panel.currentPage)
         return page && page.item ? page.item.dismissTransient() : false
     }
-    function matches(index) {
-        return !searching || panel.pageNames[index].toLocaleLowerCase().includes(search.text.trim().toLocaleLowerCase())
-    }
     function navigate(direction, start) {
-        for (let i = start; i >= 0 && i < panel.pageNames.length; i += direction) {
-            if (matches(i)) {
-                panel.currentPage = i
-                return true
-            }
+        for (let index = start; index >= 0 && index < panel.pageNames.length; index += direction) {
+            selectPage(index)
+            return true
         }
         return false
+    }
+    function selectPage(index) {
+        if (index < 0 || index >= panel.pageNames.length)
+            return
+        if (hasQuery)
+            clearQuery()
+        panel.currentPage = index
+    }
+    function openResult(result) {
+        if (!result)
+            return
+        clearQuery()
+        panel.currentPage = result.pageIndex
+        Qt.callLater(function() {
+            search.forceActiveFocus(Qt.OtherFocusReason)
+            root.revealSetting(result.name)
+        })
+    }
+    function revealSetting(name) {
+        const page = pages.itemAt(panel.currentPage)
+        if (page && page.item) {
+            if (!page.item.revealRow(name))
+                console.warn("Options: cannot reveal settings row", name)
+        }
+    }
+    function buildGroups() {
+        const groups = []
+        const byPage = {}
+        for (let index = 0; index < results.length; ++index) {
+            const hit = results[index]
+            let group = byPage[hit.pageIndex]
+            if (!group) {
+                const title = root.panel.pageNames[hit.pageIndex] || ""
+                group = {
+                    pageIndex: hit.pageIndex,
+                    title: title,
+                    icon: root.panel.pageIcon(hit.pageIndex),
+                    entries: []
+                }
+                byPage[hit.pageIndex] = group
+                groups.push(group)
+            }
+            const pageName = root.panel.pageNames[hit.pageIndex] || ""
+            const entry = {
+                pageIndex: hit.pageIndex,
+                name: hit.name,
+                label: hit.label,
+                help: hit.help,
+                path: pageName + (hit.sectionTitle ? " › " + hit.sectionTitle : "")
+            }
+            group.entries.push(entry)
+        }
+        return groups
+    }
+    function escapeHtml(value) {
+        return String(value).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;").replace(/'/g, "&#39;")
+    }
+    function highlight(value) {
+        const text = String(value || "")
+        const tokens = query.toLocaleLowerCase().split(/\s+/).filter(Boolean)
+        const unique = []
+        for (let index = 0; index < tokens.length; ++index) {
+            if (!unique.includes(tokens[index]))
+                unique.push(tokens[index])
+        }
+        if (!unique.length)
+            return escapeHtml(text)
+        unique.sort((a, b) => b.length - a.length)
+        const pattern = unique.map(token => token.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")).join("|")
+        const matcher = new RegExp("(" + pattern + ")", "gi")
+        return text.split(matcher).map((part, index) => index % 2 === 1
+            ? "<font color=\"" + accentHex + "\">" + escapeHtml(part) + "</font>"
+            : escapeHtml(part)).join("")
     }
 
     Repeater {
@@ -58,7 +144,7 @@ Item {
             x: root.sidebarWidth
             width: root.width - x
             height: root.height
-            visible: root.panel.currentPage === index
+            visible: root.panel.currentPage === index && !root.hasQuery
             onPresenterChanged: {
                 if (presenter)
                     setSource(root.panel.pageSource(index), {panel: root.panel, controller: presenter})
@@ -71,6 +157,155 @@ Item {
             page.item.revealControl(item)
     }
 
+    Item {
+        id: searchView
+        objectName: "optionsSearchView"
+        x: root.sidebarWidth
+        width: root.width - x
+        height: root.height
+        visible: root.hasQuery
+        Flickable {
+            id: resultsScroller
+            anchors.fill: parent
+            anchors.bottomMargin: 8
+            clip: true
+            contentWidth: width
+            contentHeight: resultsColumn.implicitHeight + 2 * UiMetrics.pagePadding
+            boundsBehavior: Flickable.StopAtBounds
+            flickableDirection: Flickable.VerticalFlick
+            Column {
+                id: resultsColumn
+                x: UiMetrics.pagePadding
+                y: UiMetrics.pagePadding
+                width: Math.max(0, resultsScroller.width - 2 * UiMetrics.pagePadding)
+                spacing: 24
+                Repeater {
+                    model: root.groups
+                    delegate: Column {
+                        id: groupColumn
+                        required property var modelData
+                        width: resultsColumn.width
+                        spacing: 4
+                        Row {
+                            x: 4
+                            spacing: 8
+                            Controls.EditorIcon {
+                                width: 20
+                                height: 20
+                                side: 20
+                                glyph: groupColumn.modelData.icon
+                                tint: Theme.textPrimary
+                            }
+                            Controls.ThemedLabel {
+                                objectName: "optionsSearchGroupTitle"
+                                            + groupColumn.modelData.pageIndex
+                                height: 24
+                                text: groupColumn.modelData.title
+                                font: Qt.font({family: root.panel.controlFont.family,
+                                               pixelSize: UiMetrics.emphasisPixels,
+                                               weight: Font.DemiBold})
+                                color: Theme.textPrimary
+                            }
+                        }
+                        Column {
+                            id: groupEntries
+                            x: 24
+                            width: parent.width - x
+                            spacing: 4
+                            Repeater {
+                                model: groupColumn.modelData.entries
+                                delegate: Item {
+                                    id: resultEntry
+                                    required property var modelData
+                                    required property int index
+                                    objectName: "optionsSearchResult_" + modelData.name
+                                    width: groupEntries.width
+                                    height: resultContent.implicitHeight + 16
+                                    Accessible.role: Accessible.ListItem
+                                    Accessible.name: modelData.label + ", " + modelData.path
+                                    Rectangle {
+                                        objectName: "optionsSearchResultBackground"
+                                        anchors.fill: parent
+                                        radius: UiMetrics.panelRadius
+                                        color: resultHover.hovered ? Theme.accentSubtle : "transparent"
+                                    }
+                                    HoverHandler { id: resultHover }
+                                    TapHandler {
+                                        onTapped: root.openResult(resultEntry.modelData)
+                                    }
+                                    Column {
+                                        id: resultContent
+                                        x: 8
+                                        y: 8
+                                        width: parent.width - 16
+                                        spacing: 4
+                                        Text {
+                                            objectName: "optionsSearchResultTitle"
+                                            width: parent.width
+                                            textFormat: Text.StyledText
+                                            text: root.highlight(resultEntry.modelData.label)
+                                            color: Theme.textPrimary
+                                            font: UiMetrics.labelFont(root.panel.controlFont, UiMetrics.emphasisPixels)
+                                            wrapMode: Text.Wrap
+                                        }
+                                        Controls.ThemedLabel {
+                                            objectName: "optionsSearchResultPath"
+                                            width: parent.width
+                                            text: resultEntry.modelData.path
+                                            font: UiMetrics.labelFont(root.panel.controlFont, UiMetrics.captionPixels)
+                                            color: Theme.textSecondary
+                                        }
+                                        Text {
+                                            objectName: "optionsSearchResultHelp"
+                                            visible: text.length > 0
+                                            width: parent.width
+                                            textFormat: Text.StyledText
+                                            text: root.highlight(resultEntry.modelData.help)
+                                            color: Theme.textSecondary
+                                            font: UiMetrics.labelFont(root.panel.controlFont, UiMetrics.captionPixels)
+                                            wrapMode: Text.Wrap
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        Controls.ScrollableViewport { viewport: resultsScroller }
+        Column {
+            objectName: "optionsSearchEmpty"
+            visible: root.results.length === 0
+            anchors.top: parent.top
+            anchors.topMargin: 24
+            anchors.horizontalCenter: parent.horizontalCenter
+            width: Math.min(parent.width - 2 * UiMetrics.pagePadding, 520)
+            spacing: 4
+            Controls.ThemedLabel {
+                objectName: "optionsSearchEmptyTitle"
+                width: parent.width
+                horizontalAlignment: Qt.AlignHCenter
+                wrapMode: Text.WordWrap
+                text: qsTranslate("OptionsCatalog", "No settings match “%1”.").arg(root.query)
+                font: root.labelFont(UiMetrics.labelPixels)
+                color: Theme.textSecondary
+            }
+            Controls.ThemedLabel {
+                objectName: "optionsSearchEmptyHint"
+                width: parent.width
+                horizontalAlignment: Qt.AlignHCenter
+                text: qsTranslate("OptionsCatalog", "Try a shorter keyword.")
+                font: root.labelFont(UiMetrics.labelPixels)
+                color: Theme.textSecondary
+            }
+        }
+    }
+
+    function labelFont(pixels) {
+        return UiMetrics.labelFont(root.panel.controlFont, pixels)
+    }
+
     Rectangle {
         width: root.sidebarWidth
         height: parent.height
@@ -79,31 +314,60 @@ Item {
             x: 8
             y: 8
             width: parent.width - 16
-            Basic.TextField {
-                id: search
-                DialogFocus.tabStop: true
-                objectName: "optionsSearch"
-                visible: root.searching
+            spacing: 8
+            Item {
+                id: searchField
                 width: parent.width
-                height: visible ? 30 : 0
-                font: root.panel.controlFont
-                placeholderText: qsTranslate("AppOptionsDialog", "Find settings")
-                Accessible.name: placeholderText
-                color: Theme.textPrimary
-                placeholderTextColor: Theme.textSecondary
-                selectByMouse: true
-                leftPadding: 8
-                Controls.TextEditContext { editor: search }
-                background: Controls.ControlSurface {
-                    fill: Theme.surfaceInput
-                    stroke: Theme.accentDefault
+                height: search.implicitHeight
+                Controls.ThemedTextField {
+                    id: search
+                    DialogFocus.tabStop: true
+                    objectName: "optionsSearch"
+                    anchors.fill: parent
+                    font: root.panel.controlFont
+                    placeholderText: qsTranslate("AppOptionsDialog", "Find settings")
+                    Accessible.name: qsTranslate("AppOptionsDialog", "Find settings")
+                    leftPadding: 28
+                    rightPadding: search.text.length > 0 ? 28 : 9
+                    Keys.onDownPressed: {
+                        if (!root.hasQuery)
+                            root.navigate(1, root.panel.currentPage + 1)
+                    }
+                    Keys.onUpPressed: {
+                        if (!root.hasQuery)
+                            root.navigate(-1, root.panel.currentPage - 1)
+                    }
                 }
-                Keys.onEscapePressed: root.closeSearch()
-                Keys.onDownPressed: root.navigate(1, root.panel.currentPage + 1)
-                Keys.onUpPressed: root.navigate(-1, root.panel.currentPage - 1)
-                onAccepted: {
-                    if (root.navigate(1, 0))
-                        root.closeSearch()
+                Controls.EditorIcon {
+                    anchors.left: parent.left
+                    anchors.leftMargin: 8
+                    anchors.verticalCenter: parent.verticalCenter
+                    side: 14
+                    glyph: "search_16_regular"
+                    tint: Theme.textSecondary
+                }
+                Controls.ThemedTextButton {
+                    id: clearSearch
+                    objectName: "optionsSearchClear"
+                    visible: search.text.length > 0
+                    anchors.right: parent.right
+                    anchors.rightMargin: 3
+                    anchors.verticalCenter: parent.verticalCenter
+                    width: 22
+                    height: 22
+                    focusPolicy: Qt.NoFocus
+                    outlined: false
+                    flat: true
+                    Accessible.name: qsTranslate("AppOptionsDialog", "Clear search")
+                    contentItem: Controls.EditorIcon {
+                        side: 12
+                        glyph: "dismiss_12_regular"
+                        tint: Theme.textSecondary
+                    }
+                    onClicked: {
+                        search.clear()
+                        search.forceActiveFocus(Qt.OtherFocusReason)
+                    }
                 }
             }
             FocusScope {
@@ -111,7 +375,8 @@ Item {
                 DialogFocus.tabStop: true
                 objectName: "optionsNavigation"
                 width: parent.width
-                height: Math.min(rows.implicitHeight, Math.max(0, root.height - 16 - search.height))
+                height: Math.min(rows.implicitHeight, Math.max(0, root.height - 16
+                                                               - parent.spacing - searchField.height))
                 focus: true
                 activeFocusOnTab: true
                 Accessible.role: Accessible.PageTabList
@@ -131,7 +396,7 @@ Item {
                         return
                     const at = categorySearch.find(event, root.panel.pageNames.length)
                     if (at >= 0)
-                        root.panel.currentPage = at
+                        root.selectPage(at)
                 }
                 Controls.RowSearch {
                     id: categorySearch
@@ -164,12 +429,11 @@ Item {
                                 required property int index
                                 objectName: "optionsCategory" + index
                                 width: rows.width
-                                visible: root.matches(index)
                                 readonly property int iconSize: 20
                                 readonly property int outerMargin: 2
                                 readonly property int contentPadding: 4
-                                height: visible ? 2 * outerMargin
-                                    + ControlStyle.listItemHeight(root.panel.controlFont, iconSize) : 0
+                                height: 2 * outerMargin
+                                    + ControlStyle.listItemHeight(root.panel.controlFont, iconSize)
                                 focusPolicy: Qt.NoFocus
                                 hoverEnabled: true
                                 padding: 0
@@ -182,7 +446,7 @@ Item {
                                 Accessible.name: text
                                 Accessible.selected: selected
                                 onClicked: {
-                                    root.panel.currentPage = index
+                                    root.selectPage(index)
                                     navigation.forceActiveFocus(Qt.MouseFocusReason)
                                 }
                                 background: Item {

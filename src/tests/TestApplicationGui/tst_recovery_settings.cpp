@@ -14,7 +14,7 @@
 #include "Model/AppStatus/AppStatus.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
 #include "UI/Dialogs/Options/AppOptionsDialog.h"
-#include "UI/Dialogs/Options/Pages/InferencePage.h"
+#include "UI/Dialogs/Options/Pages/FileDataPage.h"
 #include "Modules/Inference/ExecutionProvider.h"
 #include "Modules/AutoRecover/AutoRecoverScheduler.h"
 #include "Modules/AutoRecover/AutoRecoverStore.h"
@@ -70,7 +70,7 @@ void ApplicationGuiTests::cacheCleanupRequiresConfirmationAndRefreshesThePage() 
     }
 
     AppOptionsDialog panel;
-    openOptionsPage(panel, AppOptionsGlobal::Inference);
+    openOptionsPage(panel, AppOptionsGlobal::FileData);
     if (QTest::currentTestFailed())
         return;
     auto *clean = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("inferenceCleanCache"));
@@ -83,19 +83,16 @@ void ApplicationGuiTests::cacheCleanupRequiresConfirmationAndRefreshesThePage() 
     QVERIFY(refresh->isEnabled());
     const auto scannedText = stats->property("text").toString();
     QVERIFY(!scannedText.isEmpty());
-    TestSupport::revealSetting(panel, clean);
-
     const auto respondToConfirmation = [&](const bool accept) {
         bool responded = false;
         const TestSupport::ModalDialogResponse<MessageDialog> respond([&](MessageDialog &dialog) {
             QVERIFY(QGuiApplication::modalWindow() == &dialog);
             QVERIFY(dialog.transientParent() == &panel);
-            const auto label = InferencePage::tr(accept ? "Clean Up" : "Cancel");
+            const auto label = FileDataPage::tr(accept ? "Clean Up" : "Cancel");
             responded = TestSupport::clickDialogButton(dialog, label);
             QVERIFY(responded);
         });
-        const auto position = clean->mapToScene(clean->boundingRect().center());
-        QTest::mouseClick(&panel, Qt::LeftButton, {}, position.toPoint());
+        TestSupport::clickSetting(panel, clean);
         QVERIFY(responded);
     };
 
@@ -112,7 +109,7 @@ void ApplicationGuiTests::cacheCleanupRequiresConfirmationAndRefreshesThePage() 
         return;
     QTRY_VERIFY(refresh->isEnabled());
     QVERIFY(!QFileInfo::exists(cachePath));
-    QCOMPARE(stats->property("text").toString(), InferencePage::tr("No cache files"));
+    QCOMPARE(stats->property("text").toString(), FileDataPage::tr("No cache files"));
     QVERIFY(!clean->isEnabled());
     QVERIFY(QFileInfo::exists(otherPath));
     QVERIFY(!historyManager->canUndo());

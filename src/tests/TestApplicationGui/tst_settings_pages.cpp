@@ -8,6 +8,7 @@
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
+#include "Automation/EditorAutomationRuntimeStatus.h"
 #include "Bootstrap/AppEnvironment.h"
 #include "Bootstrap/StartupArguments.h"
 #include "Model/AppOptions/AppOptions.h"
@@ -15,7 +16,6 @@
 #include "UI/Dialogs/Base/MessageDialog.h"
 #include "UI/Dialogs/Options/AppOptionsDialog.h"
 #include "UI/Dialogs/Options/Pages/GeneralPage.h"
-#include "UI/Dialogs/Options/Pages/AppearancePage.h"
 #include "UI/Dialogs/Options/Pages/DeveloperPage.h"
 #include "UI/Dialogs/Base/RestartDialog.h"
 #include "UI/Window/MainWindow.h"
@@ -32,6 +32,7 @@
 #include <QAction>
 #include <QGuiApplication>
 #include <QClipboard>
+#include <QColor>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -75,7 +76,7 @@ void ApplicationGuiTests::generalSettingsKeepSeparateDefaultLyricsForEachLanguag
     };
     {
         AppOptionsDialog panel;
-        openOptionsPage(panel, AppOptionsGlobal::General);
+        openOptionsPage(panel, AppOptionsGlobal::Editor);
         if (QTest::currentTestFailed())
             return;
         auto *language =
@@ -143,7 +144,7 @@ void ApplicationGuiTests::generalSettingsKeepSeparateDefaultLyricsForEachLanguag
     QCOMPARE(reopenedOptions.general()->defaultLyrics.value(QStringLiteral("cmn")),
              QStringLiteral("啦"));
     AppOptionsDialog reopened;
-    openOptionsPage(reopened, AppOptionsGlobal::General);
+    openOptionsPage(reopened, AppOptionsGlobal::Editor);
     if (QTest::currentTestFailed())
         return;
     auto *language =
@@ -209,19 +210,25 @@ void ApplicationGuiTests::switchingUiLanguagePreservesSettingsAndTheOpenDocument
     if (QTest::currentTestFailed())
         return;
     QTest::keyClick(&panel, Qt::Key_Down);
-    QCOMPARE(panel.currentOption(), AppOptionsGlobal::Audio);
+    QCOMPARE(panel.currentOption(), AppOptionsGlobal::Editor);
     auto *search = TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("optionsSearch"));
     QVERIFY(search);
     QTest::keySequence(&panel, QKeySequence::Find);
     QVERIFY(search->hasActiveFocus());
     TestSupport::typeSettingText(panel, QStringLiteral("MIDI"));
-    QTest::keyClick(&panel, Qt::Key_Return);
-    QCOMPARE(panel.currentOption(), AppOptionsGlobal::Midi);
-    QVERIFY(!search->isVisible());
+    QQuickItem *midiResult = nullptr;
+    QTRY_VERIFY((midiResult = TestSupport::settingsItem(
+                     panel.bodyItem(), QStringLiteral("optionsSearchResult_midiDevice"))));
+    const auto midiPoint = midiResult->mapToScene(midiResult->boundingRect().center()).toPoint();
+    QTest::mouseClick(&panel, Qt::LeftButton, {}, midiPoint);
+    QTRY_COMPARE(panel.currentOption(), AppOptionsGlobal::Midi);
+    QTRY_VERIFY(search->property("text").toString().isEmpty());
+    QVERIFY(search->isVisible());
     QTest::keySequence(&panel, QKeySequence::Find);
     QVERIFY(search->hasActiveFocus());
     QTest::keyClick(&panel, Qt::Key_Escape);
-    QVERIFY(!search->isVisible());
+    QVERIFY(search->isVisible());
+    QVERIFY(search->property("text").toString().isEmpty());
     QCOMPARE(panel.currentOption(), AppOptionsGlobal::Midi);
     openOptionsPage(panel, AppOptionsGlobal::General);
     if (QTest::currentTestFailed())
@@ -262,10 +269,8 @@ void ApplicationGuiTests::switchingUiLanguagePreservesSettingsAndTheOpenDocument
             QCOMPARE(undo->text(), englishUndo);
         const auto qtCancel = QCoreApplication::translate("QPlatformTheme", "Cancel");
         QCOMPARE(qtCancel == englishQtCancel, preference == UiLanguageManager::English);
-        auto *lyric =
-            TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("generalDefaultLyric"));
-        QVERIFY(lyric);
-        QCOMPARE(lyric->property("text").toString(), QStringLiteral("retained lyric"));
+        QCOMPARE(appOptions->general()->defaultLyricForLanguage(general.defaultSingingLanguage),
+                 QStringLiteral("retained lyric"));
         QCOMPARE(runtime.documentVersion(), before);
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
         QCOMPARE(appStatus->selectedNotes.get(), selected);
@@ -276,6 +281,216 @@ void ApplicationGuiTests::switchingUiLanguagePreservesSettingsAndTheOpenDocument
         QCOMPARE(reopened.general()->defaultLyricForLanguage(general.defaultSingingLanguage),
                  QStringLiteral("retained lyric"));
     }
+}
+
+void ApplicationGuiTests::optionsSearchGroupsResultsAndRevealsTheRow() {
+    using namespace Automation::AutomationRuntimeStatus;
+    AppOptionsDialog panel;
+    openOptionsPage(panel, AppOptionsGlobal::General);
+    if (QTest::currentTestFailed())
+        return;
+    auto *body = panel.bodyItem();
+    auto *search = TestSupport::settingsItem(body, QStringLiteral("optionsSearch"));
+    auto *searchView = TestSupport::settingsItem(body, QStringLiteral("optionsSearchView"));
+    QVERIFY(search && searchView);
+    QVERIFY(search->isVisible());
+    QVERIFY(!searchView->isVisible());
+    QCOMPARE(search->property("placeholderText").toString(),
+             QCoreApplication::translate("AppOptionsDialog", "Find settings"));
+    QVERIFY(!search->property("placeholderText").toString().contains(QStringLiteral("Ctrl+F")));
+    QTest::keySequence(&panel, QKeySequence::Find);
+    QVERIFY(search->hasActiveFocus());
+    const auto restartText = QCoreApplication::translate("SettingsRow", "Takes effect after restart");
+    for (const auto &name :
+         {QStringLiteral("appearanceNativeFrame"), QStringLiteral("appearanceGraphicsBackend")}) {
+        auto *row = TestSupport::settingsItem(body, QStringLiteral("optionsRow_") + name);
+        QVERIFY(row);
+        auto *tag = TestSupport::settingsItem(row, QStringLiteral("optionsRestartTag"));
+        QVERIFY(tag && tag->isVisible());
+        QCOMPARE(tag->property("text").toString(), restartText);
+    }
+    auto *languageRow = TestSupport::settingsItem(body, QStringLiteral("optionsRow_generalUiLanguage"));
+    QVERIFY(languageRow);
+    auto *languageTag = TestSupport::settingsItem(languageRow, QStringLiteral("optionsRestartTag"));
+    QVERIFY(languageTag && !languageTag->isVisible());
+
+    const auto typeQuery = [&](const QString &query) {
+        QTest::keySequence(&panel, QKeySequence::Find);
+        QTRY_VERIFY(search->hasActiveFocus());
+        TestSupport::typeSettingText(panel, query);
+        QTRY_COMPARE(search->property("text").toString(), query);
+    };
+    const auto resultEntries = [&]() {
+        QList<QQuickItem *> entries;
+        const auto visit = [&](const auto &visit, QQuickItem *item) -> void {
+            if (!item)
+                return;
+            if (item->objectName().startsWith(QStringLiteral("optionsSearchResult_")))
+                entries.append(item);
+            for (auto *child : item->childItems())
+                visit(visit, child);
+        };
+        visit(visit, body);
+        return entries;
+    };
+
+    typeQuery(QStringLiteral("LibreSVIP"));
+    QTRY_VERIFY(searchView->isVisible());
+    QVERIFY(!TestSupport::settingsItem(body, QStringLiteral("optionsContent0"))->isVisible());
+    auto *libre =
+        TestSupport::settingsItem(body, QStringLiteral("optionsSearchResult_generalLibreSvipPath"));
+    QVERIFY(libre);
+    QTRY_COMPARE(resultEntries().size(), 1);
+    auto *title = TestSupport::settingsItem(libre, QStringLiteral("optionsSearchResultTitle"));
+    auto *help = TestSupport::settingsItem(libre, QStringLiteral("optionsSearchResultHelp"));
+    auto *path = TestSupport::settingsItem(libre, QStringLiteral("optionsSearchResultPath"));
+    QVERIFY(title && help && path);
+    const auto accent =
+        ThemeManager::instance()->semanticColor(QStringLiteral("text.accent")).name();
+    const auto titleMarkup = title->property("text").toString();
+    QVERIFY2(titleMarkup.contains(
+                 QStringLiteral("<font color=\"%1\">LibreSVIP</font>").arg(accent)),
+             qPrintable(titleMarkup));
+    QVERIFY(!titleMarkup.contains(QStringLiteral("<mark")));
+    QCOMPARE(help->property("text").toString(), QString());
+    QVERIFY(!help->isVisible());
+    QCOMPARE(path->property("text").toString(),
+             AppOptionsDialog::tr("Files and Data") + QStringLiteral(" › ")
+                 + QCoreApplication::translate("OptionsCatalog", "External Tools"));
+    auto *fileGroupTitle =
+        TestSupport::settingsItem(body, QStringLiteral("optionsSearchGroupTitle5"));
+    QVERIFY(fileGroupTitle);
+    QCOMPARE(fileGroupTitle->property("text").toString(), AppOptionsDialog::tr("Files and Data"));
+    TestSupport::polishQuickLayout(*body);
+    QCOMPARE(title->mapToScene(QPointF{}).x(), fileGroupTitle->mapToScene(QPointF{}).x());
+
+    typeQuery(QStringLiteral("model"));
+    QTRY_VERIFY(TestSupport::settingsItem(
+        body, QStringLiteral("optionsSearchResult_generalGameDirectory")));
+    QTRY_VERIFY(TestSupport::settingsItem(
+        body, QStringLiteral("optionsSearchResult_generalPitchModelPath")));
+    QVERIFY(!TestSupport::settingsItem(
+        body, QStringLiteral("optionsSearchResult_generalLibreSvipPath")));
+
+    typeQuery(QStringLiteral("convert"));
+    QTRY_VERIFY(TestSupport::settingsItem(
+        body, QStringLiteral("optionsSearchResult_generalLibreSvipPath")));
+
+    typeQuery(QCoreApplication::translate(
+        "InferencePage", "Smooth the pitch curve with a sinusoidal kernel"));
+    QTRY_VERIFY(TestSupport::settingsItem(
+        body, QStringLiteral("optionsSearchResult_inferencePitchSmooth")));
+
+    typeQuery(QCoreApplication::translate("OptionsCatalog", "Generation Quality"));
+    for (const auto &name :
+         {QStringLiteral("inferenceSamplingSteps"), QStringLiteral("inferenceDepth"),
+          QStringLiteral("inferencePitchSmooth")}) {
+        QTRY_VERIFY(TestSupport::settingsItem(
+            body, QStringLiteral("optionsSearchResult_") + name));
+    }
+
+    typeQuery(AppOptionsDialog::tr("Developer Options"));
+    QTRY_VERIFY(TestSupport::settingsItem(body, QStringLiteral("optionsSearchEmpty"))->isVisible());
+    QTRY_COMPARE(resultEntries().size(), 0);
+
+    typeQuery(QStringLiteral("device"));
+    auto *audioGroup =
+        TestSupport::settingsItem(body, QStringLiteral("optionsSearchGroupTitle2"));
+    auto *midiGroup = TestSupport::settingsItem(body, QStringLiteral("optionsSearchGroupTitle3"));
+    auto *inferenceGroup =
+        TestSupport::settingsItem(body, QStringLiteral("optionsSearchGroupTitle4"));
+    QTRY_VERIFY(audioGroup && midiGroup && inferenceGroup);
+    QTRY_VERIFY(audioGroup->isVisible() && midiGroup->isVisible() && inferenceGroup->isVisible());
+    TestSupport::polishQuickLayout(*body);
+    QTRY_VERIFY(audioGroup->mapToScene(QPointF{}).y() < midiGroup->mapToScene(QPointF{}).y());
+    QTRY_VERIFY(midiGroup->mapToScene(QPointF{}).y() < inferenceGroup->mapToScene(QPointF{}).y());
+
+    typeQuery(restartText);
+    for (const auto &name :
+         {QStringLiteral("appearanceNativeFrame"), QStringLiteral("appearanceGraphicsBackend"),
+          QStringLiteral("inferenceExecutionProvider"), QStringLiteral("inferenceRunVocoderOnCpu"),
+          QStringLiteral("generalPackagePaths")}) {
+        QTRY_VERIFY(TestSupport::settingsItem(body, QStringLiteral("optionsSearchResult_") + name));
+    }
+    QVERIFY(!TestSupport::settingsItem(body, QStringLiteral("optionsSearchResult_appearanceTheme")));
+
+    typeQuery(QStringLiteral("MIDI"));
+    auto *first = TestSupport::settingsItem(body, QStringLiteral("optionsSearchResult_midiDevice"));
+    auto *second =
+        TestSupport::settingsItem(body, QStringLiteral("optionsSearchResult_midiSynthesizer"));
+    QVERIFY(first && second);
+    auto *firstBackground =
+        TestSupport::settingsItem(first, QStringLiteral("optionsSearchResultBackground"));
+    QVERIFY(firstBackground);
+    QCOMPARE(firstBackground->property("color").value<QColor>().alpha(), 0);
+    const auto pageBeforeKeys = panel.currentOption();
+    QTest::keyClick(&panel, Qt::Key_Down);
+    QTest::keyClick(&panel, Qt::Key_Return);
+    QTRY_COMPARE(panel.currentOption(), pageBeforeKeys);
+    QCOMPARE(search->property("text").toString(), QStringLiteral("MIDI"));
+    QTRY_VERIFY(searchView->isVisible());
+
+    typeQuery(QStringLiteral("convert"));
+    auto *libreEntry =
+        TestSupport::settingsItem(body, QStringLiteral("optionsSearchResult_generalLibreSvipPath"));
+    QVERIFY(libreEntry);
+    QTRY_VERIFY(libreEntry->isVisible());
+    const auto librePoint = libreEntry->mapToScene(libreEntry->boundingRect().center()).toPoint();
+    QVERIFY(QRect(QPoint{}, panel.size()).contains(librePoint));
+    QTest::mouseClick(&panel, Qt::LeftButton, {}, librePoint);
+    QTRY_COMPARE(panel.currentOption(), AppOptionsGlobal::FileData);
+    QTRY_VERIFY(search->property("text").toString().isEmpty());
+    auto *fileRow = TestSupport::settingsItem(body, QStringLiteral("optionsRow_generalLibreSvipPath"));
+    QVERIFY(fileRow);
+    QTRY_VERIFY(fileRow->property("highlighted").toBool());
+    auto *fileContent = TestSupport::currentSettingsContent(panel);
+    auto *fileViewport =
+        TestSupport::settingsItem(fileContent, QStringLiteral("optionsPageViewport"));
+    QVERIFY(fileViewport);
+    QTRY_VERIFY(fileViewport->mapRectToScene(fileViewport->boundingRect())
+                    .contains(fileRow->mapRectToScene(fileRow->boundingRect()).center()));
+    auto *packageRow =
+        TestSupport::settingsItem(body, QStringLiteral("optionsRow_generalPackagePaths"));
+    QVERIFY(packageRow);
+    auto *packageTag = TestSupport::settingsItem(packageRow, QStringLiteral("optionsRestartTag"));
+    QVERIFY(packageTag && packageTag->isVisible());
+    QCOMPARE(packageTag->property("text").toString(), restartText);
+
+    const auto previousError = qApp->property(ErrorProperty);
+    const auto restoreError = qScopeGuard([&] { qApp->setProperty(ErrorProperty, previousError); });
+    qApp->setProperty(ErrorProperty, QString());
+    typeQuery(QCoreApplication::translate("AutomationPage", "Last Error"));
+    QTRY_VERIFY(TestSupport::settingsItem(body, QStringLiteral("optionsSearchEmpty"))->isVisible());
+    QTRY_VERIFY(!TestSupport::settingsItem(
+        body, QStringLiteral("optionsSearchResult_automationLastError")));
+    qApp->setProperty(ErrorProperty, QStringLiteral("cannot bind"));
+    QTRY_VERIFY(TestSupport::settingsItem(
+        body, QStringLiteral("optionsSearchResult_automationLastError")));
+    qApp->setProperty(ErrorProperty, QString());
+    QTRY_VERIFY(!TestSupport::settingsItem(
+        body, QStringLiteral("optionsSearchResult_automationLastError")));
+
+    typeQuery(QStringLiteral("zzzz-no-setting"));
+    QTRY_VERIFY(TestSupport::settingsItem(body, QStringLiteral("optionsSearchEmpty"))->isVisible());
+    QCOMPARE(TestSupport::settingsItem(body, QStringLiteral("optionsSearchEmptyTitle"))
+                 ->property("text").toString(),
+             QCoreApplication::translate("OptionsCatalog", "No settings match “%1”.")
+                 .arg(QStringLiteral("zzzz-no-setting")));
+    QCOMPARE(TestSupport::settingsItem(body, QStringLiteral("optionsSearchEmptyHint"))
+                 ->property("text").toString(),
+             QCoreApplication::translate("OptionsCatalog", "Try a shorter keyword."));
+    QTRY_COMPARE(resultEntries().size(), 0);
+    auto *current = TestSupport::currentSettingsContent(panel);
+    QVERIFY(current);
+    QVERIFY(!current->isVisible());
+    QTest::keyClick(&panel, Qt::Key_Escape);
+    QTRY_VERIFY(search->property("text").toString().isEmpty());
+    QTRY_VERIFY(!searchView->isVisible());
+    QTRY_VERIFY(current->isVisible());
+    QVERIFY(search->isVisible());
+    QVERIFY(panel.isVisible());
+    QCOMPARE(panel.currentOption(), AppOptionsGlobal::FileData);
+    panel.close();
 }
 
 void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
@@ -313,7 +528,7 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
     {
 
         AppOptionsDialog panel({}, {.graphics = {}});
-        openOptionsPage(panel, AppOptionsGlobal::Appearance);
+        openOptionsPage(panel, AppOptionsGlobal::General);
         if (QTest::currentTestFailed())
             return;
         const auto [theme, font] = controls(panel);
@@ -473,6 +688,8 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
 
         // The seconds-axis lane switch owns the same option the track-editor lane
         // menu writes, so toggling it here must persist immediately.
+        panel.selectOption(AppOptionsGlobal::Editor);
+        QTRY_COMPARE(panel.currentOption(), AppOptionsGlobal::Editor);
         auto *timeLane =
             TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("appearanceShowTimeLane"));
         QVERIFY(timeLane);
@@ -482,6 +699,8 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
         QCOMPARE(runtime.settings().getSettings().get().appearance.showTimeLane, !timeLaneBefore);
         TestSupport::clickSetting(panel, timeLane);
         QCOMPARE(runtime.settings().getSettings().get().appearance.showTimeLane, timeLaneBefore);
+        panel.selectOption(AppOptionsGlobal::General);
+        QTRY_COMPARE(panel.currentOption(), AppOptionsGlobal::General);
         panel.close();
     }
 
@@ -490,7 +709,7 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
     QVERIFY(args.isValid());
     const auto forced = Overrides::fromEnvironment(args.graphicsBackend, {});
     AppOptionsDialog reopened({}, {.graphics = forced});
-    openOptionsPage(reopened, AppOptionsGlobal::Appearance);
+    openOptionsPage(reopened, AppOptionsGlobal::General);
     if (QTest::currentTestFailed())
         return;
     const auto [theme, font] = controls(reopened);
@@ -511,7 +730,7 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
     for (const auto &[name, value] : overrides) {
         QProcessEnvironment env;
         env.insert(QString::fromLatin1(name), QString::fromLatin1(value));
-        AppearancePage page(&reopened, Overrides::fromEnvironment(std::nullopt, env));
+        GeneralPage page(&reopened, Overrides::fromEnvironment(std::nullopt, env));
         QVERIFY2(!page.values().get(Setting::Key::GraphicsBackendEditable).toBool(), name);
         QVERIFY(!page.commit(Setting::Key::GraphicsBackend, QStringLiteral("auto")));
     }

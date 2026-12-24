@@ -1,9 +1,11 @@
 #include "AppOptionsDialog.h"
+#include "Automation/EditorAutomationRuntimeStatus.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
 #include "UI/Quick/DialogFocus.h"
 
 #include <QEvent>
 #include <QCloseEvent>
+#include <QDynamicPropertyChangeEvent>
 #include <QGuiApplication>
 #include <QKeyEvent>
 #include <QQmlEngine>
@@ -16,10 +18,11 @@
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/AutomationWire/PublicToolContract.h>
 
-#include "Pages/AppearancePage.h"
 #include "Pages/AutomationPage.h"
 #include "Pages/AudioPage.h"
 #include "Pages/DeveloperPage.h"
+#include "Pages/EditorPage.h"
+#include "Pages/FileDataPage.h"
 #include "Pages/GeneralPage.h"
 #include "Pages/InferencePage.h"
 #include "Pages/MidiPage.h"
@@ -37,14 +40,16 @@ namespace {
     constexpr PageDescriptor pages[] = {
         {AppOptionsGlobal::General, QT_TRANSLATE_NOOP("AppOptionsDialog", "General"),
          "settings_20_regular", "GeneralSettings.qml"},
+        {AppOptionsGlobal::Editor, QT_TRANSLATE_NOOP("AppOptionsDialog", "Edit"),
+         "edit_20_regular", "EditorSettings.qml"},
         {AppOptionsGlobal::Audio, QT_TRANSLATE_NOOP("AppOptionsDialog", "Audio"),
          "speaker_2_20_regular", "AudioSettings.qml"},
         {AppOptionsGlobal::Midi, QT_TRANSLATE_NOOP("AppOptionsDialog", "MIDI"),
          "midi_20_regular", "MidiSettings.qml"},
-        {AppOptionsGlobal::Appearance, QT_TRANSLATE_NOOP("AppOptionsDialog", "Appearance"),
-         "color_20_regular", "AppearanceSettings.qml"},
         {AppOptionsGlobal::Inference, QT_TRANSLATE_NOOP("AppOptionsDialog", "Inference"),
          "sparkle_20_regular", "InferenceSettings.qml"},
+        {AppOptionsGlobal::FileData, QT_TRANSLATE_NOOP("AppOptionsDialog", "Files and Data"),
+         "folder_20_regular", "FileDataSettings.qml"},
         {AppOptionsGlobal::Automation, QT_TRANSLATE_NOOP("AppOptionsDialog", "Automation"),
          "flow_20_regular", "AutomationSettings.qml"},
         {AppOptionsGlobal::DeveloperOptions,
@@ -65,7 +70,10 @@ AppOptionsDialog::AppOptionsDialog(WindowDialogs::Owner owner, OptionPageInputs 
     connect(appOptions, &AppOptions::optionsChanged, this, [this](AppOptionsGlobal::Option option) {
         if (option == AppOptionsGlobal::All || option == AppOptionsGlobal::Appearance)
             emit animationScaleChanged();
+        if (option == AppOptionsGlobal::All || option == AppOptionsGlobal::Inference)
+            emit gpuRowVisibleChanged();
     });
+    qApp->installEventFilter(this);
     setBodySource(QUrl(QStringLiteral("qrc:/ui/options/OptionsPanel.qml")), {
         {"panel",        QVariant::fromValue(this)},
         {"sidebarWidth", sidebarWidth             }
@@ -104,6 +112,8 @@ QUrl AppOptionsDialog::pageSource(int index) const {
 }
 
 int AppOptionsDialog::pageIndex(AppOptionsGlobal::Option option) {
+    if (option == AppOptionsGlobal::Appearance)
+        option = AppOptionsGlobal::General;
     for (int i = 0; i < std::ssize(pages); ++i) {
         if (pages[i].option == option)
             return i;
@@ -118,6 +128,14 @@ AppOptionsGlobal::Option AppOptionsDialog::currentOption() const {
 qreal AppOptionsDialog::animationScale() const {
     const auto *settings = appOptions->appearance();
     return settings->animationEnabled ? settings->animationTimeScale : 0;
+}
+
+QString AppOptionsDialog::automationError() const {
+    return qApp->property(Automation::AutomationRuntimeStatus::ErrorProperty).toString();
+}
+
+bool AppOptionsDialog::gpuRowVisible() const {
+    return appOptions->inference()->executionProvider != QStringLiteral("CPU");
 }
 
 QFont AppOptionsDialog::controlFont() const {
@@ -151,10 +169,10 @@ OptionPageModel *AppOptionsDialog::ensurePage(const int index) {
     OptionPageModel *page = nullptr;
     switch (pages[index].option) {
         case AppOptionsGlobal::General:
-            page = new GeneralPage(this);
+            page = new GeneralPage(this, m_inputs.graphics);
             break;
-        case AppOptionsGlobal::Appearance:
-            page = new AppearancePage(this, m_inputs.graphics);
+        case AppOptionsGlobal::Editor:
+            page = new EditorPage(this);
             break;
         case AppOptionsGlobal::Audio:
             page = new AudioPage(this);
@@ -164,6 +182,9 @@ OptionPageModel *AppOptionsDialog::ensurePage(const int index) {
             break;
         case AppOptionsGlobal::Inference:
             page = new InferencePage(this, std::move(m_inputs.gpuDetector));
+            break;
+        case AppOptionsGlobal::FileData:
+            page = new FileDataPage(this);
             break;
         case AppOptionsGlobal::Automation: {
             auto *automationPage = new AutomationPage(this);
@@ -272,6 +293,15 @@ bool AppOptionsDialog::event(QEvent *event) {
         emit appearanceChanged();
     }
     return QuickDialogWindow::event(event);
+}
+
+bool AppOptionsDialog::eventFilter(QObject *watched, QEvent *event) {
+    if (watched == qApp && event->type() == QEvent::DynamicPropertyChange) {
+        const auto property = static_cast<QDynamicPropertyChangeEvent *>(event)->propertyName();
+        if (property == Automation::AutomationRuntimeStatus::ErrorProperty)
+            emit automationErrorChanged();
+    }
+    return QuickDialogWindow::eventFilter(watched, event);
 }
 
 bool AppOptionsDialog::finish() {

@@ -6,7 +6,6 @@
 #include "Utils/UiLanguageManager.h"
 #include <lite/Support/StringUtils.h>
 #include "Utils/AppDumpDirectory.h"
-#include "Utils/AppAutoRecoverDirectory.h"
 #include "Utils/AppLogDirectory.h"
 
 #include <synthrt/Core/Core/Runtime.h>
@@ -64,20 +63,11 @@ OptionValues DeveloperPage::values() const {
     OptionValues result;
     for (const auto &option : DeveloperOption::switches)
         result.insert(option.key, settings->*(option.field));
-    result.insert(Key::AutoRecoveryRetentionDays, settings->autoRecoveryRetentionDays);
     return result;
 }
 
 OptionChoices DeveloperPage::choices() const {
-    QList<int> periods{7, AppOptionsGlobal::defaultRecoveryRetentionDays, 90};
-    const int current = appOptions->developer()->autoRecoveryRetentionDays;
-    if (current > 0 && !periods.contains(current))
-        periods.append(current);
-    OptionChoiceList entries;
-    for (const int days : periods)
-        entries.append(choice(days == 1 ? tr("1 day") : tr("%1 days").arg(days), days));
-    entries.append(choice(tr("Keep until the size limit"), 0));
-    return {{Key::AutoRecoveryRetentionDays, entries}};
+    return {};
 }
 
 bool DeveloperPage::commit(Setting::Key key, const QVariant &value) {
@@ -85,19 +75,11 @@ bool DeveloperPage::commit(Setting::Key key, const QVariant &value) {
     if (!edit)
         return false;
     auto settings = edit->original.developer;
-    if (key == Key::AutoRecoveryRetentionDays) {
-        bool valid = false;
-        const int days = value.toInt(&valid);
-        if (!valid)
-            return false;
-        settings.autoRecoveryRetentionDays = days;
-    } else {
-        const auto *toggle = std::ranges::find(DeveloperOption::switches, key,
-                                                &DeveloperOption::Switch::key);
-        if (toggle == std::end(DeveloperOption::switches))
-            return false;
-        settings.*(toggle->field) = value.toBool();
-    }
+    const auto *toggle = std::ranges::find(DeveloperOption::switches, key,
+                                           &DeveloperOption::Switch::key);
+    if (toggle == std::end(DeveloperOption::switches))
+        return false;
+    settings.*(toggle->field) = value.toBool();
     const auto result = edit->facade.updateDeveloper({}, settings);
     return result || fail(result.getError().message);
 }
@@ -109,8 +91,6 @@ void DeveloperPage::trigger(Setting::Key key) {
         AppLogDirectory::openLogDirectory();
     else if (key == Key::Dumps)
         AppDumpDirectory::openDumpDirectory();
-    else if (key == Key::RecoveryFolder)
-        AppAutoRecoverDirectory::openAutoRecoverDirectory();
 }
 
 int DeveloperPage::keyColumnWidth() const {

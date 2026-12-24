@@ -43,63 +43,74 @@
 <context>
     <name>AppOptionsDialog</name>
     <message>
-        <location filename="../../UI/Dialogs/Options/OptionsPanel.qml" line="90"/>
+        <location filename="../../UI/Dialogs/Options/OptionsPanel.qml" line="328"/>
+        <location filename="../../UI/Dialogs/Options/OptionsPanel.qml" line="329"/>
         <source>Find settings</source>
         <translation>查找设置</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/OptionPageModel.cpp" line="88"/>
+        <location filename="../../UI/Dialogs/Options/OptionsPanel.qml" line="361"/>
+        <source>Clear search</source>
+        <translation>清除搜索</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/OptionPageModel.cpp" line="93"/>
         <source>Settings are unavailable.</source>
         <translation>设置当前不可用。</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/AutomationPage.cpp" line="271"/>
+        <location filename="../../UI/Dialogs/Options/Pages/AutomationPage.cpp" line="274"/>
         <source>Could not save settings.</source>
         <translation>无法保存设置。</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AppOptionsDialog.cpp" line="38"/>
+        <location filename="../../UI/Dialogs/Options/AppOptionsDialog.cpp" line="41"/>
         <source>General</source>
         <translation>常规</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AppOptionsDialog.cpp" line="40"/>
+        <location filename="../../UI/Dialogs/Options/AppOptionsDialog.cpp" line="43"/>
+        <source>Edit</source>
+        <translation>编辑</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/AppOptionsDialog.cpp" line="45"/>
         <location filename="../../UI/Dialogs/Options/Pages/AudioPage.cpp" line="182"/>
         <location filename="../../UI/Dialogs/Options/Pages/AudioPage.cpp" line="227"/>
         <source>Audio</source>
         <translation>音频</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AppOptionsDialog.cpp" line="42"/>
+        <location filename="../../UI/Dialogs/Options/AppOptionsDialog.cpp" line="47"/>
         <location filename="../../UI/Dialogs/Options/Pages/MidiPage.cpp" line="104"/>
         <source>MIDI</source>
         <translation>MIDI</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AppOptionsDialog.cpp" line="46"/>
+        <location filename="../../UI/Dialogs/Options/AppOptionsDialog.cpp" line="49"/>
         <source>Inference</source>
         <translation>推理</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AppOptionsDialog.cpp" line="48"/>
+        <location filename="../../UI/Dialogs/Options/AppOptionsDialog.cpp" line="51"/>
+        <source>Files and Data</source>
+        <translation>文件与数据</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/AppOptionsDialog.cpp" line="53"/>
         <source>Automation</source>
         <translation>自动化</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AppOptionsDialog.cpp" line="44"/>
-        <source>Appearance</source>
-        <translation>外观</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/AppOptionsDialog.cpp" line="51"/>
+        <location filename="../../UI/Dialogs/Options/AppOptionsDialog.cpp" line="56"/>
         <source>Developer Options</source>
         <translation>开发者选项</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AppOptionsDialog.cpp" line="77"/>
-        <location filename="../../UI/Dialogs/Options/AppOptionsDialog.cpp" line="263"/>
-        <location filename="../../UI/Dialogs/Options/OptionPageModel.cpp" line="106"/>
-        <location filename="../../UI/Dialogs/Options/OptionsPanel.qml" line="118"/>
+        <location filename="../../UI/Dialogs/Options/AppOptionsDialog.cpp" line="85"/>
+        <location filename="../../UI/Dialogs/Options/AppOptionsDialog.cpp" line="284"/>
+        <location filename="../../UI/Dialogs/Options/OptionPageModel.cpp" line="111"/>
+        <location filename="../../UI/Dialogs/Options/OptionsPanel.qml" line="383"/>
         <source>Options</source>
         <translation>选项</translation>
     </message>
@@ -107,7 +118,7 @@
 <context>
     <name>AppearancePage</name>
     <message>
-        <location filename="../../UI/Dialogs/Options/AppearanceSettings.qml" line="17"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="33"/>
         <source>Graphics rendering backend</source>
         <translation>图形渲染后端</translation>
     </message>
@@ -122,137 +133,67 @@
         <translation>软件渲染</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/AppearancePage.cpp" line="25"/>
-        <source>Using %1. Restart to apply changes.</source>
-        <translation>当前使用 %1。更改后需要重启以生效。</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/Pages/AppearancePage.cpp" line="23"/>
-        <source>Using %1. Locked by --graphics-backend.</source>
-        <translation>当前使用 %1。此设置已由命令行参数 --graphics-backend 锁定。</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/Pages/AppearancePage.cpp" line="24"/>
-        <source>Using %1. Locked by Qt environment variables.</source>
-        <translation>当前使用 %1。此设置已由 Qt 环境变量锁定。</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/Pages/AppearancePage.cpp" line="85"/>
-        <source>Unsupported graphics backend.</source>
-        <translation>不支持此图形渲染后端。</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/Pages/AppearancePage.cpp" line="93"/>
-        <source>Enter a valid duration scale.</source>
-        <translation>请输入有效的时长倍率。</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/AppearanceSettings.qml" line="8"/>
-        <source>Theme</source>
-        <translation>主题</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/AppearanceSettings.qml" line="9"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="21"/>
         <source>Color theme</source>
         <translation>颜色主题</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/AppearancePage.cpp" line="44"/>
-        <source>Light</source>
-        <translation>浅色</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/Pages/AppearancePage.cpp" line="45"/>
-        <source>Dark</source>
-        <translation>深色</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/Pages/AppearancePage.cpp" line="69"/>
-        <source>Theme switch failed</source>
-        <translation>主题切换失败</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/AppearanceSettings.qml" line="15"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="30"/>
         <source>Use native frame</source>
         <translation>使用原生边框</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AppearanceSettings.qml" line="16"/>
-        <source>App needs a restart to take effect</source>
-        <translation>需要重启以生效</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/AppearanceSettings.qml" line="23"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="44"/>
         <source>Duration scale</source>
         <translation>时长缩放</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/AppearancePage.cpp" line="110"/>
-        <source>The settings will take effect after restarting the app. Do you want to restart now?</source>
-        <translation>重启应用后设置会生效。要现在重启吗？</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/Pages/AppearancePage.cpp" line="43"/>
-        <source>System</source>
-        <translation>系统</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/Pages/AppearancePage.cpp" line="46"/>
-        <source>Default</source>
-        <translation>默认</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/AppearanceSettings.qml" line="11"/>
-        <source>Font</source>
-        <translation>字体</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/AppearanceSettings.qml" line="12"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="19"/>
         <source>Interface font</source>
         <translation>界面字体</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AppearanceSettings.qml" line="14"/>
-        <source>Window</source>
-        <translation>窗口</translation>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="34"/>
+        <source>Try software rendering if the display looks wrong.</source>
+        <translation>画面异常时可以尝试软件渲染。</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AppearanceSettings.qml" line="21"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="40"/>
         <source>Animation</source>
         <translation>动画</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AppearanceSettings.qml" line="22"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="42"/>
         <source>Enable animations</source>
         <translation>启用动画</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AppearanceSettings.qml" line="25"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="53"/>
         <source>Piano Roll</source>
         <translation>钢琴卷帘</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AppearanceSettings.qml" line="26"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="55"/>
         <source>Show notes from other tracks</source>
         <translation>显示其他轨道的音符</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AppearanceSettings.qml" line="27"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="56"/>
         <source>Displayed as thin bars for reference only</source>
         <translation>以矮条显示，仅供参考</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AppearanceSettings.qml" line="29"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="60"/>
         <source>Show tempo track</source>
         <translation>显示曲速轨</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AppearanceSettings.qml" line="30"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="62"/>
         <source>Show time signature track</source>
         <translation>显示拍号轨</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AppearanceSettings.qml" line="28"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="58"/>
         <source>Show time (s) track</source>
         <translation>显示时间(秒)轨</translation>
     </message>
@@ -873,12 +814,12 @@
 <context>
     <name>AudioPage</name>
     <message>
-        <location filename="../../UI/Dialogs/Options/AudioSettings.qml" line="45"/>
+        <location filename="../../UI/Dialogs/Options/AudioSettings.qml" line="49"/>
         <source>&amp;Test</source>
         <translation>测试(&amp;T)</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AudioSettings.qml" line="52"/>
+        <location filename="../../UI/Dialogs/Options/AudioSettings.qml" line="56"/>
         <source>Control &amp;Panel</source>
         <translation>控制面板(&amp;C)</translation>
     </message>
@@ -898,43 +839,42 @@
         <translation>不通知</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AudioSettings.qml" line="16"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="90"/>
         <source>Audio Driver and Device</source>
         <translation>音频驱动和设备</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AudioSettings.qml" line="17"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="92"/>
         <source>Audio d&amp;river</source>
         <translation>音频驱动(&amp;D)</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AudioSettings.qml" line="18"/>
-        <location filename="../../UI/Dialogs/Options/AudioSettings.qml" line="39"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="94"/>
         <source>Audio &amp;device</source>
         <translation>音频设备(&amp;D)</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AudioSettings.qml" line="19"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="96"/>
         <source>&amp;Buffer size</source>
         <translation>缓冲区大小(&amp;B)</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AudioSettings.qml" line="20"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="98"/>
         <source>&amp;Sample rate</source>
         <translation>采样率(&amp;S)</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AudioSettings.qml" line="21"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="100"/>
         <source>&amp;Hot plug notification</source>
         <translation>热插拔通知(&amp;H)</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AudioSettings.qml" line="22"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="102"/>
         <source>Device &amp;Gain (dB)</source>
         <translation>设备增益 (dB)(&amp;G)</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AudioSettings.qml" line="23"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="104"/>
         <source>Device &amp;Pan</source>
         <translation>设备声像(&amp;P)</translation>
     </message>
@@ -954,22 +894,22 @@
         <translation>停止后保持在当前位置，但下次从起始位置播放</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AudioSettings.qml" line="25"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="109"/>
         <source>Playback</source>
         <translation>回放</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AudioSettings.qml" line="8"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="111"/>
         <source>Playhead behavior</source>
         <translation>播放头行为</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AudioSettings.qml" line="28"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="116"/>
         <source>File Caching</source>
         <translation>文件缓存</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AudioSettings.qml" line="30"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="118"/>
         <source>&amp;File reading buffer size (samples)</source>
         <translation>文件读取缓冲区大小（采样数）(&amp;F)</translation>
     </message>
@@ -1087,6 +1027,7 @@
     </message>
     <message>
         <location filename="../../UI/Dialogs/Options/Pages/AutomationPage.cpp" line="198"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="296"/>
         <source>Determines which tools clients can access</source>
         <translation>决定客户端可访问的工具范围</translation>
     </message>
@@ -1277,171 +1218,191 @@
     </message>
     <message>
         <location filename="../../UI/Dialogs/Options/Pages/AutomationPage.cpp" line="202"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="302"/>
         <source>Limits automation file access, such as opening, importing, saving, and exporting, to the listed folders</source>
         <translation>将自动化接口的打开、导入、保存、导出等文件访问限制在所列文件夹内</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/AutomationPage.cpp" line="304"/>
+        <location filename="../../UI/Dialogs/Options/Pages/AutomationPage.cpp" line="307"/>
         <source>Not saved because a folder is missing or invalid: %1</source>
         <translation>文件夹不存在或无效，未保存：%1</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/AutomationPage.cpp" line="243"/>
+        <location filename="../../UI/Dialogs/Options/Pages/AutomationPage.cpp" line="246"/>
         <source>L1 - Basic Editing</source>
         <translation>L1 - 基础编辑</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/AutomationPage.cpp" line="244"/>
+        <location filename="../../UI/Dialogs/Options/Pages/AutomationPage.cpp" line="247"/>
         <source>L2 - Complete Creation</source>
         <translation>L2 - 完整创作</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/AutomationPage.cpp" line="245"/>
+        <location filename="../../UI/Dialogs/Options/Pages/AutomationPage.cpp" line="248"/>
         <source>L3 - Advanced Control</source>
         <translation>L3 - 进阶控制</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/AutomationPage.cpp" line="246"/>
+        <location filename="../../UI/Dialogs/Options/Pages/AutomationPage.cpp" line="249"/>
         <source>Custom</source>
         <translation>自定义</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AutomationSettings.qml" line="48"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="260"/>
         <source>Local Server</source>
         <translation>本地服务器</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AutomationSettings.qml" line="49"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="267"/>
         <source>Enable MCP Server</source>
         <translation>启用 MCP 服务器</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AutomationSettings.qml" line="51"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="268"/>
+        <source>Start an MCP server on this machine so external clients can connect and operate the editor.</source>
+        <translation>在本机启动 MCP 服务器，外部客户端可以连接并操作编辑器。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="270"/>
         <source>Enable JSON-RPC Server</source>
         <translation>启用 JSON-RPC 服务器</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AutomationSettings.qml" line="53"/>
-        <location filename="../../UI/Dialogs/Options/AutomationSettings.qml" line="131"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="271"/>
+        <source>Start a JSON-RPC server on this machine to call automation APIs directly.</source>
+        <translation>在本机启动 JSON-RPC 服务器，可直接调用自动化接口。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="273"/>
         <source>Control Port</source>
         <translation>控制端口</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AutomationSettings.qml" line="128"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="274"/>
+        <source>Local port the server listens on.</source>
+        <translation>服务器监听的本地端口。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="299"/>
+        <source>Choose which public tools are available to clients individually.</source>
+        <translation>分别决定每个公开工具是否向客户端开放。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="282"/>
+        <source>Starts the client and discovers this editor through standard input and output.</source>
+        <translation>启动客户端，通过标准输入输出自动发现本编辑器。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/AutomationSettings.qml" line="173"/>
         <source>Randomize</source>
         <translation>随机更换</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AutomationSettings.qml" line="55"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="262"/>
         <source>Runtime Status</source>
         <translation>运行状态</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AutomationSettings.qml" line="56"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="264"/>
         <source>Last Error</source>
         <translation>最近错误</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AutomationSettings.qml" line="59"/>
-        <source>Connection Configurations</source>
-        <translation>连接配置</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/AutomationSettings.qml" line="64"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="287"/>
         <source>JSON-RPC</source>
         <translation>JSON-RPC</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AutomationSettings.qml" line="148"/>
+        <location filename="../../UI/Dialogs/Options/AutomationSettings.qml" line="193"/>
         <source>Copy API Description URL</source>
         <translation>复制接口描述地址</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/AutomationPage.cpp" line="386"/>
+        <location filename="../../UI/Dialogs/Options/Pages/AutomationPage.cpp" line="389"/>
         <source>API description URL copied</source>
         <translation>接口描述地址已复制</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AutomationSettings.qml" line="65"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="288"/>
         <source>Call automation methods directly, with an OpenRPC API description</source>
         <translation>直接调用自动化接口，并提供 OpenRPC 接口描述</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AutomationSettings.qml" line="61"/>
-        <location filename="../../UI/Dialogs/Options/AutomationSettings.qml" line="140"/>
+        <location filename="../../UI/Dialogs/Options/AutomationSettings.qml" line="74"/>
+        <location filename="../../UI/Dialogs/Options/AutomationSettings.qml" line="185"/>
         <source>Copy Configuration</source>
         <translation>复制配置</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/AutomationPage.cpp" line="373"/>
+        <location filename="../../UI/Dialogs/Options/Pages/AutomationPage.cpp" line="376"/>
         <source>STDIO configuration copied</source>
         <translation>STDIO 配置已复制</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AutomationSettings.qml" line="60"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="281"/>
         <source>STDIO Connector</source>
         <translation>STDIO 连接器</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/AutomationPage.cpp" line="251"/>
+        <location filename="../../UI/Dialogs/Options/Pages/AutomationPage.cpp" line="254"/>
         <source>Starts %1 and discovers this editor automatically</source>
         <translation>启动 %1 自动发现本编辑器</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/AutomationPage.cpp" line="376"/>
+        <location filename="../../UI/Dialogs/Options/Pages/AutomationPage.cpp" line="379"/>
         <source>Streamable HTTP configuration copied</source>
         <translation>Streamable HTTP 配置已复制</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AutomationSettings.qml" line="139"/>
-        <location filename="../../UI/Dialogs/Options/AutomationSettings.qml" line="147"/>
+        <location filename="../../UI/Dialogs/Options/AutomationSettings.qml" line="184"/>
+        <location filename="../../UI/Dialogs/Options/AutomationSettings.qml" line="192"/>
         <source>Copy Endpoint</source>
         <translation>复制端点</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/AutomationPage.cpp" line="379"/>
-        <location filename="../../UI/Dialogs/Options/Pages/AutomationPage.cpp" line="386"/>
+        <location filename="../../UI/Dialogs/Options/Pages/AutomationPage.cpp" line="382"/>
+        <location filename="../../UI/Dialogs/Options/Pages/AutomationPage.cpp" line="389"/>
         <source>Endpoint copied</source>
         <translation>端点已复制</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AutomationSettings.qml" line="62"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="284"/>
         <source>Streamable HTTP</source>
         <translation>Streamable HTTP</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AutomationSettings.qml" line="63"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="285"/>
         <source>Connects directly to the editor&apos;s configured MCP endpoint</source>
         <translation>直接连接编辑器配置的 MCP 端点</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AutomationSettings.qml" line="68"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="295"/>
         <source>Control Level</source>
         <translation>控制层级</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/AutomationPage.cpp" line="227"/>
+        <location filename="../../UI/Dialogs/Options/Pages/AutomationPage.cpp" line="230"/>
         <source>%1 (%L2/%L3 enabled)</source>
         <translation>%1（已启用 %L2/%L3）</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AutomationSettings.qml" line="70"/>
         <location filename="../../UI/Dialogs/Options/AutomationToolset.qml" line="47"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="298"/>
         <source>Custom Toolset</source>
         <translation>自定义工具集</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AutomationSettings.qml" line="157"/>
+        <location filename="../../UI/Dialogs/Options/AutomationSettings.qml" line="202"/>
         <source>Import Control Level</source>
         <translation>导入控制层级</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/AutomationPage.cpp" line="236"/>
+        <location filename="../../UI/Dialogs/Options/Pages/AutomationPage.cpp" line="239"/>
         <source>%L1/%L2 enabled</source>
         <translation>已启用 %L1/%L2</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AutomationSettings.qml" line="165"/>
+        <location filename="../../UI/Dialogs/Options/AutomationSettings.qml" line="210"/>
         <source>Open toolset</source>
         <translation>打开工具集</translation>
     </message>
@@ -1476,12 +1437,12 @@
         <translation>开启或关闭此组中的全部工具</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AutomationSettings.qml" line="72"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="301"/>
         <source>File Access Permissions</source>
         <translation>文件访问权限</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/AutomationSettings.qml" line="67"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="293"/>
         <source>Access Control</source>
         <translation>访问控制</translation>
     </message>
@@ -1816,258 +1777,244 @@ Right drag: Erase</source>
 <context>
     <name>DeveloperPage</name>
     <message>
-        <location filename="../../UI/Dialogs/Options/DeveloperSettings.qml" line="11"/>
+        <location filename="../../UI/Dialogs/Options/DeveloperSettings.qml" line="12"/>
+        <location filename="../../UI/Dialogs/Options/FileDataSettings.qml" line="26"/>
         <source>Open Folder...</source>
         <translation>打开目录...</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/DeveloperSettings.qml" line="13"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="241"/>
+        <source>Backups of documents that were not closed normally are stored here.</source>
+        <translation>未正常关闭的文档备份保存在这里。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="311"/>
         <source>App Data</source>
         <translation>应用数据</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/DeveloperSettings.qml" line="14"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="313"/>
         <source>Config File</source>
         <translation>配置文件</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/DeveloperSettings.qml" line="15"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="315"/>
         <source>Log Folder</source>
         <translation>日志目录</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/DeveloperSettings.qml" line="16"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="317"/>
         <source>Dump Folder</source>
         <translation>转储目录</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/DeveloperSettings.qml" line="18"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="322"/>
         <source>Diagnostics</source>
         <translation>诊断</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/DeveloperSettings.qml" line="19"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="324"/>
         <source>Enable diagnostic output</source>
         <translation>启用诊断输出</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/DeveloperSettings.qml" line="20"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="325"/>
         <source>Print event loop performance statistics to debug output</source>
         <translation>将事件循环性能统计信息打印到调试输出</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/DeveloperSettings.qml" line="21"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="327"/>
         <source>Show log window</source>
         <translation>显示日志窗口</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/DeveloperSettings.qml" line="22"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="328"/>
         <source>Open a standalone window that shows application logs with level, tag and text filters</source>
         <translation>打开独立窗口，以等级、标签和文本筛选方式显示应用日志</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/DeveloperSettings.qml" line="23"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="330"/>
         <source>Show timeline debug overlay</source>
         <translation>显示时间线调试叠加层</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/DeveloperSettings.qml" line="24"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="331"/>
         <source>Display piece boundaries and range overlays on the timeline</source>
         <translation>在时间线上显示分段边界与范围叠加层</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/DeveloperSettings.qml" line="25"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="333"/>
         <source>Show clip debug info</source>
         <translation>显示剪辑调试信息</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/DeveloperSettings.qml" line="26"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="334"/>
         <source>Display clip ID and detailed time info on track clips</source>
         <translation>在轨道剪辑上显示剪辑 ID 与详细时间信息</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/DeveloperSettings.qml" line="27"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="336"/>
         <source>Log touch events</source>
         <translation>记录触摸事件</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/DeveloperSettings.qml" line="28"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="337"/>
         <source>Record every touch event the editor receives, with point states and gesture phase. Filter the log window by the EditorTouchController tag</source>
         <translation>记录编辑器收到的每个触摸事件，含触点状态与手势阶段，可在日志窗口按 EditorTouchController 标签筛选</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/DeveloperSettings.qml" line="35"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="342"/>
         <source>Experimental</source>
         <translation>实验性</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/DeveloperSettings.qml" line="36"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="344"/>
         <source>Enable panel detach</source>
         <translation>启用面板分离</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/DeveloperSettings.qml" line="37"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="345"/>
         <source>Show the detach button on panel title bars to separate panels into standalone windows</source>
         <translation>在面板标题栏上显示分离按钮，将面板分离为独立窗口</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/DeveloperSettings.qml" line="38"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="347"/>
         <source>Hide the main menu bar in the window</source>
         <translation>在窗口中隐藏主菜单栏</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/DeveloperSettings.qml" line="39"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="348"/>
         <source>Drop the menu bar section from the title bar to preview the macOS chrome, where the menu lives in the system menu bar</source>
         <translation>从标题栏移除菜单栏区段，以预览 macOS 外观：那里的菜单位于系统菜单栏</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/DeveloperSettings.qml" line="41"/>
-        <location filename="../../UI/Dialogs/Options/DeveloperSettings.qml" line="42"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="353"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="355"/>
         <source>Inference Engine State</source>
         <translation>推理引擎状态</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="118"/>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="133"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="98"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="113"/>
         <source>Key</source>
         <translation>键</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="133"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="113"/>
         <source>Value</source>
         <translation>值</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="169"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="149"/>
         <source>Yes</source>
         <translation>是</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="170"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="150"/>
         <source>No</source>
         <translation>否</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="137"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="117"/>
         <source>engine</source>
         <translation>引擎</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="172"/>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="236"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="152"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="216"/>
         <source>initialized</source>
         <translation>已初始化</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="175"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="155"/>
         <source>diagnostics</source>
         <translation>诊断</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="176"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="156"/>
         <source>Engine is initializing. Runtime details are unavailable.</source>
         <translation>引擎正在初始化，暂无法获取运行时详情。</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="179"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="159"/>
         <source>plugins</source>
         <translation>插件</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="185"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="165"/>
         <source>package</source>
         <translation>包</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="186"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="166"/>
         <source>search paths</source>
         <translation>搜索路径</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="195"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="175"/>
         <source>loaded packages</source>
         <translation>已加载的包</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="197"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="177"/>
         <source>loaded singers</source>
         <translation>已加载的歌手</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="212"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="192"/>
         <source>id</source>
         <translation>ID</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="213"/>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="229"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="193"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="209"/>
         <source>name</source>
         <translation>名称</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="214"/>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="231"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="194"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="211"/>
         <source>api level</source>
         <translation>API 级别</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="215"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="195"/>
         <source>architecture</source>
         <translation>架构</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="216"/>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="232"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="196"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="212"/>
         <source>path</source>
         <translation>路径</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="217"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="197"/>
         <source>inferences</source>
         <translation>推理</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="230"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="210"/>
         <source>class name</source>
         <translation>类名</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="237"/>
+        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="217"/>
         <source>InferEngine is not created (null pointer)</source>
         <translation>推理引擎未创建（空指针）</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="78"/>
-        <source>1 day</source>
-        <translation>1 天</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="78"/>
-        <source>%1 days</source>
-        <translation>%1 天</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/Pages/DeveloperPage.cpp" line="79"/>
-        <source>Keep until the size limit</source>
-        <translation>保留到容量上限</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/DeveloperSettings.qml" line="30"/>
-        <source>Document Recovery</source>
-        <translation>文档恢复</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/DeveloperSettings.qml" line="31"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="237"/>
         <source>Keep unhandled backups</source>
         <translation>未处理备份的保留时长</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/DeveloperSettings.qml" line="32"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="238"/>
         <source>Backups of documents that were not closed normally are kept this long. Entries you handle in the recovery dialog are deleted immediately.</source>
         <translation>未正常关闭的文档备份会保留这么久。在恢复对话框中处理过的条目会立即删除。</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/DeveloperSettings.qml" line="33"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="240"/>
         <source>Backup Folder</source>
         <translation>备份目录</translation>
     </message>
@@ -2661,6 +2608,99 @@ errors: %1</source>
     </message>
 </context>
 <context>
+    <name>FileDataPage</name>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/FileDataPage.cpp" line="54"/>
+        <source>1 day</source>
+        <translation>1 天</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/FileDataPage.cpp" line="54"/>
+        <source>%1 days</source>
+        <translation>%1 天</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/FileDataPage.cpp" line="55"/>
+        <source>Keep until the size limit</source>
+        <translation>保留到容量上限</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/FileDataPage.cpp" line="82"/>
+        <source>Disable automatic recovery</source>
+        <translation>关闭自动恢复</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/FileDataPage.cpp" line="83"/>
+        <source>Disabling automatic recovery deletes the %1 existing backup(s). Their unsaved content cannot be recovered.</source>
+        <translation>关闭自动恢复会删除现有的 %1 个备份，其中未保存的内容将无法找回。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/FileDataPage.cpp" line="86"/>
+        <source>Disable and Delete</source>
+        <translation>关闭并删除</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/FileDataPage.cpp" line="127"/>
+        <source>Could not delete backups</source>
+        <translation>无法删除备份</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/FileDataPage.cpp" line="146"/>
+        <source>ONNX Files (*.onnx);;All Files (*)</source>
+        <translation>ONNX 文件 (*.onnx);;所有文件 (*)</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/FileDataPage.cpp" line="147"/>
+        <source>Executable (*.exe)</source>
+        <translation>可执行文件 (*.exe)</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/FileDataPage.cpp" line="178"/>
+        <source>Scanning...</source>
+        <translation>正在扫描...</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/FileDataPage.cpp" line="180"/>
+        <source>Cleaning...</source>
+        <translation>正在清理...</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/FileDataPage.cpp" line="182"/>
+        <source>No cache files</source>
+        <translation>无缓存文件</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/FileDataPage.cpp" line="183"/>
+        <source>%L1 files, %2</source>
+        <translation>%L1 个文件，%2</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/FileDataPage.cpp" line="215"/>
+        <source>Clean Up Cache</source>
+        <translation>清理缓存</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/FileDataPage.cpp" line="216"/>
+        <source>This will delete %L1 cache file(s) not used by open projects. Files used by undo history and current playback will be kept.</source>
+        <translation>将删除所有已打开工程均未使用的 %L1 个缓存文件。撤销历史与当前播放所用的文件将保留。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/FileDataPage.cpp" line="220"/>
+        <source>Cancel</source>
+        <translation>取消</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/FileDataPage.cpp" line="221"/>
+        <source>Clean Up</source>
+        <translation>清理</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/FileDataPage.cpp" line="230"/>
+        <source>Cache cleaned: %1 files, %2 released</source>
+        <translation>缓存已清理：删除 %1 个文件，释放 %2</translation>
+    </message>
+</context>
+<context>
     <name>FillLyric::CellList</name>
     <message>
         <location filename="../../Modules/FillLyric/Controls/LyricWrapView.cpp" line="593"/>
@@ -3077,153 +3117,162 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
 <context>
     <name>GeneralPage</name>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="121"/>
-        <source>Could not delete backups</source>
-        <translation>无法删除备份</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/GeneralSettings.qml" line="10"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="28"/>
         <source>When creating or opening a project</source>
         <translation>新建或打开工程时</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="45"/>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="29"/>
+        <source>Using %1. Locked by --graphics-backend.</source>
+        <translation>当前使用 %1。此设置已由命令行参数 --graphics-backend 锁定。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="30"/>
+        <source>Using %1. Locked by Qt environment variables.</source>
+        <translation>当前使用 %1。此设置已由 Qt 环境变量锁定。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="31"/>
+        <source>Using %1. Try software rendering if the display looks wrong.</source>
+        <translation>当前使用 %1。画面异常时可以尝试软件渲染。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="55"/>
         <source>Always Ask</source>
         <translation>总是询问</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="46"/>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="56"/>
         <source>Current Window</source>
         <translation>当前窗口</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="47"/>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="57"/>
         <source>New Window</source>
         <translation>新窗口</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/GeneralSettings.qml" line="22"/>
-        <location filename="../../UI/Dialogs/Options/GeneralSettings.qml" line="24"/>
-        <source>Package Search Paths (needs restart)</source>
-        <translation>包搜索路径（需要重启）</translation>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="58"/>
+        <source>System</source>
+        <translation>系统</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/GeneralSettings.qml" line="27"/>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="59"/>
+        <source>Light</source>
+        <translation>浅色</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="60"/>
+        <source>Dark</source>
+        <translation>深色</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="61"/>
+        <source>Default</source>
+        <translation>默认</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="85"/>
+        <source>Theme switch failed</source>
+        <translation>主题切换失败</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="133"/>
+        <source>Unsupported graphics backend.</source>
+        <translation>不支持此图形渲染后端。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="141"/>
+        <source>Enter a valid duration scale.</source>
+        <translation>请输入有效的时长倍率。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="150"/>
+        <source>The settings will take effect after restarting the app. Do you want to restart now?</source>
+        <translation>重启应用后设置会生效。要现在重启吗？</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="209"/>
         <source>Game Model Dir</source>
         <translation>GAME 模型目录</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="41"/>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="51"/>
         <source>Auto Detect</source>
         <translation>自动检测</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/GeneralSettings.qml" line="7"/>
-        <source>Application</source>
-        <translation>应用</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/GeneralSettings.qml" line="8"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="16"/>
         <source>UI Language</source>
         <translation>UI 语言</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/GeneralSettings.qml" line="9"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="17"/>
         <source>Language used by the application interface</source>
         <translation>应用界面使用的语言</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/GeneralSettings.qml" line="17"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="69"/>
         <source>New Note Language</source>
         <translation>新音符语种</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/GeneralSettings.qml" line="18"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="70"/>
         <source>Preselected for notes created in the piano roll and when importing. It is not applied to existing notes, and a note stays unspecified when its singer cannot use it.</source>
         <translation>在钢琴卷创建和导入音符时预选。它不会套用到已有音符，歌手无法使用的语种也不会写入音符。</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/GeneralSettings.qml" line="19"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="72"/>
         <source>Default Lyric</source>
         <translation>默认歌词</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/GeneralSettings.qml" line="20"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="73"/>
         <source>Placeholder lyric for new notes in the selected language.</source>
         <translation>所选语种下新音符的占位歌词。</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="147"/>
-        <source>ONNX Files (*.onnx);;All Files (*)</source>
-        <translation>ONNX 文件 (*.onnx);;所有文件 (*)</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="148"/>
-        <source>Executable (*.exe)</source>
-        <translation>可执行文件 (*.exe)</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/GeneralSettings.qml" line="26"/>
-        <source>Model</source>
-        <translation>模型</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/GeneralSettings.qml" line="28"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="211"/>
         <source>Rmvpe Model Path</source>
         <translation>RMVPE 模型路径</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/GeneralSettings.qml" line="29"/>
-        <source>LibreSVIP Path</source>
-        <translation>LibreSVIP 路径</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/GeneralSettings.qml" line="16"/>
-        <source>Singing</source>
-        <translation>演唱</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/GeneralSettings.qml" line="12"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="78"/>
         <source>Pen and Touch</source>
         <translation>笔和触控</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/GeneralSettings.qml" line="13"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="80"/>
         <source>Draw parameters with finger</source>
         <translation>用手指绘制参数</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/GeneralSettings.qml" line="14"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="81"/>
         <source>When off, a finger on the parameter panel or the piano roll&apos;s pitch tools only scrolls the timeline. Pen and mouse are unaffected.</source>
         <translation>关闭时，单指在参数面板与钢琴卷帘的音高工具上只滚动时间轴。笔和鼠标不受影响。</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="67"/>
-        <source>Disable automatic recovery</source>
-        <translation>关闭自动恢复</translation>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="218"/>
+        <source>LibreSVIP CLI</source>
+        <translation>LibreSVIP 命令行程序</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="68"/>
-        <source>Disabling automatic recovery deletes the %1 existing backup(s). Their unsaved content cannot be recovered.</source>
-        <translation>关闭自动恢复会删除现有的 %1 个备份，其中未保存的内容将无法找回。</translation>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="225"/>
+        <source>Package Search Paths</source>
+        <translation>包搜索路径</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="70"/>
-        <source>Disable and Delete</source>
-        <translation>关闭并删除</translation>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="226"/>
+        <source>Voicebanks and packages are scanned in these folders on startup.</source>
+        <translation>应用启动时在这些目录里扫描声库和包。</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/GeneralSettings.qml" line="31"/>
-        <source>Recovery</source>
-        <translation>恢复</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/GeneralSettings.qml" line="32"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="234"/>
         <source>Enable automatic recovery</source>
         <translation>启用自动恢复</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/GeneralSettings.qml" line="33"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="235"/>
         <source>Unsaved changes are backed up periodically and can be restored after the application closes unexpectedly.</source>
         <translation>未保存的改动会定期备份，程序意外退出后可以恢复。</translation>
     </message>
@@ -3303,7 +3352,7 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
     </message>
     <message>
         <location filename="../../UI/Dialogs/Import/ImportTrackCard.qml" line="90"/>
-        <location filename="../../UI/Dialogs/Import/ImportTrackCard.qml" line="193"/>
+        <location filename="../../UI/Dialogs/Import/ImportTrackCard.qml" line="194"/>
         <source>Tracks</source>
         <translation>轨道</translation>
     </message>
@@ -3318,20 +3367,20 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
         <translation>全选</translation>
     </message>
     <message numerus="yes">
-        <location filename="../../UI/Dialogs/Import/ImportTrackCard.qml" line="228"/>
+        <location filename="../../UI/Dialogs/Import/ImportTrackCard.qml" line="234"/>
         <source>%n note(s)</source>
         <translation>
             <numerusform>%n 个音符</numerusform>
         </translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Import/ImportTrackCard.qml" line="240"/>
-        <location filename="../../UI/Dialogs/Import/ImportTrackCard.qml" line="320"/>
+        <location filename="../../UI/Dialogs/Import/ImportTrackCard.qml" line="248"/>
+        <location filename="../../UI/Dialogs/Import/ImportTrackCard.qml" line="329"/>
         <source>No lyrics</source>
         <translation>无歌词</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Import/ImportTrackCard.qml" line="377"/>
+        <location filename="../../UI/Dialogs/Import/ImportTrackCard.qml" line="387"/>
         <source>Re-parsing MIDI channels...</source>
         <translation>正在重新解析 MIDI 通道...</translation>
     </message>
@@ -3520,214 +3569,165 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
 <context>
     <name>InferencePage</name>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/InferencePage.cpp" line="201"/>
+        <location filename="../../UI/Dialogs/Options/Pages/InferencePage.cpp" line="189"/>
         <source>The settings will take effect after restarting the app. Do you want to restart now?</source>
         <translation>重启应用后设置会生效。要现在重启吗？</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/InferencePage.cpp" line="90"/>
+        <location filename="../../UI/Dialogs/Options/Pages/InferencePage.cpp" line="78"/>
         <source>Default</source>
         <translation>默认</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/InferencePage.cpp" line="88"/>
+        <location filename="../../UI/Dialogs/Options/Pages/InferencePage.cpp" line="76"/>
         <source>Detecting...</source>
         <translation>正在检测...</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/InferenceSettings.qml" line="11"/>
-        <source>Device</source>
-        <translation>设备</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/InferenceSettings.qml" line="13"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="154"/>
         <source>Execution Provider</source>
         <translation>执行提供程序</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/InferenceSettings.qml" line="13"/>
-        <source>App needs a restart to take effect</source>
-        <translation>需要重启以生效</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/InferenceSettings.qml" line="14"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="158"/>
         <source>GPU</source>
         <translation>GPU</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/InferencePage.cpp" line="53"/>
-        <location filename="../../UI/Dialogs/Options/Pages/InferencePage.cpp" line="88"/>
+        <location filename="../../UI/Dialogs/Options/Pages/InferencePage.cpp" line="44"/>
+        <location filename="../../UI/Dialogs/Options/Pages/InferencePage.cpp" line="76"/>
         <source>No available GPU found</source>
         <translation>未找到可用的 GPU</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/InferencePage.cpp" line="54"/>
+        <location filename="../../UI/Dialogs/Options/Pages/InferencePage.cpp" line="45"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="159"/>
         <source>GPUs with less than %L1 GiB VRAM are hidden</source>
         <translation>隐藏显存少于 %L1 GiB 的 GPU</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/InferencePage.cpp" line="150"/>
+        <location filename="../../UI/Dialogs/Options/Pages/InferencePage.cpp" line="138"/>
         <source>No available GPU found. The execution provider has been switched back to CPU.</source>
         <translation>未找到可用的 GPU，执行提供程序已切换回 CPU。</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/InferencePage.cpp" line="209"/>
-        <source>Scanning...</source>
-        <translation>正在扫描...</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/Pages/InferencePage.cpp" line="213"/>
-        <source>No cache files</source>
-        <translation>无缓存文件</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/Pages/InferencePage.cpp" line="214"/>
-        <source>%L1 files, %2</source>
-        <translation>%L1 个文件，%2</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/Pages/InferencePage.cpp" line="245"/>
-        <source>Clean Up Cache</source>
-        <translation>清理缓存</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/Pages/InferencePage.cpp" line="246"/>
-        <source>This will delete %L1 cache file(s) not used by open projects. Files used by undo history and current playback will be kept.</source>
-        <translation>将删除所有已打开工程均未使用的 %L1 个缓存文件。撤销历史与当前播放所用的文件将保留。</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/Pages/InferencePage.cpp" line="250"/>
-        <source>Cancel</source>
-        <translation>取消</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/Pages/InferencePage.cpp" line="251"/>
-        <source>Clean Up</source>
-        <translation>清理</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/Pages/InferencePage.cpp" line="211"/>
-        <source>Cleaning...</source>
-        <translation>正在清理...</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/Pages/InferencePage.cpp" line="260"/>
-        <source>Cache cleaned: %1 files, %2 released</source>
-        <translation>缓存已清理：删除 %1 个文件，释放 %2</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/InferenceSettings.qml" line="18"/>
-        <source>Render</source>
-        <translation>渲染</translation>
-    </message>
-    <message>
-        <location filename="../../UI/Dialogs/Options/InferenceSettings.qml" line="19"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="172"/>
         <source>Sampling Steps</source>
         <translation>采样步数</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/InferenceSettings.qml" line="21"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="174"/>
         <source>Depth</source>
         <translation>深度</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/InferenceSettings.qml" line="23"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="163"/>
         <source>Run Vocoder on CPU</source>
         <translation>在 CPU 上运行声码器</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/InferenceSettings.qml" line="24"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="155"/>
+        <source>Choose the compute backend used for inference.</source>
+        <translation>选择推理使用的计算后端。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="164"/>
         <source>For compatibility with legacy vocoders</source>
         <translation>用于与旧版声码器兼容</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/InferenceSettings.qml" line="25"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="184"/>
         <source>Auto Start Infer</source>
         <translation>自动启动推理</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/InferenceSettings.qml" line="28"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="176"/>
         <source>Pitch Smooth Kernel Size</source>
         <translation>音高平滑核大小</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/InferenceSettings.qml" line="29"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="177"/>
         <source>Smooth the pitch curve with a sinusoidal kernel</source>
         <translation>使用正弦核平滑音高曲线</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/InferenceSettings.qml" line="39"/>
-        <source>Open Folder...</source>
-        <translation>打开文件夹...</translation>
+        <location filename="../../UI/Dialogs/Options/FileDataSettings.qml" line="30"/>
+        <source>Open Directory</source>
+        <translation>打开目录</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/InferenceSettings.qml" line="64"/>
+        <location filename="../../UI/Dialogs/Options/FileDataSettings.qml" line="55"/>
         <source>Refresh</source>
         <translation>刷新</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/InferenceSettings.qml" line="72"/>
+        <location filename="../../UI/Dialogs/Options/FileDataSettings.qml" line="63"/>
         <source>Clean Up...</source>
         <translation>清理...</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/InferenceSettings.qml" line="37"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="246"/>
         <source>Cache</source>
         <translation>缓存</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/InferenceSettings.qml" line="38"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="248"/>
         <source>Cache Directory</source>
         <translation>缓存目录</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/InferenceSettings.qml" line="40"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="249"/>
+        <source>Temporary cache files generated by inference are stored here.</source>
+        <translation>推理生成的临时缓存文件存放位置。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="251"/>
         <source>Cache Size</source>
         <translation>缓存大小</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/InferenceSettings.qml" line="26"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="186"/>
         <source>Playback Lookahead Window</source>
         <translation>播放前瞻窗口</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/InferenceSettings.qml" line="27"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="187"/>
         <source>Only infer pieces within the lookahead window ahead of the playhead. Effective when Auto Start Infer is off</source>
         <translation>仅推理播放头前方前瞻窗口内的片段。关闭 Auto Start Infer 时生效</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/InferenceSettings.qml" line="31"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="192"/>
         <source>Singer Session Retention</source>
         <translation>歌手会话保持</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/InferencePage.cpp" line="107"/>
-        <location filename="../../UI/Dialogs/Options/Pages/InferencePage.cpp" line="114"/>
+        <location filename="../../UI/Dialogs/Options/Pages/InferencePage.cpp" line="95"/>
+        <location filename="../../UI/Dialogs/Options/Pages/InferencePage.cpp" line="102"/>
         <source>Unlimited</source>
         <translation>无限制</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/InferencePage.cpp" line="112"/>
+        <location filename="../../UI/Dialogs/Options/Pages/InferencePage.cpp" line="100"/>
         <source>%L1 seconds</source>
         <translation>%L1 秒</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/InferenceSettings.qml" line="32"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="194"/>
         <source>Capacity</source>
         <translation>容量</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/InferenceSettings.qml" line="33"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="195"/>
         <source>Maximum number of selected singers kept ready</source>
         <translation>最多保留的已选中歌手数量</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/InferenceSettings.qml" line="34"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="197"/>
         <source>Idle Timeout</source>
         <translation>空闲超时</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/InferenceSettings.qml" line="35"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="198"/>
         <source>Release an unused selected singer after this duration</source>
         <translation>歌手空闲达到指定时长后释放</translation>
     </message>
@@ -4125,7 +4125,7 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
 <context>
     <name>MainMenuView</name>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="897"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="902"/>
         <location filename="../../UI/Views/MainTitleBar/MainMenuView.cpp" line="67"/>
         <source>&amp;Window</source>
         <translation>窗口(&amp;W)</translation>
@@ -4150,13 +4150,13 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
     <name>MainMenuViewPrivate</name>
     <message>
         <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="492"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="888"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="893"/>
         <source>New Window</source>
         <translation>新建窗口</translation>
     </message>
     <message>
         <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="527"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="898"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="903"/>
         <source>Close</source>
         <translation>关闭</translation>
     </message>
@@ -4184,38 +4184,38 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
     <message>
         <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="219"/>
         <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="600"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="911"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="916"/>
         <source>&amp;Undo</source>
         <translation>撤销(&amp;U)</translation>
     </message>
     <message>
         <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="221"/>
         <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="607"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="912"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="917"/>
         <source>&amp;Redo</source>
         <translation>重做(&amp;R)</translation>
     </message>
     <message>
         <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="487"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="887"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="892"/>
         <source>&amp;New</source>
         <translation>新建(&amp;N)</translation>
     </message>
     <message>
         <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="549"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="901"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="906"/>
         <source>&amp;Save</source>
         <translation>保存(&amp;S)</translation>
     </message>
     <message>
         <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="642"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="919"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="924"/>
         <source>Move an octave up</source>
         <translation>上移八度</translation>
     </message>
     <message>
         <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="646"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="920"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="925"/>
         <source>Move an octave down</source>
         <translation>下移八度</translation>
     </message>
@@ -4266,188 +4266,194 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
     </message>
     <message>
         <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="509"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="890"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="895"/>
         <source>Clear Recent Projects</source>
         <translation>清除最近工程</translation>
     </message>
     <message>
         <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="566"/>
         <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="585"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="903"/>
         <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="908"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="913"/>
         <source>MIDI file...</source>
         <translation>MIDI 文件...</translation>
     </message>
     <message>
         <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="570"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="904"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="909"/>
         <source>DiffScope project file...</source>
         <translation>DiffScope 工程文件...</translation>
     </message>
     <message>
         <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="574"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="905"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="910"/>
         <source>Project file (LibreSVIP)...</source>
         <translation>工程文件 (LibreSVIP)...</translation>
     </message>
     <message>
         <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="578"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="906"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="911"/>
         <source>Audio file...</source>
         <translation>音频文件...</translation>
     </message>
     <message>
         <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="589"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="909"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="914"/>
         <source>Manage packages</source>
         <translation>管理包</translation>
     </message>
     <message>
         <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="514"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="891"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="896"/>
         <source>E&amp;xit</source>
         <translation>退出(&amp;X)</translation>
     </message>
     <message>
         <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="504"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="889"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="894"/>
         <source>&amp;Open...</source>
         <translation>打开(&amp;O)...</translation>
     </message>
     <message>
         <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="557"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="902"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="907"/>
         <source>Save &amp;as...</source>
         <translation>另存为(&amp;A)...</translation>
     </message>
     <message>
         <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="581"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="907"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="912"/>
         <source>Audio file (advanced export)...</source>
         <translation>音频文件（高级导出）...</translation>
     </message>
     <message>
         <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="663"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="924"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="929"/>
         <source>Extract pitch parameter...</source>
         <translation>提取音高参数...</translation>
     </message>
     <message>
         <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="666"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="921"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="926"/>
         <source>Quantize...</source>
         <translation>量化...</translation>
     </message>
     <message>
         <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="713"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="892"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="897"/>
         <source>&amp;File</source>
         <translation>文件(&amp;F)</translation>
     </message>
     <message>
         <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="718"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="893"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="898"/>
         <source>Recent Projects</source>
         <translation>最近工程</translation>
     </message>
     <message>
         <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="738"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="938"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="944"/>
         <source>Import</source>
         <translation>导入</translation>
     </message>
     <message>
         <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="746"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="939"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="945"/>
         <source>Export</source>
         <translation>导出</translation>
     </message>
     <message>
         <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="765"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="940"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="946"/>
         <source>&amp;Edit</source>
         <translation>编辑(&amp;E)</translation>
     </message>
     <message>
         <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="806"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="926"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="931"/>
         <source>&amp;General...</source>
         <translation>常规(&amp;G)...</translation>
     </message>
     <message>
         <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="810"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="927"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="932"/>
+        <source>&amp;Edit...</source>
+        <translation>编辑(&amp;E)...</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="814"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="933"/>
         <source>&amp;Audio...</source>
         <translation>音频(&amp;A)...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="814"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="928"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="818"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="934"/>
         <source>&amp;MIDI...</source>
         <translation>&amp;MIDI...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="818"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="929"/>
-        <source>A&amp;ppearance...</source>
-        <translation>外观(&amp;P)...</translation>
-    </message>
-    <message>
         <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="827"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="930"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="935"/>
         <source>&amp;Inference...</source>
         <translation>推理(&amp;I)...</translation>
     </message>
     <message>
         <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="831"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="931"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="936"/>
+        <source>Files and &amp;Data...</source>
+        <translation>文件与数据(&amp;D)...</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="835"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="937"/>
         <source>A&amp;utomation...</source>
         <translation>自动化(&amp;U)...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="835"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="932"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="839"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="938"/>
         <source>&amp;Developer Options...</source>
         <translation>开发者选项(&amp;D)...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="840"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="941"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="844"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="947"/>
         <source>&amp;Options</source>
         <translation>选项(&amp;O)</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="855"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="933"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="860"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="939"/>
         <source>Check for updates</source>
         <translation>检查更新</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="858"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="863"/>
         <source>You are already up to date</source>
         <translation>已是最新版本</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="859"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="934"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="864"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="940"/>
         <source>About...</source>
         <translation>关于...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="873"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="936"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="878"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="942"/>
         <source>Open Dump Folder...</source>
         <translation>打开转储目录...</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="878"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="942"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="883"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="948"/>
         <source>&amp;Help</source>
         <translation>帮助(&amp;H)</translation>
     </message>
     <message>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="868"/>
-        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="935"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="873"/>
+        <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="941"/>
         <source>Open Log Folder...</source>
         <translation>打开日志目录...</translation>
     </message>
@@ -4758,14 +4764,19 @@ error: %2</source>
 <context>
     <name>MidiPage</name>
     <message>
-        <location filename="../../UI/Dialogs/Options/MidiSettings.qml" line="24"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="127"/>
         <source>MIDI Input</source>
         <translation>MIDI 输入</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/MidiSettings.qml" line="26"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="129"/>
         <source>&amp;Device</source>
         <translation>设备(&amp;D)</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="143"/>
+        <source>Preview Keyboard</source>
+        <translation>试听键盘</translation>
     </message>
     <message>
         <location filename="../../UI/Dialogs/Options/MidiSettings.qml" line="50"/>
@@ -4799,8 +4810,8 @@ error: %2</source>
         <translation>锯齿波</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/MidiSettings.qml" line="28"/>
-        <location filename="../../UI/Dialogs/Options/MidiSettings.qml" line="29"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="134"/>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="136"/>
         <source>Synthesizer</source>
         <translation>合成器</translation>
     </message>
@@ -5046,6 +5057,74 @@ type: %L1</source>
         <location filename="../../Controller/DocumentWorkflow/OpendspxImportLoadSession.cpp" line="177"/>
         <source>Failed to open project</source>
         <translation>打开工程失败</translation>
+    </message>
+</context>
+<context>
+    <name>OptionsCatalog</name>
+    <message>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="14"/>
+        <source>Language, Font and Theme</source>
+        <translation>语言、字体与主题</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="26"/>
+        <source>Window and Rendering</source>
+        <translation>窗口与渲染</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="67"/>
+        <source>New Notes</source>
+        <translation>新音符</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="152"/>
+        <source>Device and Compatibility</source>
+        <translation>设备与兼容性</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="170"/>
+        <source>Generation Quality</source>
+        <translation>生成质量</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="182"/>
+        <source>Inference during Playback</source>
+        <translation>播放时推理</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="207"/>
+        <source>Model Files</source>
+        <translation>模型文件</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="216"/>
+        <source>External Tools</source>
+        <translation>外部工具</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="223"/>
+        <source>Voicebank Locations</source>
+        <translation>声库位置</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="232"/>
+        <source>Automatic Recovery</source>
+        <translation>自动恢复</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="279"/>
+        <source>Client Connections</source>
+        <translation>客户端连接</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/OptionsPanel.qml" line="290"/>
+        <source>No settings match “%1”.</source>
+        <translation>没有找到匹配“%1”的设置。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/OptionsPanel.qml" line="298"/>
+        <source>Try a shorter keyword.</source>
+        <translation>试试更短的关键词。</translation>
     </message>
 </context>
 <context>
@@ -6292,12 +6371,12 @@ Only continue if you have confirmed that no work needs to be saved.</source>
         <translation>浏览</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="140"/>
+        <location filename="../../UI/Dialogs/Options/Pages/FileDataPage.cpp" line="140"/>
         <source>Select a Folder</source>
         <translation>选择文件夹</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp" line="150"/>
+        <location filename="../../UI/Dialogs/Options/Pages/FileDataPage.cpp" line="150"/>
         <source>Select a File</source>
         <translation>选择文件</translation>
     </message>
@@ -6325,9 +6404,18 @@ Only continue if you have confirmed that no work needs to be saved.</source>
         <translation>下移(&amp;o)</translation>
     </message>
     <message>
-        <location filename="../../UI/Dialogs/Options/OptionPageModel.cpp" line="66"/>
+        <location filename="../../UI/Dialogs/Options/OptionPageModel.cpp" line="71"/>
         <source>Browse directory</source>
         <translation>浏览目录</translation>
+    </message>
+</context>
+<context>
+    <name>SettingsRow</name>
+    <message>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="438"/>
+        <location filename="../../UI/Dialogs/Options/SettingsRow.qml" line="87"/>
+        <source>Takes effect after restart</source>
+        <translation>重启后生效</translation>
     </message>
 </context>
 <context>
