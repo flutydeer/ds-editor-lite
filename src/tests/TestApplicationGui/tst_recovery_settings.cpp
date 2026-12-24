@@ -83,8 +83,6 @@ void ApplicationGuiTests::cacheCleanupRequiresConfirmationAndRefreshesThePage() 
     QVERIFY(refresh->isEnabled());
     const auto scannedText = stats->property("text").toString();
     QVERIFY(!scannedText.isEmpty());
-    TestSupport::revealSetting(panel, clean);
-
     const auto respondToConfirmation = [&](const bool accept) {
         bool responded = false;
         const TestSupport::ModalDialogResponse<MessageDialog> respond([&](MessageDialog &dialog) {
@@ -94,8 +92,7 @@ void ApplicationGuiTests::cacheCleanupRequiresConfirmationAndRefreshesThePage() 
             responded = TestSupport::clickDialogButton(dialog, label);
             QVERIFY(responded);
         });
-        const auto position = clean->mapToScene(clean->boundingRect().center());
-        QTest::mouseClick(&panel, Qt::LeftButton, {}, position.toPoint());
+        TestSupport::clickSetting(panel, clean);
         QVERIFY(responded);
     };
 
