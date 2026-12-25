@@ -634,3 +634,74 @@ void EditorInteractionTests::autoPageTurnInstantPagesWithoutUserCooldown() {
                             .arg(framesToSecondPage)));
     QCOMPARE(run.viewport.horizontalRevision(), revisionBefore);
 }
+
+void EditorInteractionTests::autoPageTurnReactivationPreservesPageBeforeTrigger() {
+    PageAnimationRun run(AppOptionsGlobal::AutoPageTurnAnimation::Instant, 90);
+    run.run(30);
+    run.animator.setActive(false);
+
+    // Editing can move the viewport while the animator is inactive. If the
+    // playhead is still before the trigger, ending the edit must keep that view.
+    run.viewport.scrollBy({120.0, 0.0});
+    const double userOffset = run.viewport.horizontalOffset();
+    run.run(20);
+    QCOMPARE(run.viewport.horizontalOffset(), userOffset);
+
+    run.animator.setActive(true);
+    run.step(false);
+    QVERIFY(!run.animator.isFastFlipping());
+    QCOMPARE(run.viewport.horizontalOffset(), userOffset);
+    run.run(30);
+    QCOMPARE(run.viewport.horizontalOffset(), userOffset);
+
+    // Reactivating after the trigger has already been crossed still aligns the
+    // page immediately in Instant mode.
+    run.animator.setActive(false);
+    run.run(200);
+    QCOMPARE(run.viewport.horizontalOffset(), userOffset);
+    run.animator.setActive(true);
+    run.step(false);
+    QVERIFY(run.viewport.horizontalOffset() != userOffset);
+    QVERIFY(!run.animator.isFastFlipping());
+}
+
+void EditorInteractionTests::autoPageTurnFastFlipFreezesWhilePaused() {
+    PageAnimationRun run(AppOptionsGlobal::AutoPageTurnAnimation::FlipAndScroll, 100);
+    while (run.triggerFrame < 0 && run.frameCount < 420)
+        run.run(1);
+    QVERIFY(run.triggerFrame > 0);
+    run.run(8);
+    QVERIFY(run.animator.isFastFlipping());
+
+    const double pausedTick = run.tick;
+    const qint64 pausedAt = run.nowNs + frameNs;
+    run.nowNs = pausedAt;
+    run.animator.onPlaybackPosition(pausedTick, false);
+    QVERIFY2(run.animator.isFastFlipping(), "pausing must freeze an in-flight flip");
+    const double frozenOffset = run.viewport.horizontalOffset();
+
+    // Wall time passes well beyond the remaining animation duration while
+    // playback is paused. The frozen visual position must not advance.
+    for (int i = 1; i <= 60; ++i) {
+        run.nowNs = pausedAt + static_cast<qint64>(i) * frameNs;
+        run.animator.onPlaybackPosition(pausedTick, false);
+        QVERIFY(run.animator.isFastFlipping());
+        QCOMPARE(run.viewport.horizontalOffset(), frozenOffset);
+    }
+
+    run.nowNs = pausedAt + 61 * frameNs;
+    run.tick = pausedTick + run.ticksPerFrame;
+    run.animator.onPlaybackPosition(run.tick, true);
+    QVERIFY2(run.animator.isFastFlipping(),
+             "the first frame after resume must continue from the frozen progress");
+    QVERIFY(std::abs(run.viewport.horizontalOffset() - frozenOffset) <
+            run.viewport.viewportSize().width() * 0.1);
+
+    for (int i = 0; i < 80 && run.animator.isFastFlipping(); ++i)
+        run.feed(run.tick + run.ticksPerFrame, run.nowNs + frameNs);
+    QVERIFY(!run.animator.isFastFlipping());
+    const double landedFraction = (run.tick - run.viewport.startTick()) / run.widthTicks();
+    QVERIFY2(std::abs(landedFraction - 0.2) < 0.002,
+             qPrintable(QStringLiteral("the resumed flip must still land at 20 percent: %1")
+                            .arg(landedFraction)));
+}

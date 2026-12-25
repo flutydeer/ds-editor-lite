@@ -178,8 +178,12 @@ void AutoPageTurnAnimator::resumeFromViewport(const double tick, const qint64 no
         const double landing = m_mode == AppOptionsGlobal::AutoPageTurnAnimation::FlipAndScroll
                                    ? AutoPageTurnUtils::flipLandingFraction
                                    : 0.0;
-        hardJump(tick - landing * width, tick);
-        beginSample(tick, nowNs, true);
+        const bool needsTurn = q < 0.0 || q > 1.0 || q >= triggerFraction() - 1e-9;
+        if (needsTurn)
+            hardJump(tick - landing * width, tick);
+        m_hasSample = true;
+        m_lastTick = tick;
+        m_lastNowNs = nowNs;
         return;
     }
 
@@ -211,6 +215,7 @@ void AutoPageTurnAnimator::startFastFlip(const double tick, const double width,
     m_viewport->stopAnimation();
 
     m_fast.active = true;
+    m_fast.paused = false;
     m_fast.startNs = nowNs;
     m_fast.durationMs = duration;
     m_fast.startFraction = startFraction;
@@ -299,6 +304,28 @@ void AutoPageTurnAnimator::onPlaybackPosition(const double tick, const bool play
         m_activated = false;
         resumeFromViewport(tick, now, playing);
         return;
+    }
+
+    if (m_fast.active && !playing) {
+        if (m_fast.paused)
+            return;
+        const double animationTick = std::max(tick, m_lastTick);
+        applyFastFlip(animationTick, now);
+        if (m_fast.active) {
+            m_fast.paused = true;
+            m_fast.pausedAtNs = now;
+            m_lastTick = animationTick;
+            m_lastNowNs = now;
+            return;
+        }
+        beginSample(animationTick, now, false);
+        return;
+    }
+    if (m_fast.active && m_fast.paused) {
+        // Resume from the exact visual progress where the pause froze the
+        // trajectory. Wall time spent paused must not advance its easing.
+        m_fast.startNs += std::max<qint64>(0, now - m_fast.pausedAtNs);
+        m_fast.paused = false;
     }
 
     if (m_fast.active) {

@@ -42,7 +42,9 @@ protected:
 private:
     struct FastFlip {
         bool active = false;
+        bool paused = false;
         qint64 startNs = 0;
+        qint64 pausedAtNs = 0;
         int durationMs = 0;
         double startFraction = 0.0;
         double landingFraction = 0.0;
