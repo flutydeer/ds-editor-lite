@@ -253,9 +253,10 @@ void PianoRollController::handleAutoPageTurn(const bool justEnabled) {
         scene.canvas->isHorizontalTouchNavigationActive() ||
         scene.canvas->isHorizontalScrollBarInteracting() ||
         scene.viewport.isOffsetAnimationRunning();
+    const bool playbackAdvancing = playbackController->playbackStatus() == PlaybackGlobal::Playing &&
+                                   !playbackController->isEngineBuffering();
     pageTurnAnimator.onPlaybackPosition(
-        scene.playbackPosition - scene.clip->start(),
-        playbackController->playbackStatus() == PlaybackGlobal::Playing, justEnabled,
+        scene.playbackPosition - scene.clip->start(), playbackAdvancing, justEnabled,
         userNavigating);
 }
 

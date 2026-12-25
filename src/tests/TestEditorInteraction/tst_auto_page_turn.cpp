@@ -736,3 +736,37 @@ void EditorInteractionTests::autoPageTurnPausedSeekCancelsFrozenFlip() {
                          .arg(q)));
     }
 }
+
+void EditorInteractionTests::autoPageTurnFastFlipFreezesWhileBuffering() {
+    PageAnimationRun run(AppOptionsGlobal::AutoPageTurnAnimation::FlipAndScroll, 100);
+    while (run.triggerFrame < 0 && run.frameCount < 420)
+        run.run(1);
+    QVERIFY(run.triggerFrame > 0);
+    run.run(8);
+    QVERIFY(run.animator.isFastFlipping());
+
+    // Buffering, like pause, reports a non-advancing playback position when it
+    // starts and then stops delivering updates until the engine is ready.
+    const double frozenTick = run.tick;
+    run.nowNs += frameNs;
+    run.animator.onPlaybackPosition(frozenTick, false);
+    QVERIFY(run.animator.isFastFlipping());
+    const double frozenOffset = run.viewport.horizontalOffset();
+
+    const qint64 bufferingEnds = run.nowNs + 60 * frameNs;
+    run.nowNs = bufferingEnds + frameNs;
+    run.tick = frozenTick + run.ticksPerFrame;
+    run.animator.onPlaybackPosition(run.tick, true);
+    QVERIFY2(run.animator.isFastFlipping(),
+             "buffering time must not consume the remaining page-turn animation");
+    QVERIFY(std::abs(run.viewport.horizontalOffset() - frozenOffset) <
+            run.viewport.viewportSize().width() * 0.1);
+
+    for (int i = 0; i < 80 && run.animator.isFastFlipping(); ++i)
+        run.feed(run.tick + run.ticksPerFrame, run.nowNs + frameNs);
+    QVERIFY(!run.animator.isFastFlipping());
+    const double landedFraction = (run.tick - run.viewport.startTick()) / run.widthTicks();
+    QVERIFY2(std::abs(landedFraction - 0.2) < 0.002,
+             qPrintable(QStringLiteral("the buffering-resumed flip must land at 20 percent: %1")
+                            .arg(landedFraction)));
+}

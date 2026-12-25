@@ -1406,10 +1406,10 @@ void TrackCanvasItem::handleAutoPageTurn(const bool justEnabled) {
         (d->wheelController && d->wheelController->isHorizontalNavigationActive()) ||
         (d->touchController && d->touchController->isHorizontalNavigationActive()) ||
         isHorizontalScrollBarInteracting() || d->viewport.isOffsetAnimationRunning();
+    const bool playbackAdvancing = playbackController->playbackStatus() == PlaybackGlobal::Playing &&
+                                   !playbackController->isEngineBuffering();
     d->autoPageTurnAnimator.onPlaybackPosition(
-        d->playbackPosition,
-        playbackController->playbackStatus() == PlaybackGlobal::Playing, justEnabled,
-        userNavigating);
+        d->playbackPosition, playbackAdvancing, justEnabled, userNavigating);
 }
 
 void TrackCanvasItem::updateAutoPageTurnAvailability() {

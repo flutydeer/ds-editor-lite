@@ -59,6 +59,7 @@ private slots:
     void autoPageTurnReactivationPreservesPageBeforeTrigger();
     void autoPageTurnFastFlipFreezesWhilePaused();
     void autoPageTurnPausedSeekCancelsFrozenFlip();
+    void autoPageTurnFastFlipFreezesWhileBuffering();
     void outsideHotZone();
     void edgeDirections();
     void speedSaturation();
