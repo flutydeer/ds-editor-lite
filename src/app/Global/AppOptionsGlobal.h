@@ -3,6 +3,7 @@
 
 namespace AppOptionsGlobal {
     enum class ProjectWindowMode { Ask, CurrentWindow, NewWindow };
+    enum class AutoPageTurnAnimation { Instant, Flip, FlipAndScroll };
     enum class GraphicsBackend {
         Automatic,
         Direct3D11,

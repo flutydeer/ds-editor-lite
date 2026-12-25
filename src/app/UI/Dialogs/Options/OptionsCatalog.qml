@@ -81,6 +81,17 @@ QtObject {
                          help: qsTranslate("GeneralPage", "When off, a finger on the parameter panel or the piano roll's pitch tools only scrolls the timeline. Pen and mouse are unaffected."),
                          aliases: ["触摸", "触控", "手指", "笔", "绘制参数", "手势", "单指", "touch", "finger", "pen", "draw"]}
                     ]
+                },
+                {
+                    title: qsTranslate("OptionsCatalog", "Auto Page Turn"),
+                    rows: [
+                        {name: "appearancePageTurnAnimation", label: qsTranslate("OptionsCatalog", "Page-turn animation"),
+                         help: qsTranslate("OptionsCatalog", "Page turn eases to the next page. Page turn + scroll also drifts the view during playback and eases back to 20% of the view."),
+                         aliases: ["翻页动画", "翻页", "滚动", "自动翻页", "page turn", "scroll", "flip", "animation"]},
+                        {name: "appearancePageTurnRatio", label: qsTranslate("OptionsCatalog", "Page-turn ratio"),
+                         help: qsTranslate("OptionsCatalog", "Percentage of the visible timeline the playhead reaches before the page turns."),
+                         aliases: ["翻页比例", "触发位置", "翻页点", "80%", "90%", "100%", "page turn ratio", "trigger"]}
+                    ]
                 }
             ]
         },

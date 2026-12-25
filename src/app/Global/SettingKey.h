@@ -10,7 +10,7 @@ namespace Setting {
         PackagePaths, GameDirectory, PitchModelPath, LibreSvipPath,
 
         Theme, Font, NativeFrame, GraphicsBackend, GraphicsBackendEditable, GraphicsBackendHelp,
-        Animation, Duration, Ghost, Time, Tempo, Meter,
+        Animation, Duration, Ghost, Time, Tempo, Meter, PageTurnAnimation, PageTurnRatio,
 
         Driver, Device, Buffer, Rate, HotPlug, Gain, Pan, Playhead, ReadAhead,
         CanSelectDevice, CanSelectBuffer, CanSelectRate, CanTest, HasControlPanel,

@@ -51,6 +51,9 @@ public:
     bool verticalScroll(QWheelEvent *event);
     void stop();
     void cancelGesture();
+    // True while an active wheel gesture, animation, glide, or pinch still
+    // changes horizontal scale or offset. Vertical-only navigation is excluded.
+    [[nodiscard]] bool isHorizontalNavigationActive() const;
 
 private:
     void initializeGlide();
@@ -81,6 +84,7 @@ private:
     QElapsedTimer m_clock;
     QTimer m_glideTimer;
     bool m_panGliding = false;
+    bool m_horizontalGestureActive = false;
     QPointF m_panVelocity; // px/s, in panTouchViewportBy direction
     qint64 m_glideLastMs = 0;
     // The system is gliding on its own (ScrollMomentum); its increments are

@@ -398,6 +398,10 @@ void PianoRollCanvasItem::setScrollOffset(const QPointF &offset) {
     d->scene.viewport.setOffset(offset);
 }
 
+bool PianoRollCanvasItem::isHorizontalTouchNavigationActive() const {
+    return d && d->touchController && d->touchController->isHorizontalNavigationActive();
+}
+
 bool PianoRollCanvasItem::routePointerInput(QEvent *event) {
     if (!d || !d->penController)
         return false;

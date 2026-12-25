@@ -42,6 +42,11 @@ PlaybackStatus PlaybackController::playbackStatus() const {
     return d->m_playbackStatus;
 }
 
+bool PlaybackController::isEngineBuffering() const {
+    Q_D(const PlaybackController);
+    return d->m_engineBuffering;
+}
+
 double PlaybackController::position() const {
     Q_D(const PlaybackController);
     return d->m_position;

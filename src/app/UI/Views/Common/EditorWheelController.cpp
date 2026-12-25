@@ -274,9 +274,18 @@ bool EditorWheelController::verticalScroll(QWheelEvent *event) {
 
 void EditorWheelController::stop() {
     stopPanGlide();
+    m_horizontalGestureActive = false;
     m_nativeZoomActive = false;
     m_pendingZoomFactor = 1.0;
     m_input->stop();
+}
+
+bool EditorWheelController::isHorizontalNavigationActive() const {
+    if (m_input->isHorizontalAnimating() || m_horizontalGestureActive)
+        return true;
+    if (m_nativeZoomActive && m_zoomAxes.testFlag(Qt::Horizontal))
+        return true;
+    return m_panGliding && std::abs(m_panVelocity.x()) >= 0.5;
 }
 
 void EditorWheelController::cancelGesture() {
@@ -293,6 +302,7 @@ void EditorWheelController::noteWheelInput(const QWheelEvent *event,
     // glide at zero, and the first frame then stops immediately.
     if (event->deviceType() != QInputDevice::DeviceType::TouchPad) {
         stopPanGlide();
+        m_horizontalGestureActive = false;
         return;
     }
     // Only a scroll stroke may pan: a zoom stream resolves to a zoom action,
@@ -300,9 +310,14 @@ void EditorWheelController::noteWheelInput(const QWheelEvent *event,
     // zoom flick ends, scrolling the viewport the zoom never asked for.
     const bool panStroke = resolvedAction == WheelInputController::Action::HorizontalScroll ||
                            resolvedAction == WheelInputController::Action::VerticalScroll;
+    const bool horizontalStroke =
+        resolvedAction == WheelInputController::Action::HorizontalScroll ||
+        resolvedAction == WheelInputController::Action::HorizontalZoom ||
+        std::abs(event->pixelDelta().x()) >= 0.5;
     switch (event->phase()) {
         case Qt::ScrollBegin:
             stopPanGlide();
+            m_horizontalGestureActive = horizontalStroke;
             m_systemMomentum = false;
             m_glideLastMs = now();
             break;
@@ -311,6 +326,7 @@ void EditorWheelController::noteWheelInput(const QWheelEvent *event,
             // skipped). Drop its speed. Otherwise keep the samples from this
             // stroke.
             stopPanGlide(m_panGliding);
+            m_horizontalGestureActive = m_horizontalGestureActive || horizontalStroke;
             if (panStroke)
                 trackPanVelocity(event);
             break;
@@ -318,15 +334,18 @@ void EditorWheelController::noteWheelInput(const QWheelEvent *event,
             // The system is gliding. Forget our estimate so ScrollEnd does
             // not start a second one on top of those increments.
             stopPanGlide();
+            m_horizontalGestureActive = m_horizontalGestureActive || horizontalStroke;
             m_systemMomentum = true;
             break;
         case Qt::ScrollEnd:
             if (panStroke && !m_systemMomentum)
                 startPanGlide();
+            m_horizontalGestureActive = false;
             m_systemMomentum = false;
             break;
         case Qt::NoScrollPhase:
             stopPanGlide();
+            m_horizontalGestureActive = false;
             break;
     }
 }

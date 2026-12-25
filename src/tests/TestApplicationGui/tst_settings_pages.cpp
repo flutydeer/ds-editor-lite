@@ -63,6 +63,61 @@ using TestSupport::openOptionsPage;
 using TestSupport::deferRestart;
 using TestSupport::restartPrompt;
 
+void ApplicationGuiTests::pageTurnSettingsPersistFromEditorPage() {
+    auto &runtime = *context->m_coreRuntime;
+    const auto snapshot = runtime.settings().getSettings();
+    QVERIFY(snapshot);
+    const auto savedAppearance = snapshot.get().appearance;
+    const auto restore = qScopeGuard([&] {
+        QVERIFY(runtime.settings().updateAppearance({}, savedAppearance));
+    });
+
+    {
+        AppOptionsDialog panel;
+        openOptionsPage(panel, AppOptionsGlobal::Editor);
+        if (QTest::currentTestFailed())
+            return;
+        auto *animation = TestSupport::settingsItem(
+            panel.bodyItem(), QStringLiteral("appearancePageTurnAnimation"));
+        auto *ratio = TestSupport::settingsItem(
+            panel.bodyItem(), QStringLiteral("appearancePageTurnRatio"));
+        QVERIFY(animation && ratio);
+        QCOMPARE(animation->property("selectedValue").toInt(),
+                 int(AppOptionsGlobal::AutoPageTurnAnimation::Instant));
+        QCOMPARE(ratio->property("selectedValue").toInt(), 90);
+
+        TestSupport::chooseSetting(
+            panel, animation,
+            TestSupport::settingIndex(
+                animation, int(AppOptionsGlobal::AutoPageTurnAnimation::FlipAndScroll)));
+        QTRY_COMPARE(appOptions->appearance()->autoPageTurnAnimation,
+                     AppOptionsGlobal::AutoPageTurnAnimation::FlipAndScroll);
+        TestSupport::chooseSetting(panel, ratio, TestSupport::settingIndex(ratio, 80));
+        QTRY_COMPARE(appOptions->appearance()->autoPageTurnRatioPercent, 80);
+
+        const auto stored = runtime.settings().getSettings();
+        QVERIFY(stored);
+        QCOMPARE(stored.get().appearance.autoPageTurnAnimation,
+                 AppOptionsGlobal::AutoPageTurnAnimation::FlipAndScroll);
+        QCOMPARE(stored.get().appearance.autoPageTurnRatioPercent, 80);
+        panel.close();
+    }
+
+    AppOptionsDialog reopened;
+    openOptionsPage(reopened, AppOptionsGlobal::Editor);
+    if (QTest::currentTestFailed())
+        return;
+    auto *animation = TestSupport::settingsItem(
+        reopened.bodyItem(), QStringLiteral("appearancePageTurnAnimation"));
+    auto *ratio = TestSupport::settingsItem(
+        reopened.bodyItem(), QStringLiteral("appearancePageTurnRatio"));
+    QVERIFY(animation && ratio);
+    QCOMPARE(animation->property("selectedValue").toInt(),
+             int(AppOptionsGlobal::AutoPageTurnAnimation::FlipAndScroll));
+    QCOMPARE(ratio->property("selectedValue").toInt(), 80);
+    reopened.close();
+}
+
 void ApplicationGuiTests::generalSettingsKeepSeparateDefaultLyricsForEachLanguage() {
     auto &runtime = *context->m_coreRuntime;
     const auto settings = runtime.settings().getSettings();

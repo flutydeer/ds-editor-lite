@@ -30,6 +30,7 @@ public:
 
 public:
     [[nodiscard]] PlaybackStatus playbackStatus() const;
+    [[nodiscard]] bool isEngineBuffering() const;
 
     [[nodiscard]] double position() const;
     [[nodiscard]] double lastPosition() const;

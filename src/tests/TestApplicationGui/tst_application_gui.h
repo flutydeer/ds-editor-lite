@@ -123,6 +123,7 @@ private slots:
     void audioExportProgressFollowsTheTaskOutcome_data();
     void audioExportProgressFollowsTheTaskOutcome();
     void appearanceInputsPersistAcrossReopening();
+    void pageTurnSettingsPersistFromEditorPage();
     void ghostReferenceSwitchUpdatesTheCanvasAndKeepsInputOnTheHost();
     void publicUiSettingsPersistAndRollback_data();
     void publicUiSettingsPersistAndRollback();

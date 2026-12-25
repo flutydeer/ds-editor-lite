@@ -363,10 +363,14 @@ void ApplicationGuiTests::editorAutomationConfiguresTheVisibleWorkspaceWithoutEd
     const auto distantTick = initialEnd + span * 3;
     QVERIFY(runtime.playback().seek(commandContext(), distantTick));
     QTRY_VERIFY(std::abs(canvas->startTick() - distantTick) < 8);
+    const auto pageStart = canvas->startTick();
     const auto pageEnd = canvas->endTick();
     const auto nextPageTick = pageEnd + span * 0.25;
     QVERIFY(runtime.playback().seek(commandContext(), nextPageTick));
-    QTRY_VERIFY(std::abs(canvas->startTick() - pageEnd) < 8);
+    const auto pageRatio =
+        static_cast<double>(appOptions->appearance()->autoPageTurnRatioPercent) / 100.0;
+    const auto triggerTick = pageStart + (pageEnd - pageStart) * pageRatio;
+    QTRY_VERIFY(std::abs(canvas->startTick() - triggerTick) < 8);
     QVERIFY(canvas->startTick() <= nextPageTick && canvas->endTick() >= nextPageTick);
     const auto backwardTick = std::max(0.0, initialStart + span * 0.5);
     QVERIFY(runtime.playback().seek(commandContext(), backwardTick));

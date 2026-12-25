@@ -81,6 +81,7 @@ public:
     void stop();
 
     [[nodiscard]] std::optional<double> logicalScrollValue(Qt::Orientation orientation) const;
+    [[nodiscard]] bool isHorizontalAnimating() const;
 
 protected:
     void afterSetAnimationEnabled(bool enabled) override;

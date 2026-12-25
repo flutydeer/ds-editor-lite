@@ -2,6 +2,8 @@
 #include "PianoRollCanvasItem.h"
 #include "NoteAdjacencyUtils.h"
 #include "PianoRollCoord.h"
+#include "Controller/PlaybackController.h"
+#include "Model/AppOptions/AppOptions.h"
 #include "Model/AppStatus/AppStatus.h"
 #include "UI/Views/Common/AutoPageTurnUtils.h"
 #include "UI/Views/Common/EditorPointerUtils.h"
@@ -23,6 +25,7 @@ using Interaction = PianoRollNoteEditor::Interaction;
 
 PianoRollController::PianoRollController(PianoRollCanvasItem *item)
     : scene(item), pitch(scene), notes(scene), text(scene, notes), renderer(scene, notes, pitch),
+      pageTurnAnimator(&scene.viewport),
       wheel(&scene.viewport, item, item) {
     ObjectContext::connect(&scene.viewport, &EditorViewportController::viewportChanged,
                            scene.canvas, [this] {
@@ -32,6 +35,18 @@ PianoRollController::PianoRollController(PianoRollCanvasItem *item)
                            });
     ObjectContext::connect(&edgeAutoScroller, &EdgeAutoScroller::frame, scene.canvas,
                            [this](const double dtMs) { onEdgeAutoScrollFrame(dtMs); });
+    pageTurnAnimator.setMode(appOptions->appearance()->autoPageTurnAnimation);
+    pageTurnAnimator.setRatioPercent(appOptions->appearance()->autoPageTurnRatioPercent);
+    ObjectContext::connect(appOptions, &AppOptions::optionsChanged, scene.canvas,
+                           [this](const AppOptionsGlobal::Option option) {
+                               if (option != AppOptionsGlobal::Appearance &&
+                                   option != AppOptionsGlobal::All)
+                                   return;
+                               pageTurnAnimator.setMode(
+                                   appOptions->appearance()->autoPageTurnAnimation);
+                               pageTurnAnimator.setRatioPercent(
+                                   appOptions->appearance()->autoPageTurnRatioPercent);
+                           });
 }
 
 void PianoRollController::updateScrollBars() const {
@@ -46,6 +61,7 @@ void PianoRollController::setDataContext(SingingClip *newClip) {
     text.hideHoverToolTips();
     wheel.stop();
     scene.viewport.stopAnimation();
+    pageTurnAnimator.reset();
     disarmEdgeAutoScroll();
     notes.resetForClip();
     pitch.resetForClip();
@@ -225,17 +241,23 @@ void PianoRollController::setAutoPageTurn(const bool enabled) {
 
 void PianoRollController::handleAutoPageTurn(const bool justEnabled) {
     const auto &anchorState = pitch.anchorController.state();
-    if (!autoPageTurn || !autoPageTurnAvailable || !scene.clip || edgeAutoScroller.isRunning() ||
-        appStatus->currentEditObject != AppStatus::EditObjectType::None || notes.active() ||
-        pitch.pitchEditing() || anchorState.dragging || anchorState.selecting) {
+    const bool active =
+        autoPageTurn && autoPageTurnAvailable && scene.clip && !edgeAutoScroller.isRunning() &&
+        appStatus->currentEditObject == AppStatus::EditObjectType::None && !notes.active() &&
+        !pitch.pitchEditing() && !anchorState.dragging && !anchorState.selecting;
+    pageTurnAnimator.setActive(active);
+    if (!active)
         return;
-    }
-
-    if (const auto page = AutoPageTurnUtils::nextPageStart(scene.startTick(), scene.endTick(),
-                                                           scene.playbackPosition, justEnabled)) {
-        wheel.stop();
-        scene.viewport.setStartTick(*page - scene.clip->start());
-    }
+    const bool userNavigating =
+        wheel.isHorizontalNavigationActive() ||
+        scene.canvas->isHorizontalTouchNavigationActive() ||
+        scene.canvas->isHorizontalScrollBarInteracting() ||
+        scene.viewport.isOffsetAnimationRunning();
+    const bool playbackAdvancing = playbackController->playbackStatus() == PlaybackGlobal::Playing &&
+                                   !playbackController->isEngineBuffering();
+    pageTurnAnimator.onPlaybackPosition(
+        scene.playbackPosition - scene.clip->start(), playbackAdvancing, justEnabled,
+        userNavigating);
 }
 
 void PianoRollController::updateAutoPageTurnAvailability() {

@@ -103,6 +103,22 @@ namespace Automation {
                     QStringLiteral("timecode_format"),
                     QStringLiteral("Transport timecode format is invalid"));
             }
+            if (settings.autoPageTurnAnimation !=
+                    AppOptionsGlobal::AutoPageTurnAnimation::Instant &&
+                settings.autoPageTurnAnimation != AppOptionsGlobal::AutoPageTurnAnimation::Flip &&
+                settings.autoPageTurnAnimation !=
+                    AppOptionsGlobal::AutoPageTurnAnimation::FlipAndScroll) {
+                return AutomationError::invalidArgument(
+                    QStringLiteral("auto_page_turn_animation"),
+                    QStringLiteral("Auto page turn animation is invalid"));
+            }
+            if (settings.autoPageTurnRatioPercent != 80 &&
+                settings.autoPageTurnRatioPercent != 90 &&
+                settings.autoPageTurnRatioPercent != 100) {
+                return AutomationError::invalidArgument(
+                    QStringLiteral("auto_page_turn_ratio_percent"),
+                    QStringLiteral("Auto page turn ratio must be 80, 90, or 100"));
+            }
             return AutomationUnit{};
         }
 

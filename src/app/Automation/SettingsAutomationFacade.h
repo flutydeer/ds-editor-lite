@@ -54,6 +54,9 @@ namespace Automation {
         bool showTimeLane = false;
         // Appended last so existing designated initializers keep compiling.
         TimecodeFormat timecodeFormat = TimecodeFormat::BarBeatTick;
+        AppOptionsGlobal::AutoPageTurnAnimation autoPageTurnAnimation =
+            AppOptionsGlobal::AutoPageTurnAnimation::Instant;
+        int autoPageTurnRatioPercent = 90;
 
         friend bool operator==(const AppearanceSettingsDto &,
                                const AppearanceSettingsDto &) = default;

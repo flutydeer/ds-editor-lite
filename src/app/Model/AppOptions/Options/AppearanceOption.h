@@ -26,6 +26,7 @@ public:
         AppOptionsGlobal::GraphicsBackend::Automatic;
     // Runtime-only override for screenshot capture. Serialization keeps useNativeFrame.
     std::optional<bool> nativeFrameOverride;
+
     [[nodiscard]] bool effectiveUseNativeFrame() const {
         return nativeFrameOverride.value_or(useNativeFrame);
     }
@@ -41,6 +42,9 @@ public:
     QString uiFontFamily;
     // Draw notes from other tracks in the piano roll as thin reference bars.
     bool showGhostNotes = true;
+    AppOptionsGlobal::AutoPageTurnAnimation autoPageTurnAnimation =
+        AppOptionsGlobal::AutoPageTurnAnimation::Instant;
+    int autoPageTurnRatioPercent = 90;
     // Show the tempo / time signature lane between the piano roll ruler and
     // the note canvas. Hidden by default.
     bool showTempoLane = false;
@@ -58,6 +62,12 @@ public:
     [[nodiscard]] static TimecodeFormat
         timecodeFormatFromId(const QString &id,
                              TimecodeFormat fallback = TimecodeFormat::BarBeatTick);
+    [[nodiscard]] static QString
+        autoPageTurnAnimationId(AppOptionsGlobal::AutoPageTurnAnimation animation);
+    [[nodiscard]] static AppOptionsGlobal::AutoPageTurnAnimation
+        autoPageTurnAnimationFromId(const QString &id,
+                                    AppOptionsGlobal::AutoPageTurnAnimation fallback =
+                                        AppOptionsGlobal::AutoPageTurnAnimation::Instant);
 
 protected:
     void save(QJsonObject &object) override;
@@ -70,6 +80,8 @@ private:
     const QString themeIdKey = "themeId";
     const QString uiFontFamilyKey = "uiFontFamily";
     const QString showGhostNotesKey = "showGhostNotes";
+    const QString autoPageTurnAnimationKey = "autoPageTurnAnimation";
+    const QString autoPageTurnRatioPercentKey = "autoPageTurnRatioPercent";
     const QString showTempoLaneKey = "showTempoLane";
     const QString showTimeSignatureLaneKey = "showTimeSignatureLane";
     const QString showTimeLaneKey = "showTimeLane";

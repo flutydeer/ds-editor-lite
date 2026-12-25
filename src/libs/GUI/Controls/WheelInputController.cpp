@@ -206,6 +206,13 @@ void WheelInputController::stop() {
     stopMotion(m_verticalZoom);
 }
 
+bool WheelInputController::isHorizontalAnimating() const {
+    const auto running = [](const Motion &motion) {
+        return motion.animation.state() == QAbstractAnimation::Running;
+    };
+    return running(m_horizontalScroll) || running(m_horizontalZoom);
+}
+
 std::optional<double>
     WheelInputController::logicalScrollValue(const Qt::Orientation orientation) const {
     return scrollMotion(orientation).logicalValue;

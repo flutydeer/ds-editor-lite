@@ -123,6 +123,9 @@ bool EditorViewportController::setScale(const double horizontal, const double ve
         return false;
     }
     stopAnimation();
+    const auto previousOffset = QPointF(m_offsetX, m_offsetY);
+    const bool horizontalChanged = horizontal != m_scaleX;
+    const bool verticalChanged = vertical != m_scaleY;
     const auto anchorTick = sceneXToTick(m_offsetX + anchor.x());
     const auto anchorUnit = sceneYToUnit(m_offsetY + anchor.y());
     m_scaleX = horizontal;
@@ -131,6 +134,13 @@ bool EditorViewportController::setScale(const double horizontal, const double ve
     m_offsetX = tickToSceneX(anchorTick) - anchor.x();
     m_offsetY = unitToSceneY(anchorUnit) - anchor.y();
     normalize(false);
+    // A vertical-only zoom must leave the horizontal camera exactly alone,
+    // including a fractional offset owned by automatic scrolling. Likewise a
+    // horizontal-only zoom must not quantize a fractional vertical offset.
+    if (!horizontalChanged)
+        m_offsetX = previousOffset.x();
+    if (!verticalChanged)
+        m_offsetY = previousOffset.y();
     notify(true);
     return true;
 }
@@ -189,11 +199,40 @@ bool EditorViewportController::setOffset(const QPointF &offset, const bool anima
         return false;
 
     auto target = offset;
+    const bool keepOffsetX = target.x() == m_offsetX;
+    const bool keepOffsetY = target.y() == m_offsetY;
     target.setX(
         EditorScrollUtils::boundedOffset(target.x(), contentWidth(), m_viewportSize.width()));
     target.setY(
         EditorScrollUtils::boundedOffset(target.y(), contentHeight(), m_viewportSize.height()));
+    if (keepOffsetX)
+        target.setX(m_offsetX);
+    if (keepOffsetY)
+        target.setY(m_offsetY);
     m_offsetAnimation.moveTo({m_offsetX, m_offsetY}, target, animated);
+    return true;
+}
+
+bool EditorViewportController::setStartTickPrecise(const double tick) {
+    if (!std::isfinite(tick))
+        return false;
+    stopAnimation();
+    const auto previousOffset = QPointF(m_offsetX, m_offsetY);
+    m_offsetX = std::clamp(tickToSceneX(tick), 0.0, maximumOffset(Qt::Orientation::Horizontal));
+    if (QPointF(m_offsetX, m_offsetY) != previousOffset)
+        notify(false, true);
+    return true;
+}
+
+bool EditorViewportController::setOffsetPrecise(const QPointF &offset) {
+    if (!std::isfinite(offset.x()) || !std::isfinite(offset.y()))
+        return false;
+    stopAnimation();
+    const auto previousOffset = QPointF(m_offsetX, m_offsetY);
+    m_offsetX = std::clamp(offset.x(), 0.0, maximumOffset(Qt::Orientation::Horizontal));
+    m_offsetY = std::clamp(offset.y(), 0.0, maximumOffset(Qt::Orientation::Vertical));
+    if (QPointF(m_offsetX, m_offsetY) != previousOffset)
+        notify(false, true);
     return true;
 }
 
@@ -295,9 +334,9 @@ void EditorViewportController::normalize(const bool scaleChanged) {
 
 void EditorViewportController::applyOffset(const QPointF &offset) {
     const auto previousOffset = QPointF(m_offsetX, m_offsetY);
-    m_offsetX = offset.x();
-    m_offsetY = offset.y();
-    normalize(false);
+    m_offsetX =
+        std::clamp(offset.x(), 0.0, maximumOffset(Qt::Orientation::Horizontal));
+    m_offsetY = std::clamp(offset.y(), 0.0, maximumOffset(Qt::Orientation::Vertical));
     if (QPointF(m_offsetX, m_offsetY) != previousOffset)
         notify(false);
 }
@@ -306,7 +345,33 @@ void EditorViewportController::stopAnimation() {
     m_offsetAnimation.stop();
 }
 
-void EditorViewportController::notify(const bool emitScaleChanged) {
+quint64 EditorViewportController::horizontalRevision() const {
+    return m_horizontalRevision;
+}
+
+bool EditorViewportController::isOffsetAnimationRunning() const {
+    return m_offsetAnimation.isRunning();
+}
+
+void EditorViewportController::notify(const bool emitScaleChanged,
+                                      const bool automaticHorizontalWrite) {
+    const bool horizontalChanged =
+        m_pixelsPerQuarterNote != m_notifiedPixelsPerQuarterNote ||
+        m_startTick != m_notifiedStartTick || m_endTick != m_notifiedEndTick ||
+        m_leftMarginPx != m_notifiedLeftMarginPx ||
+        m_viewportSize.width() != m_notifiedViewportWidth || m_scaleX != m_notifiedScaleX ||
+        m_offsetX != m_notifiedOffsetX;
+    if (horizontalChanged) {
+        if (!automaticHorizontalWrite)
+            ++m_horizontalRevision;
+        m_notifiedPixelsPerQuarterNote = m_pixelsPerQuarterNote;
+        m_notifiedStartTick = m_startTick;
+        m_notifiedEndTick = m_endTick;
+        m_notifiedLeftMarginPx = m_leftMarginPx;
+        m_notifiedViewportWidth = m_viewportSize.width();
+        m_notifiedScaleX = m_scaleX;
+        m_notifiedOffsetX = m_offsetX;
+    }
     if (emitScaleChanged)
         emit scaleChanged(m_scaleX, m_scaleY);
     emit timeRangeChanged(startTick(), endTick());

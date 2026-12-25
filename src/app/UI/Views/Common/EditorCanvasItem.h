@@ -28,6 +28,7 @@ public:
     const QFont &canvasFont() const { return m_font; }
     bool routesScrollBarEvent(QEvent *event) const;
     bool handleScrollBarEvent(QEvent *event) const;
+    [[nodiscard]] bool isHorizontalScrollBarInteracting() const;
 
 signals:
     void backendFailed(const QString &reason);

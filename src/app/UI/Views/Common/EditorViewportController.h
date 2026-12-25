@@ -40,8 +40,16 @@ public:
     bool ensureVisible(const QRectF &rect, double xMargin, double yMargin, bool animated = false);
     bool setStartTick(double tick);
     bool setOffset(const QPointF &offset, bool animated = false);
+    // Continuous positioning for animated scrolling. Keeps the fractional
+    // pixel part instead of snapping the offset to scrollbar coordinates.
+    bool setStartTickPrecise(double tick);
+    bool setOffsetPrecise(const QPointF &offset);
     void scrollBy(const QPointF &deltaPixels);
     void stopAnimation();
+    // Changes whenever the horizontal mapping is modified from outside the
+    // automatic page-turn driver. Its own precise writes do not count.
+    [[nodiscard]] quint64 horizontalRevision() const;
+    [[nodiscard]] bool isOffsetAnimationRunning() const;
 
     [[nodiscard]] double horizontalScale() const;
     [[nodiscard]] double verticalScale() const;
@@ -73,7 +81,7 @@ signals:
 
 private:
     void normalize(bool scaleChanged);
-    void notify(bool emitScaleChanged);
+    void notify(bool emitScaleChanged, bool automaticHorizontalWrite = false);
     void applyOffset(const QPointF &offset);
     [[nodiscard]] double effectiveMinimumScaleX() const;
     [[nodiscard]] double effectiveMinimumScaleY() const;
@@ -99,6 +107,14 @@ private:
     bool m_fillX = true;
     bool m_fillY = true;
     EditorViewportAnimation m_offsetAnimation;
+    quint64 m_horizontalRevision = 0;
+    double m_notifiedPixelsPerQuarterNote = 64.0;
+    double m_notifiedStartTick = 0.0;
+    double m_notifiedEndTick = 0.0;
+    double m_notifiedLeftMarginPx = 0.0;
+    double m_notifiedViewportWidth = 0.0;
+    double m_notifiedScaleX = 1.0;
+    double m_notifiedOffsetX = 0.0;
 };
 
 #endif // EDITORVIEWPORTCONTROLLER_H
