@@ -122,6 +122,11 @@ bool EditorTouchController::isGestureActive() const {
     return m_gesture.phase() != EditorTouchGesture::Phase::Idle;
 }
 
+bool EditorTouchController::isHorizontalNavigationActive() const {
+    return m_horizontalNavigation &&
+           (isGestureActive() || (m_inertiaTimer && m_inertiaTimer->isActive()));
+}
+
 qint64 EditorTouchController::now() const {
     return m_clock.elapsed();
 }
@@ -428,6 +433,13 @@ void EditorTouchController::dispatch(const EditorTouchGesture::Events &events) {
                 dropPendingContextMenu();
                 break;
             case EditorTouchGesture::Event::Type::NavigationUpdate:
+                m_horizontalPanResidual += event.panDelta.x();
+                if (std::abs(m_horizontalPanResidual) >= 0.5) {
+                    m_horizontalNavigation = true;
+                    m_horizontalPanResidual = 0.0;
+                }
+                if (event.horizontalFactor != 1.0)
+                    m_horizontalNavigation = true;
                 if (!event.panDelta.isNull())
                     m_target->panTouchViewportBy(event.panDelta);
                 if (event.horizontalFactor != 1.0 || event.verticalFactor != 1.0) {
@@ -444,6 +456,8 @@ void EditorTouchController::dispatch(const EditorTouchGesture::Events &events) {
 
 void EditorTouchController::onSingleBegin(const EditorTouchGesture::Event &event) {
     stopInertia();
+    m_horizontalNavigation = false;
+    m_horizontalPanResidual = 0.0;
     m_target->stopTouchViewportAnimation();
     m_lastStreamPosition = event.position;
     m_panVelocity = {};
@@ -523,6 +537,11 @@ void EditorTouchController::onSingleMove(const EditorTouchGesture::Event &event)
     const auto delta = event.position - m_lastStreamPosition;
     if (m_panStreamActive) {
         m_lastStreamPosition = event.position;
+        m_horizontalPanResidual += delta.x();
+        if (std::abs(m_horizontalPanResidual) >= 0.5) {
+            m_horizontalNavigation = true;
+            m_horizontalPanResidual = 0.0;
+        }
         m_target->panTouchViewportBy(delta);
         return;
     }
@@ -642,6 +661,8 @@ void EditorTouchController::onInertiaFrame() {
     if (dt <= 0.0)
         return;
 
+    if (std::abs(m_inertiaVelocity.x()) >= 0.5)
+        m_horizontalNavigation = true;
     m_target->panTouchViewportBy(m_inertiaVelocity * dt);
     m_inertiaVelocity *= std::exp(-inertiaDecayPerSecond * dt);
     if (std::hypot(m_inertiaVelocity.x(), m_inertiaVelocity.y()) < inertiaStopSpeed)
@@ -654,6 +675,8 @@ void EditorTouchController::cancel() {
                                   .arg(QLatin1String(phaseName(m_gesture.phase())));
     disarmLongPressTimer();
     stopInertia();
+    m_horizontalNavigation = false;
+    m_horizontalPanResidual = 0.0;
     dropPendingContextMenu();
     if (m_textRelayActive) {
         m_textRelayActive = false;

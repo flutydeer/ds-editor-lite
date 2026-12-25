@@ -66,6 +66,7 @@ public:
 
     void setPresentationEnabled(bool enabled);
     void interruptNavigation();
+    [[nodiscard]] bool isHorizontalTouchNavigationActive() const;
     bool routePointerInput(QEvent *event);
     bool inlineEditorContains(const QPointF &position) const;
     void clearPointerHover();

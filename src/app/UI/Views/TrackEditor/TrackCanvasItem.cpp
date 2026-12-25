@@ -76,7 +76,7 @@ class TrackCanvasItem::Private {
 public:
     explicit Private(TrackCanvasItem &item)
         : context(SingletonRegistry::current()), viewport(nullptr),
-          autoPageTurnAnimator(&viewport, {}, [this] { wheelController->stop(); }),
+          autoPageTurnAnimator(&viewport),
           glyphAtlas(QSize(1024, 1024), 4), gesture(item, viewport), clips(viewport, gesture) {
     }
 
@@ -1402,9 +1402,14 @@ void TrackCanvasItem::handleAutoPageTurn(const bool justEnabled) {
     d->autoPageTurnAnimator.setActive(active);
     if (!active)
         return;
+    const bool userNavigating =
+        (d->wheelController && d->wheelController->isHorizontalNavigationActive()) ||
+        (d->touchController && d->touchController->isHorizontalNavigationActive()) ||
+        isHorizontalScrollBarInteracting() || d->viewport.isOffsetAnimationRunning();
     d->autoPageTurnAnimator.onPlaybackPosition(
         d->playbackPosition,
-        playbackController->playbackStatus() == PlaybackGlobal::Playing, justEnabled);
+        playbackController->playbackStatus() == PlaybackGlobal::Playing, justEnabled,
+        userNavigating);
 }
 
 void TrackCanvasItem::updateAutoPageTurnAvailability() {

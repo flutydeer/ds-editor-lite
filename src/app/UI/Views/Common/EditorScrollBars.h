@@ -154,6 +154,10 @@ public:
         return m_vertical;
     }
 
+    [[nodiscard]] bool isHorizontalBarInteracting() const {
+        return m_horizontal && m_horizontal->interacting();
+    }
+
 signals:
     void offsetChangeRequested(QPointF offset);
 

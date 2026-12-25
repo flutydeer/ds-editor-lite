@@ -63,6 +63,7 @@ public:
     void cancel();
 
     [[nodiscard]] bool isGestureActive() const;
+    [[nodiscard]] bool isHorizontalNavigationActive() const;
 
     // The touch event probe (Developer options). Every line it writes carries
     // the EditorTouchController tag, which is what the log window filters by.
@@ -140,6 +141,8 @@ private:
     bool m_panStreamActive = false;
     QPointF m_lastStreamPosition;
     QPointF m_panVelocity;
+    bool m_horizontalNavigation = false;
+    double m_horizontalPanResidual = 0.0;
 
     // A touch stream an active inline text editor took over: every event of
     // the point is forwarded to the editor and the gesture machine never sees

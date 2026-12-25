@@ -10,6 +10,11 @@
 #include <utility>
 
 namespace {
+    constexpr qint64 userResumeDelayNs = 2'000'000'000;
+    // A return from far outside the viewport gets proportionally more time,
+    // capped so it cannot turn into a multi-second animation.
+    constexpr double maxRecoveryDurationScale = 5.0;
+
     double smootherstep(const double u) {
         const double u3 = u * u * u;
         return u3 * (u * (u * 6.0 - 15.0) + 10.0);
@@ -22,9 +27,8 @@ namespace {
     }
 }
 
-AutoPageTurnAnimator::AutoPageTurnAnimator(EditorViewportController *viewport, Clock clock,
-                                           std::function<void()> beforeJump)
-    : m_viewport(viewport), m_clock(std::move(clock)), m_beforeJump(std::move(beforeJump)) {
+AutoPageTurnAnimator::AutoPageTurnAnimator(EditorViewportController *viewport, Clock clock)
+    : m_viewport(viewport), m_clock(std::move(clock)) {
     initializeAnimation();
 }
 
@@ -41,6 +45,7 @@ void AutoPageTurnAnimator::setActive(const bool active) {
         return;
     m_active = active;
     reset();
+    m_activated = active;
 }
 
 void AutoPageTurnAnimator::setMode(const AppOptionsGlobal::AutoPageTurnAnimation mode) {
@@ -67,6 +72,10 @@ void AutoPageTurnAnimator::reset() {
     m_playbackVelocity = 0.0;
     m_suppressed = false;
     m_velocitySamples.clear();
+    m_navigationHold = NavigationHold::None;
+    m_cooldownDeadlineNs = 0;
+    m_recovering = false;
+    m_seenHorizontalRevision = m_viewport ? m_viewport->horizontalRevision() : 0;
 }
 
 bool AutoPageTurnAnimator::isFastFlipping() const {
@@ -114,9 +123,7 @@ void AutoPageTurnAnimator::beginSample(const double tick, const qint64 nowNs, co
 void AutoPageTurnAnimator::hardJump(const double targetTick, const double tick) {
     if (!m_viewport)
         return;
-    if (m_beforeJump)
-        m_beforeJump();
-    m_viewport->setStartTick(targetTick);
+    m_viewport->setStartTickPrecise(targetTick);
     const double width = widthTicks();
     if (width > 0.0) {
         const double q = (tick - m_viewport->startTick()) / width;
@@ -128,30 +135,91 @@ void AutoPageTurnAnimator::discardFastFlip() {
     m_fast = {};
 }
 
+void AutoPageTurnAnimator::yieldToUser(const quint64 revision) {
+    m_fast = {};
+    m_hasSample = false;
+    m_hasVelocity = false;
+    m_velocitySamples.clear();
+    m_suppressed = false;
+    m_navigationHold = NavigationHold::User;
+    m_cooldownDeadlineNs = 0;
+    m_recovering = false;
+    m_seenHorizontalRevision = revision;
+    m_activated = false;
+}
+
+void AutoPageTurnAnimator::beginCooldown(const qint64 nowNs) {
+    m_navigationHold = NavigationHold::Cooldown;
+    m_cooldownDeadlineNs = nowNs + userResumeDelayNs;
+}
+
+void AutoPageTurnAnimator::resumeFromViewport(const double tick, const qint64 nowNs,
+                                              const bool playing) {
+    m_fast = {};
+    m_hasVelocity = false;
+    m_velocitySamples.clear();
+    m_suppressed = false;
+    m_navigationHold = NavigationHold::None;
+    m_cooldownDeadlineNs = 0;
+    m_recovering = false;
+    const double width = widthTicks();
+    if (width <= 0.0) {
+        m_hasSample = false;
+        return;
+    }
+    const double q = (tick - m_viewport->startTick()) / width;
+    if (!playing) {
+        m_hasSample = true;
+        m_lastTick = tick;
+        m_lastNowNs = nowNs;
+        return;
+    }
+    if (m_mode == AppOptionsGlobal::AutoPageTurnAnimation::Instant || effectiveDurationMs() <= 0) {
+        const double landing = m_mode == AppOptionsGlobal::AutoPageTurnAnimation::FlipAndScroll
+                                   ? AutoPageTurnUtils::flipLandingFraction
+                                   : 0.0;
+        hardJump(tick - landing * width, tick);
+        beginSample(tick, nowNs, true);
+        return;
+    }
+
+    // Start a fresh velocity window from the viewport the user left behind.
+    // A position outside the viewport enters recovery instead of waiting for
+    // the user to bring the playhead back manually.
+    m_hasSample = true;
+    m_lastTick = tick;
+    m_lastNowNs = nowNs;
+    m_recovering = q < 0.0 || q > 1.0;
+}
+
 void AutoPageTurnAnimator::startFastFlip(const double tick, const double width,
                                          const double velocity, const qint64 nowNs) {
     if (!m_viewport || width <= 0.0 || !std::isfinite(velocity) || velocity <= 0.0)
         return;
-    const int duration = effectiveDurationMs();
+    const double startFraction = (tick - m_viewport->startTick()) / width;
+    const double landing = m_mode == AppOptionsGlobal::AutoPageTurnAnimation::FlipAndScroll
+                               ? AutoPageTurnUtils::flipLandingFraction
+                               : 0.0;
+    int duration = effectiveDurationMs();
     if (duration <= 0)
         return;
-    if (m_beforeJump)
-        m_beforeJump();
+    if (startFraction < 0.0 || startFraction > 1.0) {
+        const double pages = std::abs(startFraction - landing);
+        duration = static_cast<int>(
+            std::lround(duration * std::clamp(pages, 1.0, maxRecoveryDurationScale)));
+    }
     m_viewport->stopAnimation();
 
     m_fast.active = true;
     m_fast.startNs = nowNs;
     m_fast.durationMs = duration;
-    m_fast.startFraction = (tick - m_viewport->startTick()) / width;
-    m_fast.landingFraction = m_mode == AppOptionsGlobal::AutoPageTurnAnimation::FlipAndScroll
-                                 ? AutoPageTurnUtils::flipLandingFraction
-                                 : 0.0;
+    m_fast.startFraction = startFraction;
+    m_fast.landingFraction = landing;
     m_fast.followFraction = m_mode == AppOptionsGlobal::AutoPageTurnAnimation::FlipAndScroll
                                 ? AutoPageTurnUtils::slowScrollFraction
                                 : 0.0;
     m_fast.playbackVelocity = velocity;
     m_fast.widthTicks = width;
-    m_fast.lastAppliedOffsetX = m_viewport->horizontalOffset();
     m_velocitySamples.clear();
 }
 
@@ -172,7 +240,6 @@ void AutoPageTurnAnimator::applyFastFlip(const double tick, const qint64 nowNs) 
     const double startTick = tick - q * m_fast.widthTicks;
     m_viewport->setOffsetPrecise(
         {m_viewport->tickToSceneX(startTick), m_viewport->verticalOffset()});
-    m_fast.lastAppliedOffsetX = m_viewport->horizontalOffset();
     if (u < 1.0)
         return;
 
@@ -183,7 +250,7 @@ void AutoPageTurnAnimator::applyFastFlip(const double tick, const qint64 nowNs) 
 }
 
 void AutoPageTurnAnimator::onPlaybackPosition(const double tick, const bool playing,
-                                              const bool justEnabled) {
+                                              const bool justEnabled, const bool userNavigating) {
     if (!m_viewport)
         return;
     if (!m_active) {
@@ -191,18 +258,50 @@ void AutoPageTurnAnimator::onPlaybackPosition(const double tick, const bool play
         return;
     }
     const qint64 now = nowNs();
+    if (justEnabled) {
+        reset();
+        m_activated = false;
+    }
+    const quint64 revision = m_viewport->horizontalRevision();
 
-    if (m_fast.active) {
-        // A wheel, touch gesture, resize, or explicit scroll elsewhere owns the
-        // viewport now. Do not overwrite it with the remaining flip path.
-        if (std::fabs(m_viewport->horizontalOffset() - m_fast.lastAppliedOffsetX) > 0.5) {
-            const double width = widthTicks();
-            const double q = width > 0.0 ? (tick - m_viewport->startTick()) / width : 0.0;
-            discardFastFlip();
-            beginSample(tick, now, playing);
-            m_suppressed = q >= triggerFraction() - 1e-9;
+    if (m_navigationHold == NavigationHold::User) {
+        if (revision != m_seenHorizontalRevision) {
+            m_seenHorizontalRevision = revision;
             return;
         }
+        if (userNavigating)
+            return;
+        beginCooldown(now);
+        return;
+    }
+
+    if (m_navigationHold == NavigationHold::Cooldown) {
+        if (revision != m_seenHorizontalRevision || userNavigating) {
+            yieldToUser(revision);
+            if (!userNavigating)
+                beginCooldown(now);
+            return;
+        }
+        m_seenHorizontalRevision = revision;
+        if (now < m_cooldownDeadlineNs || !playing)
+            return;
+        resumeFromViewport(tick, now, playing);
+        return;
+    }
+
+    if (userNavigating || revision != m_seenHorizontalRevision) {
+        yieldToUser(revision);
+        if (!userNavigating)
+            beginCooldown(now);
+        return;
+    }
+    if (m_activated) {
+        m_activated = false;
+        resumeFromViewport(tick, now, playing);
+        return;
+    }
+
+    if (m_fast.active) {
         const double delta = tick - m_lastTick;
         const double tolerance =
             backwardJitterTolerance(m_fast.widthTicks, m_fast.playbackVelocity);
@@ -283,6 +382,30 @@ void AutoPageTurnAnimator::onPlaybackPosition(const double tick, const bool play
         }
     }
 
+    const double currentWidth = widthTicks();
+    const double q = currentWidth > 0.0 ? (tick - m_viewport->startTick()) / currentWidth : 0.0;
+    if (m_recovering) {
+        if (!m_hasVelocity) {
+            m_lastTick = tick;
+            m_lastNowNs = now;
+            return;
+        }
+        if (q < 0.0 || q > 1.0 || q >= triggerFraction() - 1e-9) {
+            m_recovering = false;
+            startFastFlip(tick, currentWidth, m_playbackVelocity, now);
+            if (m_fast.active) {
+                m_lastTick = tick;
+                m_lastNowNs = now;
+                return;
+            }
+            m_recovering = true;
+            m_lastTick = tick;
+            m_lastNowNs = now;
+            return;
+        }
+        m_recovering = false;
+    }
+
     const int duration = effectiveDurationMs();
     if (m_mode == AppOptionsGlobal::AutoPageTurnAnimation::FlipAndScroll && duration > 0 &&
         delta > 0.0) {
@@ -290,26 +413,31 @@ void AutoPageTurnAnimator::onPlaybackPosition(const double tick, const bool play
                                         AutoPageTurnUtils::slowScrollFraction * delta);
     }
 
-    const double currentWidth = widthTicks();
-    const double q = currentWidth > 0.0 ? (tick - m_viewport->startTick()) / currentWidth : 0.0;
     if (q < triggerFraction() - 1e-9)
         m_suppressed = false;
 
     if (!m_suppressed && q >= triggerFraction() - 1e-9) {
-        if (m_mode == AppOptionsGlobal::AutoPageTurnAnimation::Instant || duration <= 0 ||
-            !m_hasVelocity) {
+        if (m_mode == AppOptionsGlobal::AutoPageTurnAnimation::Instant || duration <= 0) {
             if (const auto target = AutoPageTurnUtils::nextPageStart(
                     m_viewport->startTick(), m_viewport->endTick(), tick, false, triggerFraction()))
                 hardJump(*target, tick);
             beginSample(tick, now, true);
             return;
         }
-        startFastFlip(tick, currentWidth, m_playbackVelocity, now);
-        if (m_fast.active) {
-            m_lastTick = tick;
-            m_lastNowNs = now;
-            return;
+        if (m_hasVelocity) {
+            startFastFlip(tick, currentWidth, m_playbackVelocity, now);
+            if (m_fast.active) {
+                m_lastTick = tick;
+                m_lastNowNs = now;
+                return;
+            }
         }
+        // A resumed viewport has no trustworthy playback rate yet. Keep
+        // sampling instead of turning an interrupted return into a hard cut.
+        m_hasSample = true;
+        m_lastTick = tick;
+        m_lastNowNs = now;
+        return;
     }
 
     m_hasSample = true;

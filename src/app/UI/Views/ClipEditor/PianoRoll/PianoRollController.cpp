@@ -25,7 +25,7 @@ using Interaction = PianoRollNoteEditor::Interaction;
 
 PianoRollController::PianoRollController(PianoRollCanvasItem *item)
     : scene(item), pitch(scene), notes(scene), text(scene, notes), renderer(scene, notes, pitch),
-      pageTurnAnimator(&scene.viewport, {}, [this] { wheel.stop(); }),
+      pageTurnAnimator(&scene.viewport),
       wheel(&scene.viewport, item, item) {
     ObjectContext::connect(&scene.viewport, &EditorViewportController::viewportChanged,
                            scene.canvas, [this] {
@@ -248,9 +248,15 @@ void PianoRollController::handleAutoPageTurn(const bool justEnabled) {
     pageTurnAnimator.setActive(active);
     if (!active)
         return;
+    const bool userNavigating =
+        wheel.isHorizontalNavigationActive() ||
+        scene.canvas->isHorizontalTouchNavigationActive() ||
+        scene.canvas->isHorizontalScrollBarInteracting() ||
+        scene.viewport.isOffsetAnimationRunning();
     pageTurnAnimator.onPlaybackPosition(
         scene.playbackPosition - scene.clip->start(),
-        playbackController->playbackStatus() == PlaybackGlobal::Playing, justEnabled);
+        playbackController->playbackStatus() == PlaybackGlobal::Playing, justEnabled,
+        userNavigating);
 }
 
 void PianoRollController::updateAutoPageTurnAvailability() {

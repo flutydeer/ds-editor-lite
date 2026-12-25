@@ -507,6 +507,10 @@ bool EditorCanvasItem::handleScrollBarEvent(QEvent *event) const {
     return m_scrollBars && m_scrollBars->handleDirectEvent(event);
 }
 
+bool EditorCanvasItem::isHorizontalScrollBarInteracting() const {
+    return m_scrollBars && m_scrollBars->isHorizontalBarInteracting();
+}
+
 qreal EditorCanvasItem::deviceScale() const {
     // The scene graph places vertices at float precision. Discard scale-factor
     // multiplication noise before selecting physical pixel columns or glyph phases.

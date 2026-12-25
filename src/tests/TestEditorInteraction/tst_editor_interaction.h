@@ -48,6 +48,14 @@ private slots:
     void autoPageTurnRatioChangeAppliesToTheNextTurn();
     void autoPageTurnSlowDriftAdvancesSubpixelBySubpixel();
     void autoPageTurnIgnoresSmallBackwardTickJitter();
+    void autoPageTurnUserScrollDuringSlowDriftTakesOwnership();
+    void autoPageTurnUserScrollDuringFastFlipYields();
+    void autoPageTurnZoomDuringFastFlipInvalidatesTrajectory();
+    void autoPageTurnZoomDuringSlowDriftRebasesToNewWidth();
+    void autoPageTurnOffscreenRecoversAfterCooldown();
+    void autoPageTurnUserScrollWhilePausedStaysManual();
+    void autoPageTurnVerticalNavigationDoesNotInterrupt();
+    void autoPageTurnInstantPagesWithoutUserCooldown();
     void outsideHotZone();
     void edgeDirections();
     void speedSaturation();

@@ -13,6 +13,8 @@
 namespace {
     constexpr double frameSeconds = 1.0 / 60.0;
     constexpr qint64 frameNs = 16666667;
+    constexpr qint64 cooldownNs = 2'000'000'000;
+    constexpr int cooldownFrames = static_cast<int>((cooldownNs + frameNs - 1) / frameNs);
 
     struct PageAnimationRun {
         EditorViewportController viewport;
@@ -47,17 +49,21 @@ namespace {
 
         void run(const int frames) {
             for (int i = 0; i < frames; ++i) {
-                ++frameCount;
-                feed(static_cast<double>(frameCount) * ticksPerFrame,
-                     static_cast<qint64>(frameCount) * frameNs);
+                step();
             }
         }
 
-        void feed(const double nextTick, const qint64 nextNow) {
+        void step(const bool userNavigating = false) {
+            ++frameCount;
+            feed(static_cast<double>(frameCount) * ticksPerFrame,
+                 static_cast<qint64>(frameCount) * frameNs, userNavigating);
+        }
+
+        void feed(const double nextTick, const qint64 nextNow, const bool userNavigating = false) {
             tick = nextTick;
             nowNs = nextNow;
             const bool wasFlipping = animator.isFastFlipping();
-            animator.onPlaybackPosition(tick, true);
+            animator.onPlaybackPosition(tick, true, false, userNavigating);
             if (!wasFlipping && animator.isFastFlipping() && triggerFrame < 0)
                 triggerFrame = frameCount;
             if (wasFlipping && !animator.isFastFlipping() && finishFrame < 0) {
@@ -292,4 +298,339 @@ void EditorInteractionTests::autoPageTurnIgnoresSmallBackwardTickJitter() {
         std::abs(landedFraction - AutoPageTurnUtils::flipLandingFraction) < 0.0005,
         qPrintable(
             QStringLiteral("jitter must not change the landing anchor: %1").arg(landedFraction)));
+}
+
+void EditorInteractionTests::autoPageTurnUserScrollDuringSlowDriftTakesOwnership() {
+    PageAnimationRun run(AppOptionsGlobal::AutoPageTurnAnimation::FlipAndScroll, 100);
+    run.run(30);
+    const double slowPixelsPerFrame = AutoPageTurnUtils::slowScrollFraction * run.ticksPerFrame /
+                                      run.widthTicks() * run.viewport.viewportSize().width();
+    QVERIFY(!run.animator.isFastFlipping());
+
+    run.viewport.scrollBy({80.0, 0.0});
+    const double userOffset = run.viewport.horizontalOffset();
+    QVERIFY(userOffset > 80.0);
+
+    // A held gesture keeps ownership even on playback frames that produce no
+    // new viewport write. The animator must not drift underneath the fingers.
+    for (int i = 0; i < 12; ++i) {
+        run.step(true);
+        QVERIFY2(!run.animator.isFastFlipping(), "manual panning must not trigger a fast flip");
+        QCOMPARE(run.viewport.horizontalOffset(), userOffset);
+    }
+
+    run.step(false);
+    QCOMPARE(run.viewport.horizontalOffset(), userOffset);
+    run.run(cooldownFrames - 1);
+    QCOMPARE(run.viewport.horizontalOffset(), userOffset);
+    QVERIFY(!run.animator.isFastFlipping());
+    run.step(false);
+    QCOMPARE(run.viewport.horizontalOffset(), userOffset);
+    run.step(false);
+    const double resumedDrift = run.viewport.horizontalOffset() - userOffset;
+    QVERIFY2(std::abs(resumedDrift - slowPixelsPerFrame) < 0.05,
+             qPrintable(QStringLiteral("drift must resume from the user viewport: %1 expected %2")
+                            .arg(resumedDrift)
+                            .arg(slowPixelsPerFrame)));
+}
+
+void EditorInteractionTests::autoPageTurnUserScrollDuringFastFlipYields() {
+    PageAnimationRun run(AppOptionsGlobal::AutoPageTurnAnimation::FlipAndScroll, 90);
+    while (run.triggerFrame < 0 && run.frameCount < 420)
+        run.run(1);
+    QVERIFY2(run.triggerFrame > 0, "the page turn must trigger at 90 percent");
+    run.run(5);
+    QVERIFY(run.animator.isFastFlipping());
+
+    run.viewport.scrollBy({120.0, 0.0});
+    const double userOffset = run.viewport.horizontalOffset();
+    run.step(true);
+    QVERIFY2(!run.animator.isFastFlipping(), "manual scrolling must cancel the stale flip path");
+    QCOMPARE(run.viewport.horizontalOffset(), userOffset);
+
+    for (int i = 0; i < 8; ++i) {
+        run.step(true);
+        QCOMPARE(run.viewport.horizontalOffset(), userOffset);
+    }
+    run.step(false);
+    QCOMPARE(run.viewport.horizontalOffset(), userOffset);
+    run.run(cooldownFrames - 1);
+    QCOMPARE(run.viewport.horizontalOffset(), userOffset);
+    run.step(false);
+    QCOMPARE(run.viewport.horizontalOffset(), userOffset);
+    QVERIFY(!run.animator.isFastFlipping());
+
+    // Playback ran on during the cooldown, so the playhead is now well beyond
+    // the right edge. Following resumes anyway with a fresh, longer return.
+    for (int i = 0; i < 20 && !run.animator.isFastFlipping(); ++i)
+        run.step(false);
+    QVERIFY2(run.animator.isFastFlipping(),
+             "playback outside the viewport must be recovered after the cooldown");
+    const int recoveryStartFrame = run.frameCount;
+    for (int i = 0; i < 240 && run.animator.isFastFlipping(); ++i)
+        run.step(false);
+    QVERIFY(!run.animator.isFastFlipping());
+    QVERIFY2(run.frameCount - recoveryStartFrame > 36,
+             "a multi-page recovery must not keep the 600 ms single-page duration");
+    const double landedFraction = (run.tick - run.viewport.startTick()) / run.widthTicks();
+    QVERIFY2(
+        std::abs(landedFraction - 0.2) < 0.002,
+        qPrintable(
+            QStringLiteral("the recovered page must land at 20 percent: %1").arg(landedFraction)));
+}
+
+void EditorInteractionTests::autoPageTurnZoomDuringFastFlipInvalidatesTrajectory() {
+    PageAnimationRun run(AppOptionsGlobal::AutoPageTurnAnimation::FlipAndScroll, 100);
+    while (run.triggerFrame < 0 && run.frameCount < 420)
+        run.run(1);
+    QVERIFY2(run.triggerFrame > 0, "the page turn must trigger");
+    run.run(5);
+    QVERIFY(run.animator.isFastFlipping());
+
+    const double oldScale = run.viewport.horizontalScale();
+    const double oldOffset = run.viewport.horizontalOffset();
+    const double oldWidth = run.widthTicks();
+    const quint64 revisionBeforeZoom = run.viewport.horizontalRevision();
+    const double verticalScale = run.viewport.verticalScale();
+    QVERIFY(run.viewport.setScale(
+        oldScale * 0.8, verticalScale,
+        {run.viewport.viewportSize().width() * 0.5, run.viewport.viewportSize().height() * 0.5}));
+    QVERIFY(run.viewport.horizontalRevision() != revisionBeforeZoom);
+    QVERIFY(run.widthTicks() > oldWidth);
+
+    // Return the horizontal offset to its old value. An offset-only conflict
+    // check can miss this zoom, while the horizontal width has changed.
+    run.viewport.setOffset({std::round(oldOffset), run.viewport.verticalOffset()});
+    QVERIFY(std::abs(run.viewport.horizontalOffset() - oldOffset) <= 0.5);
+    const double zoomedOffset = run.viewport.horizontalOffset();
+    const double newWidth = run.widthTicks();
+
+    run.step(true);
+    QVERIFY2(!run.animator.isFastFlipping(), "zoom must invalidate the cached flip geometry");
+    QCOMPARE(run.viewport.horizontalOffset(), zoomedOffset);
+    for (int i = 0; i < 10; ++i) {
+        run.step(true);
+        QCOMPARE(run.viewport.horizontalOffset(), zoomedOffset);
+    }
+    run.step(false);
+    QCOMPARE(run.viewport.horizontalOffset(), zoomedOffset);
+    run.run(cooldownFrames - 1);
+    QCOMPARE(run.viewport.horizontalOffset(), zoomedOffset);
+    run.step(false);
+    QCOMPARE(run.viewport.horizontalOffset(), zoomedOffset);
+    QVERIFY(!run.animator.isFastFlipping());
+
+    bool freshFlip = false;
+    for (int i = 0; i < 400 && !freshFlip; ++i) {
+        run.step(false);
+        freshFlip = run.animator.isFastFlipping();
+    }
+    QVERIFY2(freshFlip, "automatic turning must resume after zoom settles");
+    QVERIFY2(std::abs(run.widthTicks() - newWidth) < 0.001,
+             "the fresh flip must use the zoomed viewport width");
+    for (int i = 0; i < 80 && run.animator.isFastFlipping(); ++i)
+        run.step(false);
+    QVERIFY(!run.animator.isFastFlipping());
+    const double landedFraction = (run.tick - run.viewport.startTick()) / run.widthTicks();
+    QVERIFY2(std::abs(landedFraction - 0.2) < 0.002,
+             qPrintable(
+                 QStringLiteral("the fresh flip must land at 20 percent: %1").arg(landedFraction)));
+}
+
+void EditorInteractionTests::autoPageTurnZoomDuringSlowDriftRebasesToNewWidth() {
+    PageAnimationRun run(AppOptionsGlobal::AutoPageTurnAnimation::FlipAndScroll, 100);
+    run.run(30);
+    QVERIFY(!run.animator.isFastFlipping());
+    const double oldWidth = run.widthTicks();
+    const quint64 revisionBeforeZoom = run.viewport.horizontalRevision();
+    QVERIFY(run.viewport.setScale(
+        run.viewport.horizontalScale() * 0.8, run.viewport.verticalScale(),
+        {run.viewport.viewportSize().width() * 0.5, run.viewport.viewportSize().height() * 0.5}));
+    QVERIFY(run.viewport.horizontalRevision() != revisionBeforeZoom);
+    QVERIFY(run.widthTicks() > oldWidth);
+    const double newWidth = run.widthTicks();
+    const double zoomedOffset = run.viewport.horizontalOffset();
+    const double zoomedSlowPixelsPerFrame = AutoPageTurnUtils::slowScrollFraction *
+                                            run.ticksPerFrame / newWidth *
+                                            run.viewport.viewportSize().width();
+
+    for (int i = 0; i < 12; ++i) {
+        run.step(true);
+        QCOMPARE(run.viewport.horizontalOffset(), zoomedOffset);
+        QVERIFY(!run.animator.isFastFlipping());
+    }
+    run.step(false);
+    QCOMPARE(run.viewport.horizontalOffset(), zoomedOffset);
+    run.run(cooldownFrames - 1);
+    QCOMPARE(run.viewport.horizontalOffset(), zoomedOffset);
+    QVERIFY(!run.animator.isFastFlipping());
+    run.step(false);
+    QCOMPARE(run.viewport.horizontalOffset(), zoomedOffset);
+    run.step(false);
+    const double resumedDrift = run.viewport.horizontalOffset() - zoomedOffset;
+    QVERIFY2(std::abs(resumedDrift - zoomedSlowPixelsPerFrame) < 0.05,
+             qPrintable(QStringLiteral("drift after zoom: %1 expected %2")
+                            .arg(resumedDrift)
+                            .arg(zoomedSlowPixelsPerFrame)));
+
+    bool freshFlip = false;
+    for (int i = 0; i < 500 && !freshFlip; ++i) {
+        run.step(false);
+        freshFlip = run.animator.isFastFlipping();
+    }
+    QVERIFY2(freshFlip, "the page turn must trigger again at the new zoom");
+    QVERIFY(std::abs(run.widthTicks() - newWidth) < 0.001);
+    for (int i = 0; i < 80 && run.animator.isFastFlipping(); ++i)
+        run.step(false);
+    QVERIFY(!run.animator.isFastFlipping());
+    const double landedFraction = (run.tick - run.viewport.startTick()) / run.widthTicks();
+    QVERIFY2(
+        std::abs(landedFraction - 0.2) < 0.002,
+        qPrintable(
+            QStringLiteral("the zoomed page must land at 20 percent: %1").arg(landedFraction)));
+}
+
+void EditorInteractionTests::autoPageTurnOffscreenRecoversAfterCooldown() {
+    PageAnimationRun run(AppOptionsGlobal::AutoPageTurnAnimation::FlipAndScroll, 100);
+    run.run(30);
+    run.viewport.scrollBy({1000.0, 0.0});
+    const double awayOffset = run.viewport.horizontalOffset();
+    run.step(true);
+    QCOMPARE(run.viewport.horizontalOffset(), awayOffset);
+    run.step(false);
+    QVERIFY(!run.animator.isFastFlipping());
+
+    // The user leaves the playhead off-screen and never adjusts the viewport
+    // again. Nothing writes during the two-second cooldown.
+    run.run(cooldownFrames - 1);
+    QCOMPARE(run.viewport.horizontalOffset(), awayOffset);
+    QVERIFY(!run.animator.isFastFlipping());
+    run.step(false);
+    QCOMPARE(run.viewport.horizontalOffset(), awayOffset);
+    QVERIFY(!run.animator.isFastFlipping());
+
+    // At expiry the playhead is still outside the viewport. Automatic
+    // following resumes anyway by returning to the current playback position.
+    bool recovering = false;
+    for (int i = 0; i < 20 && !recovering; ++i) {
+        run.step(false);
+        recovering = run.animator.isFastFlipping();
+    }
+    QVERIFY2(recovering, "an off-screen playhead must be recovered without manual scrolling");
+    for (int i = 0; i < 80 && run.animator.isFastFlipping(); ++i)
+        run.step(false);
+    QVERIFY(!run.animator.isFastFlipping());
+    const double landedFraction = (run.tick - run.viewport.startTick()) / run.widthTicks();
+    QVERIFY2(
+        std::abs(landedFraction - 0.2) < 0.002,
+        qPrintable(
+            QStringLiteral("the returned page must land at 20 percent: %1").arg(landedFraction)));
+}
+
+void EditorInteractionTests::autoPageTurnUserScrollWhilePausedStaysManual() {
+    PageAnimationRun run(AppOptionsGlobal::AutoPageTurnAnimation::FlipAndScroll, 100);
+    run.run(30);
+    run.viewport.scrollBy({80.0, 0.0});
+    const double userOffset = run.viewport.horizontalOffset();
+
+    run.animator.onPlaybackPosition(run.tick, false, false, true);
+    QCOMPARE(run.viewport.horizontalOffset(), userOffset);
+    for (int i = 0; i < 8; ++i) {
+        run.animator.onPlaybackPosition(run.tick, false);
+        QCOMPARE(run.viewport.horizontalOffset(), userOffset);
+        QVERIFY(!run.animator.isFastFlipping());
+    }
+
+    const double slowPixelsPerFrame = AutoPageTurnUtils::slowScrollFraction * run.ticksPerFrame /
+                                      run.widthTicks() * run.viewport.viewportSize().width();
+    // Wall-clock time passes while playback is paused. Reaching the deadline
+    // must not write the viewport until playback resumes.
+    run.nowNs += cooldownNs + frameNs;
+    run.animator.onPlaybackPosition(run.tick, false);
+    QCOMPARE(run.viewport.horizontalOffset(), userOffset);
+    run.feed(run.tick + run.ticksPerFrame, run.nowNs + frameNs);
+    QCOMPARE(run.viewport.horizontalOffset(), userOffset);
+    run.feed(run.tick + run.ticksPerFrame, run.nowNs + frameNs);
+    const double resumedDrift = run.viewport.horizontalOffset() - userOffset;
+    QVERIFY2(std::abs(resumedDrift - slowPixelsPerFrame) < 0.05,
+             qPrintable(
+                 QStringLiteral("drift must resume once playback restarts: %1").arg(resumedDrift)));
+}
+
+void EditorInteractionTests::autoPageTurnVerticalNavigationDoesNotInterrupt() {
+    PageAnimationRun run(AppOptionsGlobal::AutoPageTurnAnimation::FlipAndScroll, 100);
+    run.run(30);
+    const double slowPixelsPerFrame = AutoPageTurnUtils::slowScrollFraction * run.ticksPerFrame /
+                                      run.widthTicks() * run.viewport.viewportSize().width();
+    const quint64 revisionBefore = run.viewport.horizontalRevision();
+    const double offsetBefore = run.viewport.horizontalOffset();
+
+    run.viewport.scrollBy({0.0, 30.0});
+    QVERIFY(run.viewport.setScale(
+        run.viewport.horizontalScale(), run.viewport.verticalScale() * 1.1,
+        {run.viewport.viewportSize().width() * 0.5, run.viewport.viewportSize().height() * 0.5}));
+    QCOMPARE(run.viewport.horizontalRevision(), revisionBefore);
+    QCOMPARE(run.viewport.horizontalOffset(), offsetBefore);
+
+    run.run(20);
+    const double drifted = run.viewport.horizontalOffset() - offsetBefore;
+    QVERIFY2(
+        std::abs(drifted - 20.0 * slowPixelsPerFrame) < 0.05,
+        qPrintable(QStringLiteral("vertical navigation paused horizontal drift: %1 expected %2")
+                       .arg(drifted)
+                       .arg(20.0 * slowPixelsPerFrame)));
+
+    bool flipping = false;
+    for (int i = 0; i < 500 && !flipping; ++i) {
+        run.step(false);
+        flipping = run.animator.isFastFlipping();
+    }
+    QVERIFY2(flipping, "horizontal turning must still reach its trigger");
+    run.run(8);
+    QVERIFY(run.animator.isFastFlipping());
+    const quint64 revisionDuringFlip = run.viewport.horizontalRevision();
+    const double midFlipOffset = run.viewport.horizontalOffset();
+    run.viewport.scrollBy({0.0, -20.0});
+    QVERIFY(run.viewport.setScale(
+        run.viewport.horizontalScale(), run.viewport.verticalScale() * 0.9,
+        {run.viewport.viewportSize().width() * 0.5, run.viewport.viewportSize().height() * 0.5}));
+    QCOMPARE(run.viewport.horizontalRevision(), revisionDuringFlip);
+    QCOMPARE(run.viewport.horizontalOffset(), midFlipOffset);
+    run.run(4);
+    QVERIFY2(run.animator.isFastFlipping(),
+             "vertical navigation must not cancel or restart the active flip");
+
+    for (int i = 0; i < 80 && run.animator.isFastFlipping(); ++i)
+        run.step(false);
+    QVERIFY(!run.animator.isFastFlipping());
+    const double landedFraction = (run.tick - run.viewport.startTick()) / run.widthTicks();
+    QVERIFY2(std::abs(landedFraction - 0.2) < 0.002,
+             qPrintable(QStringLiteral("vertical navigation changed the landing anchor: %1")
+                            .arg(landedFraction)));
+}
+
+void EditorInteractionTests::autoPageTurnInstantPagesWithoutUserCooldown() {
+    PageAnimationRun run(AppOptionsGlobal::AutoPageTurnAnimation::Instant, 100);
+    const quint64 revisionBefore = run.viewport.horizontalRevision();
+    bool firstPage = false;
+    for (int i = 0; i < 240 && !firstPage; ++i) {
+        run.step(false);
+        firstPage = run.viewport.horizontalOffset() > 0.0;
+    }
+    QVERIFY2(firstPage, "instant mode must hard cut at the page threshold");
+    QCOMPARE(run.viewport.horizontalRevision(), revisionBefore);
+    QVERIFY(!run.animator.isFastFlipping());
+
+    const double firstOffset = run.viewport.horizontalOffset();
+    int framesToSecondPage = 0;
+    while (run.viewport.horizontalOffset() == firstOffset && framesToSecondPage < 400) {
+        run.step(false);
+        ++framesToSecondPage;
+    }
+    QVERIFY2(run.viewport.horizontalOffset() != firstOffset,
+             "instant mode must reach the next page");
+    QVERIFY2(framesToSecondPage < 220,
+             qPrintable(QStringLiteral("instant pages waited for a user cooldown: %1 frames")
+                            .arg(framesToSecondPage)));
+    QCOMPARE(run.viewport.horizontalRevision(), revisionBefore);
 }
