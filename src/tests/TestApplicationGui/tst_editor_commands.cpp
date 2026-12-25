@@ -575,6 +575,8 @@ void ApplicationGuiTests::editorCommandShortcutsRouteLyricsDialogs() {
     QTest::keyClick(&window, Qt::Key_L, Qt::ControlModifier);
     QTRY_VERIFY(fillOpened);
     QVERIFY(!TestSupport::visibleDialogForWindow<LyricDialog>(window));
+    window.requestActivate();
+    QTRY_VERIFY(window.isActive());
 
     QTest::keyClick(&window, Qt::Key_F, Qt::ControlModifier);
     QPointer<SearchDialog> search;
