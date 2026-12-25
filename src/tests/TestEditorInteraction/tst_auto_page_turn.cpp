@@ -705,3 +705,34 @@ void EditorInteractionTests::autoPageTurnFastFlipFreezesWhilePaused() {
              qPrintable(QStringLiteral("the resumed flip must still land at 20 percent: %1")
                             .arg(landedFraction)));
 }
+
+void EditorInteractionTests::autoPageTurnPausedSeekCancelsFrozenFlip() {
+    for (const bool returnToStart : {false, true}) {
+        PageAnimationRun run(AppOptionsGlobal::AutoPageTurnAnimation::FlipAndScroll, 100);
+        while (run.triggerFrame < 0 && run.frameCount < 420)
+            run.run(1);
+        QVERIFY(run.triggerFrame > 0);
+        run.run(8);
+        QVERIFY(run.animator.isFastFlipping());
+
+        const qint64 pausedAt = run.nowNs + frameNs;
+        run.nowNs = pausedAt;
+        run.animator.onPlaybackPosition(run.tick, false);
+        QVERIFY(run.animator.isFastFlipping());
+        const double frozenOffset = run.viewport.horizontalOffset();
+
+        run.nowNs += frameNs;
+        run.tick = returnToStart ? 0.0 : run.viewport.endTick() + run.widthTicks() * 2.0;
+        const double seekTick = run.tick;
+        run.animator.onPlaybackPosition(seekTick, false);
+        QVERIFY2(!run.animator.isFastFlipping(),
+                 "a paused seek must discard the frozen flip trajectory");
+        QVERIFY(run.viewport.horizontalOffset() != frozenOffset);
+
+        const double q = (seekTick - run.viewport.startTick()) / run.widthTicks();
+        QVERIFY2(q >= -1e-9 && q <= 1.0 + 1e-9,
+                 qPrintable(
+                     QStringLiteral("automatic alignment must keep the sought playhead visible: %1")
+                         .arg(q)));
+    }
+}

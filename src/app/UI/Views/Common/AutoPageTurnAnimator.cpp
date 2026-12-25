@@ -307,19 +307,28 @@ void AutoPageTurnAnimator::onPlaybackPosition(const double tick, const bool play
     }
 
     if (m_fast.active && !playing) {
-        if (m_fast.paused)
-            return;
-        const double animationTick = std::max(tick, m_lastTick);
-        applyFastFlip(animationTick, now);
-        if (m_fast.active) {
-            m_fast.paused = true;
-            m_fast.pausedAtNs = now;
-            m_lastTick = animationTick;
-            m_lastNowNs = now;
+        if (m_fast.paused) {
+            const double delta = tick - m_lastTick;
+            const double tolerance =
+                backwardJitterTolerance(m_fast.widthTicks, m_fast.playbackVelocity);
+            if (delta >= -tolerance && delta <= tolerance)
+                return;
+            // A seek or return-to-start while paused invalidates the frozen
+            // trajectory. Let the regular paused-position alignment run.
+            discardFastFlip();
+        } else {
+            const double animationTick = std::max(tick, m_lastTick);
+            applyFastFlip(animationTick, now);
+            if (m_fast.active) {
+                m_fast.paused = true;
+                m_fast.pausedAtNs = now;
+                m_lastTick = animationTick;
+                m_lastNowNs = now;
+                return;
+            }
+            beginSample(animationTick, now, false);
             return;
         }
-        beginSample(animationTick, now, false);
-        return;
     }
     if (m_fast.active && m_fast.paused) {
         // Resume from the exact visual progress where the pause froze the
