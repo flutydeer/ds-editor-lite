@@ -11,6 +11,7 @@
 #include "UI/Views/TrackEditor/TrackEditorView.h"
 #include "../TestSupport/QuickTrackCanvas.h"
 #include "../TestSupport/QuickEditorWindow.h"
+#include "../TestSupport/EditorContextMenus.h"
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/AudioClip.h>
@@ -685,11 +686,15 @@ void ApplicationGuiTests::trackClipRangeAnchorClearsWithTheSelection() {
     QVERIFY(secondItem);
     for (const auto modifier : {Qt::ControlModifier, Qt::ShiftModifier}) {
         TestSupport::trackMouseClick(canvas, Qt::RightButton, modifier, pointFor(firstItem));
+        TestSupport::dismissEditorContextMenu();
+        QTRY_VERIFY(!TestSupport::editorContextMenu());
         QCOMPARE(canonicalClipIds(appStatus->selectedClips.get()),
                  canonicalClipIds({firstId, lastId}));
     }
     TestSupport::trackMouseClick(canvas, Qt::RightButton, Qt::ControlModifier,
                       pointFor(secondItem));
+    TestSupport::dismissEditorContextMenu();
+    QTRY_VERIFY(!TestSupport::editorContextMenu());
     QCOMPARE(canonicalClipIds(appStatus->selectedClips.get()), canonicalClipIds({clips.at(1)->id()}));
     QCOMPARE(runtime.documentVersion(), before);
     QVERIFY(!historyManager->canUndo());

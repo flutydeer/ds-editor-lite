@@ -5,6 +5,7 @@
 #include "Bootstrap/AppEnvironment.h"
 #include "Utils/ApplicationLocale.h"
 #include "Controller/ClipController.h"
+#include "Controller/EditorViewController.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "Model/AppStatus/AppStatus.h"
 #include "Modules/Audio/AudioSystem.h"
@@ -98,6 +99,11 @@ void ApplicationGuiTests::init() {
     QString error;
     QVERIFY2(context->initializeDefaultDocument(&error), qPrintable(error));
     historyManager->reset();
+    // EditorViewController is shared by every window fixture in this process.
+    // Restore the editable baseline so tests with standalone editor windows do
+    // not inherit the read-only state left behind by an earlier window.
+    editorViewController->setClipEditorReadOnly(false);
+    editorViewController->setActiveRegion(EditorViewGlobal::Region::TrackPanel);
 }
 
 void ApplicationGuiTests::publicPlaybackDeviceFailureDoesNotOpenAModalDialog() {
