@@ -27,6 +27,14 @@ void AppearanceOption::load(const QJsonObject &object) {
         uiFontFamily = object.value(uiFontFamilyKey).toString().trimmed();
     if (object.value(showGhostNotesKey).isBool())
         showGhostNotes = object.value(showGhostNotesKey).toBool();
+    autoPageTurnAnimation =
+        autoPageTurnAnimationFromId(object.value(autoPageTurnAnimationKey).toString(),
+                                    autoPageTurnAnimation);
+    if (object.value(autoPageTurnRatioPercentKey).isDouble()) {
+        const int ratio = object.value(autoPageTurnRatioPercentKey).toInt(-1);
+        if (ratio == 80 || ratio == 90 || ratio == 100)
+            autoPageTurnRatioPercent = ratio;
+    }
     if (object.value(showTempoLaneKey).isBool())
         showTempoLane = object.value(showTempoLaneKey).toBool();
     if (object.value(showTimeSignatureLaneKey).isBool())
@@ -45,6 +53,8 @@ void AppearanceOption::save(QJsonObject &object) {
     object.insert(themeIdKey, themeId);
     object.insert(uiFontFamilyKey, uiFontFamily);
     object.insert(showGhostNotesKey, showGhostNotes);
+    object.insert(autoPageTurnAnimationKey, autoPageTurnAnimationId(autoPageTurnAnimation));
+    object.insert(autoPageTurnRatioPercentKey, autoPageTurnRatioPercent);
     object.insert(showTempoLaneKey, showTempoLane);
     object.insert(showTimeSignatureLaneKey, showTimeSignatureLane);
     object.insert(showTimeLaneKey, showTimeLane);
@@ -71,5 +81,29 @@ AppearanceOption::TimecodeFormat
         return TimecodeFormat::Both;
     if (id == QStringLiteral("barBeatTick"))
         return TimecodeFormat::BarBeatTick;
+    return fallback;
+}
+
+QString AppearanceOption::autoPageTurnAnimationId(
+    const AppOptionsGlobal::AutoPageTurnAnimation animation) {
+    switch (animation) {
+        case AppOptionsGlobal::AutoPageTurnAnimation::Flip:
+            return QStringLiteral("flip");
+        case AppOptionsGlobal::AutoPageTurnAnimation::FlipAndScroll:
+            return QStringLiteral("flipAndScroll");
+        case AppOptionsGlobal::AutoPageTurnAnimation::Instant:
+            break;
+    }
+    return QStringLiteral("instant");
+}
+
+AppOptionsGlobal::AutoPageTurnAnimation AppearanceOption::autoPageTurnAnimationFromId(
+    const QString &id, const AppOptionsGlobal::AutoPageTurnAnimation fallback) {
+    if (id == QStringLiteral("instant"))
+        return AppOptionsGlobal::AutoPageTurnAnimation::Instant;
+    if (id == QStringLiteral("flip"))
+        return AppOptionsGlobal::AutoPageTurnAnimation::Flip;
+    if (id == QStringLiteral("flipAndScroll"))
+        return AppOptionsGlobal::AutoPageTurnAnimation::FlipAndScroll;
     return fallback;
 }

@@ -18,6 +18,10 @@ OptionsForm {
         }},
         {rows: {
             generalDrawWithFinger: {key: Setting.FingerDraw, kind: OptionsForm.Toggle}
+        }},
+        {rows: {
+            appearancePageTurnAnimation: {key: Setting.PageTurnAnimation, kind: OptionsForm.Choice},
+            appearancePageTurnRatio: {key: Setting.PageTurnRatio, kind: OptionsForm.Choice}
         }}
     ])
 }

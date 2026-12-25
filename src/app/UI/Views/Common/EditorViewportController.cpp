@@ -197,6 +197,29 @@ bool EditorViewportController::setOffset(const QPointF &offset, const bool anima
     return true;
 }
 
+bool EditorViewportController::setStartTickPrecise(const double tick) {
+    if (!std::isfinite(tick))
+        return false;
+    stopAnimation();
+    const auto previousOffset = QPointF(m_offsetX, m_offsetY);
+    m_offsetX = std::clamp(tickToSceneX(tick), 0.0, maximumOffset(Qt::Orientation::Horizontal));
+    if (QPointF(m_offsetX, m_offsetY) != previousOffset)
+        notify(false);
+    return true;
+}
+
+bool EditorViewportController::setOffsetPrecise(const QPointF &offset) {
+    if (!std::isfinite(offset.x()) || !std::isfinite(offset.y()))
+        return false;
+    stopAnimation();
+    const auto previousOffset = QPointF(m_offsetX, m_offsetY);
+    m_offsetX = std::clamp(offset.x(), 0.0, maximumOffset(Qt::Orientation::Horizontal));
+    m_offsetY = std::clamp(offset.y(), 0.0, maximumOffset(Qt::Orientation::Vertical));
+    if (QPointF(m_offsetX, m_offsetY) != previousOffset)
+        notify(false);
+    return true;
+}
+
 void EditorViewportController::scrollBy(const QPointF &deltaPixels) {
     setOffset(QPointF(m_offsetX, m_offsetY) + deltaPixels);
 }

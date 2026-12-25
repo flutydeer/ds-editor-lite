@@ -18,12 +18,17 @@ namespace AutoPageTurnUtils {
     }
 
     std::optional<double> nextPageStart(const double startTick, const double endTick,
-                                        const double playbackTick, const bool justEnabled) {
+                                        const double playbackTick, const bool justEnabled,
+                                        const double pageRatio) {
         if (endTick <= startTick)
             return std::nullopt;
-        if (playbackTick > endTick) {
-            const auto distantSeek = playbackTick - endTick > endTick - startTick;
-            return distantSeek && !justEnabled ? playbackTick : endTick;
+        const auto pageLength = endTick - startTick;
+        const auto ratio =
+            std::isfinite(pageRatio) && pageRatio > 0.0 && pageRatio <= 1.0 ? pageRatio : 1.0;
+        const auto triggerTick = startTick + pageLength * ratio;
+        if (playbackTick > triggerTick) {
+            const auto distantSeek = playbackTick - triggerTick > pageLength * ratio;
+            return distantSeek && !justEnabled ? playbackTick : triggerTick;
         }
         if (!justEnabled && playbackTick < startTick)
             return playbackTick;

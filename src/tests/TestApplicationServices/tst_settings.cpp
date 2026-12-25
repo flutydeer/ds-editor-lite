@@ -372,6 +372,8 @@ void ApplicationServicesTests::appearanceSettings() {
             value.themeId = QStringLiteral("dark");
             value.showTimeLane = true;
             value.timecodeFormat = Automation::TimecodeFormat::Both;
+            value.autoPageTurnAnimation = AppOptionsGlobal::AutoPageTurnAnimation::FlipAndScroll;
+            value.autoPageTurnRatioPercent = 80;
         },
         [](auto &value) { value.animationTimeScale = 0.0; },
         [](auto &value) { value.uiFontFamily = QStringLiteral("Test Font"); });
@@ -381,6 +383,12 @@ void ApplicationServicesTests::appearanceSettings() {
     const auto rejected = runtime.settings().updateAppearance(applicationContext(), invalidFormat);
     QVERIFY(!rejected);
     QCOMPARE(rejected.getError().code, Automation::AutomationErrorCode::InvalidArgument);
+    auto invalidRatio = harness.settings.appearance;
+    invalidRatio.autoPageTurnRatioPercent = 85;
+    const auto rejectedRatio =
+        runtime.settings().updateAppearance(applicationContext(), invalidRatio);
+    QVERIFY(!rejectedRatio);
+    QCOMPARE(rejectedRatio.getError().code, Automation::AutomationErrorCode::InvalidArgument);
     const auto snapshot = runtime.settings().getSettings();
     QVERIFY(snapshot);
     QVERIFY(snapshot.get() == harness.settings);

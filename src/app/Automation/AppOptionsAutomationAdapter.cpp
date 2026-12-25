@@ -90,6 +90,8 @@ namespace Automation {
                                                 AppearanceOption::TimecodeFormat::Both
                                             ? TimecodeFormat::Both
                                             : TimecodeFormat::BarBeatTick,
+                .autoPageTurnAnimation = value->autoPageTurnAnimation,
+                .autoPageTurnRatioPercent = value->autoPageTurnRatioPercent,
             };
         }
 
@@ -105,6 +107,8 @@ namespace Automation {
             target->showTempoLane = value.showTempoLane;
             target->showTimeSignatureLane = value.showTimeSignatureLane;
             target->showTimeLane = value.showTimeLane;
+            target->autoPageTurnAnimation = value.autoPageTurnAnimation;
+            target->autoPageTurnRatioPercent = value.autoPageTurnRatioPercent;
             target->timecodeFormat =
                 value.timecodeFormat == TimecodeFormat::Time
                     ? AppearanceOption::TimecodeFormat::Time

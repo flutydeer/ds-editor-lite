@@ -40,6 +40,10 @@ public:
     bool ensureVisible(const QRectF &rect, double xMargin, double yMargin, bool animated = false);
     bool setStartTick(double tick);
     bool setOffset(const QPointF &offset, bool animated = false);
+    // Continuous positioning for animated scrolling. Keeps the fractional
+    // pixel part instead of snapping the offset to scrollbar coordinates.
+    bool setStartTickPrecise(double tick);
+    bool setOffsetPrecise(const QPointF &offset);
     void scrollBy(const QPointF &deltaPixels);
     void stopAnimation();
 

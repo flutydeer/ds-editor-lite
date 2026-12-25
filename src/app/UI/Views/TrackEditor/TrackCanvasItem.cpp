@@ -24,6 +24,7 @@
 #include "Modules/Import/ExternalFileClassifier.h"
 #include "UI/Utils/AppColorPalette.h"
 #include "UI/Views/Common/TimelineLineEmitter.h"
+#include "UI/Views/Common/AutoPageTurnAnimator.h"
 #include "UI/Views/Common/AutoPageTurnUtils.h"
 #include "UI/Views/Common/EditorItemGeometry.h"
 #include "UI/Views/Common/EditorResizeUtils.h"
@@ -75,6 +76,7 @@ class TrackCanvasItem::Private {
 public:
     explicit Private(TrackCanvasItem &item)
         : context(SingletonRegistry::current()), viewport(nullptr),
+          autoPageTurnAnimator(&viewport, {}, [this] { wheelController->stop(); }),
           glyphAtlas(QSize(1024, 1024), 4), gesture(item, viewport), clips(viewport, gesture) {
     }
 
@@ -83,6 +85,7 @@ public:
     QMetaObject::Connection visibility, active;
     bool presentationEnabled = true;
     EditorViewportController viewport;
+    AutoPageTurnAnimator autoPageTurnAnimator;
     std::optional<QPointF> pendingCenter;
     std::unique_ptr<EditorWheelController> wheelController;
     EditorTouchController *touchController = nullptr;
@@ -151,6 +154,8 @@ TrackCanvasItem::TrackCanvasItem(QQuickItem *parent)
     d->viewport.setEnsureContentFillsViewport(true, false);
     d->baseSceneLength = std::max(0, appStatus->projectEditableLength.get());
     d->viewport.setContentTickRange(0.0, effectiveSceneLength());
+    d->autoPageTurnAnimator.setMode(appOptions->appearance()->autoPageTurnAnimation);
+    d->autoPageTurnAnimator.setRatioPercent(appOptions->appearance()->autoPageTurnRatioPercent);
     // One extra unit for the virtual append slot at the bottom of the canvas
     d->viewport.setVerticalContent(appModel->tracks().size() + 1, trackHeight);
     d->wheelController = std::make_unique<EditorWheelController>(&d->viewport, this, this);
@@ -250,6 +255,13 @@ TrackCanvasItem::TrackCanvasItem(QQuickItem *parent)
                                if (option == AppOptionsGlobal::DeveloperOptions ||
                                    option == AppOptionsGlobal::All) {
                                    scheduleSnapshot();
+                               }
+                               if (option == AppOptionsGlobal::Appearance ||
+                                   option == AppOptionsGlobal::All) {
+                                   d->autoPageTurnAnimator.setMode(
+                                       appOptions->appearance()->autoPageTurnAnimation);
+                                   d->autoPageTurnAnimator.setRatioPercent(
+                                       appOptions->appearance()->autoPageTurnRatioPercent);
                                }
                            });
     // Load-state edges can occur without a change to the clip.
@@ -1384,16 +1396,15 @@ void TrackCanvasItem::setAutoPageTurn(const bool enabled) {
 }
 
 void TrackCanvasItem::handleAutoPageTurn(const bool justEnabled) {
-    if (!d->autoTurnPage || !d->autoPageTurnAvailable || d->edgeAutoScroller.isRunning() ||
-        appStatus->currentEditObject != AppStatus::EditObjectType::None) {
+    const bool active =
+        d->autoTurnPage && d->autoPageTurnAvailable && !d->edgeAutoScroller.isRunning() &&
+        appStatus->currentEditObject == AppStatus::EditObjectType::None;
+    d->autoPageTurnAnimator.setActive(active);
+    if (!active)
         return;
-    }
-
-    if (const auto page = AutoPageTurnUtils::nextPageStart(startTick(), endTick(),
-                                                           d->playbackPosition, justEnabled)) {
-        d->wheelController->stop();
-        d->viewport.setStartTick(*page);
-    }
+    d->autoPageTurnAnimator.onPlaybackPosition(
+        d->playbackPosition,
+        playbackController->playbackStatus() == PlaybackGlobal::Playing, justEnabled);
 }
 
 void TrackCanvasItem::updateAutoPageTurnAvailability() {

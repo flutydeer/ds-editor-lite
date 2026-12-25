@@ -10,6 +10,7 @@ lite_add_test(${PROJECT_NAME} SOURCES
     tst_clip_handles.cpp
     tst_document_state.cpp
     tst_ghost_notes.cpp
+    tst_auto_page_turn.cpp
 )
 target_link_libraries(${PROJECT_NAME} PRIVATE EditorRuntime AutomationTestSupport)
 add_dependencies(${PROJECT_NAME} DsEditorLite)

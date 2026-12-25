@@ -5,6 +5,7 @@
 #include "PianoRollPitchEditor.h"
 #include "PianoRollTextEditor.h"
 #include "PianoRollRenderer.h"
+#include "UI/Views/Common/AutoPageTurnAnimator.h"
 #include "UI/Views/Common/EdgeAutoScroller.h"
 #include "UI/Views/Common/EditorWheelController.h"
 #include <optional>
@@ -20,6 +21,7 @@ public:
     PianoRollNoteEditor notes;
     PianoRollTextEditor text;
     PianoRollRenderer renderer;
+    AutoPageTurnAnimator pageTurnAnimator;
 
     void updateScrollBars() const;
     void setDataContext(SingingClip *newClip);

@@ -41,6 +41,13 @@ private slots:
     void focusReveal();
     void repeatedBoundaryScrollDoesNotNotify();
     void animatedAndImmediateViewportDestinations();
+    void autoPageTurnTriggersAtRatio();
+    void autoPageTurnFlipAndScrollKeepsVelocityContinuous();
+    void autoPageTurnFlipSettlesAtLeftEdge();
+    void autoPageTurnPreferenceChangeKeepsActiveFlipOnCourse();
+    void autoPageTurnRatioChangeAppliesToTheNextTurn();
+    void autoPageTurnSlowDriftAdvancesSubpixelBySubpixel();
+    void autoPageTurnIgnoresSmallBackwardTickJitter();
     void outsideHotZone();
     void edgeDirections();
     void speedSaturation();
