@@ -72,7 +72,14 @@ bool PopupWindowStyle::eventFilter(QObject *watched, QEvent *event) {
     }
 
     auto *window = static_cast<QWindow *>(watched);
-    if (window->type() != Qt::Popup || !qobject_cast<QQuickWindow *>(window))
+    if (window->type() != Qt::Popup && window->type() != Qt::ToolTip)
+        return false;
+    auto *quick = qobject_cast<QQuickWindow *>(window);
+    if (!quick)
+        return false;
+    if (type == QEvent::Show)
+        WindowFrameUtils::deferPopupReveal(*quick);
+    if (window->type() != Qt::Popup)
         return false;
     if (consumeTouchMouse(event))
         return true;
@@ -130,6 +137,9 @@ bool PopupWindowStyle::configureWindow(QQuickWindow *window, QQuickWindow *owner
                                        QVariant initialPosition, Profile profile) {
     if (!window || !owner || window == owner || window->type() != Qt::Popup)
         return false;
+    // A control can move between the main workspace and an overflow or detached window.
+    if (!window->isVisible() && window->transientParent() != owner)
+        window->setTransientParent(owner);
     if (!window->handle() && owner->flags().testFlag(Qt::WindowDoesNotAcceptFocus))
         window->setFlag(Qt::WindowDoesNotAcceptFocus);
     // Quick shows a Popup.Window before its positioner runs. Give the first native frame its anchor.
