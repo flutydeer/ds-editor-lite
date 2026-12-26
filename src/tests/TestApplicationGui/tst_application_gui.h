@@ -354,7 +354,6 @@ private slots:
 
 private:
     void profileEditorFrames(const QString &profilePath, const QString &pitchProfilePath);
-    void profilePopupFrames(int repeats);
     void createPianoRollProject();
     void openPianoRoll();
     void createExportTracks();

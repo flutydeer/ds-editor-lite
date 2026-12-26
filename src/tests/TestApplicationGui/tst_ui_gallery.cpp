@@ -311,8 +311,6 @@ namespace {
 } // namespace
 
 void ApplicationGuiTests::captureUiGallery() try {
-    if (qEnvironmentVariableIsSet("LITE_POPUP_PROFILE"))
-        return profilePopupFrames(qEnvironmentVariableIntValue("LITE_POPUP_PROFILE"));
     const auto output = qEnvironmentVariable("LITE_UI_GALLERY");
     if (output.isEmpty())
         QSKIP("Set LITE_UI_GALLERY to generate the UI review artifact");
