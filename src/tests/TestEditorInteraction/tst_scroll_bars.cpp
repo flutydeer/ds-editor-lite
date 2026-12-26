@@ -21,6 +21,24 @@
 
 namespace {
 
+    class ContentYRecorder final : public QObject {
+        Q_OBJECT
+    public:
+        explicit ContentYRecorder(QObject *viewport) : m_viewport(viewport) {
+            connect(viewport, SIGNAL(contentYChanged()), this, SLOT(record()));
+        }
+
+        QList<qreal> values;
+
+    private slots:
+        void record() {
+            values.append(m_viewport->property("contentY").toReal());
+        }
+
+    private:
+        QObject *m_viewport;
+    };
+
     void configureScrollTarget(WheelInputController &controller, const Qt::Orientation orientation,
                                double &value, const double maximum, const double step) {
         controller.setScrollTarget(
@@ -230,6 +248,206 @@ void EditorInteractionTests::touchpadScrollRespectsNestedViewports() {
     ThemeManager::instance()->setAnimationSettings(false, 1.);
     QCOMPARE(inner->property("contentX").toReal(), 20.);
     QCOMPARE(outer->property("contentY").toReal(), 0.);
+}
+
+void EditorInteractionTests::choicePopupOverscrollStaysUnderPointer_data() {
+    QTest::addColumn<QInputDevice::DeviceType>("device");
+    QTest::addColumn<bool>("atEnd");
+    QTest::newRow("touchpad-top") << QInputDevice::DeviceType::TouchPad << false;
+    QTest::newRow("touchpad-bottom") << QInputDevice::DeviceType::TouchPad << true;
+    QTest::newRow("touchscreen-top") << QInputDevice::DeviceType::TouchScreen << false;
+    QTest::newRow("touchscreen-bottom") << QInputDevice::DeviceType::TouchScreen << true;
+}
+
+void EditorInteractionTests::choicePopupOverscrollStaysUnderPointer() {
+    QFETCH(QInputDevice::DeviceType, device);
+    QFETCH(bool, atEnd);
+    const auto animations = TestSupport::enableAnimationsForScope();
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import QtQuick.Controls.Basic as Basic
+        import "qrc:/ui" as Ui
+        Item {
+            width: 320; height: 400
+            Ui.ThemedChoice {
+                id: choice
+                objectName: "choice"
+                width: 180; height: 32
+                model: {
+                    const values = []
+                    for (let i = 0; i < 24; ++i)
+                        values.push("Option " + i)
+                    return values
+                }
+                popupType: Basic.Popup.Window
+                wheelEnabled: true
+                maximumPopupHeight: 240
+            }
+        }
+    )",
+                      QUrl(QStringLiteral("qrc:/tests/ChoicePopupOverscroll.qml")));
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    QQuickWindow window;
+    window.resize(320, 400);
+    std::unique_ptr<QObject> root(component.create());
+    auto *item = qobject_cast<QQuickItem *>(root.get());
+    QVERIFY2(item, qPrintable(component.errorString()));
+    item->setParentItem(window.contentItem());
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    auto *choice = item->findChild<QQuickItem *>(QStringLiteral("choice"));
+    QVERIFY(choice);
+    auto *popup = choice->property("popup").value<QObject *>();
+    QVERIFY(popup);
+    QVERIFY(QMetaObject::invokeMethod(popup, "open"));
+    auto *list = popup->property("contentItem").value<QQuickItem *>();
+    QVERIFY(list);
+    QTRY_VERIFY(list->window() && list->window()->isVisible());
+    QQuickWindow *popupWindow = list->window();
+    QVERIFY(QTest::qWaitForWindowExposed(popupWindow));
+    QSignalSpy frames(popupWindow, &QQuickWindow::afterAnimating);
+    const auto contentY = [list] { return list->property("contentY").toReal(); };
+    const qreal top = list->property("originY").toReal();
+    const qreal bottom =
+        top + std::max(0.0, list->property("contentHeight").toReal() - list->height());
+    QVERIFY2(bottom - top > list->height() / 2,
+             "the popup must have enough options to overscroll both ways");
+    const qreal boundary = atEnd ? bottom : top;
+    if (atEnd) {
+        list->setProperty("contentY", bottom);
+        QTRY_COMPARE(contentY(), bottom);
+    }
+    const QPointF center(list->width() / 2, list->height() / 2);
+    const QPoint hoverPoint = list->mapToScene(center).toPoint();
+    TestSupport::hoverWindowAtGlobal(window, window.mapToGlobal(QPoint(4, window.height() - 4)));
+    TestSupport::hoverWindowAtGlobal(*popupWindow, popupWindow->mapToGlobal(hoverPoint));
+    QTRY_VERIFY(choice->property("highlightedIndex").toInt() > 0);
+    const int hoveredIndex = choice->property("highlightedIndex").toInt();
+    const auto *pointer = QTest::createTouchDevice(
+        device, QInputDevice::Capability::Position | QInputDevice::Capability::PixelScroll);
+    QVERIFY(pointer);
+    ContentYRecorder recorder(list);
+    quint64 timestamp = 100;
+    const auto send = [&](Qt::ScrollPhase phase, QPoint pixels) {
+        QWheelEvent event(hoverPoint, popupWindow->mapToGlobal(hoverPoint), pixels, pixels * 2,
+                          Qt::NoButton, Qt::NoModifier, phase, false, Qt::MouseEventNotSynthesized,
+                          pointer);
+        event.setTimestamp(timestamp += 16);
+        QCoreApplication::sendEvent(popupWindow, &event);
+    };
+    send(Qt::ScrollBegin, {});
+    const int step = atEnd ? -24 : 24;
+    for (int i = 0; i < 4; ++i) {
+        recorder.values.clear();
+        send(Qt::ScrollUpdate, {0, step});
+        const auto displaced = [&] {
+            return atEnd ? contentY() > boundary : contentY() < boundary;
+        };
+        QVERIFY2(displaced(), "the wheel update must displace the list past the boundary");
+        popupWindow->update();
+        QVERIFY2(frames.wait(1000), "the popup did not render a frame");
+        QVERIFY2(displaced(), "hover must not snap the active overscroll back to its boundary");
+        for (const qreal value : recorder.values)
+            QVERIFY2(atEnd ? value > boundary : value < boundary,
+                     "hover must not interrupt the overscroll at any point in the frame");
+    }
+    const qreal displacedBeforeRelease = contentY();
+    recorder.values.clear();
+    send(Qt::ScrollEnd, {});
+    QTRY_COMPARE(contentY(), boundary);
+    bool reboundedThroughIntermediatePosition = false;
+    constexpr qreal tolerance = 0.001;
+    for (const qreal value : recorder.values) {
+        QVERIFY2(atEnd ? value >= boundary - tolerance : value <= boundary + tolerance,
+                 "the rebound must stay on the boundary side");
+        if (atEnd)
+            reboundedThroughIntermediatePosition |=
+                value > boundary && value < displacedBeforeRelease;
+        else
+            reboundedThroughIntermediatePosition |=
+                value < boundary && value > displacedBeforeRelease;
+    }
+    QVERIFY2(reboundedThroughIntermediatePosition,
+             "the rebound must animate back instead of snapping to its boundary");
+
+    const int targetIndex = atEnd ? 17 : 1;
+    QVERIFY(targetIndex != hoveredIndex);
+    QQuickItem *targetOption = nullptr;
+    QVERIFY(QMetaObject::invokeMethod(list, "itemAtIndex", qReturnArg(targetOption), targetIndex) &&
+            targetOption && targetOption->isVisible());
+    const QPoint targetPoint =
+        targetOption->mapToScene(targetOption->boundingRect().center()).toPoint();
+    QTest::mouseMove(popupWindow, targetPoint);
+    QTRY_COMPARE(choice->property("highlightedIndex").toInt(), targetIndex);
+}
+
+void EditorInteractionTests::choicePopupTouchOverscrollStaysUnderFinger() {
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import QtQuick.Controls.Basic as Basic
+        import "qrc:/ui" as Ui
+        Item {
+            width: 320; height: 400
+            Ui.ThemedChoice {
+                id: choice
+                objectName: "choice"
+                width: 180; height: 32
+                model: {
+                    const values = []
+                    for (let i = 0; i < 24; ++i)
+                        values.push("Option " + i)
+                    return values
+                }
+                popupType: Basic.Popup.Window
+                wheelEnabled: true
+                maximumPopupHeight: 240
+            }
+        }
+    )",
+                      QUrl(QStringLiteral("qrc:/tests/ChoicePopupTouchOverscroll.qml")));
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    QQuickWindow window;
+    window.resize(320, 400);
+    std::unique_ptr<QObject> root(component.create());
+    auto *item = qobject_cast<QQuickItem *>(root.get());
+    QVERIFY2(item, qPrintable(component.errorString()));
+    item->setParentItem(window.contentItem());
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    auto *choice = item->findChild<QQuickItem *>(QStringLiteral("choice"));
+    QVERIFY(choice);
+    auto *popup = choice->property("popup").value<QObject *>();
+    QVERIFY(popup);
+    QVERIFY(QMetaObject::invokeMethod(popup, "open"));
+    auto *list = popup->property("contentItem").value<QQuickItem *>();
+    QVERIFY(list);
+    QTRY_VERIFY(list->window() && list->window()->isVisible());
+    QQuickWindow *popupWindow = list->window();
+    QVERIFY(QTest::qWaitForWindowExposed(popupWindow));
+    const auto contentY = [list] { return list->property("contentY").toReal(); };
+    ContentYRecorder recorder(list);
+    const QPoint start(list->width() / 2, 24);
+    const QPoint end(list->width() / 2, 184);
+    auto touch = QTest::touchEvent(popupWindow, QTest::createTouchDevice(), false);
+    touch.press(0, start).commit();
+    auto release = qScopeGuard([&] { touch.release(0, end).commit(); });
+    QVERIFY(TestSupport::moveTouchAcrossFrames(*popupWindow, touch, 0, start, end));
+    QVERIFY2(contentY() < 0, "touch overscroll must follow the finger beyond the top");
+    QVERIFY(!recorder.values.isEmpty());
+    for (const qreal value : recorder.values)
+        QVERIFY2(value < 0, "touch overscroll must not jump to the top while the finger drags");
+    release.dismiss();
+    recorder.values.clear();
+    touch.release(0, end).commit();
+    QTRY_COMPARE(contentY(), 0.);
+    QVERIFY(recorder.values.size() > 1);
+    for (qsizetype i = 0; i + 1 < recorder.values.size(); ++i)
+        QVERIFY2(recorder.values.at(i) < 0, "touch rebound must animate instead of jumping to top");
+    QCOMPARE(recorder.values.last(), 0.);
 }
 
 void EditorInteractionTests::editorScrollBars() {
@@ -665,3 +883,5 @@ void EditorInteractionTests::wheelAndNativeZoomAnchors() {
     QVERIFY2(peakOffset <= 1.0, "consecutive zoom-out gestures must keep the clamped edge pinned");
     clampedZoom.stop();
 }
+
+#include "tst_scroll_bars.moc"

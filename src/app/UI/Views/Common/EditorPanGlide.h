@@ -13,7 +13,8 @@ class QWheelEvent;
 class EditorPanGlide final {
 public:
     using Pan = std::function<Qt::Orientations(QPointF delta)>;
-    explicit EditorPanGlide(Pan pan);
+    using RunningChanged = std::function<void(bool running)>;
+    explicit EditorPanGlide(Pan pan, RunningChanged runningChanged = {});
     // Deltas and velocities describe the movement of the content with the fingers.
     void trackScroll(QQuickItem *surface, QPointF delta, const QWheelEvent &event,
                      Qt::Orientations blocked);
@@ -32,4 +33,5 @@ private:
     QElapsedTimer m_clock;
     qint64 m_lastPanMs = -1;
     QPointF m_velocity;
+    RunningChanged m_runningChanged;
 };
