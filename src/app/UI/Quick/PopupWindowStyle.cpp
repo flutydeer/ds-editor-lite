@@ -124,15 +124,21 @@ void PopupWindowStyle::prepareSurface(QQuickWindow &window, const QColor &surfac
         profile == ParameterSelector &&
         ThemeManager::instance()->colorType() == ThemeManager::ThemeColorType::Light;
     window.setColor(transparent ? QColor(Qt::transparent) : surface);
-    if (!usesNativeFrame(surface))
-        return;
-    if (window.handle()) {
+    const bool native = usesNativeFrame(surface);
+    if (!window.handle()) {
+        auto format = window.requestedFormat();
+        if (native && !transparent)
+            format.setAlphaBufferSize(0);
+#ifdef Q_OS_WIN
+        // A reopened popup needs a fresh frame even if its last present is still queued.
+        if (window.rendererInterface()->graphicsApi() == QSGRendererInterface::Direct3D11 &&
+            !qEnvironmentVariableIsSet("QT_D3D_MAX_FRAME_LATENCY"))
+            format.setSwapInterval(0);
+#endif
+        window.setFormat(format);
+    } else if (native) {
         WindowFrameUtils::applyPopupEffects(window, profile == ScrollMenu ? Corners::RoundSmall
                                                                           : Corners::Round);
-    } else if (!transparent) {
-        auto format = window.format();
-        format.setAlphaBufferSize(0);
-        window.setFormat(format);
     }
 }
 
