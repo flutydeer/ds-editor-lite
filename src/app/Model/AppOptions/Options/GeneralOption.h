@@ -33,6 +33,7 @@ public:
     QStringList packageSearchPaths;
     QStringList recentProjectFiles;
     QJsonValue speakerMixPresets;
+    LITE_OPTION_ITEM(bool, previewNotesWhileEditing, true)
     // Whether a finger may draw parameter curves in the clip editor. Off by
     // default: a finger on the parameter panel (or with a pitch tool armed in
     // the piano roll) scrolls the timeline instead, and the tool belongs to the

@@ -52,6 +52,9 @@ QtObject {
                 {
                     title: qsTranslate("AppearancePage", "Piano Roll"),
                     rows: [
+                        {name: "generalNotePreview", label: qsTranslate("OptionsCatalog", "Preview notes while editing"),
+                         help: qsTranslate("OptionsCatalog", "Play the note through the MIDI synthesizer as you draw it, hold it or change its pitch."),
+                         aliases: ["音符试听", "发声", "合成器", "绘制音符", "音高", "audition", "note preview", "MIDI"]},
                         {name: "appearanceGhostNotes", label: qsTranslate("AppearancePage", "Show notes from other tracks"),
                          help: qsTranslate("AppearancePage", "Displayed as thin bars for reference only"),
                          aliases: ["其他轨道", "幽灵音符", "参考", "钢琴卷帘", "其他轨", "ghost notes", "reference"]},
