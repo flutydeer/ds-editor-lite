@@ -7,6 +7,7 @@ OptionsForm {
     readonly property OptionsCatalog catalog: OptionsCatalog {}
     sections: catalog.bind(1, [
         {rows: {
+            generalNotePreview: {key: Setting.NotePreview, kind: OptionsForm.Toggle},
             appearanceGhostNotes: {key: Setting.Ghost, kind: OptionsForm.Toggle},
             appearanceShowTimeLane: {key: Setting.Time, kind: OptionsForm.Toggle},
             appearanceShowTempoLane: {key: Setting.Tempo, kind: OptionsForm.Toggle},

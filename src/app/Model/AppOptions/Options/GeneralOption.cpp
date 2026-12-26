@@ -84,6 +84,7 @@ void GeneralOption::load(const QJsonObject &object) {
     if (object.contains(speakerMixPresetsKey))
         speakerMixPresets = object[speakerMixPresetsKey];
 
+    load_previewNotesWhileEditing(object);
     load_drawParamWithFinger(object);
     load_autoRecoveryEnabled(object);
 
@@ -108,6 +109,7 @@ void GeneralOption::save(QJsonObject &object) {
         {packageSearchPathsKey,     QJsonArray::fromStringList(packageSearchPaths)},
         {recentProjectFilesKey,     QJsonArray::fromStringList(recentProjectFiles)},
         {speakerMixPresetsKey,      speakerMixPresets                             },
+        serialize_previewNotesWhileEditing(),
         serialize_drawParamWithFinger(),
         serialize_autoRecoveryEnabled(),
         serialize_gameDir(),
