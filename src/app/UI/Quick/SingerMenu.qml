@@ -1,5 +1,6 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import DsEditor.Controls
 
 QuickActionMenu {
     id: menu
@@ -16,10 +17,13 @@ QuickActionMenu {
     }
 
     function openFor(anchor: Item, actions: QtObject) {
+        heightLimit = PopupWindowStyle.availableMenuHeight(anchor)
         // Check marks follow the live actions. A different track owns different commands.
         if (!populated || source !== actions) {
             source = actions
             setEntries(actions.entries())
+            contentItem.forceLayout()
+            contentItem.positionViewAtBeginning()
             populated = true
         }
         openBelow(anchor)

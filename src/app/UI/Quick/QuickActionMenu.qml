@@ -13,9 +13,13 @@ ThemedMenu {
     property Component submenuFactory
     property bool prepared: false
     property real measuredWidth: 114
+    property real heightLimit: Number.POSITIVE_INFINITY
     FontMetrics { id: measure; font: menu.controlFont }
     implicitWidth: measuredWidth + leftPadding + rightPadding
+    implicitHeight: Math.min(heightLimit, implicitContentHeight + topPadding + bottomPadding)
     font: controlFont
+    // The highlighted row must be in place before a click or a cascade uses its position.
+    Component.onCompleted: contentItem.highlightMoveDuration = 0
     onAboutToShow: prepareChildren()
     onClosed: prepared = false
     onParentEntryChanged: prepared = false
@@ -61,6 +65,7 @@ ThemedMenu {
             submenuFactory = Qt.createComponent("QuickActionMenu.qml", menu)
         return submenuFactory.createObject(menu, {
             controlFont: Qt.binding(() => menu.controlFont),
+            heightLimit: Qt.binding(() => menu.heightLimit),
             containingPopup: Qt.binding(() => menu.containingPopup)
         })
     }

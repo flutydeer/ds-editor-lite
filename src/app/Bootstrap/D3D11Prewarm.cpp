@@ -8,6 +8,8 @@
 #  include <wrl/client.h>
 #  include <QQuickWindow>
 #  include <QQuickGraphicsConfiguration>
+#  include <QPointer>
+#  include <QVariant>
 
 #  include <array>
 #  include <atomic>
@@ -72,8 +74,28 @@ namespace {
     std::future<PrewarmState> future;
     // Allow a cascade or a menu switch while the first slot is being replenished.
     std::array<std::future<PrewarmState>, 2> popupDevices;
+    constexpr auto popupDeviceKey = "_litePopupDevice";
+    QList<QPointer<QQuickWindow>> hiddenPopups;
     PrewarmState ready;
     std::atomic<bool> claimed{false};
+
+    void releaseHiddenPopup(QQuickWindow &window) {
+        if (window.isVisible() || window.isExposed() || hiddenPopups.contains(&window))
+            return;
+        const bool persistentGraphics = window.isPersistentGraphics();
+        const bool persistentScene = window.isPersistentSceneGraph();
+        window.setPersistentGraphics(false);
+        window.setPersistentSceneGraph(false);
+        window.releaseResources();
+        window.setPersistentSceneGraph(persistentScene);
+        window.setPersistentGraphics(persistentGraphics);
+        // These flags are hints. Never drop an imported pair while Qt still uses it.
+        if (!window.rhi() && !window.isSceneGraphInitialized() &&
+            window.property(popupDeviceKey).isValid()) {
+            window.setGraphicsDevice({});
+            window.setProperty(popupDeviceKey, {});
+        }
+    }
 } // namespace
 
 void D3D11Prewarm::start() {
@@ -107,6 +129,7 @@ void D3D11Prewarm::startForPopups() {
 }
 
 void D3D11Prewarm::preparePopup(QQuickWindow &window) {
+    hiddenPopups.removeAll(&window);
     // Never wait in a show event. Rapid openings can still use Qt's normal device path.
     if (window.isSceneGraphInitialized() || !window.graphicsDevice().isNull() ||
         window.rendererInterface()->graphicsApi() != QSGRendererInterface::Direct3D11)
@@ -123,15 +146,29 @@ void D3D11Prewarm::preparePopup(QQuickWindow &window) {
         // An immediate context belongs to one QRhi. Keep the imported pair alive
         // until the window has stopped its render thread, including across hides.
         window.setGraphicsDevice(state.graphicsDevice());
-        QObject::connect(&window, &QObject::destroyed, [state = std::move(state)]() mutable {
-            state = {};
-        });
+        window.setProperty(popupDeviceKey, QVariant::fromValue(std::move(state)));
         startForPopups();
         return;
     }
 }
 
+void D3D11Prewarm::popupHidden(QQuickWindow &window) {
+    if (window.rendererInterface()->graphicsApi() != QSGRendererInterface::Direct3D11 ||
+        (!window.graphicsDevice().isNull() && !window.property(popupDeviceKey).isValid()))
+        return;
+    // Keep recent cascades hot without retaining a device for every singer or control.
+    constexpr int limit = 8;
+    hiddenPopups.removeIf([&](const auto &item) { return !item || item == &window; });
+    hiddenPopups.append(&window);
+    if (hiddenPopups.size() <= limit)
+        return;
+    // Finish the current hide/switch before asking the render thread to stop.
+    auto *old = hiddenPopups.takeFirst().data();
+    QMetaObject::invokeMethod(old, [old] { releaseHiddenPopup(*old); }, Qt::QueuedConnection);
+}
+
 void D3D11Prewarm::release() {
+    hiddenPopups.clear();
     popupDevices = {};
     if (future.valid())
         std::call_once(takeOnce, [] { ready = future.get(); });
@@ -149,6 +186,9 @@ void D3D11Prewarm::startForPopups() {
 }
 
 void D3D11Prewarm::preparePopup(QQuickWindow &) {
+}
+
+void D3D11Prewarm::popupHidden(QQuickWindow &) {
 }
 
 void D3D11Prewarm::release() {

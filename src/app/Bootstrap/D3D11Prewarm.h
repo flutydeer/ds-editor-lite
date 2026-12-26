@@ -11,5 +11,6 @@ namespace D3D11Prewarm {
     QQuickGraphicsDevice takeDevice();
     void startForPopups();
     void preparePopup(QQuickWindow &window);
+    void popupHidden(QQuickWindow &window);
     void release();
 } // namespace D3D11Prewarm

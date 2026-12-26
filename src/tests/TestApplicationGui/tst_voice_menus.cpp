@@ -40,6 +40,7 @@
 #include <QClipboard>
 #include <QCursor>
 #include <QScopeGuard>
+#include <QScreen>
 #include <QQuickWindow>
 #include <QWindow>
 #include <QPointer>
@@ -383,12 +384,37 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
     if (clipTarget) {
         auto onlySpeaker = singer;
         onlySpeaker.setSpeakers({first});
-        const PackageInfo package(singer.packageId(), singer.packageVersion(), {}, {}, {}, {}, {},
-                                  {}, {onlySpeaker});
+        PackageInfo package(singer.packageId(), singer.packageVersion());
+        for (int i = 0; i < 64; ++i)
+            package.addSinger(SingerInfo({QString::number(i), package.id(), package.version()},
+                                         QStringLiteral("Singer %1").arg(i), {first}));
+        package.addSinger(onlySpeaker);
         commands->setItems({package});
         TestSupport::ClipBar::click(*toolbar, combo);
+        QQuickItem *follow = nullptr;
+        const auto action = QStringLiteral("quickMenuAction");
+        QTRY_VERIFY((follow = TestSupport::popupControl(action, followTrackLabel)));
+        auto *popup = follow->window();
+        auto *menu = follow->property("menu").value<QObject *>();
+        QVERIFY(popup && menu);
+        auto *viewport = menu->property("contentItem").value<QQuickItem *>();
+        QVERIFY(viewport);
+        const auto available = popup->screen()->availableGeometry();
+        QTRY_VERIFY(popup->height() <= available.height());
+        // Keyboard navigation must scroll the last singer into the clickable viewport.
         QQuickItem *entry = nullptr;
-        QTRY_VERIFY(entry = TestSupport::popupControl(QStringLiteral("quickMenuAction"), title));
+        const int count = menu->property("count").toInt();
+        for (int i = 0; i < count; ++i) {
+            QTest::keyClick(popup, Qt::Key_Down);
+            entry = TestSupport::popupControl(action, title);
+            if (entry && entry->property("highlighted").toBool())
+                break;
+        }
+        QTRY_VERIFY((entry = TestSupport::popupControl(action, title)) &&
+                    entry->property("highlighted").toBool());
+        QTRY_VERIFY(viewport->boundingRect().adjusted(-1, -1, 1, 1).contains(
+            entry->mapRectToItem(viewport, entry->boundingRect())));
+        QVERIFY(available.contains(popup->mapToGlobal(TestSupport::quickCenter(entry))));
         TestSupport::clickPopupControl(entry);
         QVERIFY(!modelClip->usesTrackVoiceContext());
         QCOMPARE(modelClip->singerInfo().identifier(), singer.identifier());

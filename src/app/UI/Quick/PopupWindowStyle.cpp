@@ -16,6 +16,14 @@
 namespace {
     using Corners = WindowFrameUtils::CornerPreference;
 
+    QRectF popupArea(QQuickItem &anchor) {
+        const auto center = anchor.mapToGlobal(anchor.boundingRect().center());
+        const auto *screen = QGuiApplication::screenAt(center.toPoint());
+        if (!screen && anchor.window())
+            screen = anchor.window()->screen();
+        return screen ? QRectF(screen->availableGeometry()) : QRectF();
+    }
+
     class PopupEffects final : public QObject {
     public:
         PopupEffects(Corners corners, QObject *parent) : QObject(parent), m_corners(corners) {
@@ -81,6 +89,8 @@ bool PopupWindowStyle::eventFilter(QObject *watched, QEvent *event) {
     if (type == QEvent::Show) {
         D3D11Prewarm::preparePopup(*quick);
         WindowFrameUtils::deferPopupReveal(*quick);
+    } else if (type == QEvent::Hide) {
+        D3D11Prewarm::popupHidden(*quick);
     }
     if (window->type() != Qt::Popup)
         return false;
@@ -168,18 +178,23 @@ bool PopupWindowStyle::configureWindow(QQuickWindow *window, QQuickWindow *owner
     return true;
 }
 
+qreal PopupWindowStyle::availableMenuHeight(QQuickItem *anchor) const {
+    if (!anchor || !anchor->window())
+        return 0;
+    const auto bounds = popupArea(*anchor);
+    const auto above = anchor->mapToGlobal(QPointF()).y() - bounds.top();
+    const auto below = bounds.bottom() - anchor->mapToGlobal({0, anchor->height()}).y();
+    return qFloor(std::clamp(std::max(above, below), qreal(0), bounds.height()));
+}
+
 QPointF PopupWindowStyle::below(QQuickItem *anchor, QSizeF size) const {
     if (!anchor || !anchor->window())
         return {};
     const auto top = anchor->mapToGlobal(QPointF());
     const auto bottom = anchor->mapToGlobal(QPointF(0, anchor->height()));
-    const auto center = anchor->mapToGlobal(anchor->boundingRect().center());
-    const auto *screen = QGuiApplication::screenAt(center.toPoint());
-    if (!screen)
-        screen = anchor->window()->screen();
-    if (!screen || !size.isValid())
+    const auto bounds = popupArea(*anchor);
+    if (bounds.isEmpty() || !size.isValid())
         return {0, anchor->height()};
-    const auto bounds = QRectF(screen->availableGeometry());
     const qreal below = bounds.bottom() - bottom.y();
     const qreal above = top.y() - bounds.top();
     const qreal y = below >= size.height() || below >= above ? bottom.y() : top.y() - size.height();
