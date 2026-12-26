@@ -34,9 +34,13 @@ Basic.ComboBox {
     }
     // The popup lives outside the clipped page. Only scrolling an ancestor dismisses it.
     Instantiator {
+        id: ancestors
+        readonly property bool watching: choice.popup?.opened ?? false
+        active: false
+        onWatchingChanged: if (watching) active = true
         model: {
             const views = []
-            if (choice.popup?.opened) {
+            if (active) {
                 for (let item = choice.parent; item; item = item.parent) {
                     if (item instanceof Flickable)
                         views.push(item)
@@ -46,7 +50,7 @@ Basic.ComboBox {
         }
         delegate: Connections {
             required property Flickable modelData
-            target: modelData
+            target: ancestors.watching ? modelData : null
             function onContentXChanged() { choice.popup.close() }
             function onContentYChanged() { choice.popup.close() }
         }

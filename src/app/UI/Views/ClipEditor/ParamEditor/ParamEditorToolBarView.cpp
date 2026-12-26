@@ -40,7 +40,7 @@ ParamEditorToolBarView::ParamEditorToolBarView(QObject *parent)
     auto &engine = sharedEditorQmlEngine();
     installEditorQuickIcons(engine);
     QQmlComponent component(&engine, QUrl(QStringLiteral("qrc:/ui/ParameterToolbar.qml")));
-    updateMetrics();
+    updateChoices();
     m_strip = qobject_cast<QQuickItem *>(component.createWithInitialProperties(
         {{"controller", QVariant::fromValue(this)}}));
     if (auto *strip = m_strip) {
@@ -54,7 +54,7 @@ ParamEditorToolBarView::ParamEditorToolBarView(QObject *parent)
     }
     qGuiApp->installEventFilter(this);
     connect(&engine, &EditorQmlEngine::languageChanged, this,
-            &ParamEditorToolBarView::updateMetrics);
+            &ParamEditorToolBarView::updateChoices);
     connect(&engine, &EditorQmlEngine::interfaceFontChanged, this,
             &ParamEditorToolBarView::updateMetrics);
     refreshSelection();
@@ -78,7 +78,7 @@ ParamEditorToolBarView::~ParamEditorToolBarView() {
     delete m_strip;
 }
 
-void ParamEditorToolBarView::updateMetrics() {
+void ParamEditorToolBarView::updateChoices() {
     m_foregroundChoices.clear();
     m_backgroundChoices = {
         {ParamInfo::Unknown, tr("(None)")}
@@ -90,6 +90,11 @@ void ParamEditorToolBarView::updateMetrics() {
         if (entry.name != ParamInfo::SpeakerMix)
             m_backgroundChoices.append(entry);
     }
+    emit choicesChanged();
+    updateMetrics();
+}
+
+void ParamEditorToolBarView::updateMetrics() {
     const auto font = QGuiApplication::font();
     const QFontMetrics metrics(font);
     m_font = font;

@@ -54,9 +54,10 @@ ChoiceControl {
         margins: 8
         onOpened: {
             contentItem.forceLayout()
-            contentItem.positionViewAtBeginning()
             if (choice.highlightedIndex >= 0)
-                contentItem.positionViewAtIndex(choice.highlightedIndex, ListView.Contain)
+                contentItem.positionViewAtIndex(choice.highlightedIndex, ListView.End)
+            else
+                contentItem.positionViewAtBeginning()
         }
     }
 }

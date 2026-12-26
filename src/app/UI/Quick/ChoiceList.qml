@@ -5,6 +5,7 @@ ListView {
     id: options
     required property ChoiceControl selector
     clip: true
+    reuseItems: true
     implicitHeight: contentHeight
     property bool initialized: false
     model: initialized ? selector.delegateModel : null
