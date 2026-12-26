@@ -45,6 +45,7 @@ lite_add_test(${PROJECT_NAME} SOURCES
     tst_gallery_layout.cpp
     tst_ui_gallery.cpp
     EditorFrameProfile.cpp
+    PopupFrameProfile.cpp
     tst_dialog_button_layout.cpp
     tst_resources.cpp
     MainWindowInputs.h MainWindowInputs.cpp

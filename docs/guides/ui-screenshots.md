@@ -65,6 +65,27 @@ python scripts/ci/verify-ui-gallery.py build/ui-screenshots/macos/light --theme 
 
 通用布局验证依据实际产物检查 PNG、主题、分类归档、独占行标题、居中流式布局、图注位置和图块重叠。真实性、状态及文字可读性需要结合原图审阅。macOS 无边框主窗的 `contentsRect`、`titleBarRect` 和 `frameMargins` 顶边为 0，系统截图中的透明像素或真实阴影不属于额外布局留白。
 
+## 独立弹窗首帧测量
+
+在能显示独立窗口的桌面上，用带测试的构建运行 `TestApplicationGui captureUiGallery`。设置 `LITE_POPUP_PROFILE` 为正整数后，这次调用只测量弹窗，数值指定每个场景的重复次数。建议用相同的 Release 配置、分辨率、显卡和渲染后端分别测试两个版本。
+
+```bash
+LITE_POPUP_PROFILE=20 ./TestApplicationGui captureUiGallery -o popup.txt,txt
+```
+
+测试在主窗口首帧提交后，依次打开文件菜单、切换到编辑菜单、打开轨道背景右键菜单、工程列表和速度编辑器。计时从调用打开入口开始，跳过输入设备和双击判定的等待。每个场景的 `sample=0` 是该进程首次打开，重开耗时单独统计。比较多个进程的首次打开中位数，以及重复样本的中位数和第 95 百分位。
+
+| 日志字段 | 含义 |
+| --- | --- |
+| `main_window_us` | 从构造测试主窗口到提交首帧的微秒数 |
+| `request_us`、`show_us`、`sync_us`、`swap_us` | 从打开请求到调用返回、收到显示事件、首次同步场景图、首次提交画面的微秒数 |
+| `show_to_swap_us` | 显示事件与提交首帧之间的间隔，不能直接当作屏幕上的空白时长 |
+| `surface` | 本次请求期间是否创建了原生弹窗表面 |
+| `cloaked` | 首次曝光时窗口是否被应用暂时隐藏。无法取得 Windows DWM 状态时为 -1 |
+| `private_kib` | Windows 进程在打开前、首次遍历后和重开测试结束时的私有内存 |
+
+`swap_us` 记录 Qt 将画面送入呈现队列的时间，桌面合成和显示器刷新可能继续增加实际延迟。检查空白和旧内容闪现时，还需结合窗口可见状态与桌面画面。
+
 ## 生成人工核验图
 
 人工核验工具使用单独安装的 Pillow，从两组已有截图生成核验材料。输入支持 PNG、JPEG、WebP 等单帧图像。单张模式输出一张三栏 PNG，从左到右依次为旧版、新版和像素差异图。
