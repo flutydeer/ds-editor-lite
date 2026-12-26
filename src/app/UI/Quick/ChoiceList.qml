@@ -8,7 +8,9 @@ ListView {
     implicitHeight: contentHeight
     model: selector.popup.visible ? selector.delegateModel : null
     currentIndex: selector.highlightedIndex
+    readonly property bool directScrolling: scrollInput.directScrolling
     ScrollableViewport {
+        id: scrollInput
         parent: options.parent
         anchors.rightMargin: -options.selector.popup.rightPadding
         viewport: options
