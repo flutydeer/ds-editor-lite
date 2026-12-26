@@ -13,6 +13,7 @@
 #include <QPair>
 #include <QPointer>
 #include <QSize>
+#include <QStringList>
 
 class QAction;
 class QuickMenu;
@@ -94,6 +95,8 @@ public:
     QuickMenu *menuOptions = nullptr;
     QuickMenu *menuHelp = nullptr;
     QuickMenu *menuWindow = nullptr;
+    QList<QPointer<MainWindow>> m_windowTargets;
+    QStringList m_recentFiles;
     QuickMenu *m_overflowMenu = nullptr;
     QList<QAction *> m_topLevelMenus;
 
@@ -111,7 +114,8 @@ public:
     void newOrOpen(const QStringList &paths = {});
     void onOpenRecentProject(const QString &filePath);
     void onClearRecentProjects();
-    void refreshRecentProjectsMenu();
+    void refreshRecentProjectsMenu(bool retranslate = false);
+    void refreshWindowMenu();
     void onImportMidiFile();
     void onImportDspxFile();
     void onImportLibreSVIPFile();

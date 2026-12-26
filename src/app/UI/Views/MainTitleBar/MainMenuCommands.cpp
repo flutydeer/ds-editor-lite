@@ -108,12 +108,15 @@ void MainMenuViewPrivate::onClearRecentProjects() {
     documentWorkflowController->clearRecentProjectFiles();
 }
 
-void MainMenuViewPrivate::refreshRecentProjectsMenu() {
+void MainMenuViewPrivate::refreshRecentProjectsMenu(bool retranslate) {
     if (!menuRecentProjects)
         return;
 
-    menuRecentProjects->clear();
     const auto files = documentWorkflowController->recentProjectFiles();
+    if (!retranslate && !menuRecentProjects->isEmpty() && files == m_recentFiles)
+        return;
+    m_recentFiles = files;
+    menuRecentProjects->clear();
     if (files.isEmpty()) {
         const auto actionEmpty = menuRecentProjects->addAction(tr("(No Recent Projects)"));
         actionEmpty->setEnabled(false);
@@ -896,7 +899,7 @@ void MainMenuViewPrivate::retranslateUi() {
     actionExit->setText(tr("E&xit"));
     menuFile->setTitle(tr("&File"));
     menuRecentProjects->setTitle(tr("Recent Projects"));
-    refreshRecentProjectsMenu();
+    refreshRecentProjectsMenu(true);
     if (!m_mainWindow)
         return;
     menuWindow->setTitle(MainMenuView::tr("&Window"));

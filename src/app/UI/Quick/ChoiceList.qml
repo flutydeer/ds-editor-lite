@@ -6,7 +6,12 @@ ListView {
     required property ChoiceControl selector
     clip: true
     implicitHeight: contentHeight
-    model: selector.popup.visible ? selector.delegateModel : null
+    property bool initialized: false
+    model: initialized ? selector.delegateModel : null
+    Connections {
+        target: options.selector.popup
+        function onAboutToShow() { options.initialized = true }
+    }
     currentIndex: selector.highlightedIndex
     ScrollableViewport {
         parent: options.parent

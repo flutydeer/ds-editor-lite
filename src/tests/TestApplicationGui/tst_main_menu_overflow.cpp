@@ -3,6 +3,7 @@
 #include "../TestSupport/MainWindowFixture.h"
 #include "../TestSupport/MainMenuControls.h"
 #include "UI/Views/MainTitleBar/MainMenuView.h"
+#include "UI/Window/DocumentWindowManager.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 
 #include <QAccessible>
@@ -226,6 +227,47 @@ static void verifyMenuNavigation(MenuBarProbe &probe) {
              theme->semanticColor(QStringLiteral("text.secondary")).rgba());
     QTest::keyClick(surface->window(), Qt::Key_Escape);
     QTRY_VERIFY(!bar.menuSurface(file));
+}
+
+void ApplicationGuiTests::windowMenuRefreshesTitlesAndTargetsOnReopen() {
+    DocumentWindowManager projects(*context);
+    auto &first = projects.createDocument();
+    auto &second = projects.createDocument();
+    auto *bar = first.window->menuView();
+    QuickMenu *windows = nullptr;
+    for (auto *action : bar->topLevelMenuActions()) {
+        if (action->text() == MainMenuView::tr("&Window"))
+            windows = QuickMenu::fromAction(action);
+    }
+    QVERIFY(windows);
+    const auto findWindow = [windows](const QString &title) -> QAction * {
+        for (auto *action : windows->actions()) {
+            if (action->text() == title)
+                return action;
+        }
+        return nullptr;
+    };
+    first.window->setTitle(QStringLiteral("Current project"));
+    second.window->setTitle(QStringLiteral("Other project"));
+    emit windows->aboutToShow();
+    auto *current = findWindow(first.window->title());
+    QVERIFY(current && current->isChecked());
+    QVERIFY(findWindow(second.window->title()));
+    emit windows->aboutToHide();
+    second.window->setTitle(QStringLiteral("Renamed project"));
+    second.window->hide();
+    emit windows->aboutToShow();
+    auto *other = findWindow(second.window->title());
+    QVERIFY(other && !other->isChecked());
+    QVERIFY(!findWindow(QStringLiteral("Other project")));
+    emit windows->aboutToHide();
+    other->trigger();
+    QVERIFY(second.window->isVisible());
+    QVERIFY(projects.close(second, TerminationSavePolicy::Discard));
+    emit windows->aboutToShow();
+    QVERIFY(!findWindow(QStringLiteral("Renamed project")));
+    QVERIFY(findWindow(first.window->title()));
+    emit windows->aboutToHide();
 }
 
 void ApplicationGuiTests::mainMenuOverflowsFromRightToLeft() {

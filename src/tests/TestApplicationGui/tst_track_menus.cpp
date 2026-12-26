@@ -12,6 +12,8 @@
 #include "UI/Views/TrackEditor/TrackControlView.h"
 #include "../TestSupport/QuickTrackSidebar.h"
 #include "../TestSupport/EditorContextMenus.h"
+#include "../TestSupport/QuickEditorWindow.h"
+#include "UI/Views/Common/EditorContextMenuPresenter.h"
 #include "UI/Views/TrackEditor/TrackEditorContextMenuController.h"
 #include "UI/Views/TrackEditor/TrackEditorView.h"
 #include "Interface/EditorInteraction.h"
@@ -225,6 +227,56 @@ namespace {
         chooseTrackMenu(surface, position, menuText);
         QTRY_VERIFY(choseFile);
     }
+}
+
+void ApplicationGuiTests::reopeningContextMenuKeepsEachCommandWithItsTarget() {
+    TestSupport::TrackEditorWindow editor;
+    TestSupport::showQuickEditorWindow(editor, {880, 480});
+    auto *canvas = editor.editor().canvas();
+    QVERIFY(canvas && canvas->isVisible());
+    const auto position = canvas->mapToGlobal(QPointF(24, 24));
+    QStringList edited;
+    const auto createMenu = [&](const QString &target) {
+        auto menu = std::make_unique<QuickMenu>();
+        const auto add = [&](QuickMenu *parent, const QString &label) {
+            connect(parent->addAction(label), &QAction::triggered, &editor,
+                    [&, target] { edited.append(target); });
+        };
+        add(menu.get(), QStringLiteral("Edit"));
+        add(menu->addMenu(QStringLiteral("More")), target);
+        return menu;
+    };
+    auto first = createMenu(QStringLiteral("First"));
+    const QPointer<QuickMenu> retired(first.get());
+    EditorContextMenuPresenter::popup(std::move(first), canvas, position);
+    QTRY_VERIFY(TestSupport::editorContextMenu());
+    auto *edit = TestSupport::editorContextAction(*TestSupport::editorContextMenu(), "Edit");
+    QVERIFY(edit && edit->isEnabled());
+
+    // Open the next target before the previous activation returns to the event loop.
+    QVERIFY(QMetaObject::invokeMethod(edit, "click"));
+    auto second = createMenu(QStringLiteral("Second"));
+    second->actions().first()->setEnabled(false);
+    second->addSeparator();
+    second->addAction(QStringLiteral("Extra"));
+    EditorContextMenuPresenter::popup(std::move(second), canvas, position + QPointF(32, 8));
+    QTRY_COMPARE(edited, QStringList{"First"});
+    QTRY_VERIFY(!retired);
+    QTRY_VERIFY(TestSupport::editorContextMenu());
+    auto *content = TestSupport::editorContextMenu();
+    edit = TestSupport::editorContextAction(*content, "Edit");
+    QVERIFY(edit && !edit->isEnabled());
+    QVERIFY(TestSupport::editorContextAction(*content, "Extra"));
+    auto *more = TestSupport::editorContextAction(*content, "More");
+    QVERIFY(more);
+    const QPointer<QObject> submenu = more->property("subMenu").value<QObject *>();
+    TestSupport::clickEditorContextAction(more);
+    QTRY_VERIFY(TestSupport::openedPopupWindow(submenu));
+    auto *choices = submenu->property("contentItem").value<QQuickItem *>();
+    QVERIFY(choices);
+    TestSupport::clickEditorContextAction(TestSupport::editorContextAction(*choices, "Second"));
+    QTRY_COMPARE(edited, (QStringList{"First", "Second"}));
+    QTRY_VERIFY(!TestSupport::editorContextMenu());
 }
 
 void ApplicationGuiTests::trackMenusCreateCutAndDeleteWithUndo() {

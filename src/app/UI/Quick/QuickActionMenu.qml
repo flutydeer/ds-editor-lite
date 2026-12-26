@@ -9,38 +9,52 @@ ThemedMenu {
     required property font controlFont
     property string accessibleTitle
     property Basic.Popup containingPopup
+    property var parentEntry: null
     property real measuredWidth: 114
     FontMetrics { id: measure; font: menu.controlFont }
     implicitWidth: measuredWidth + leftPadding + rightPadding
     font: controlFont
+    onAboutToShow: {
+        if (parentEntry) {
+            setEntries(parentEntry.children)
+            contentItem.forceLayout()
+        }
+    }
 
     function rowWidth(textWidth: real, hasChildren: bool, indicatorWidth: real): real {
         return 12 + (hasChildren ? 36 : 6) + Math.max(96, indicatorWidth + textWidth)
     }
     function setEntries(entries) {
-        MenuContents.replace(menu, entries, createRow, createSubmenu)
+        MenuContents.sync(menu, entries, createRow, createSubmenu, updateRow)
         let widest = 0
         const hasChildren = entries.some(entry => entry.hasChildren)
         for (const entry of entries) {
-            if (!entry.separator)
+            if (!entry.separator && entry.command)
                 widest = Math.max(widest, rowWidth(Math.ceil(measure.advanceWidth(entry.command.text)),
                                                    hasChildren, 20))
         }
         measuredWidth = Math.max(114, widest)
+    }
+    function updateRow(item, entry) {
+        if (entry.hasChildren) {
+            item.subMenu.parentEntry = entry
+            item.subMenu.title = entry.command.text
+            item.subMenu.accessibleTitle = entry.command.text
+        } else if (!entry.separator) {
+            item.command = entry.command
+        }
     }
     function createRow(entry) {
         return entry.separator
             ? separatorComponent.createObject(menu.contentItem)
             : choiceComponent.createObject(menu.contentItem, {command: entry.command})
     }
-    function createSubmenu(entry) {
+    function createSubmenu() {
         const factory = Qt.createComponent("QuickActionMenu.qml")
-        const nested = factory.createObject(menu, {controlFont: controlFont,
-                                                   containingPopup: containingPopup,
-                                                   title: entry.command.text, accessibleTitle: entry.command.text})
-        if (nested)
-            nested.setEntries(entry.children)
-        return nested
+        return factory.createObject(menu, {
+            controlFont: Qt.binding(() => menu.controlFont),
+            containingPopup: Qt.binding(() => menu.containingPopup)
+        })
     }
     function triggerCommand(command) {
         const container = containingPopup
@@ -70,9 +84,9 @@ ThemedMenu {
             menuFont: menu.controlFont
             leftPadding: 28
             text: command ? command.text : ""
-            enabled: command && command.enabled
-            marked: command && command.checked
-            Accessible.checkable: command && command.checkable
+            enabled: !!command && command.enabled
+            marked: !!command && command.checked
+            Accessible.checkable: !!command && command.checkable
             Accessible.checked: marked
             onTriggered: if (command) menu.triggerCommand(command)
         }

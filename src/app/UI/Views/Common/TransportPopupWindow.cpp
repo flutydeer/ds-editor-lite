@@ -31,7 +31,7 @@ void TransportPopupWindow::setPresentationAnchor(QQuickItem *anchor) {
     if (m_presentationAnchor == anchor)
         return;
     if (isVisible())
-        close();
+        hide();
     m_presentationAnchor = anchor;
 }
 
@@ -110,7 +110,7 @@ void TransportPopupWindow::mousePressEvent(QMouseEvent *event) {
         const bool onAnchor = m_presentationAnchor &&
                               m_presentationAnchor->contains(
                                   m_presentationAnchor->mapFromGlobal(event->globalPosition()));
-        close();
+        hide();
         if (onAnchor)
             restoreOwnerFocus();
         event->accept();
@@ -120,7 +120,7 @@ void TransportPopupWindow::mousePressEvent(QMouseEvent *event) {
 }
 
 void TransportPopupWindow::cancelEditing() {
-    close();
+    hide();
     restoreOwnerFocus();
 }
 

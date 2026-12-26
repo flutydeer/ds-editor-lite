@@ -118,7 +118,7 @@ void ProjectPopupWindow::syncGeometry() {
 
 void ProjectPopupWindow::dismiss(bool restoreFocus) {
     m_restoreFocus = restoreFocus;
-    close();
+    hide();
 }
 
 bool ProjectPopupWindow::eventFilter(QObject *receiver, QEvent *event) {
