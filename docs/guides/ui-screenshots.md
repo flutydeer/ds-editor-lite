@@ -70,12 +70,14 @@ python scripts/ci/verify-ui-gallery.py build/ui-screenshots/macos/light --theme 
 在能显示独立窗口的桌面上，用带测试的构建运行 `TestApplicationGui captureUiGallery`。设置 `LITE_POPUP_PROFILE` 为正整数后，这次调用只测量弹窗，数值指定每个场景的重复次数。建议用相同的 Release 配置、分辨率、显卡和渲染后端分别测试两个版本。
 
 ```bash
-LITE_POPUP_PROFILE=20 ./TestApplicationGui captureUiGallery -o popup.txt,txt
+LITE_POPUP_PROFILE=20 ./TestApplicationGui captureUiGallery -maxwarnings 0 -o popup.txt,txt
 ```
 
 测试在主窗口首帧提交后，依次打开文件菜单、切换到编辑菜单、打开轨道背景右键菜单、工程列表和速度编辑器。计时从调用打开入口开始，跳过输入设备和双击判定的等待。每个场景的 `sample=0` 是该进程首次打开，重开耗时单独统计。比较多个进程的首次打开中位数，以及重复样本的中位数和第 95 百分位。
 
 下拉框使用独立窗口模式。测试依次测量钢琴卷帘量化、前景参数、长列表和设置中的界面字体。长列表包含 512 项，选中索引 420，最长文本在可视区外。歌手列表用本地生成的 64 位歌手、每位 8 个音色和共 16 个混音预设，分别测量剪辑工具栏、音色子菜单和轨道头。每轮切换一个音色，单独记录刷新选中项的开销。测试无需安装额外声库。
+
+要观察访问大量不同歌手后的资源占用，可同时设置 `LITE_POPUP_SINGER_SWEEPS=2`。常规测量完成后，每轮保持剪辑歌手列表打开，依次展开所有歌手的音色子菜单。比较 `popup_memory singers` 与每轮结束时 `popup_memory sweep` 的私有内存，单独统计 `popup sweep` 的首帧耗时。遍历时包含首次访问和重新载入，不要把这组记录并入连续重开同一子菜单的样本。
 
 | 日志字段 | 含义 |
 | --- | --- |

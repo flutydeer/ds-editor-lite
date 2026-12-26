@@ -319,4 +319,32 @@ void ApplicationGuiTests::profilePopupFrames(int repeats) {
         });
     }
     reportMemory("singers");
+
+    // Keep the parent open while visiting distinct branches to expose per-window retention.
+    const int sweeps = qEnvironmentVariableIntValue("LITE_POPUP_SINGER_SWEEPS");
+    for (int pass = 0; pass < sweeps && !QTest::currentTestFailed(); ++pass) {
+        QVERIFY(QMetaObject::invokeMethod(clipField, "openSinger"));
+        QQuickItem *top = nullptr;
+        QTRY_VERIFY((top = TestSupport::popupControl({}, {}, true)));
+        const QPointer<QObject> menu = top->property("menu").value<QObject *>();
+        QVERIFY(menu);
+        QPointer<QQuickWindow> root = top->window();
+        const int first = menu->property("count").toInt() - int(singers.size());
+        for (int row = 0; row < singers.size(); ++row) {
+            QVERIFY(menu && menu->setProperty("currentIndex", first + row));
+            QQuickItem *branch = nullptr;
+            const auto label = singers[row].name();
+            QTRY_VERIFY(root && (branch = TestSupport::popupControl({}, label, true)) &&
+                        QRect(QPoint(), root->size()).contains(TestSupport::quickCenter(branch)));
+            measure("sweep", pass * int(singers.size()) + row, [&] {
+                QVERIFY(QMetaObject::invokeMethod(branch, "click"));
+            });
+            if (QTest::currentTestFailed())
+                return;
+            QVERIFY(root && root->isVisible());
+        }
+        QTest::keyClick(root, Qt::Key_Escape);
+        QTRY_VERIFY(!root || !root->isVisible());
+        reportMemory("sweep");
+    }
 }
