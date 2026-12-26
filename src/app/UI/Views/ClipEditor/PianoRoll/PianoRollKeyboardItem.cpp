@@ -6,11 +6,6 @@
 #include "UI/Utils/ScreenTextImage.h"
 #include "UI/Views/ClipEditor/ClipEditorGlobal.h"
 
-#include "Modules/Audio/AudioSystem.h"
-#include "Modules/Audio/subsystem/MidiSystem.h"
-
-#include <TalcsMidi/MidiMessage.h>
-#include <TalcsMidi/MidiMessageIntegrator.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 
 #include <QGuiApplication>
@@ -29,14 +24,8 @@ PianoRollKeyboardItem::PianoRollKeyboardItem(QQuickItem *parent) : PianoKeyboard
     setImplicitWidth(ClipEditorGlobal::pianoKeyboardWidth);
     setAcceptTouchEvents(true);
     setKeepTouchGrab(true);
-    connect(this, &PianoKeyboardItem::noteOn, this, [](int key) {
-        if (auto *integrator = AudioSystem::midiSystem()->integrator())
-            integrator->messageCallback(talcs::MidiMessage::noteOn(1, key, 0.8f));
-    });
-    connect(this, &PianoKeyboardItem::noteOff, this, [](int key) {
-        if (auto *integrator = AudioSystem::midiSystem()->integrator())
-            integrator->messageCallback(talcs::MidiMessage::noteOff(1, key));
-    });
+    connect(this, &PianoKeyboardItem::noteOn, this, [this](int key) { m_preview.play(key); });
+    connect(this, &PianoKeyboardItem::noteOff, this, [this] { m_preview.stop(); });
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             &PianoRollKeyboardItem::updateAppearance);
     connect(&sharedEditorQmlEngine(), &EditorQmlEngine::interfaceFontChanged, this,

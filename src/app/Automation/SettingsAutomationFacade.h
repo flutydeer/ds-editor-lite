@@ -28,6 +28,7 @@ namespace Automation {
             AppOptionsGlobal::ProjectWindowMode::Ask;
         // Appended last so existing designated initializers keep compiling.
         bool autoRecoveryEnabled = true;
+        bool previewNotesWhileEditing = true;
 
         friend bool operator==(const GeneralSettingsDto &, const GeneralSettingsDto &) = default;
     };

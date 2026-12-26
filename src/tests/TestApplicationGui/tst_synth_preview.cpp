@@ -5,11 +5,14 @@
 #include "Modules/Audio/AudioSystem.h"
 #include "Modules/Audio/subsystem/MidiSystem.h"
 #include "Modules/Audio/subsystem/OutputSystem.h"
+#include "Modules/Audio/utils/MidiNotePreview.h"
 #include "Modules/Audio/utils/SettingPagesSynthHelper.h"
+#include "../TestSupport/QuickPianoCoordinates.h"
 
 #include <lite/History/HistoryManager.h>
 #include <TalcsCore/AudioBuffer.h>
 #include <TalcsDevice/AudioDevice.h>
+#include <TalcsMidi/MidiMessageIntegrator.h>
 #include <TalcsMidi/MidiNoteSynthesizer.h>
 
 #include <QScopeGuard>
@@ -104,6 +107,53 @@ void ApplicationGuiTests::settingsSynthPreviewKeepsEnvelopeDurationsAcrossSample
     }
     QCOMPARE(mixer->sources(), originalSources);
     QCOMPARE(context->m_coreRuntime->documentVersion(), before);
+}
+
+void ApplicationGuiTests::notePreviewLeavesOtherMidiSourcesSounding() {
+    createPianoRollProject();
+    openPianoRoll();
+    if (QTest::currentTestFailed())
+        return;
+    const auto *device = AudioSystem::outputSystem()->context()->device();
+    QVERIFY(!device || !device->isStarted());
+    auto *input = AudioSystem::midiSystem()->integrator();
+    const bool wasOpen = input->isOpen();
+    const auto size = input->bufferSize();
+    const auto rate = input->sampleRate();
+    const auto restore = qScopeGuard([&] {
+        input->flush();
+        if (wasOpen)
+            QVERIFY(input->open(size, rate));
+        else
+            input->close();
+    });
+    constexpr qint64 blockSize = 256;
+    QVERIFY(input->open(blockSize, 48000));
+    input->flush();
+    talcs::AudioBuffer buffer(2, blockSize);
+    const auto renderPastRelease = [&] {
+        const auto release =
+            AudioSystem::midiSystem()->synthesizer()->noteSynthesizer()->releaseTime();
+        for (qint64 i = 0; i < release / blockSize + 4; ++i)
+            QCOMPARE(input->read(&buffer), blockSize);
+    };
+    renderPastRelease();
+    QVERIFY(isSilent(buffer));
+    pianoCanvas()->setEditMode(ClipEditorGlobal::DrawNote);
+    const auto start = pointFor(510, 60);
+    QTest::mousePress(pianoWindow.get(), Qt::LeftButton, {}, start);
+    renderPastRelease();
+    QVERIFY(!isSilent(buffer));
+
+    MidiNotePreview other;
+    other.play(60);
+    renderPastRelease();
+    QTest::mouseRelease(pianoWindow.get(), Qt::LeftButton, {}, start);
+    renderPastRelease();
+    QVERIFY(!isSilent(buffer));
+    other.stop();
+    renderPastRelease();
+    QVERIFY(isSilent(buffer));
 }
 
 void ApplicationGuiTests::previewKeyboardNotesReachTheSettingsMixer() {

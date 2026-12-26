@@ -118,6 +118,35 @@ void ApplicationGuiTests::pageTurnSettingsPersistFromEditorPage() {
     reopened.close();
 }
 
+void ApplicationGuiTests::notePreviewSettingPersistsFromEditorPage() {
+    auto &settings = context->m_coreRuntime->settings();
+    const auto original = settings.getSettings();
+    QVERIFY(original);
+    const auto restore =
+        qScopeGuard([&] { QVERIFY(settings.updateGeneral({}, original.get().general)); });
+
+    AppOptionsDialog panel;
+    openOptionsPage(panel, AppOptionsGlobal::Editor);
+    if (QTest::currentTestFailed())
+        return;
+    auto *toggle =
+        TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("generalNotePreview"));
+    QVERIFY(toggle);
+    QVERIFY(toggle->property("checked").toBool());
+    TestSupport::clickSetting(panel, toggle);
+    QVERIFY(!toggle->property("checked").toBool());
+    const auto changed = settings.getSettings();
+    QVERIFY(changed);
+    QVERIFY(!changed.get().general.previewNotesWhileEditing);
+
+    QJsonObject saved;
+    TestSupport::readSavedOptions(saved);
+    GeneralOption reloaded;
+    reloaded.load(saved.value(reloaded.key()).toObject());
+    QVERIFY(!reloaded.previewNotesWhileEditing);
+    panel.close();
+}
+
 void ApplicationGuiTests::generalSettingsKeepSeparateDefaultLyricsForEachLanguage() {
     auto &runtime = *context->m_coreRuntime;
     const auto settings = runtime.settings().getSettings();
@@ -274,8 +303,10 @@ void ApplicationGuiTests::switchingUiLanguagePreservesSettingsAndTheOpenDocument
     QQuickItem *midiResult = nullptr;
     QTRY_VERIFY((midiResult = TestSupport::settingsItem(
                      panel.bodyItem(), QStringLiteral("optionsSearchResult_midiDevice"))));
-    const auto midiPoint = midiResult->mapToScene(midiResult->boundingRect().center()).toPoint();
-    QTest::mouseClick(&panel, Qt::LeftButton, {}, midiPoint);
+    TestSupport::polishQuickLayout(*midiResult);
+    const auto midiBounds = TestSupport::visibleSettingBounds(*midiResult);
+    QVERIFY(!midiBounds.isEmpty());
+    QTest::mouseClick(&panel, Qt::LeftButton, {}, midiBounds.center().toPoint());
     QTRY_COMPARE(panel.currentOption(), AppOptionsGlobal::Midi);
     QTRY_VERIFY(search->property("text").toString().isEmpty());
     QVERIFY(search->isVisible());

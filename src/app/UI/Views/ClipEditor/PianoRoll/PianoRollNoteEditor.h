@@ -1,6 +1,7 @@
 #pragma once
 
 #include "Model/AppStatus/EditorPreview.h"
+#include "Modules/Audio/utils/MidiNotePreview.h"
 #include "UI/Views/Common/EditorSelectionUtils.h"
 #include "UI/Views/Common/EditorResizeUtils.h"
 #include "UI/Views/Common/EditorPointerUtils.h"
@@ -123,11 +124,13 @@ private:
     void beginNoteEditSession(const QList<int> &noteIds, const bool wholeClipScope = false);
     void finishNoteEditSession(const EditSessionEndReason reason);
     void publishNoteEditPreview() const;
+    void updateAudition();
     void resetNoteInteraction();
     EditorSelectionUtils::PressResult updateNoteSelection(const Note *note,
                                                           const Qt::KeyboardModifiers modifiers);
 
     PianoRollScene &m_scene;
+    MidiNotePreview audition;
     EditorSelectionUtils::OrderedSelectionModel noteSelection;
     QSet<int> selectedNoteIds;
     Interaction interaction = Interaction::None;

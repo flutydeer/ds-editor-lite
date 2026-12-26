@@ -2,6 +2,7 @@
 
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
+#include "Model/AppStatus/AppStatus.h"
 #include "Modules/Audio/AudioSystem.h"
 #include "Modules/Audio/subsystem/MidiSystem.h"
 #include "Modules/Audio/utils/MidiInputNoteMonitor.h"
@@ -13,6 +14,8 @@
 #include "../TestSupport/QuickEditorWindow.h"
 #include "../TestSupport/QuickPianoCoordinates.h"
 #include <lite/ProjectModel/AppModel/AppModel.h>
+#include <lite/ProjectModel/AppModel/Note.h>
+#include <lite/ProjectModel/AppModel/SingingClip.h>
 
 #include <lite/History/HistoryManager.h>
 #include <TalcsMidi/MidiMessageIntegrator.h>
@@ -207,6 +210,97 @@ void ApplicationGuiTests::pianoKeyboardGlissandoAndHideReleasePressedNotes() {
     QCOMPARE(receipt.events, releasedOnLeave);
     QCOMPARE(context->m_coreRuntime->documentVersion(), before);
     QVERIFY(!historyManager->canUndo());
+}
+
+void ApplicationGuiTests::noteEditingPreviewsTheDrawnAndMovedPitch() {
+    createPianoRollProject();
+    openPianoRoll();
+    if (QTest::currentTestFailed())
+        return;
+    KeyboardMidiReceipt receipt(*AudioSystem::midiSystem()->integrator());
+    auto &window = *pianoWindow;
+    pianoCanvas()->setEditMode(ClipEditorGlobal::DrawNote);
+    QTest::mousePress(&window, Qt::LeftButton, {}, pointFor(510, 60));
+    QCOMPARE(receipt.events, (QList<NoteEvent>{{60, true}}));
+    // Drawing changes the length only, even when the pointer leaves the row.
+    QTest::mouseMove(&window, pointFor(990, 59));
+    QCOMPARE(receipt.events, (QList<NoteEvent>{{60, true}}));
+    QTest::mouseRelease(&window, Qt::LeftButton, {}, pointFor(990, 59));
+    QCOMPARE(receipt.events, (QList<NoteEvent>{{60, true}, {60, false}}));
+    QCOMPARE(singingClip->notes().count(), 1);
+    const int drawnId = (*singingClip->notes().begin())->id();
+
+    // The selection can move up only one semitone. Audition the pressed note
+    // at its projected pitch, not the other note or the row under the pointer.
+    Automation::NoteDraftDto high;
+    high.localStart = 1440;
+    high.length = 240;
+    high.keyIndex = 126;
+    high.lyric = QStringLiteral("la");
+    high.language = QStringLiteral("eng");
+    const auto inserted = context->m_coreRuntime->notes().insertNotes(
+        commandContext(), Automation::ClipId(singingClip->id()), {high});
+    QVERIFY(inserted && !inserted.get().affectedObjects.isEmpty());
+    appStatus->selectedNotes = QList<int>{inserted.get().affectedObjects.first().value, drawnId};
+    pianoCanvas()->setEditMode(ClipEditorGlobal::Select);
+    receipt.events.clear();
+    QTest::mousePress(&window, Qt::LeftButton, {}, pointFor(720, 60));
+    QCOMPARE(receipt.events, (QList<NoteEvent>{{60, true}}));
+    QTest::mouseMove(&window, pointFor(960, 60));
+    QTest::mouseMove(&window, pointFor(960, 63));
+    QTest::mouseMove(&window, pointFor(960, 64));
+    QCOMPARE(receipt.events, (QList<NoteEvent>{{60, true}, {60, false}, {61, true}}));
+    receipt.events.clear();
+    QTest::mouseMove(&window, pointFor(960, 58));
+    QTest::mouseRelease(&window, Qt::LeftButton, {}, pointFor(960, 58));
+    QCOMPARE(receipt.events, (QList<NoteEvent>{{61, false}, {58, true}, {58, false}}));
+    const auto *moved = singingClip->findNoteById(drawnId);
+    QVERIFY(moved);
+    QCOMPARE(moved->keyIndex(), 58);
+}
+
+void ApplicationGuiTests::cancelingOrDisablingNotePreviewReleasesTheKey() {
+    createPianoRollProject();
+    openPianoRoll();
+    if (QTest::currentTestFailed())
+        return;
+    auto &window = *pianoWindow;
+    KeyboardMidiReceipt receipt(*AudioSystem::midiSystem()->integrator());
+    pianoCanvas()->setEditMode(ClipEditorGlobal::DrawNote);
+    const auto start = pointFor(510, 60);
+    QTest::mousePress(&window, Qt::LeftButton, {}, start);
+    QTest::keyClick(&window, Qt::Key_Escape);
+    QCOMPARE(receipt.events, (QList<NoteEvent>{{60, true}, {60, false}}));
+    QTest::mouseRelease(&window, Qt::LeftButton, {}, start);
+    QCOMPARE(singingClip->notes().count(), 0);
+
+    auto &settings = context->m_coreRuntime->settings();
+    const auto original = settings.getSettings();
+    QVERIFY(original);
+    const auto restore =
+        qScopeGuard([&] { QVERIFY(settings.updateGeneral({}, original.get().general)); });
+    receipt.events.clear();
+    QTest::mousePress(&window, Qt::LeftButton, {}, start);
+    auto general = original.get().general;
+    general.previewNotesWhileEditing = false;
+    QVERIFY(settings.updateGeneral({}, general));
+    QCOMPARE(receipt.events, (QList<NoteEvent>{{60, true}, {60, false}}));
+    receipt.events.clear();
+    QTest::mouseMove(&window, pointFor(990, 60));
+    QTest::mouseRelease(&window, Qt::LeftButton, {}, pointFor(990, 60));
+    pianoCanvas()->setEditMode(ClipEditorGlobal::Select);
+    QTest::mousePress(&window, Qt::LeftButton, {}, pointFor(720, 60));
+    QTest::mouseMove(&window, pointFor(720, 62));
+    QTest::mouseRelease(&window, Qt::LeftButton, {}, pointFor(720, 62));
+    QVERIFY(receipt.events.isEmpty());
+    QCOMPARE(singingClip->notes().count(), 1);
+    QCOMPARE((*singingClip->notes().begin())->keyIndex(), 62);
+
+    auto *keyboard = window.view().findChild<PianoKeyboardItem *>();
+    QVERIFY(keyboard);
+    TestSupport::pianoMouseClick(keyboard, Qt::LeftButton, {},
+                                 {keyboard->width() * 0.85, keyboard->height() / 2});
+    QCOMPARE(receipt.events, (QList<NoteEvent>{{60, true}, {60, false}}));
 }
 
 void ApplicationGuiTests::horizontalPreviewKeyboardMapsKeysAndReleasesOnHide() {

@@ -5090,6 +5090,16 @@ type: %L1</source>
         <translation>窗口与渲染</translation>
     </message>
     <message>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="55"/>
+        <source>Preview notes while editing</source>
+        <translation>编辑时试听音符</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="56"/>
+        <source>Play the note through the MIDI synthesizer as you draw it, hold it or change its pitch.</source>
+        <translation>绘制、按住或上下移动音符时，使用 MIDI 合成器播放该音符。</translation>
+    </message>
+    <message>
         <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="67"/>
         <source>New Notes</source>
         <translation>新音符</translation>

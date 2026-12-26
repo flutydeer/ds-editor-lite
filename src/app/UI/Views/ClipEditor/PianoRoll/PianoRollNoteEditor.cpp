@@ -7,11 +7,13 @@
 #include "NoteLyricPresentation.h"
 #include "PianoRollUtils.h"
 #include "Controller/ClipController.h"
+#include "Model/AppOptions/AppOptions.h"
 #include "Model/AppStatus/AppStatus.h"
 #include "Modules/Inference/EditSessionManager.h"
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/Note.h>
 #include <lite/MusicBase/TimelineSnapUtils.h>
+#include <lite/Support/ObjectContext.h>
 #include <QMouseEvent>
 #include <algorithm>
 #include <cmath>
@@ -22,6 +24,12 @@ using namespace ClipEditorGlobal;
 using InlineEditField = PianoRollScene::InlineEditField;
 
 PianoRollNoteEditor::PianoRollNoteEditor(PianoRollScene &scene) : m_scene(scene) {
+    ObjectContext::connect(appOptions, &AppOptions::optionsChanged, scene.canvas,
+                           [this](AppOptionsGlobal::Option option) {
+                               if (option == AppOptionsGlobal::General ||
+                                   option == AppOptionsGlobal::All)
+                                   updateAudition();
+                           });
 }
 
 Note *PianoRollNoteEditor::noteAt(const QPointF &viewportPosition) const {
@@ -401,7 +409,21 @@ void PianoRollNoteEditor::publishNoteEditPreview() const {
     appStatus->pianoRollNoteEditPreview = preview;
 }
 
+void PianoRollNoteEditor::updateAudition() {
+    if (!appOptions->general()->previewNotesWhileEditing || interaction == Interaction::None ||
+        interaction == Interaction::RectSelect) {
+        audition.stop();
+    } else if (interaction == Interaction::Draw) {
+        audition.play(drawKey);
+    } else if (interaction == Interaction::Move) {
+        audition.play(interactionKey + interactionDeltaKey);
+    } else {
+        audition.play(interactionKey);
+    }
+}
+
 void PianoRollNoteEditor::resetNoteInteraction() {
+    audition.stop();
     m_scene.setSceneLengthExtension(0);
     interaction = Interaction::None;
     interactionNoteId = -1;
@@ -440,6 +462,7 @@ void PianoRollNoteEditor::beginDrawNote(const QPointF &viewportPosition) {
     drawStart = std::max(0, snappedStart);
     drawEnd = drawStart + step;
     drawKey = m_scene.keyAt(viewportPosition);
+    updateAudition();
     beginNoteEditSession({}, true);
     publishNoteEditPreview();
     m_scene.scheduleSnapshot();
@@ -552,6 +575,7 @@ void PianoRollNoteEditor::updateInteractionDelta(const QPointF &position,
             interactionDeltaTick =
                 NoteResizeUtils::clampLeftMoveDelta(interactionDeltaTick, minimumStart);
         }
+        updateAudition();
     } else if (interaction == Interaction::ResizeLeft) {
         const auto snappedTick =
             NoteEditUtils::snapLocalDown(m_scene.localTickAt(position) + m_scene.clip->start(),
@@ -657,6 +681,7 @@ void PianoRollNoteEditor::press(QMouseEvent *event) {
     mouseDownKey = m_scene.keyAt(event->position());
     interaction = pressInteraction;
     interactionMoved = false;
+    updateAudition();
     if (interaction == Interaction::ResizeLeft || interaction == Interaction::ResizeRight)
         m_scene.canvas->setCursor(Qt::SizeHorCursor);
     m_scene.scheduleSnapshot();

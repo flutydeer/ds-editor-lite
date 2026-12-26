@@ -688,6 +688,8 @@ void ApplicationGuiTests::trackClipRangeAnchorClearsWithTheSelection() {
         TestSupport::trackMouseClick(canvas, Qt::RightButton, modifier, pointFor(firstItem));
         TestSupport::dismissEditorContextMenu();
         QTRY_VERIFY(!TestSupport::editorContextMenu());
+        editor.requestActivate();
+        QTRY_VERIFY(editor.isActive());
         QCOMPARE(canonicalClipIds(appStatus->selectedClips.get()),
                  canonicalClipIds({firstId, lastId}));
     }

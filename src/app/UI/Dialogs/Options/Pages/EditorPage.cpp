@@ -13,6 +13,7 @@ OptionValues EditorPage::values() const {
     const auto *general = appOptions->general();
     const auto *appearance = appOptions->appearance();
     return {
+        {Key::NotePreview,     general->previewNotesWhileEditing                               },
         {Key::Ghost,           appearance->showGhostNotes                                       },
         {Key::Time,            appearance->showTimeLane                                         },
         {Key::Tempo,           appearance->showTempoLane                                        },
@@ -77,12 +78,15 @@ bool EditorPage::commit(Setting::Key key, const QVariant &value) {
         emit valuesChanged();
         return true;
     }
-    if (key == Key::SingingLanguage || key == Key::Lyric || key == Key::FingerDraw) {
+    if (key == Key::SingingLanguage || key == Key::Lyric || key == Key::NotePreview ||
+        key == Key::FingerDraw) {
         auto general = edit->original.general;
         if (key == Key::SingingLanguage)
             general.defaultSingingLanguage = value.toString();
         else if (key == Key::Lyric)
             general.defaultLyrics[general.defaultSingingLanguage] = value.toString();
+        else if (key == Key::NotePreview)
+            general.previewNotesWhileEditing = value.toBool();
         else
             general.drawParamWithFinger = value.toBool();
         const auto result = edit->facade.updateGeneral({}, general);

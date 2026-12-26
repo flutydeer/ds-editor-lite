@@ -2,6 +2,7 @@
 #define PIANOROLLKEYBOARDITEM_H
 
 #include "UI/Controls/PianoKeyboardItem.h"
+#include "Modules/Audio/utils/MidiNotePreview.h"
 #include <QPointer>
 
 class QQuickWindow;
@@ -31,6 +32,7 @@ private:
     void drawWhiteKeyOverlay(QPainter &painter, int keyIndex, int alpha) const;
     void drawBlackKeyOverlay(QPainter &painter, int keyIndex, int alpha) const;
     QPointer<QQuickWindow> m_inputWindow;
+    MidiNotePreview m_preview;
     int m_trackColorIndex = 0;
 };
 

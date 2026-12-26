@@ -124,6 +124,7 @@ private slots:
     void audioExportProgressFollowsTheTaskOutcome();
     void appearanceInputsPersistAcrossReopening();
     void pageTurnSettingsPersistFromEditorPage();
+    void notePreviewSettingPersistsFromEditorPage();
     void dropdownTracksOffscreenLabelsAndRevealsTheSelection();
     void ghostReferenceSwitchUpdatesTheCanvasAndKeepsInputOnTheHost();
     void publicUiSettingsPersistAndRollback_data();
@@ -281,6 +282,9 @@ private slots:
     void movingLyricsBackwardUsesTheSelectedWordRange_data();
     void movingLyricsBackwardUsesTheSelectedWordRange();
     void pianoKeyboardGlissandoAndHideReleasePressedNotes();
+    void noteEditingPreviewsTheDrawnAndMovedPitch();
+    void cancelingOrDisablingNotePreviewReleasesTheKey();
+    void notePreviewLeavesOtherMidiSourcesSounding();
     void horizontalPreviewKeyboardMapsKeysAndReleasesOnHide();
     void midiInputNoteMonitorTracksHeldNotes();
     void pianoAuxiliaryViewsNavigateWithoutChangingTheDocument();

@@ -52,6 +52,7 @@ namespace Automation {
                 .drawParamWithFinger = value->drawParamWithFinger,
                 .projectWindowMode = value->projectWindowMode,
                 .autoRecoveryEnabled = value->autoRecoveryEnabled,
+                .previewNotesWhileEditing = value->previewNotesWhileEditing,
             };
         }
 
@@ -68,6 +69,7 @@ namespace Automation {
             target->drawParamWithFinger = value.drawParamWithFinger;
             target->projectWindowMode = value.projectWindowMode;
             target->autoRecoveryEnabled = value.autoRecoveryEnabled;
+            target->previewNotesWhileEditing = value.previewNotesWhileEditing;
         }
 
         AppearanceSettingsDto captureAppearance(AppOptions *options) {

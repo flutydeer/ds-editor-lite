@@ -6,7 +6,7 @@
 namespace Setting {
     Q_NAMESPACE
     enum class Key {
-        UiLanguage, ProjectWindow, SingingLanguage, Lyric, FingerDraw, AutoRecovery,
+        UiLanguage, ProjectWindow, SingingLanguage, Lyric, NotePreview, FingerDraw, AutoRecovery,
         PackagePaths, GameDirectory, PitchModelPath, LibreSvipPath,
 
         Theme, Font, NativeFrame, GraphicsBackend, GraphicsBackendEditable, GraphicsBackendHelp,
