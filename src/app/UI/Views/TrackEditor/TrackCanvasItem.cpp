@@ -142,7 +142,7 @@ public:
 };
 
 TrackCanvasItem::TrackCanvasItem(QQuickItem *parent)
-    : EditorCanvasItem(parent), d(std::make_unique<Private>(*this)) {
+    : EditorCanvasItem(parent), EditorTouchTarget(this), d(std::make_unique<Private>(*this)) {
     ObjectContext::bind(this);
     setAcceptHoverEvents(true);
     setAcceptTouchEvents(true);
@@ -481,7 +481,12 @@ void TrackCanvasItem::onWheelVerScroll(QWheelEvent *event) {
 
 void TrackCanvasItem::setVerticalOffset(const double value) {
     d->wheelController->stop();
-    d->viewport.scrollBy({0.0, value - d->viewport.verticalOffset()});
+    d->viewport.setOffset({d->viewport.boundedOffset().x(), value});
+}
+
+void TrackCanvasItem::followListPan(double value) {
+    d->wheelController->stop();
+    d->viewport.followVerticalPan(value);
 }
 
 QSizeF TrackCanvasItem::scrollContentSize() const {
@@ -728,9 +733,8 @@ void TrackCanvasItem::stopTouchViewportAnimation() {
     d->viewport.stopAnimation();
 }
 
-void TrackCanvasItem::panTouchViewportBy(const QPointF &deltaPixels) {
-    // The content follows the finger, so the scroll offset moves the other way.
-    d->viewport.scrollBy(-deltaPixels);
+Qt::Orientations TrackCanvasItem::panTouchViewportBy(QPointF deltaPixels, Qt::ScrollPhase phase) {
+    return d->viewport.panBy(-deltaPixels, phase);
 }
 
 void TrackCanvasItem::zoomTouchViewportBy(const double horizontalFactor,

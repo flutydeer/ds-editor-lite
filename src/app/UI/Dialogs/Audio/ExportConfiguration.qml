@@ -154,7 +154,7 @@ ExportForm {
             width: parent.width; height: Math.max(0, parent.height - outer.fixedHeight)
             contentWidth: Math.max(width, page.minimumContentWidth)
             contentHeight: formLoader.height + page.sectionGap
-            boundsBehavior: Flickable.StopAtBounds
+            ScrollGesture { viewport: scroller }
             flickableDirection: Flickable.AutoFlickIfNeeded
             clip: true
             Loader {

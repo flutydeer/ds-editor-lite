@@ -127,12 +127,116 @@ void EditorInteractionTests::wheelZoomKeepsPointerAnchored() {
             QWheelEvent event(pointer, pointer, {}, {0, delta}, Qt::NoButton, modifiers,
                               Qt::NoScrollPhase, false);
             QVERIFY(wheel.handleWheel(&event));
-            const auto expected =
-                delta < 0 ? 1.0 : (modifiers == Qt::ControlModifier ? 1.4 : 1.3);
+            const auto expected = delta < 0 ? 1.0 : (modifiers == Qt::ControlModifier ? 1.4 : 1.3);
             QTRY_COMPARE(scale(), expected);
             QVERIFY2(peakError < 1e-6, qPrintable(QString::number(peakError) + " px of drift"));
         }
     }
+}
+
+void EditorInteractionTests::directPanKeepsStateBoundedAndRebounds() {
+    const auto animations = TestSupport::enableAnimationsForScope();
+    EditorViewportController viewport;
+    viewport.setContentTickRange(0, 96000);
+    viewport.setVerticalContent(128, 12);
+    viewport.setViewportSize({800, 300});
+    const auto bottom = viewport.maximumOffset(Qt::Vertical);
+    viewport.setOffset({0, bottom});
+    const auto atEdge = viewport.state();
+    viewport.panBy({-40, 40}, Qt::ScrollUpdate);
+    const auto first = viewport.offset();
+    QVERIFY(first.x() < 0 && first.x() > -40);
+    QVERIFY(first.y() > bottom && first.y() < bottom + 40);
+    QCOMPARE(viewport.viewportToScene({}), first);
+    QCOMPARE(viewport.visibleSceneRect().topLeft(), first);
+    QCOMPARE(viewport.logicalVisibleSceneRect().topLeft(), QPointF(0, bottom));
+    QCOMPARE(viewport.state(), atEdge);
+
+    viewport.panBy({-40, 40}, Qt::ScrollUpdate);
+    const auto second = viewport.offset();
+    QVERIFY(second.x() < first.x() && second.x() > 2 * first.x());
+    QVERIFY(second.y() > first.y() && second.y() - first.y() < first.y() - bottom);
+    viewport.panBy({80.25, -80.25}, Qt::ScrollUpdate);
+    QCOMPARE(viewport.offset(), QPointF(0.25, bottom - 0.25));
+
+    viewport.panBy({-1000, 1000}, Qt::ScrollUpdate);
+    QVERIFY(viewport.offset().x() > -viewport.viewportSize().width());
+    QVERIFY(viewport.offset().y() < bottom + viewport.viewportSize().height());
+    viewport.panBy({}, Qt::ScrollEnd);
+    QVERIFY(viewport.isOffsetAnimationRunning());
+    QTRY_COMPARE(viewport.offset(), QPointF(0, bottom));
+    QCOMPARE(viewport.state(), atEdge);
+
+    viewport.panBy({-40, 20}, Qt::ScrollUpdate);
+    viewport.panBy({}, Qt::ScrollEnd);
+    viewport.setOffset({12, 20});
+    QVERIFY(!viewport.isOffsetAnimationRunning());
+    QCOMPARE(viewport.offset(), QPointF(12, 20));
+    viewport.panBy({-20, 0}, Qt::ScrollUpdate);
+    viewport.setViewportSize({700, 400});
+    QCOMPARE(viewport.offset(), QPointF(0, 20));
+
+    viewport.panBy({0, -60}, Qt::ScrollUpdate);
+    viewport.panBy({}, Qt::ScrollEnd);
+    viewport.setStartTickPrecise(1234.25);
+    QVERIFY(viewport.verticalOffset() < 0);
+    QTRY_COMPARE(viewport.verticalOffset(), 0.);
+    QCOMPARE(viewport.startTick(), 1234.25);
+}
+
+void EditorInteractionTests::momentumStopsOnlyAtTheImpactedEdge() {
+    EditorViewportController viewport;
+    viewport.setContentTickRange(0, 96000);
+    viewport.setVerticalContent(128, 12);
+    viewport.setViewportSize({800, 300});
+    viewport.panBy({4, 20}, Qt::ScrollBegin);
+    const auto stopped = viewport.panBy({-30, 40}, Qt::ScrollMomentum);
+    QVERIFY(stopped.testFlag(Qt::Horizontal));
+    QVERIFY(!stopped.testFlag(Qt::Vertical));
+    QTRY_COMPARE(viewport.horizontalOffset(), 0.0);
+    viewport.panBy({-20, 30}, Qt::ScrollMomentum);
+    QCOMPARE(viewport.offset(), QPointF(0, 90));
+    viewport.panBy({}, Qt::ScrollEnd);
+    viewport.panBy({-20, 0}, Qt::ScrollBegin);
+    QVERIFY(viewport.horizontalOffset() < 0);
+    viewport.stopAnimation();
+    QCOMPARE(viewport.offset(), QPointF(0, 90));
+}
+
+void EditorInteractionTests::wheelOverscrollHonorsDeviceAndAxis() {
+    QQuickItem surface;
+    EditorViewportController viewport;
+    viewport.setContentTickRange(0, 96000);
+    viewport.setVerticalContent(128, 12);
+    viewport.setViewportSize({800, 300});
+    EditorWheelController wheel(&viewport, nullptr, &surface);
+    const auto send = [&](const QPointingDevice *device, Qt::ScrollPhase phase,
+                          Qt::KeyboardModifiers modifiers, int pixels) {
+        QWheelEvent event({80, 80}, {80, 80}, {0, pixels}, {0, pixels * 2}, Qt::NoButton, modifiers,
+                          phase, false, Qt::MouseEventNotSynthesized, device);
+        QVERIFY(wheel.handleWheel(&event));
+    };
+    const QPointingDevice pad("pad", 1, QInputDevice::DeviceType::TouchPad,
+                              QPointingDevice::PointerType::Finger,
+                              QInputDevice::Capability::PixelScroll, 2, 0);
+    const QPointingDevice pen("pen", 2, QInputDevice::DeviceType::Stylus,
+                              QPointingDevice::PointerType::Pen,
+                              QInputDevice::Capability::PixelScroll, 1, 1);
+    send(&pad, Qt::ScrollBegin, Qt::ShiftModifier, 40);
+    QVERIFY(viewport.horizontalOffset() < 0);
+    QCOMPARE(viewport.verticalOffset(), 0.);
+    send(&pad, Qt::ScrollEnd, Qt::NoModifier, 0);
+    QTRY_COMPARE(viewport.offset(), QPointF());
+
+    send(&pen, Qt::NoScrollPhase, Qt::NoModifier, 40);
+    QVERIFY(viewport.verticalOffset() < 0);
+    QTRY_COMPARE(viewport.offset(), QPointF());
+
+    send(QPointingDevice::primaryPointingDevice(), Qt::NoScrollPhase, Qt::NoModifier, 60);
+    QCOMPARE(viewport.offset(), QPointF());
+    viewport.setVerticalContent(0, 1);
+    send(&pad, Qt::ScrollUpdate, Qt::NoModifier, 40);
+    QCOMPARE(viewport.offset(), QPointF());
 }
 
 void EditorInteractionTests::focusReveal() {

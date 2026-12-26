@@ -12,8 +12,9 @@
 #include <utility>
 
 ParamEditorCanvas::ParamEditorCanvas(const ParamProperties &foreground,
-                                   const ParamProperties &background, QQuickItem *parent)
-    : ParamEditorItem(foreground, background, parent), m_wheel(this, m_wheelInput, this) {
+                                     const ParamProperties &background, QQuickItem *parent)
+    : ParamEditorItem(foreground, background, parent), EditorTouchTarget(this),
+      m_wheel(this, m_wheelInput, this) {
     m_touch = new EditorTouchController(this, this);
     m_pen = new EditorPenController(this, this);
     setAcceptTouchEvents(true);
@@ -130,9 +131,10 @@ void ParamEditorCanvas::stopTouchViewportAnimation() {
     m_wheel.stop();
 }
 
-void ParamEditorCanvas::panTouchViewportBy(const QPointF &deltaPixels) {
-    if (deltaPixels.x())
-        emit horizontalPanRequested(deltaPixels.x());
+Qt::Orientations ParamEditorCanvas::panTouchViewportBy(QPointF deltaPixels, Qt::ScrollPhase phase) {
+    if (deltaPixels.x() || phase == Qt::ScrollEnd)
+        emit horizontalPanRequested(deltaPixels.x(), phase);
+    return Qt::Vertical;
 }
 
 void ParamEditorCanvas::zoomTouchViewportBy(double horizontalFactor, double verticalFactor,

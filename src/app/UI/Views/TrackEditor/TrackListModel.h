@@ -42,6 +42,8 @@ public:
     qreal maximumScrollOffset() const;
     void setScrollOffset(qreal value);
     bool syncScrollOffset(qreal value);
+    Q_INVOKABLE void followListPan(qreal value);
+    bool presentScrollOffset(qreal value);
     void setViewportSize(const QSizeF &size);
 
     ListRowGeometry rowLayout() const {
@@ -74,6 +76,7 @@ signals:
     void rowHeightChanged();
     void scrollOffsetChanged(qreal offset);
     void scrollRequested(qreal offset);
+    void listPanned(qreal offset);
 
 private:
     void commitReorder(int from, int to);

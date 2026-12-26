@@ -1,11 +1,8 @@
 #include "EditorWheelController.h"
 
-#include "EditorGlideTiming.h"
 #include "EditorTouchTarget.h"
 #include "EditorTouchpadPointerSource.h"
 #include "EditorViewportController.h"
-#include <lite/GUI/Utils/QuickItemCoordinates.h>
-#include <lite/Support/ObjectContext.h>
 
 #include <QInputDevice>
 #include <QNativeGestureEvent>
@@ -14,22 +11,6 @@
 #include <QWheelEvent>
 #include <QTouchEvent>
 
-#include <cmath>
-#include <utility>
-
-namespace {
-    // The glide constants the two-finger touch pan uses (EditorTouchController):
-    // frame interval, exponential decay per second, and the pan speed below
-    // which a glide stops. The touchpad shares them, so every finger-free
-    // glide has the same feel.
-    constexpr int glideIntervalMs = 16;
-    constexpr double glideDecayPerSecond = 3.6;
-    constexpr double panGlideStopSpeed = 20.0;
-    // Weight kept on the previous velocity estimate, the same smoothing the
-    // touch pan uses.
-    constexpr double velocitySmoothing = 0.55;
-} // namespace
-
 EditorWheelController::EditorWheelController(EditorViewportController *viewport,
                                              EditorTouchTarget *touchTarget,
                                              QQuickItem *surface)
@@ -37,17 +18,20 @@ EditorWheelController::EditorWheelController(EditorViewportController *viewport,
       m_input(&m_ownedInput) {
     const auto installScrollTarget = [this](const Qt::Orientation orientation,
                                             const double viewportFraction) {
+        const auto pan = [this, orientation](double step, Qt::ScrollPhase phase) {
+            panBy(orientation, step, phase);
+        };
         m_input->setScrollTarget(
             orientation,
             {
                 .value =
                     [this, orientation] {
-                        return orientation == Qt::Horizontal ? m_viewport->horizontalOffset()
-                                                             : m_viewport->verticalOffset();
+                        const auto offset = m_viewport->boundedOffset();
+                        return orientation == Qt::Horizontal ? offset.x() : offset.y();
                     },
                 .setValue =
                     [this, orientation](const double value) {
-                        auto offset = m_viewport->offset();
+                        auto offset = m_viewport->boundedOffset();
                         if (orientation == Qt::Horizontal)
                             offset.setX(value);
                         else
@@ -66,6 +50,7 @@ EditorWheelController::EditorWheelController(EditorViewportController *viewport,
                                viewportFraction;
                     },
                 .canScroll = [] { return true; },
+                .panBy = pan,
             });
     };
     installScrollTarget(Qt::Horizontal, 0.2);
@@ -102,7 +87,7 @@ EditorWheelController::EditorWheelController(EditorViewportController *viewport,
                                .step = 0.3,
                            });
 
-    initializeGlide();
+    initialize();
 }
 
 EditorWheelController::EditorWheelController(EditorTouchTarget *touchTarget,
@@ -110,21 +95,16 @@ EditorWheelController::EditorWheelController(EditorTouchTarget *touchTarget,
                                              QQuickItem *surface)
     : m_viewport(nullptr), m_touchTarget(touchTarget), m_surface(surface),
       m_input(&viewInput) {
-    initializeGlide();
+    initialize();
 }
 
-void EditorWheelController::initializeGlide() {
+void EditorWheelController::initialize() {
     EditorTouchpadPointerSource::addSurface(m_surface);
     m_clock.start();
-    m_glideTimer.setInterval(glideIntervalMs);
-    m_glideTimer.setTimerType(Qt::PreciseTimer);
-    ObjectContext::connect(&m_glideTimer, &QTimer::timeout, &m_glideTimer,
-                           [this] { onGlideFrame(); });
 }
 
 bool EditorWheelController::handleWheel(QWheelEvent *event) {
-    noteWheelInput(event, m_input->resolveAction(event, WheelInputController::Action::Automatic));
-    return m_input->handleWheel(event);
+    return routeWheel(event, WheelInputController::Action::Automatic);
 }
 
 bool EditorWheelController::handleTouchpadEvent(QEvent *event) {
@@ -145,8 +125,9 @@ bool EditorWheelController::handleTouchpadEvent(QEvent *event) {
     }
     if (event->type() == QEvent::TouchCancel) {
         m_touchpadGesture.cancelled();
-        if (m_zoomDevice == touch->pointingDevice())
-            stop();
+        stop();
+        if (m_viewport)
+            m_viewport->cancelPan();
         event->accept();
         return true;
     }
@@ -181,7 +162,7 @@ bool EditorWheelController::handleTouchpadEvent(QEvent *event) {
 }
 
 void EditorWheelController::beginNativeZoom(const QPointingDevice *device) {
-    stopPanGlide();
+    stopPan();
     m_touchTarget->stopTouchViewportAnimation();
     m_nativeZoomActive = true;
     m_zoomDevice = device;
@@ -252,149 +233,106 @@ bool EditorWheelController::handleNativeGesture(QNativeGestureEvent *event) {
 }
 
 bool EditorWheelController::horizontalScale(QWheelEvent *event) {
-    noteWheelInput(event, WheelInputController::Action::HorizontalZoom);
-    return m_input->handleWheel(event, WheelInputController::Action::HorizontalZoom, Qt::Vertical);
+    return routeWheel(event, WheelInputController::Action::HorizontalZoom, Qt::Vertical);
 }
 
 bool EditorWheelController::verticalScale(QWheelEvent *event) {
-    noteWheelInput(event, WheelInputController::Action::VerticalZoom);
-    return m_input->handleWheel(event, WheelInputController::Action::VerticalZoom, Qt::Vertical);
+    return routeWheel(event, WheelInputController::Action::VerticalZoom, Qt::Vertical);
 }
 
 bool EditorWheelController::horizontalScroll(QWheelEvent *event) {
-    noteWheelInput(event, WheelInputController::Action::HorizontalScroll);
-    const auto sourceAxis = event->modifiers() == Qt::ShiftModifier ? Qt::Vertical : Qt::Horizontal;
-    return m_input->handleWheel(event, WheelInputController::Action::HorizontalScroll, sourceAxis);
+    const auto source = event->modifiers() == Qt::ShiftModifier ? Qt::Vertical : Qt::Horizontal;
+    return routeWheel(event, WheelInputController::Action::HorizontalScroll, source);
 }
 
 bool EditorWheelController::verticalScroll(QWheelEvent *event) {
-    noteWheelInput(event, WheelInputController::Action::VerticalScroll);
-    return m_input->handleWheel(event, WheelInputController::Action::VerticalScroll, Qt::Vertical);
+    return routeWheel(event, WheelInputController::Action::VerticalScroll, Qt::Vertical);
+}
+
+bool EditorWheelController::routeWheel(QWheelEvent *event, WheelInputController::Action action,
+                                       std::optional<Qt::Orientation> sourceAxis) {
+    using Action = WheelInputController::Action;
+    const auto resolved = m_input->resolveAction(event, action);
+    const bool direct = WheelInput::isDirectScroll(event);
+    if (!direct || (resolved != Action::HorizontalScroll && resolved != Action::VerticalScroll)) {
+        stopPan();
+        if (m_viewport)
+            m_viewport->cancelPan();
+        m_horizontalGestureActive = direct && resolved == Action::HorizontalZoom &&
+                                    event->phase() != Qt::ScrollEnd &&
+                                    event->phase() != Qt::NoScrollPhase;
+    } else if (event->phase() == Qt::ScrollBegin ||
+               (m_touchTarget && m_touchTarget->panGlide().running())) {
+        stopPan();
+        m_input->stop();
+    }
+    return m_input->handleWheel(event, resolved, sourceAxis);
+}
+
+void EditorWheelController::panBy(Qt::Orientation axis, double step, Qt::ScrollPhase phase) {
+    // Measure the actual routed movement. Shift, a dominant axis and a
+    // single-axis surface can all change the direction of the original delta.
+    const auto delta = axis == Qt::Horizontal ? QPointF(step, 0) : QPointF(0, step);
+    const auto blocked = m_viewport->panBy(delta, phase);
+    const auto timestamp = now();
+    m_horizontalGestureActive |= axis == Qt::Horizontal && step != 0;
+    switch (phase) {
+        case Qt::ScrollBegin:
+            m_lastPanMs = timestamp;
+            break;
+        case Qt::ScrollUpdate: {
+            const auto elapsed = timestamp - m_lastPanMs;
+            if (m_lastPanMs >= 0 && elapsed > 0) {
+                constexpr double smoothing = 0.55;
+                m_panVelocity =
+                    m_panVelocity * smoothing - delta * ((1.0 - smoothing) * 1000.0 / elapsed);
+            }
+            m_lastPanMs = timestamp;
+            break;
+        }
+        case Qt::ScrollMomentum:
+            m_systemMomentum = true;
+            break;
+        case Qt::ScrollEnd:
+            if (m_touchTarget && !m_systemMomentum)
+                m_touchTarget->panGlide().start(m_panVelocity, blocked);
+            m_panVelocity = {};
+            m_lastPanMs = -1;
+            m_horizontalGestureActive = false;
+            m_systemMomentum = false;
+            break;
+        case Qt::NoScrollPhase:
+            stopPan();
+            break;
+    }
+}
+
+void EditorWheelController::stopPan() {
+    if (m_touchTarget)
+        m_touchTarget->panGlide().stop();
+    m_panVelocity = {};
+    m_lastPanMs = -1;
+    m_horizontalGestureActive = false;
+    m_systemMomentum = false;
 }
 
 void EditorWheelController::stop() {
-    stopPanGlide();
-    m_horizontalGestureActive = false;
+    stopPan();
     m_nativeZoomActive = false;
     m_pendingZoomFactor = 1.0;
     m_input->stop();
 }
 
 bool EditorWheelController::isHorizontalNavigationActive() const {
-    if (m_input->isHorizontalAnimating() || m_horizontalGestureActive)
-        return true;
-    if (m_nativeZoomActive && m_zoomAxes.testFlag(Qt::Horizontal))
-        return true;
-    return m_panGliding && std::abs(m_panVelocity.x()) >= 0.5;
+    return m_input->isHorizontalAnimating() || m_horizontalGestureActive ||
+           (m_touchTarget && m_touchTarget->panGlide().horizontal()) ||
+           (m_nativeZoomActive && m_zoomAxes.testFlag(Qt::Horizontal));
 }
 
 void EditorWheelController::cancelGesture() {
     m_touchpadGesture.cancelled();
     m_touchpadDevice = nullptr;
     stop();
-}
-
-void EditorWheelController::noteWheelInput(const QWheelEvent *event,
-                                           const WheelInputController::Action resolvedAction) {
-    // Anything that is not the touchpad stroke in progress cancels the pan
-    // glide. The stroke itself has to keep the velocity its ScrollUpdate
-    // events accumulate: clearing it on the way in makes ScrollEnd start a
-    // glide at zero, and the first frame then stops immediately.
-    if (event->deviceType() != QInputDevice::DeviceType::TouchPad) {
-        stopPanGlide();
-        m_horizontalGestureActive = false;
-        return;
-    }
-    // Only a scroll stroke may pan: a zoom stream resolves to a zoom action,
-    // and recording its pixelDelta would start a pan glide the moment the
-    // zoom flick ends, scrolling the viewport the zoom never asked for.
-    const bool panStroke = resolvedAction == WheelInputController::Action::HorizontalScroll ||
-                           resolvedAction == WheelInputController::Action::VerticalScroll;
-    const bool horizontalStroke =
-        resolvedAction == WheelInputController::Action::HorizontalScroll ||
-        resolvedAction == WheelInputController::Action::HorizontalZoom ||
-        std::abs(event->pixelDelta().x()) >= 0.5;
-    switch (event->phase()) {
-        case Qt::ScrollBegin:
-            stopPanGlide();
-            m_horizontalGestureActive = horizontalStroke;
-            m_systemMomentum = false;
-            m_glideLastMs = now();
-            break;
-        case Qt::ScrollUpdate:
-            // A glide still running here is a previous stroke (Begin was
-            // skipped). Drop its speed. Otherwise keep the samples from this
-            // stroke.
-            stopPanGlide(m_panGliding);
-            m_horizontalGestureActive = m_horizontalGestureActive || horizontalStroke;
-            if (panStroke)
-                trackPanVelocity(event);
-            break;
-        case Qt::ScrollMomentum:
-            // The system is gliding. Forget our estimate so ScrollEnd does
-            // not start a second one on top of those increments.
-            stopPanGlide();
-            m_horizontalGestureActive = m_horizontalGestureActive || horizontalStroke;
-            m_systemMomentum = true;
-            break;
-        case Qt::ScrollEnd:
-            if (panStroke && !m_systemMomentum)
-                startPanGlide();
-            m_horizontalGestureActive = false;
-            m_systemMomentum = false;
-            break;
-        case Qt::NoScrollPhase:
-            stopPanGlide();
-            m_horizontalGestureActive = false;
-            break;
-    }
-}
-
-void EditorWheelController::trackPanVelocity(const QWheelEvent *event) {
-    if (event->pixelDelta().isNull())
-        return;
-    const auto timestamp = now();
-    const auto dt = static_cast<double>(timestamp - m_glideLastMs) / 1000.0;
-    m_glideLastMs = timestamp;
-    if (dt <= 0.0)
-        return;
-    const QPointF instant(event->pixelDelta().x() / dt, event->pixelDelta().y() / dt);
-    m_panVelocity = m_panVelocity * velocitySmoothing + instant * (1.0 - velocitySmoothing);
-}
-
-void EditorWheelController::startPanGlide() {
-    if (!m_touchTarget || !m_surface)
-        return;
-    // No separate start threshold: a speed already below the stop threshold
-    // ends the glide on its first frame.
-    m_panGliding = true;
-    m_glideLastMs = now();
-    m_glideTimer.setInterval(editorGlideIntervalMs(m_surface, glideIntervalMs));
-    m_glideTimer.start();
-}
-
-void EditorWheelController::stopPanGlide(const bool forgetVelocity) {
-    m_panGliding = false;
-    if (forgetVelocity)
-        m_panVelocity = {};
-    m_glideTimer.stop();
-}
-
-void EditorWheelController::onGlideFrame() {
-    if (!quickItemWindowVisible(m_surface)) {
-        stopPanGlide();
-        return;
-    }
-    const auto timestamp = now();
-    const auto dt = static_cast<double>(timestamp - m_glideLastMs) / 1000.0;
-    m_glideLastMs = timestamp;
-    if (dt <= 0.0)
-        return;
-
-    m_touchTarget->panTouchViewportBy(m_panVelocity * dt);
-    m_panVelocity *= std::exp(-glideDecayPerSecond * dt);
-    if (std::hypot(m_panVelocity.x(), m_panVelocity.y()) < panGlideStopSpeed)
-        stopPanGlide();
 }
 
 qint64 EditorWheelController::now() const {

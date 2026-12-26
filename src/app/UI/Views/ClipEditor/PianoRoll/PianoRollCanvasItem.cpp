@@ -33,7 +33,7 @@
 using namespace ClipEditorGlobal;
 
 PianoRollCanvasItem::PianoRollCanvasItem(QQuickItem *parent)
-    : EditorCanvasItem(parent), m_context(SingletonRegistry::current()) {
+    : EditorCanvasItem(parent), EditorTouchTarget(this), m_context(SingletonRegistry::current()) {
     ObjectContext::bind(this);
     d = std::make_unique<PianoRollController>(this);
     setAcceptedMouseButtons(Qt::AllButtons);
@@ -196,8 +196,9 @@ int PianoRollCanvasItem::horizontalBarValue() const {
 }
 
 PianoRollViewState PianoRollCanvasItem::viewState() const {
-    const auto center =
-        d->pendingCenter.value_or(QPointF((startTick() + endTick()) * 0.5, centerKeyIndex()));
+    const auto origin = d->scene.clip ? d->scene.clip->start() : 0;
+    const auto center = d->pendingCenter.value_or(
+        QPointF(origin + d->scene.viewport.state().centerTick, centerKeyIndex()));
     const auto scale = d->pendingScale.value_or(QPointF(scaleX(), scaleY()));
     return {center.x(), center.y(), scale.x(), scale.y(), d->scene.editMode};
 }
@@ -223,9 +224,15 @@ void PianoRollCanvasItem::stopTouchViewportAnimation() {
     d->scene.viewport.stopAnimation();
 }
 
-void PianoRollCanvasItem::panTouchViewportBy(const QPointF &deltaPixels) {
-    // The content follows the finger, so the scroll offset moves the other way.
-    d->scene.viewport.scrollBy(-deltaPixels);
+Qt::Orientations PianoRollCanvasItem::panTouchViewportBy(QPointF deltaPixels,
+                                                         Qt::ScrollPhase phase) {
+    return d->scene.viewport.panBy(-deltaPixels, phase);
+}
+
+bool PianoRollCanvasItem::panTimeBy(double delta, Qt::ScrollPhase phase) {
+    d->wheel.stop();
+    const auto blocked = panTouchViewportBy({delta, 0}, phase);
+    return !blocked.testFlag(Qt::Horizontal);
 }
 
 void PianoRollCanvasItem::zoomTouchViewportBy(const double horizontalFactor,
@@ -565,6 +572,7 @@ void PianoRollCanvasItem::wheelEvent(QWheelEvent *event) {
 void PianoRollCanvasItem::mousePressEvent(QMouseEvent *event) {
     d->scene.lastPointerPosition = event->position();
     d->wheel.stop();
+    d->scene.viewport.stopAnimation();
     forceActiveFocus(Qt::MouseFocusReason);
     if (event->button() == Qt::LeftButton) {
         d->primaryPointerDown = true;

@@ -61,7 +61,7 @@ FocusScope {
         model: form.projects
         selectionModel: ItemSelectionModel { model: table.model }
         selectionBehavior: TableView.SelectionDisabled
-        boundsBehavior: Flickable.StopAtBounds
+        ScrollGesture { viewport: table }
         clip: true
         focus: true
         activeFocusOnTab: true

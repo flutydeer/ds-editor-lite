@@ -108,7 +108,7 @@ ThemedMenu {
         currentIndex: -1
         clip: true
         interactive: contentHeight > height
-        boundsBehavior: Flickable.StopAtBounds
+        ScrollGesture { viewport: options }
         keyNavigationEnabled: false
         Keys.onPressed: (event) => {
             if (!menu.topLevel || (event.key !== Qt.Key_Left && event.key !== Qt.Key_Right))

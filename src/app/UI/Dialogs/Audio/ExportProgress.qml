@@ -71,6 +71,7 @@ ExportForm {
         }
         ListView {
             id: warnings
+            ScrollGesture { viewport: warnings }
             objectName: "audioExportWarnings"
             visible: warningToggle.checked && warningToggle.visible
             anchors.top: bar.bottom

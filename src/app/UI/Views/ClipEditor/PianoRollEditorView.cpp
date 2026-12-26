@@ -4,6 +4,7 @@
 #include "ParamEditor/ParamEditorCanvas.h"
 #include "ParamEditor/ParamEditorView.h"
 #include "PianoRoll/PianoRollView.h"
+#include "PianoRoll/PianoRollCanvasItem.h"
 #include "UI/Utils/EditorQmlEngine.h"
 
 #include <QQmlComponent>
@@ -24,28 +25,24 @@ PianoRollEditorView::PianoRollEditorView(QObject *parent)
                 m_pianoRollView->setLastPlaybackPosition(tick);
                 parameterCanvas->setLastPlaybackPosition(tick);
             });
-    connect(m_pianoRollView, &PianoRollView::scaleChanged, [=](const double sx) {
-        parameterCanvas->setScaleX(sx);
-        parameterCanvas->setHorizontalBarValue(m_pianoRollView->horizontalBarValue());
-    });
-    connect(m_pianoRollView, &PianoRollView::horizontalBarValueChanged, this, [=] {
-        parameterCanvas->setHorizontalBarValue(m_pianoRollView->horizontalBarValue());
-    });
+    auto *piano = m_pianoRollView->canvas();
+    connect(piano, &PianoRollCanvasItem::timeRangeChanged, parameterCanvas,
+            [piano, parameterCanvas] {
+                parameterCanvas->syncTimeViewport(piano->scaleX(), piano->scrollOffset().x());
+            });
     connect(parameterCanvas, &ParamEditorCanvas::wheelHorScale, m_pianoRollView,
             &PianoRollView::onWheelHorScale);
     connect(parameterCanvas, &ParamEditorCanvas::horizontalZoomRequested, m_pianoRollView,
             &PianoRollView::setTimeViewport);
     connect(parameterCanvas, &ParamEditorCanvas::wheelHorScroll, m_pianoRollView,
             &PianoRollView::onWheelHorScroll);
-    // A finger pan over the parameter panel scrolls the shared timeline, so it
-    // goes to the piano roll exactly like Shift + wheel does. Only the delta is
-    // forwarded: the panel's own scroll range is narrower than the piano roll's,
-    // and copying a value would clamp the timeline short of its end. The panel
-    // then follows through the connection above, so the two never drift apart.
-    connect(parameterCanvas, &ParamEditorCanvas::horizontalPanRequested, this,
+    connect(parameterCanvas, &ParamEditorCanvas::horizontalPanRequested, piano,
+            [piano, parameterCanvas](double delta, Qt::ScrollPhase phase) {
+                if (!piano->panTimeBy(delta, phase))
+                    parameterCanvas->panGlide().stop();
+            });
+    connect(parameterCanvas, &ParamEditorCanvas::edgeScrollRequested, this,
             [=, remainder = 0.0](const double delta) mutable {
-                // The content follows the finger, so the scroll bar moves the
-                // other way; the remainder carries the sub-pixel part over.
                 remainder -= delta;
                 const auto step = qRound(remainder);
                 if (step == 0)
@@ -115,8 +112,8 @@ void PianoRollEditorView::setDataContext(SingingClip *clip) {
     m_paramEditorView->setDataContext(clip);
 
     const auto parameterCanvas = m_paramEditorView->canvasItem();
-    parameterCanvas->setScaleX(m_pianoRollView->scaleX());
-    parameterCanvas->setHorizontalBarValue(m_pianoRollView->horizontalBarValue());
+    parameterCanvas->syncTimeViewport(m_pianoRollView->scaleX(),
+                                      m_pianoRollView->canvas()->scrollOffset().x());
 }
 
 bool PianoRollEditorView::setRegionVisibility(const bool pianoRollVisible,

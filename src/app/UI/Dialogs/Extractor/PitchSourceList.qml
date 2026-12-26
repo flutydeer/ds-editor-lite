@@ -33,8 +33,8 @@ FocusScope {
         clip: true
         focus: true
         activeFocusOnTab: true
-        boundsBehavior: Flickable.StopAtBounds
-        flickableDirection: Flickable.HorizontalAndVerticalFlick
+        ScrollGesture { viewport: sources }
+        flickableDirection: Flickable.AutoFlickIfNeeded
         model: form.labels
         contentWidth: Math.max(width, form.longest)
         currentIndex: -1

@@ -66,6 +66,7 @@ public:
 
     void setPresentationEnabled(bool enabled);
     void interruptNavigation();
+    bool panTimeBy(double delta, Qt::ScrollPhase phase);
     [[nodiscard]] bool isHorizontalTouchNavigationActive() const;
     bool routePointerInput(QEvent *event);
     bool inlineEditorContains(const QPointF &position) const;
@@ -121,7 +122,7 @@ protected:
 
     // --- EditorTouchTarget ---
     void stopTouchViewportAnimation() override;
-    void panTouchViewportBy(const QPointF &deltaPixels) override;
+    Qt::Orientations panTouchViewportBy(QPointF deltaPixels, Qt::ScrollPhase phase) override;
     void zoomTouchViewportBy(double horizontalFactor, double verticalFactor,
                              const QPointF &anchor) override;
     [[nodiscard]] ContentHit touchContentAt(const QPointF &viewportPosition) const override;

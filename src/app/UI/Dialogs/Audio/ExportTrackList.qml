@@ -16,7 +16,7 @@ ListView {
     model: form.editor.trackNames
     keyNavigationEnabled: true
     activeFocusOnTab: enabled
-    boundsBehavior: Flickable.StopAtBounds
+    ScrollGesture { viewport: list }
     readonly property int rowHeight: ControlStyle.listItemHeight(form.controlFont, 0)
     function selectRow(row, modifiers, checkbox) {
         if (!enabled || row < 0 || row >= count) return

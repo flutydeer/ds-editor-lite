@@ -171,7 +171,6 @@ Item {
             clip: true
             contentWidth: width
             contentHeight: resultsColumn.implicitHeight + 2 * UiMetrics.pagePadding
-            boundsBehavior: Flickable.StopAtBounds
             flickableDirection: Flickable.VerticalFlick
             Column {
                 id: resultsColumn

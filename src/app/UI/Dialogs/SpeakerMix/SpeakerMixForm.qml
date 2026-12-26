@@ -95,7 +95,7 @@ FocusScope {
         contentWidth: width
         contentHeight: tags.implicitHeight
         clip: true
-        boundsBehavior: Flickable.StopAtBounds
+        Ui.ScrollGesture { viewport: tagViewport }
         interactive: contentHeight > height
         Basic.ScrollBar.vertical: Basic.ScrollBar {}
         Flow {
@@ -166,7 +166,7 @@ FocusScope {
         clip: true
         model: form.sources
         currentIndex: -1
-        boundsBehavior: Flickable.StopAtBounds
+        Ui.ScrollGesture { viewport: rows }
         Basic.ScrollBar.vertical: Ui.ScrollAreaBar {
             id: rowScroll
             viewport: rows

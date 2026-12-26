@@ -26,7 +26,7 @@ Item {
         height: Math.max(0, root.height - scrollbar.height)
         model: root.channels
         orientation: ListView.Horizontal
-        boundsBehavior: Flickable.StopAtBounds
+        property bool updatingBar: false
         clip: true
         keyNavigationEnabled: true
         activeFocusOnTab: true
@@ -37,8 +37,10 @@ Item {
         onContentWidthChanged: syncBar()
         onWidthChanged: syncBar()
         function syncBar() {
+            updatingBar = true
             scrollbar.setMetrics(Math.max(0, Math.round(contentWidth - width)),
                                  Math.max(1, Math.round(width)), root.channelWidth, Math.round(contentX))
+            updatingBar = false
         }
         delegate: MixerStrip {
             required property int index
@@ -71,7 +73,8 @@ Item {
         width: strips.width; height: UiMetrics.scrollbarExtent
         enabled: maximumValue > 0
         onInteractionStarted: root.stopScrolling()
-        onValueChanged: { if (Math.abs(strips.contentX - value) > 0.5) strips.contentX = value }
+        onValueChanged: if (!strips.updatingBar && Math.abs(strips.contentX - value) > 0.5)
+            strips.contentX = value
     }
     Component.onCompleted: strips.syncBar()
 }

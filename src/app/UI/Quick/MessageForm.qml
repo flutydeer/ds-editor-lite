@@ -39,7 +39,7 @@ Item {
             + (form.hasChoice ? 12 + choice.height : form.messageBottomMargin)
         contentHeight: summaryAndChoiceHeight + form.detailControlsHeight
         interactive: contentHeight > height
-        boundsBehavior: Flickable.StopAtBounds
+        ScrollGesture { viewport: details }
         Image {
             id: statusIcon
             objectName: "messageStatusIcon"

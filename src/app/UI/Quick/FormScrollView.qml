@@ -4,6 +4,7 @@ import QtQuick.Controls.Basic as Basic
 
 Basic.ScrollView {
     id: area
+    readonly property ScrollGesture scrolling: ScrollGesture { viewport: area.contentItem }
     property real minimumContentWidth: 0
     // The enclosing layout sets the viewport size independently of the scrollable content.
     implicitWidth: 0

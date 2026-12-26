@@ -41,6 +41,7 @@ FocusScope {
 
     Basic.ScrollView {
         id: scroll
+        readonly property ScrollGesture scrolling: ScrollGesture { viewport: scroll.contentItem }
         anchors.top: icon.bottom
         anchors.topMargin: icon.visible ? 12 : 0
         anchors.bottom: commands.top

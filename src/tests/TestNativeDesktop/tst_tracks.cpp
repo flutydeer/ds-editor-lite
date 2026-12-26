@@ -182,6 +182,41 @@ void NativeDesktopTests::trackNavigationKeepsTheCanvasAndTrackListAligned() {
         QTest::keyClick(workspace, Qt::Key_Down);
     QTRY_COMPARE(tracks->currentRow(), tracks->trackCount() - 1);
     QTRY_COMPARE(qRound(canvas->logicalVisibleRect().top()), qRound(tracks->scrollOffset()));
+
+    canvas->setVerticalOffset(0);
+    const auto start = canvas->mapToScene({canvas->width() / 2, canvas->height() / 4}).toPoint();
+    const auto end = start + QPoint(0, 80);
+    touch.press(2, start).commit();
+    {
+        const auto release = qScopeGuard([&] { touch.release(2, end).commit(); });
+        QVERIFY(TestSupport::moveTouchAcrossFrames(*workspace, touch, 2, start, end));
+        QTRY_VERIFY(canvas->scrollOffset().y() < 0);
+        QCOMPARE(canvas->logicalVisibleRect().top(), 0.);
+        QCOMPARE(tracks->scrollOffset(), canvas->scrollOffset().y());
+        auto *first = TestSupport::findQuickItem(tracks->rootObject(), [](QQuickItem *item) {
+            return item->objectName() == "trackControlRow" && item->property("index").toInt() == 0;
+        });
+        QVERIFY(first);
+        const auto top = first->mapToItem(tracks->rootObject(), QPointF()).y();
+        QVERIFY(std::abs(top + canvas->scrollOffset().y()) <= 1.);
+    }
+    QTRY_COMPARE(canvas->scrollOffset().y(), 0.);
+    QCOMPARE(tracks->scrollOffset(), 0.);
+
+    // A drag that starts in the sidebar uses the list's native resistance.
+    auto *sidebar = tracks->rootObject();
+    const auto listStart = sidebar->mapToScene({sidebar->width() / 2, 82}).toPoint();
+    const auto listEnd = listStart + QPoint(0, 80);
+    touch.press(3, listStart).commit();
+    {
+        const auto release = qScopeGuard([&] { touch.release(3, listEnd).commit(); });
+        QVERIFY(TestSupport::moveTouchAcrossFrames(*workspace, touch, 3, listStart, listEnd));
+        QTRY_VERIFY(tracks->scrollOffset() < 0);
+        QCOMPARE(canvas->scrollOffset().y(), tracks->scrollOffset());
+        QCOMPARE(canvas->logicalVisibleRect().top(), 0.);
+    }
+    QTRY_COMPARE(tracks->scrollOffset(), 0.);
+    QCOMPARE(canvas->scrollOffset().y(), 0.);
     const auto previousFrame = frames.size();
     canvas->requestFrame();
     QTRY_VERIFY(frames.size() > previousFrame);

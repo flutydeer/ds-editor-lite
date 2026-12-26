@@ -399,12 +399,13 @@ void ApplicationGuiTests::pianoAuxiliaryViewsNavigateWithoutChangingTheDocument(
         }));
         receipt.events.clear();
     }
-    const auto beforeScroll = editor.viewState().centerKeyIndex;
+    const auto beforeKeyZoom = editor.viewState();
     const auto position = keyboard->boundingRect().center();
     QWheelEvent wheel(keyboard->mapToScene(position), keyboard->mapToGlobal(position), {}, {0, -120},
                       Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
     QApplication::sendEvent(&window, &wheel);
-    QTRY_VERIFY(editor.viewState().centerKeyIndex != beforeScroll);
+    QTRY_VERIFY(editor.viewState().verticalScale < beforeKeyZoom.verticalScale);
+    QCOMPARE(editor.viewState().centerKeyIndex, beforeKeyZoom.centerKeyIndex);
     QVERIFY(wheel.isAccepted());
 
     auto *phonemes = editor.findChild<PhonemeItem *>();

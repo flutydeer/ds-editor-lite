@@ -18,6 +18,7 @@ public:
     void setEditorInputBlocked(bool blocked);
 
 signals:
+    void horizontalPanRequested(double deltaPixels, Qt::ScrollPhase phase);
     void horizontalZoomRequested(double centerTick, double scale);
 
 private:
@@ -26,7 +27,7 @@ private:
     void bindNativeWindow();
     void cancelInput();
     void stopTouchViewportAnimation() override;
-    void panTouchViewportBy(const QPointF &deltaPixels) override;
+    Qt::Orientations panTouchViewportBy(QPointF deltaPixels, Qt::ScrollPhase phase) override;
     void zoomTouchViewportBy(double horizontalFactor, double verticalFactor,
                              const QPointF &anchor) override;
     ContentHit touchContentAt(const QPointF &) const override { return ContentHit::None; }

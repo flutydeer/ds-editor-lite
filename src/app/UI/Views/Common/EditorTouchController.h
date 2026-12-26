@@ -111,8 +111,6 @@ private:
     void disarmLongPressTimer();
 
     void startInertia(const QPointF &velocity);
-    void stopInertia();
-    void onInertiaFrame();
 
     [[nodiscard]] qint64 now() const;
 
@@ -123,7 +121,6 @@ private:
     EditorTouchGesture m_gesture;
     QElapsedTimer m_clock;
     QTimer *m_longPressTimer;
-    QTimer *m_inertiaTimer;
 
     // Single-finger stream state.
     bool m_syntheticStreamActive = false;
@@ -151,8 +148,6 @@ private:
     bool m_textRelayActive = false;
     int m_textRelayPointId = -1;
 
-    QPointF m_inertiaVelocity;
-    qint64 m_inertiaTimestamp = 0;
     // A long press resolved into "open a menu here", so the menu is owed: it is
     // raised when the last finger leaves the glass, which is the timing Windows
     // itself used and the only one that cannot hand the release to the menu.

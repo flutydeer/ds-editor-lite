@@ -1,13 +1,11 @@
 #include "EditorTouchController.h"
 
-#include "EditorGlideTiming.h"
 #include "EditorPointerUtils.h"
 #include "EditorSystemGestureSuppressor.h"
 #include "EditorTouchProbe.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "Model/AppOptions/Options/DeveloperOption.h"
 
-#include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include <QGuiApplication>
 #include <QContextMenuEvent>
 #include <QScopedValueRollback>
@@ -22,11 +20,6 @@
 #include <cmath>
 
 namespace {
-    // Inertia glide after a flick. Exponential decay is frame-rate independent,
-    // which matters because the timer interval is only a hint.
-    constexpr int inertiaIntervalMs = 16;
-    constexpr double inertiaDecayPerSecond = 3.6;
-    constexpr double inertiaStopSpeed = 20.0;
     // How long after the last touch event a context menu still counts as
     // coming from that gesture, and is therefore swallowed unless it is one we
     // raised ourselves. Nothing is expected to arrive in that window any more
@@ -87,8 +80,7 @@ namespace {
 }
 
 EditorTouchController::EditorTouchController(EditorTouchTarget *target, QQuickItem *item)
-    : QObject(item), m_target(target), m_surface(item),
-      m_longPressTimer(new QTimer(this)), m_inertiaTimer(new QTimer(this)) {
+    : QObject(item), m_target(target), m_surface(item), m_longPressTimer(new QTimer(this)) {
     m_clock.start();
     // The interesting failure is one where touch stops reaching this widget, so
     // the probe has to watch from above it. Installed once, inert while off.
@@ -102,10 +94,6 @@ EditorTouchController::EditorTouchController(EditorTouchTarget *target, QQuickIt
     m_longPressTimer->setSingleShot(true);
     connect(m_longPressTimer, &QTimer::timeout, this,
             [this] { dispatch(m_gesture.longPressTimeout(now())); });
-
-    m_inertiaTimer->setInterval(inertiaIntervalMs);
-    m_inertiaTimer->setTimerType(Qt::PreciseTimer);
-    connect(m_inertiaTimer, &QTimer::timeout, this, &EditorTouchController::onInertiaFrame);
 }
 
 EditorTouchController::~EditorTouchController() {
@@ -123,8 +111,7 @@ bool EditorTouchController::isGestureActive() const {
 }
 
 bool EditorTouchController::isHorizontalNavigationActive() const {
-    return m_horizontalNavigation &&
-           (isGestureActive() || (m_inertiaTimer && m_inertiaTimer->isActive()));
+    return (m_horizontalNavigation && isGestureActive()) || m_target->panGlide().horizontal();
 }
 
 qint64 EditorTouchController::now() const {
@@ -321,7 +308,7 @@ bool EditorTouchController::handleTouchEvent(QTouchEvent *event) {
         switch (state) {
             case QEventPoint::State::Pressed:
                 // A new contact catches the glide before the pending gesture resolves.
-                stopInertia();
+                m_target->panGlide().stop();
                 if (m_target->touchRelayTextBegin(position)) {
                     m_textRelayActive = true;
                     m_textRelayPointId = point.id();
@@ -425,7 +412,7 @@ void EditorTouchController::dispatch(const EditorTouchGesture::Events &events) {
                 onLongPress(event);
                 break;
             case EditorTouchGesture::Event::Type::NavigationBegin:
-                stopInertia();
+                m_target->panGlide().stop();
                 m_target->stopTouchViewportAnimation();
                 // Navigation supersedes the long press: a menu owed by the
                 // first finger must not pop over the viewport once the pan or
@@ -441,7 +428,7 @@ void EditorTouchController::dispatch(const EditorTouchGesture::Events &events) {
                 if (event.horizontalFactor != 1.0)
                     m_horizontalNavigation = true;
                 if (!event.panDelta.isNull())
-                    m_target->panTouchViewportBy(event.panDelta);
+                    m_target->panTouchViewportBy(event.panDelta, Qt::ScrollUpdate);
                 if (event.horizontalFactor != 1.0 || event.verticalFactor != 1.0) {
                     m_target->zoomTouchViewportBy(event.horizontalFactor, event.verticalFactor,
                                                   event.anchor);
@@ -455,7 +442,7 @@ void EditorTouchController::dispatch(const EditorTouchGesture::Events &events) {
 }
 
 void EditorTouchController::onSingleBegin(const EditorTouchGesture::Event &event) {
-    stopInertia();
+    m_target->panGlide().stop();
     m_horizontalNavigation = false;
     m_horizontalPanResidual = 0.0;
     m_target->stopTouchViewportAnimation();
@@ -542,7 +529,7 @@ void EditorTouchController::onSingleMove(const EditorTouchGesture::Event &event)
             m_horizontalNavigation = true;
             m_horizontalPanResidual = 0.0;
         }
-        m_target->panTouchViewportBy(delta);
+        m_target->panTouchViewportBy(delta, Qt::ScrollUpdate);
         return;
     }
     m_lastStreamPosition = event.position;
@@ -634,39 +621,10 @@ void EditorTouchController::sendSyntheticMouse(const QEvent::Type type, const QP
 }
 
 void EditorTouchController::startInertia(const QPointF &velocity) {
+    const auto blocked = m_target->panTouchViewportBy({}, Qt::ScrollEnd);
     const auto speed = std::hypot(velocity.x(), velocity.y());
-    if (speed < m_gesture.config().inertiaMinVelocityPxPerSec) {
-        stopInertia();
-        return;
-    }
-    m_inertiaVelocity = velocity;
-    m_inertiaTimestamp = now();
-    m_inertiaTimer->setInterval(editorGlideIntervalMs(m_surface, inertiaIntervalMs));
-    m_inertiaTimer->start();
-}
-
-void EditorTouchController::stopInertia() {
-    m_inertiaTimer->stop();
-    m_inertiaVelocity = {};
-}
-
-void EditorTouchController::onInertiaFrame() {
-    if (!m_target || !quickItemWindowVisible(m_surface)) {
-        stopInertia();
-        return;
-    }
-    const auto timestamp = now();
-    const auto dt = static_cast<double>(timestamp - m_inertiaTimestamp) / 1000.0;
-    m_inertiaTimestamp = timestamp;
-    if (dt <= 0.0)
-        return;
-
-    if (std::abs(m_inertiaVelocity.x()) >= 0.5)
-        m_horizontalNavigation = true;
-    m_target->panTouchViewportBy(m_inertiaVelocity * dt);
-    m_inertiaVelocity *= std::exp(-inertiaDecayPerSecond * dt);
-    if (std::hypot(m_inertiaVelocity.x(), m_inertiaVelocity.y()) < inertiaStopSpeed)
-        stopInertia();
+    if (speed >= m_gesture.config().inertiaMinVelocityPxPerSec)
+        m_target->panGlide().start(velocity, blocked);
 }
 
 void EditorTouchController::cancel() {
@@ -674,7 +632,9 @@ void EditorTouchController::cancel() {
         qDebug().noquote() << QStringLiteral("gesture cancelled by the widget (phase %1)")
                                   .arg(QLatin1String(phaseName(m_gesture.phase())));
     disarmLongPressTimer();
-    stopInertia();
+    m_target->panGlide().stop();
+    if (m_panStreamActive || m_gesture.phase() == EditorTouchGesture::Phase::Navigation)
+        m_target->panTouchViewportBy({}, Qt::ScrollEnd);
     m_horizontalNavigation = false;
     m_horizontalPanResidual = 0.0;
     dropPendingContextMenu();

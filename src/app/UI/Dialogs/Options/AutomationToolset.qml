@@ -57,7 +57,6 @@ Rectangle {
         clip: true
         contentWidth: width
         contentHeight: cards.implicitHeight + 16
-        boundsBehavior: Flickable.StopAtBounds
         Column {
             id: cards
             x: 16; width: toolList.width - 32; spacing: UiMetrics.controlSpacing

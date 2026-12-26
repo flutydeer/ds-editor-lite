@@ -366,8 +366,9 @@ void TrackEditorView::connectCanvas() {
     connect(m_trackListView, &TrackListView::wheelVerScroll, m_canvas,
             &TrackCanvasItem::onWheelVerScroll);
     connect(m_canvas, &TrackCanvasItem::verticalOffsetChanged, rows,
-            &TrackListModel::syncScrollOffset);
+            &TrackListModel::presentScrollOffset);
     connect(rows, &TrackListModel::scrollRequested, m_canvas, &TrackCanvasItem::setVerticalOffset);
+    connect(rows, &TrackListModel::listPanned, m_canvas, &TrackCanvasItem::followListPan);
     connect(appStatus, &AppStatus::projectEditableLengthChanged, m_canvas,
             &TrackCanvasItem::setSceneLength);
     connect(m_canvas, &TrackCanvasItem::autoPageTurnAvailabilityChanged, this,

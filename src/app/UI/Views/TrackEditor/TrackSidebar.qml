@@ -57,7 +57,11 @@ PixelAlignedRect {
         id: rows
         anchors.fill: parent
         model: sidebar.tracks
-        boundsBehavior: Flickable.StopAtBounds
+        ScrollGesture {
+            viewport: rows
+            handleWheel: false
+            onPositionRequested: offset => sidebar.tracks.followListPan(offset.y)
+        }
         currentIndex: -1
 
         function modelScrollOrigin() {
@@ -75,18 +79,22 @@ PixelAlignedRect {
         }
 
         function alignScroll() {
-            if (!dragging && !flicking)
+            if (!moving)
                 syncScrollFromTracks()
         }
-        onContentYChanged: if (dragging || flicking)
-            sidebar.tracks.scrollOffset = contentY - modelScrollOrigin()
+        // The list stays in charge until its native rebound finishes.
+        onContentYChanged: if (moving)
+            sidebar.tracks.followListPan(contentY - modelScrollOrigin())
         onContentHeightChanged: alignScroll()
         // ListView can move its origin during layout. Compensate before this frame is drawn.
         onOriginYChanged: alignScroll()
-        onMovementEnded: alignScroll()
+        onMovementEnded: {
+            sidebar.tracks.scrollOffset = contentY - modelScrollOrigin()
+            alignScroll()
+        }
         Connections {
             target: sidebar.tracks
-            function onScrollOffsetChanged() { rows.syncScrollFromTracks() }
+            function onScrollOffsetChanged() { rows.alignScroll() }
         }
         delegate: Item {
             id: row

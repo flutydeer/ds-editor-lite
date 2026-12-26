@@ -83,7 +83,7 @@ Item {
             contentWidth: Math.max(width, control.widestPath)
             clip: true
             activeFocusOnTab: true
-            boundsBehavior: Flickable.StopAtBounds
+            Ui.ScrollGesture { viewport: list }
             flickableDirection: Flickable.AutoFlickIfNeeded
             model: control.paths.length
             footer: PathInput {

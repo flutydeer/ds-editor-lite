@@ -335,6 +335,17 @@ void NativeDesktopTests::touchpadGesturesNavigateWithoutEditing() {
             pan(Qt::ScrollUpdate, {-20, 0});
             QVERIFY(canvas.startTick() > beforeTick);
             pan(Qt::ScrollEnd);
+
+            canvas.setScrollOffset({0, canvas.scrollOffset().y()});
+            const auto edgeTick = canvas.startTick();
+            const auto atEdge = frames.size();
+            pan(Qt::ScrollBegin, {80, 0});
+            QVERIFY(canvas.startTick() < edgeTick);
+            QVERIFY(canvas.scrollOffset().x() > -80);
+            QTRY_VERIFY(frames.size() > atEdge);
+            pan(Qt::ScrollEnd);
+            QTRY_COMPARE(canvas.startTick(), edgeTick);
+            QCOMPARE(canvas.scrollOffset().x(), 0.);
             QVERIFY(failed.isEmpty());
             return;
         }

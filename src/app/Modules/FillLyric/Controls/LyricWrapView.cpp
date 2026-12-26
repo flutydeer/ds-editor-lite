@@ -4,6 +4,7 @@
 #include "UI/Dialogs/Base/DialogPrompt.h"
 #include "UI/Quick/PixelAlignment.h"
 #include "UI/Utils/QuickIconProvider.h"
+#include "UI/Views/Common/EditorTouchpadPointerSource.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <QAction>
 #include <QEvent>
@@ -40,6 +41,9 @@ namespace FillLyric {
     LyricWrapView::LyricWrapView(const QString &qss, LyricLanguageContextPtr languageContext,
                                  G2pService *g2pService, QQuickItem *parent)
         : QQuickItem(parent), m_font(QGuiApplication::font()),
+          m_pan([this](QPointF movement, QPointF displacement) {
+              applyScrollOffset(scrollOffset() + movement.y(), displacement.y());
+          }),
           m_languageContext(std::move(languageContext)), m_g2pService(g2pService) {
         QQmlEngine::setObjectOwnership(this, QQmlEngine::CppOwnership);
         setFlag(ItemIsFocusScope);
@@ -63,6 +67,7 @@ namespace FillLyric {
         m_viewport = viewport;
         m_rowWidth = rowWidth;
         m_canvas = new LyricCanvas(*this, viewport);
+        EditorTouchpadPointerSource::addSurface(m_canvas);
         const auto resizeCanvas = [this] { m_canvas->setSize(m_viewport->size()); };
         connect(viewport, &QQuickItem::widthChanged, this, resizeCanvas);
         connect(viewport, &QQuickItem::heightChanged, this, resizeCanvas);
@@ -71,12 +76,17 @@ namespace FillLyric {
         layoutRows();
         m_scrollInput.setScrollTarget(
             Qt::Vertical,
-            {[this] { return m_scrollOffset; }, [this](double pos) { setScrollOffset(pos); },
+            {[this] { return scrollOffset(); }, [this](double pos) { setScrollOffset(pos); },
              [this](double pos) {
                  return qBound(0.0, pos, qMax(0.0, m_contentHeight - m_viewport->height()));
              },
              [this] { return m_viewport->height() * .15; },
-             [this] { return m_contentHeight > m_viewport->height(); }});
+             [this] { return m_contentHeight > m_viewport->height(); },
+             [this](double delta, Qt::ScrollPhase phase) {
+                 const auto maximum = m_contentHeight - m_viewport->height();
+                 m_pan.pan({0, scrollOffset()}, {0, delta}, {0, maximum}, m_viewport->size(),
+                           phase);
+             }});
     }
 
     LyricWrapView::~LyricWrapView() {
@@ -202,7 +212,7 @@ namespace FillLyric {
             m_noteCount = count;
             emit noteCountChanged(m_noteCount);
         }
-        setScrollOffset(m_scrollOffset);
+        setScrollOffset(scrollOffset());
         m_canvas->update();
     }
 
@@ -258,11 +268,17 @@ namespace FillLyric {
     }
 
     void LyricWrapView::setScrollOffset(qreal value) {
+        m_pan.reset();
         const auto next =
             m_viewport ? qBound(0.0, value, qMax(0.0, m_contentHeight - m_viewport->height())) : 0;
-        if (next == m_scrollOffset)
+        applyScrollOffset(next, 0);
+    }
+
+    void LyricWrapView::applyScrollOffset(qreal position, qreal displacement) {
+        if (position + displacement == m_scrollOffset && displacement == m_displacement)
             return;
-        m_scrollOffset = next;
+        m_scrollOffset = position + displacement;
+        m_displacement = displacement;
         emit scrollOffsetChanged();
         if (m_canvas)
             m_canvas->update();
@@ -272,6 +288,7 @@ namespace FillLyric {
         if (!m_viewport)
             return;
         m_scrollInput.stop();
+        setScrollOffset(scrollOffset());
         const auto rect = cell->bounds();
         if (rect.top() < m_scrollOffset)
             setScrollOffset(rect.top());

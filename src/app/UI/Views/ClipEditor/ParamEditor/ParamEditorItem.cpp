@@ -7,6 +7,7 @@
 #include "UI/Views/Common/EditorViewportScale.h"
 #include <lite/ProjectModel/AppModel/SingingClip.h>
 #include <lite/GUI/Theme/ThemeManager.h>
+#include <lite/GUI/Controls/WheelInputController.h>
 #include <lite/Support/ObjectContext.h>
 
 #include <QContextMenuEvent>
@@ -39,7 +40,7 @@ ParamEditorItem::ParamEditorItem(const ParamProperties &foreground,
     m_playbackLine->setZ(2);
     connect(m_curves, &ParamCurveEditor::drawingChanged, this, &ParamEditorItem::requestDrawing);
     connect(m_curves, &ParamCurveEditor::horizontalPanRequested, this,
-            &ParamEditorItem::horizontalPanRequested);
+            &ParamEditorItem::edgeScrollRequested);
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
             &ParamEditorItem::refreshTheme);
     connect(this, &QQuickItem::windowChanged, this, &ParamEditorItem::observeWindow);
@@ -132,19 +133,29 @@ double ParamEditorItem::pixelsPerTick() const {
 }
 
 QRectF ParamEditorItem::visibleRect() const {
-    return {double(m_scroll), 0, width(), height()};
+    return {m_scroll, 0, width(), height()};
 }
 
 void ParamEditorItem::updateViewport() {
-    if (m_clip)
+    if (m_clip && !m_followsTimeViewport)
         m_scroll =
-            std::clamp(m_scroll, 0, std::max(0, qRound(tickToSceneX(m_clip->length()) - width())));
+            std::clamp(m_scroll, 0.0, std::max(0.0, tickToSceneX(m_clip->length()) - width()));
     const auto visible = visibleRect();
     m_curves->setViewport(visible, pixelsPerTick());
     m_speakerMixView->setSize(size());
     m_speakerMixView->setViewport(visible.left(), pixelsPerTick());
     updatePlayheads();
     requestDrawing();
+}
+
+void ParamEditorItem::syncTimeViewport(double scale, double offset) {
+    // The piano roll owns the time range, including its trailing space and rebound.
+    m_followsTimeViewport = true;
+    if (m_scaleX == scale && m_scroll == offset)
+        return;
+    m_scaleX = scale;
+    m_scroll = offset;
+    updateViewport();
 }
 
 void ParamEditorItem::setScaleX(double scale) {
@@ -168,6 +179,7 @@ bool ParamEditorItem::setViewportScale(double horizontal, double vertical) {
 }
 
 void ParamEditorItem::setHorizontalBarValue(int pixels) {
+    m_followsTimeViewport = false;
     if (m_scroll == pixels)
         return;
     m_scroll = pixels;
@@ -262,7 +274,8 @@ void ParamEditorItem::wheelEvent(QWheelEvent *event) {
 void ParamEditorItem::routeWheel(QWheelEvent *event) {
     if (event->modifiers() == Qt::ControlModifier)
         emit wheelHorScale(event);
-    else if (event->modifiers() == Qt::ShiftModifier)
+    else if (event->modifiers() == Qt::ShiftModifier ||
+             (event->modifiers() == Qt::NoModifier && WheelInput::isDirectScroll(event)))
         emit wheelHorScroll(event);
     else {
         event->ignore();

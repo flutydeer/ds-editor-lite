@@ -6,7 +6,6 @@
 #include <QElapsedTimer>
 #include <QPointF>
 #include <QPointer>
-#include <QTimer>
 
 #include <lite/GUI/Controls/WheelInputController.h>
 
@@ -29,9 +28,8 @@ class QWheelEvent;
 // (ScrollMomentum) only its increments are applied, so the two inertias never
 // stack.
 //
-// The pan and pinch strokes are applied through the view's EditorTouchTarget,
-// which is the same surface the two-finger touch gestures drive; both paths
-// therefore share the axis-lock policy and zoom anchors.
+// The wheel target supplies axis-mapped deltas to the viewport. Pinches and
+// flicks share the touch target's zoom anchors and per-surface glide.
 class EditorWheelController final {
 public:
     // Bind wheel input to the viewport and route touchpad gestures to touchTarget.
@@ -56,23 +54,14 @@ public:
     [[nodiscard]] bool isHorizontalNavigationActive() const;
 
 private:
-    void initializeGlide();
+    void initialize();
     void beginNativeZoom(const QPointingDevice *device);
     void applyPendingZoom();
     void zoomBy(double factor);
-    // Touchpad bookkeeping shared by every wheel entry point. Input other than
-    // the current stroke cancels a glide. ScrollUpdate keeps that stroke's
-    // velocity so ScrollEnd can glide with it. `resolvedAction` limits the pan
-    // velocity and the glide to scroll strokes: a zoom stream (Ctrl/Alt on the
-    // touchpad) must not leave a pan behind when the flick ends.
-    void noteWheelInput(const QWheelEvent *event, WheelInputController::Action resolvedAction);
-    void trackPanVelocity(const QWheelEvent *event);
-    void startPanGlide();
-    // `forgetVelocity` drops the speed estimate. A ScrollUpdate of the stroke
-    // that is still being measured passes false, so ScrollEnd can glide with
-    // the speed those updates accumulated.
-    void stopPanGlide(bool forgetVelocity = true);
-    void onGlideFrame();
+    bool routeWheel(QWheelEvent *event, WheelInputController::Action action,
+                    std::optional<Qt::Orientation> sourceAxis = std::nullopt);
+    void panBy(Qt::Orientation axis, double step, Qt::ScrollPhase phase);
+    void stopPan();
     [[nodiscard]] qint64 now() const;
 
     EditorViewportController *m_viewport;
@@ -82,11 +71,9 @@ private:
     WheelInputController *m_input = nullptr;
 
     QElapsedTimer m_clock;
-    QTimer m_glideTimer;
-    bool m_panGliding = false;
     bool m_horizontalGestureActive = false;
-    QPointF m_panVelocity; // px/s, in panTouchViewportBy direction
-    qint64 m_glideLastMs = 0;
+    QPointF m_panVelocity;
+    qint64 m_lastPanMs = -1;
     // The system is gliding on its own (ScrollMomentum); its increments are
     // applied but no glide of our own may be started on top of them.
     bool m_systemMomentum = false;

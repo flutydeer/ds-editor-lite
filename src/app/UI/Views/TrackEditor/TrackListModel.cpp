@@ -148,10 +148,16 @@ void TrackListModel::setScrollOffset(qreal value) {
 
 // Clamping a shrinking range during zoom must not send a new scroll gesture to the canvas.
 bool TrackListModel::syncScrollOffset(qreal value) {
-    if (!std::isfinite(value))
-        return false;
-    const auto offset = std::clamp(value, 0., maximumScrollOffset());
-    if (qFuzzyCompare(m_scrollOffset + 1., offset + 1.))
+    return presentScrollOffset(std::clamp(value, 0., maximumScrollOffset()));
+}
+
+void TrackListModel::followListPan(qreal value) {
+    if (presentScrollOffset(value))
+        emit listPanned(value);
+}
+
+bool TrackListModel::presentScrollOffset(qreal offset) {
+    if (!std::isfinite(offset) || qFuzzyCompare(m_scrollOffset + 1., offset + 1.))
         return false;
     finishEditing();
     m_scrollOffset = offset;

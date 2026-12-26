@@ -16,6 +16,7 @@ namespace WheelInput {
 
     [[nodiscard]] double axisValue(const QPoint &delta, Qt::Orientation axis);
     [[nodiscard]] bool usesPixelDelta(const QWheelEvent *event);
+    [[nodiscard]] bool isDirectScroll(const QWheelEvent *event);
     [[nodiscard]] double zoomDelta(const QWheelEvent *event, Qt::Orientation axis);
     [[nodiscard]] Qt::Orientation dominantAxis(const QWheelEvent *event);
 
@@ -56,6 +57,9 @@ public:
         std::function<double(double)> boundedValue;
         std::function<double()> step;
         std::function<bool()> canScroll;
+        // Receive the mapped delta before clamping, including zero-delta
+        // phase transitions. Discrete wheels always use the bounded target.
+        std::function<void(double, Qt::ScrollPhase)> panBy;
     };
 
     struct ZoomTarget {

@@ -2,6 +2,7 @@
 #define EDITORVIEWPORTCONTROLLER_H
 
 #include "EditorViewportAnimation.h"
+#include "ElasticScroll.h"
 
 #include <QObject>
 #include <QPointF>
@@ -45,6 +46,10 @@ public:
     bool setStartTickPrecise(double tick);
     bool setOffsetPrecise(const QPointF &offset);
     void scrollBy(const QPointF &deltaPixels);
+    Qt::Orientations panBy(QPointF deltaPixels, Qt::ScrollPhase phase);
+    void cancelPan();
+    // A linked Flickable has already applied resistance and owns its rebound.
+    void followVerticalPan(double position);
     void stopAnimation();
     // Changes whenever the horizontal mapping is modified from outside the
     // automatic page-turn driver. Its own precise writes do not count.
@@ -59,7 +64,10 @@ public:
     [[nodiscard]] double bottomUnit() const;
     [[nodiscard]] double horizontalOffset() const;
     [[nodiscard]] double verticalOffset() const;
+    // Rendering and picking use the displaced origin. Scrollbars and saved
+    // navigation state use the bounded origin even during a rebound.
     [[nodiscard]] QPointF offset() const;
+    [[nodiscard]] QPointF boundedOffset() const;
     [[nodiscard]] double maximumOffset(Qt::Orientation orientation) const;
     [[nodiscard]] double boundedScale(Qt::Orientation orientation, double requested) const;
     [[nodiscard]] QRectF visibleSceneRect() const;
@@ -82,7 +90,7 @@ signals:
 private:
     void normalize(bool scaleChanged);
     void notify(bool emitScaleChanged, bool automaticHorizontalWrite = false);
-    void applyOffset(const QPointF &offset);
+    void applyOffset(QPointF offset, QPointF displacement = {});
     [[nodiscard]] double effectiveMinimumScaleX() const;
     [[nodiscard]] double effectiveMinimumScaleY() const;
     [[nodiscard]] double contentWidth() const;
@@ -107,6 +115,8 @@ private:
     bool m_fillX = true;
     bool m_fillY = true;
     EditorViewportAnimation m_offsetAnimation;
+    ElasticScroll m_pan;
+    QPointF m_displacement;
     quint64 m_horizontalRevision = 0;
     double m_notifiedPixelsPerQuarterNote = 64.0;
     double m_notifiedStartTick = 0.0;

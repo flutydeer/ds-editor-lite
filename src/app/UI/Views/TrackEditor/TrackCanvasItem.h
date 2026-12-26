@@ -98,6 +98,7 @@ public slots:
     void onWheelHorScroll(QWheelEvent *event);
     void onWheelVerScroll(QWheelEvent *event);
     void setVerticalOffset(double value);
+    void followListPan(double value);
     void scheduleSnapshot();
 
 signals:
@@ -134,7 +135,7 @@ protected:
 
     // --- EditorTouchTarget ---
     void stopTouchViewportAnimation() override;
-    void panTouchViewportBy(const QPointF &deltaPixels) override;
+    Qt::Orientations panTouchViewportBy(QPointF deltaPixels, Qt::ScrollPhase phase) override;
     void zoomTouchViewportBy(double horizontalFactor, double verticalFactor,
                              const QPointF &anchor) override;
     [[nodiscard]] ContentHit touchContentAt(const QPointF &viewportPosition) const override;

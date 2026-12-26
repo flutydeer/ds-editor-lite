@@ -242,7 +242,7 @@ OptionsForm {
                 contentWidth: bed.width
                 contentHeight: height
                 clip: true
-                boundsBehavior: Flickable.StopAtBounds
+                Controls.ScrollGesture { viewport: keyboardArea }
                 flickableDirection: Flickable.HorizontalFlick
                 Item {
                     id: bed

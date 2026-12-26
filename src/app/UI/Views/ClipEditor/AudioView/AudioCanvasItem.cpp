@@ -92,7 +92,7 @@ public:
         // clip-local, so restoring the offset keeps the view on the same part of the
         // material when the clip is dragged.
         if (sameClip)
-            viewport.setOffset({previousOffset, viewport.verticalOffset()});
+            viewport.setOffsetPrecise({previousOffset, viewport.verticalOffset()});
         if (q->m_presentationEnabled && quickItemWindowVisible(q))
             positionViewportAtContent();
         emit q->scrollMetricsChanged();
@@ -342,7 +342,7 @@ public:
 };
 
 AudioCanvasItem::AudioCanvasItem(QQuickItem *parent)
-    : EditorCanvasItem(parent), m_document(SingletonRegistry::current()),
+    : EditorCanvasItem(parent), EditorTouchTarget(this), m_document(SingletonRegistry::current()),
       d(std::make_unique<Private>(this)) {
     ObjectContext::bind(this);
     setAcceptTouchEvents(true);
@@ -394,7 +394,7 @@ double AudioCanvasItem::endTick() const {
 }
 
 double AudioCanvasItem::viewCenterTick() const {
-    return (startTick() + endTick()) * 0.5;
+    return d->viewport.state().centerTick;
 }
 
 double AudioCanvasItem::scaleX() const {
@@ -402,7 +402,7 @@ double AudioCanvasItem::scaleX() const {
 }
 
 int AudioCanvasItem::horizontalBarValue() const {
-    return qRound(d->viewport.horizontalOffset());
+    return qRound(d->viewport.boundedOffset().x());
 }
 
 bool AudioCanvasItem::centerAt(const double center) {
@@ -460,12 +460,12 @@ void AudioCanvasItem::onWheelHorScroll(QWheelEvent *event) {
 }
 
 void AudioCanvasItem::stopTouchViewportAnimation() {
+    d->wheel.stop();
     d->viewport.stopAnimation();
 }
 
-void AudioCanvasItem::panTouchViewportBy(const QPointF &deltaPixels) {
-    // Only the time axis can move: the lanes always fill the canvas
-    d->viewport.scrollBy(QPointF(-deltaPixels.x(), 0.0));
+Qt::Orientations AudioCanvasItem::panTouchViewportBy(QPointF deltaPixels, Qt::ScrollPhase phase) {
+    return d->viewport.panBy({-deltaPixels.x(), 0.0}, phase);
 }
 
 void AudioCanvasItem::zoomTouchViewportBy(const double horizontalFactor,

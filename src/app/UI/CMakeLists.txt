@@ -6,6 +6,7 @@ add_library(EditorGuiCore STATIC
     ../Controller/UndoRedoController.cpp
     ../Model/AppStatus/AppStatus.cpp
     Quick/ContextMenuTarget.cpp
+    Quick/DirectScrollInput.cpp
     Quick/FocusTapObserver.cpp
     Quick/PixelAlignment.cpp
     Quick/ControlStyle.cpp
@@ -22,17 +23,22 @@ add_library(EditorGuiCore STATIC
     Views/Common/EditorCanvasItem.cpp
     Views/Common/EditorCanvasRaster.cpp
     Views/Common/EditorGlyphAtlas.cpp
+    Views/Common/EditorPanGlide.cpp
     Views/Common/EditorGeometry.cpp
     Views/Common/EditorRoundedRect.cpp
     Views/Common/EditorSceneNodes.cpp
     Views/Common/EditorStrokeRasterizer.cpp
     Views/Common/EditorTouchGesture.cpp
     Views/Common/EditorTouchTarget.cpp
+    Views/Common/EditorTouchpadGestureLock.cpp
+    Views/Common/EditorTouchpadMotion.cpp
+    Views/Common/EditorTouchpadPointerSource.cpp
     Views/Common/EditorPenStroke.cpp
     Views/Common/EditorPenTarget.cpp
     Views/Common/EditorScrollBars.cpp
     Views/Common/EditorViewportAnimation.cpp
     Views/Common/EditorViewportController.cpp
+    Views/Common/ElasticScroll.cpp
     Views/TrackEditor/SingingClipPreviewLayout.cpp
     Views/TrackEditor/TrackClipPaintCache.cpp
     ../Resources/lite_res.qrc
@@ -50,6 +56,10 @@ target_link_libraries(EditorGuiCore PUBLIC
     lite::GUI lite::PackageManager
     Qt6::Core Qt6::Gui Qt6::Widgets Qt6::Quick Qt6::Svg Qt6::GuiPrivate
 )
+
+if(WIN32)
+    target_link_libraries(EditorGuiCore PRIVATE ninput.lib)
+endif()
 
 qt_add_shaders(EditorGuiCore "editor_canvas_shaders"
     BATCHABLE
@@ -72,6 +82,7 @@ qt6_wrap_cpp(EditorGuiCore
     ../Model/AppStatus/AppStatus.h
     Quick/ContextMenuTarget.h
     Quick/DialogFocus.h
+    Quick/DirectScrollInput.h
     Quick/FocusTapObserver.h
     Quick/PixelAlignment.h
     Quick/ControlStyle.h

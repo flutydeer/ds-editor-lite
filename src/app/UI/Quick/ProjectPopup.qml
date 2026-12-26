@@ -134,7 +134,7 @@ FocusScope {
         contentHeight: list.height
         clip: true
         interactive: contentHeight > height
-        boundsBehavior: Flickable.StopAtBounds
+        ScrollGesture { viewport: recentList }
         flickableDirection: Flickable.VerticalFlick
 
         Column {
