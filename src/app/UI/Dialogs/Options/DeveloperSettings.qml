@@ -77,6 +77,7 @@ OptionsForm {
                 anchors.rightMargin: 1 + verticalBar.gutter
                 anchors.bottomMargin: 1 + horizontalBar.gutter
                 clip: true
+                Ui.ScrollGesture { viewport: tree }
                 activeFocusOnTab: true
                 keyNavigationEnabled: true
                 selectionBehavior: TableView.SelectRows

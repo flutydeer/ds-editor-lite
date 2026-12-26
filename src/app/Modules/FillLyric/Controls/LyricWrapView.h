@@ -2,7 +2,6 @@
 
 #include "CellList.h"
 #include "UI/Utils/QuickMenuActions.h"
-#include "UI/Views/Common/ElasticScroll.h"
 #include <QPointer>
 #include <lite/GUI/Controls/WheelInputController.h>
 #include <QQuickItem>
@@ -48,11 +47,13 @@ namespace FillLyric {
             return m_contentHeight;
         }
 
-        qreal scrollOffset() const {
-            return m_scrollOffset - m_displacement;
-        }
-
+        qreal scrollOffset() const;
         void setScrollOffset(qreal value);
+        Q_INVOKABLE void presentScrollOffset(qreal value);
+
+        Q_INVOKABLE void stopWheelAnimation() {
+            m_scrollInput.stop();
+        }
         void ensureVisible(const LyricCell *cell);
         QPointF mapContentToView(QPointF pos) const;
         QRectF viewportRect() const;
@@ -80,6 +81,7 @@ namespace FillLyric {
         void noteCountChanged(int count);
         void metricsChanged();
         void scrollOffsetChanged();
+        void scrollRequested(qreal offset);
         void editRequested(QRectF rect, const QString &text);
         void foldLeftRequested();
         void insertTextRequested();
@@ -89,6 +91,7 @@ namespace FillLyric {
 
 
     private:
+        qreal boundedScrollOffset(qreal value) const;
         void layoutRows();
         void clearSelection(bool keepCells = false);
         void selectRange(QPointF start, QPointF end);
@@ -112,12 +115,9 @@ namespace FillLyric {
         QPointer<CellList> m_hoverRow;
         QObject *m_actions = nullptr;
         QPointF m_press, m_anchor, m_cursor;
-        void applyScrollOffset(qreal position, qreal displacement);
         qreal m_scrollOffset = 0, m_contentHeight = 0;
-        qreal m_displacement = 0;
         int m_noteCount = -1;
         WheelInputController m_scrollInput;
-        ElasticScroll m_pan;
         LyricLanguageContextPtr m_languageContext;
         G2pService *m_g2pService;
     };

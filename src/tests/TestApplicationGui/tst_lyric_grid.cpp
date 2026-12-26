@@ -14,6 +14,7 @@
 
 #include <QApplication>
 #include "../TestSupport/QuickItems.h"
+#include "../TestSupport/PointerEvents.h"
 #include <QCursor>
 #include <QPointer>
 #include <QScopeGuard>
@@ -524,4 +525,77 @@ void ApplicationGuiTests::lyricGridZoomAndScrollKeepWordsSelectable() {
     QCOMPARE(words(grid), original);
     QCOMPARE(context->m_coreRuntime->documentVersion(), before);
     QVERIFY(!historyManager->canUndo());
+}
+
+void ApplicationGuiTests::lyricGridPanningKeepsTheSelection() {
+    createLyricSelection();
+    if (QTest::currentTestFailed())
+        return;
+    FillLyric::G2pService g2p(singingClip->singerIdentifier(),
+                              SynthrtEngine::instance().languageService());
+    QQuickWindow window;
+    FillLyric::LyricWrapView grid({}, englishLanguageContext(), &g2p, window.contentItem());
+    Rows rows;
+    for (int row = 0; row < 20; ++row)
+        rows.append({QString::number(row), QStringLiteral("word")});
+    showGrid(grid, rows);
+    if (QTest::currentTestFailed())
+        return;
+    QVERIFY(grid.contentHeight() > grid.viewportRect().height());
+    const auto first = cellPosition(grid, 0, 0);
+    clickAt(grid, first);
+    const auto selected = grid.selectedCells();
+    QVERIFY(!selected.isEmpty());
+    const auto start = grid.mapToScene(grid.viewportRect().center()).toPoint();
+    const auto end = start + QPoint(0, 100);
+    const auto verifyPull = [&] {
+        QVERIFY(cellPosition(grid, 0, 0).y() > first.y());
+        QCOMPARE(grid.scrollOffset(), 0.);
+    };
+    const auto verifyReturn = [&] {
+        QTRY_COMPARE(cellPosition(grid, 0, 0), first);
+        QCOMPARE(grid.selectedCells(), selected);
+    };
+    auto *screen = QTest::createTouchDevice();
+    {
+        auto touch = QTest::touchEvent(&window, screen, false);
+        touch.press(0, start).commit();
+        const auto release = qScopeGuard([&] { touch.release(0, end).commit(); });
+        QVERIFY(TestSupport::moveTouchAcrossFrames(window, touch, 0, start, end));
+        verifyPull();
+    }
+    verifyReturn();
+
+    const QPointingDevice pen("pen", 3, QInputDevice::DeviceType::Stylus,
+                              QPointingDevice::PointerType::Pen, QInputDevice::Capability::Position,
+                              1, 1);
+    quint64 timestamp = 100;
+    TestSupport::sendTabletEvent(window, pen, QEvent::TabletPress, start, .8, Qt::LeftButton,
+                                 Qt::LeftButton, timestamp);
+    for (int step = 1; step <= 5; ++step)
+        TestSupport::sendTabletEvent(window, pen, QEvent::TabletMove,
+                                     start + (end - start) * step / 5, .8, Qt::NoButton,
+                                     Qt::LeftButton, timestamp += 16);
+    verifyPull();
+    TestSupport::sendTabletEvent(window, pen, QEvent::TabletRelease, end, 0, Qt::LeftButton,
+                                 Qt::NoButton, timestamp += 16);
+    verifyReturn();
+
+    auto *pad = QTest::createTouchDevice(QInputDevice::DeviceType::TouchPad);
+    const auto pan = [&](Qt::ScrollPhase phase, int pixels) {
+        QWheelEvent event(start, window.mapToGlobal(start), {0, pixels}, {0, pixels * 2},
+                          Qt::NoButton, Qt::NoModifier, phase, false, Qt::MouseEventNotSynthesized,
+                          pad);
+        QApplication::sendEvent(&window, &event);
+    };
+    pan(Qt::ScrollBegin, 60);
+    verifyPull();
+    pan(Qt::ScrollEnd, 0);
+    verifyReturn();
+    const auto other = grid.mapToScene(cellPosition(grid, 0, 1)).toPoint();
+    auto tap = QTest::touchEvent(&window, screen, false);
+    tap.press(0, other).commit();
+    tap.release(0, other).commit();
+    QVERIFY(grid.cellLists().first()->m_cells.at(1)->isSelected());
+    QVERIFY(!grid.cellLists().first()->m_cells.first()->isSelected());
 }

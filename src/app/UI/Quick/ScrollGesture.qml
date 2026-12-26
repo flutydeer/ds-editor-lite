@@ -5,6 +5,11 @@ import DsEditor.Controls
 DirectScrollInput {
     id: gesture
     required property Flickable viewport
+    // Observe the press before an interactive delegate accepts it. The
+    // handlers stay passive until a pen crosses the drag threshold.
+    parent: viewport
+    anchors.fill: parent
+    z: 1
     property bool handleWheel: true
     readonly property real minimumX: viewport.originX - viewport.leftMargin
     readonly property real minimumY: viewport.originY - viewport.topMargin
@@ -29,7 +34,6 @@ DirectScrollInput {
     // Keep the initiating device through the native flick and its rebound.
     property bool directDrag: false
     PointHandler {
-        parent: gesture.viewport
         onActiveChanged: {
             if (active) {
                 gesture.reset()
@@ -42,7 +46,6 @@ DirectScrollInput {
     // ScrollView filters the pen's promoted mouse move. Take over only once
     // the drag threshold is crossed, leaving taps and child drag handlers alone.
     DragHandler {
-        parent: gesture.viewport
         target: null
         enabled: gesture.viewport.interactive && (gesture.rangeX > 0 || gesture.rangeY > 0)
         acceptedDevices: PointerDevice.Stylus | PointerDevice.Airbrush
