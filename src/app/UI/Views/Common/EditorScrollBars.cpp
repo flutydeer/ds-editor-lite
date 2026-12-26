@@ -395,9 +395,12 @@ EditorScrollBars::EditorScrollBars(QQuickItem &viewport)
         }
         bar->setParent(this);
         bar->setVisible(false);
-        connect(bar, &EditorScrollBar::valueChanged, this, [this] {
+        connect(bar, &EditorScrollBar::valueChanged, this, [this, bar] {
             if (!m_updating) {
-                m_offset = {qreal(m_horizontal->value()), qreal(m_vertical->value())};
+                if (bar->orientation() == Qt::Horizontal)
+                    m_offset.setX(bar->value());
+                else
+                    m_offset.setY(bar->value());
                 emit offsetChangeRequested(m_offset);
             }
         });

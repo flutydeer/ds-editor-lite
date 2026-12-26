@@ -1,5 +1,7 @@
 #include "tst_editor_interaction.h"
 #include "../TestSupport/QuickItems.h"
+#include "../TestSupport/GuiAppFixture.h"
+#include "../TestSupport/PointerEvents.h"
 
 #include <QtTest/QTest>
 #include <lite/GUI/Controls/WheelInputController.h>
@@ -12,6 +14,8 @@
 #include <QPointingDevice>
 #include <QAccessible>
 #include <QContextMenuEvent>
+#include <QQmlComponent>
+#include <QQmlEngine>
 
 #include <algorithm>
 
@@ -36,6 +40,197 @@ namespace {
         QCoreApplication::processEvents();
     }
 } // namespace
+
+void EditorInteractionTests::formScrollReboundsForDirectInput_data() {
+    QTest::addColumn<QInputDevice::DeviceType>("device");
+    QTest::addColumn<bool>("promoted");
+    QTest::newRow("touch") << QInputDevice::DeviceType::TouchScreen << false;
+    QTest::newRow("pen") << QInputDevice::DeviceType::Stylus << false;
+    QTest::newRow("promoted-pen") << QInputDevice::DeviceType::Stylus << true;
+    QTest::newRow("touchpad") << QInputDevice::DeviceType::TouchPad << false;
+    QTest::newRow("system-touchpad") << QInputDevice::DeviceType::Mouse << true;
+    QTest::newRow("mouse") << QInputDevice::DeviceType::Mouse << false;
+}
+
+void EditorInteractionTests::formScrollReboundsForDirectInput() {
+    QFETCH(QInputDevice::DeviceType, device);
+    QFETCH(bool, promoted);
+    QQmlEngine engine;
+    QQmlComponent form(&engine);
+    form.setData(R"(
+        import QtQuick
+        import "qrc:/ui" as Ui
+        Ui.FormScrollView {
+            width: 320
+            height: 240
+            contentHeight: 900
+            Rectangle { width: 300; height: 900 }
+        }
+    )",
+                 QUrl(QStringLiteral("qrc:/tests/ScrollForm.qml")));
+    QVERIFY2(form.isReady(), qPrintable(form.errorString()));
+    QQuickWindow window;
+    window.resize(320, 240);
+    std::unique_ptr<QObject> root(form.create());
+    auto *area = qobject_cast<QQuickItem *>(root.get());
+    QVERIFY2(area, qPrintable(form.errorString()));
+    area->setParentItem(window.contentItem());
+    auto *view = area->property("contentItem").value<QQuickItem *>();
+    QVERIFY(view);
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    const auto position = [&] {
+        return view->property("contentY").toDouble() - view->property("originY").toDouble();
+    };
+    QCOMPARE(position(), 0.);
+    const QPoint start(120, 56);
+    const QPoint end(120, 185);
+    using Device = QInputDevice::DeviceType;
+    if (device == Device::TouchScreen) {
+        auto touch = QTest::touchEvent(&window, QTest::createTouchDevice(), false);
+        touch.press(0, start).commit();
+        const auto release = qScopeGuard([&] { touch.release(0, end).commit(); });
+        QVERIFY(TestSupport::moveTouchAcrossFrames(window, touch, 0, start, end));
+        QTRY_VERIFY(position() < 0);
+    } else if (device == Device::Stylus) {
+        const QPointingDevice pen(
+            "pen", 3, device, QPointingDevice::PointerType::Pen,
+            QInputDevice::Capability::Position | QInputDevice::Capability::Pressure, 1, 1);
+        ulong timestamp = 100;
+        const auto send = [&](QEvent::Type type, QPoint point) {
+            const bool press = type == QEvent::TabletPress;
+            const bool release = type == QEvent::TabletRelease;
+            const auto button = press || release ? Qt::LeftButton : Qt::NoButton;
+            const auto buttons = release ? Qt::NoButton : Qt::LeftButton;
+            if (!promoted) {
+                TestSupport::sendTabletEvent(window, pen, type, point, release ? 0 : .8, button,
+                                             buttons, timestamp += 16);
+                return;
+            }
+            // Unhandled tablet events arrive as mouse events carrying the pen device.
+            const auto mouse = press ? QEvent::MouseButtonPress
+                                     : (release ? QEvent::MouseButtonRelease : QEvent::MouseMove);
+            QMouseEvent event(mouse, point, window.mapToGlobal(point), button, buttons,
+                              Qt::NoModifier, &pen);
+            event.setTimestamp(timestamp += 16);
+            QCoreApplication::sendEvent(&window, &event);
+        };
+        send(QEvent::TabletPress, start);
+        const auto release = qScopeGuard([&] { send(QEvent::TabletRelease, end); });
+        for (int step = 1; step <= 5; ++step)
+            send(QEvent::TabletMove, start + (end - start) * step / 5);
+        QVERIFY(position() < 0);
+    } else {
+        const auto capabilities =
+            QInputDevice::Capability::Position | QInputDevice::Capability::PixelScroll;
+        const auto *pointer = device == Device::Mouse
+                                  ? QPointingDevice::primaryPointingDevice()
+                                  : QTest::createTouchDevice(device, capabilities);
+        const auto send = [&](Qt::ScrollPhase phase, int pixels, int angle) {
+            // Wayland sends finger scrolls from the seat's primary pointer.
+            // The zero-delta begin does not carry the synthesized source flag.
+            const auto source = promoted && phase != Qt::ScrollBegin
+                                    ? Qt::MouseEventSynthesizedBySystem
+                                    : Qt::MouseEventNotSynthesized;
+            QWheelEvent event(start, window.mapToGlobal(start), {0, pixels}, {0, angle},
+                              Qt::NoButton, Qt::NoModifier, phase, false, source, pointer);
+            QCoreApplication::sendEvent(&window, &event);
+        };
+        if (device == Device::Mouse) {
+            send(Qt::NoScrollPhase, 0, 120);
+            QCOMPARE(position(), 0.);
+        }
+        if (device == Device::TouchPad || promoted) {
+            send(Qt::ScrollBegin, 0, 0);
+            send(Qt::ScrollUpdate, 55, 110);
+            QVERIFY(position() < 0 && position() > -55);
+            send(Qt::ScrollEnd, 0, 0);
+        }
+    }
+    QTRY_COMPARE(position(), 0.);
+}
+
+void EditorInteractionTests::touchpadScrollRespectsNestedViewports() {
+    const auto animations = TestSupport::enableAnimationsForScope();
+    QQmlEngine engine;
+    QQmlComponent component(&engine);
+    component.setData(R"(
+        import QtQuick
+        import "qrc:/ui" as Ui
+        Flickable {
+            id: outer
+            width: 320; height: 240
+            contentHeight: 600; contentWidth: width
+            flickableDirection: Flickable.VerticalFlick
+            Ui.ScrollGesture { viewport: outer }
+            Flickable {
+                id: inner
+                objectName: "inner"
+                width: 300; height: 140
+                contentWidth: 700; contentHeight: height
+                flickableDirection: Flickable.HorizontalFlick
+                Ui.ScrollGesture { viewport: inner }
+            }
+        }
+    )",
+                      QUrl(QStringLiteral("qrc:/tests/NestedScrolling.qml")));
+    QVERIFY2(component.isReady(), qPrintable(component.errorString()));
+    QQuickWindow window;
+    window.resize(320, 240);
+    std::unique_ptr<QObject> root(component.create());
+    auto *outer = qobject_cast<QQuickItem *>(root.get());
+    QVERIFY(outer);
+    auto *inner = outer->findChild<QQuickItem *>("inner");
+    QVERIFY(inner);
+    outer->setParentItem(window.contentItem());
+    window.show();
+    QVERIFY(QTest::qWaitForWindowExposed(&window));
+    auto *device = QTest::createTouchDevice(QInputDevice::DeviceType::TouchPad);
+    quint64 timestamp = 100;
+    const auto send = [&](Qt::ScrollPhase phase, QPoint pixels = {}) {
+        const QPoint at(100, 80);
+        QWheelEvent event(at, window.mapToGlobal(at), pixels, pixels * 2, Qt::NoButton,
+                          Qt::NoModifier, phase, false, Qt::MouseEventSynthesizedBySystem, device);
+        event.setTimestamp(timestamp += 16);
+        QCoreApplication::sendEvent(&window, &event);
+    };
+    send(Qt::ScrollBegin);
+    send(Qt::ScrollUpdate, {0, 48});
+    QVERIFY(outer->property("contentY").toReal() < 0);
+    // A small change in direction must not transfer the end to the inner view.
+    send(Qt::ScrollUpdate, {-8, 2});
+    QCOMPARE(inner->property("contentX").toReal(), 0.);
+    send(Qt::ScrollEnd);
+    QTRY_COMPARE(outer->property("contentY").toReal(), 0.);
+
+    // Precision touchpad packets on Windows end without system momentum.
+    send(Qt::ScrollBegin, {0, -12});
+    send(Qt::ScrollUpdate, {0, -32});
+    send(Qt::ScrollEnd);
+    QTRY_VERIFY(outer->property("contentY").toReal() > 44.);
+    outer->setProperty("contentY", 0.);
+
+    send(Qt::ScrollBegin, {-60, 0});
+    send(Qt::ScrollUpdate, {-36, 0});
+    QCOMPARE(inner->property("contentX").toReal(), 96.);
+    send(Qt::ScrollMomentum, {-12, 0});
+    send(Qt::ScrollEnd);
+    // The system already coasted horizontally. No second glide should
+    // move the inner view while the outer one rebounds.
+    send(Qt::ScrollBegin, {0, 48});
+    QVERIFY(outer->property("contentY").toReal() < 0);
+    send(Qt::ScrollEnd);
+    QTRY_COMPARE(outer->property("contentY").toReal(), 0.);
+    QCOMPARE(inner->property("contentX").toReal(), 108.);
+
+    send(Qt::ScrollBegin, {150, 0});
+    QVERIFY(inner->property("contentX").toReal() < 0);
+    send(Qt::ScrollEnd);
+    inner->setProperty("contentX", 20.);
+    ThemeManager::instance()->setAnimationSettings(false, 1.);
+    QCOMPARE(inner->property("contentX").toReal(), 20.);
+    QCOMPARE(outer->property("contentY").toReal(), 0.);
+}
 
 void EditorInteractionTests::editorScrollBars() {
     QQuickWindow window;

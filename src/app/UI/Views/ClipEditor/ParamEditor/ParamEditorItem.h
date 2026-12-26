@@ -55,10 +55,11 @@ public:
     }
 
     int horizontalBarValue() const {
-        return m_scroll;
+        return qRound(m_scroll);
     }
 
     QRectF visibleRect() const;
+    void syncTimeViewport(double scale, double offset);
     void setScaleX(double scale);
     bool setViewportScale(double horizontal, double vertical);
     void setHorizontalBarValue(int pixels);
@@ -78,7 +79,7 @@ public:
 signals:
     void wheelHorScale(QWheelEvent *event);
     void wheelHorScroll(QWheelEvent *event);
-    void horizontalPanRequested(double deltaPixels);
+    void edgeScrollRequested(double deltaPixels);
 
 protected:
     bool event(QEvent *event) override;
@@ -126,7 +127,8 @@ private:
     QPointer<SingingClip> m_clip;
     double m_scaleX = 1.0;
     int m_offset = 0;
-    int m_scroll = 0;
+    double m_scroll = 0.0;
+    bool m_followsTimeViewport = false;
     double m_playbackTick = 0.0;
     double m_lastPlaybackTick = 0.0;
     QFont m_font;

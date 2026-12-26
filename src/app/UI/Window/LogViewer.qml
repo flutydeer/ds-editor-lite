@@ -151,7 +151,10 @@ ScreenRoot {
             editTriggers: TableView.NoEditTriggers
             pointerNavigationEnabled: false
             activeFocusOnTab: true
-            boundsBehavior: Flickable.StopAtBounds
+            ScrollGesture {
+                viewport: table
+                onPositionRequested: offset => viewer.viewport.following = offset.y >= rangeY
+            }
             animate: false
             // TableView reads the content height during layout, before it publishes its new rows.
             contentHeight: viewer.messages.count * viewer.rowExtent
@@ -198,7 +201,7 @@ ScreenRoot {
             }
             WheelHandler {
                 target: null
-                acceptedDevices: PointerDevice.Mouse | PointerDevice.TouchPad
+                acceptedDevices: PointerDevice.Mouse
                 onWheel: event => {
                     viewer.viewport.wheel(event.pixelDelta, event.angleDelta, event.modifiers, table.rowOffset())
                     event.accepted = true

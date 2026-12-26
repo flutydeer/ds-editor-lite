@@ -243,8 +243,7 @@ void AutoPageTurnAnimator::applyFastFlip(const double tick, const qint64 nowNs) 
     const double moved = slowAdvance * u + (displacement - slowAdvance) * smootherstep(u);
     const double q = m_fast.startFraction + (advance * u - moved) / m_fast.widthTicks;
     const double startTick = tick - q * m_fast.widthTicks;
-    m_viewport->setOffsetPrecise(
-        {m_viewport->tickToSceneX(startTick), m_viewport->verticalOffset()});
+    m_viewport->setStartTickPrecise(startTick);
     if (u < 1.0)
         return;
 

@@ -290,7 +290,7 @@ void ApplicationGuiTests::editorAutomationConfiguresTheVisibleWorkspaceWithoutEd
             QCOMPARE(canvas->scaleX(), scale);
         }
         QTRY_COMPARE(parameterCanvas->scaleX(), canvas->scaleX());
-        QTRY_VERIFY(std::abs(parameterCanvas->startTick() - canvas->startTick()) < 8);
+        QTRY_COMPARE(parameterCanvas->startTick(), canvas->startTick());
         const auto currentValues = window.captureEditorViewState().parameters;
         QCOMPARE(currentValues.centerRatio, valueViewport.centerRatio);
         QCOMPARE(currentValues.verticalScale, valueViewport.verticalScale);
@@ -298,6 +298,25 @@ void ApplicationGuiTests::editorAutomationConfiguresTheVisibleWorkspaceWithoutEd
         QCOMPARE(TestSupport::projectSnapshot(*appModel), model);
         QVERIFY(!historyManager->canUndo());
     }
+    canvas->setHorizontalBarValue(0);
+    const auto atEdge = canvas->startTick();
+    const auto saved = canvas->viewState();
+    auto *pad = QTest::createTouchDevice(QInputDevice::DeviceType::TouchPad);
+    const auto pan = [&](Qt::ScrollPhase phase, int pixels) {
+        const auto local = parameterCanvas->boundingRect().center();
+        QWheelEvent event(parameterCanvas->mapToScene(local), parameterCanvas->mapToGlobal(local),
+                          {pixels, 0}, {pixels * 2, 0}, Qt::NoButton, Qt::NoModifier, phase, false,
+                          Qt::MouseEventSynthesizedBySystem, pad);
+        QGuiApplication::sendEvent(parameterInput, &event);
+        QVERIFY(event.isAccepted());
+    };
+    pan(Qt::ScrollBegin, 65);
+    QVERIFY(canvas->startTick() < atEdge);
+    QCOMPARE(parameterCanvas->startTick(), canvas->startTick());
+    QCOMPARE(canvas->viewState(), saved);
+    pan(Qt::ScrollEnd, 0);
+    QTRY_COMPARE(canvas->startTick(), atEdge);
+    QCOMPARE(parameterCanvas->startTick(), atEdge);
     QVERIFY(editor.setClipEditorTimeViewport(gui, {.centerTick = 1440, .horizontalScale = 2}));
     QVERIFY(editor.setParameterEditMode(document, EditorViewGlobal::ParameterEditMode::Draw));
     auto *foreground = parameterCanvas->foregroundLayer();

@@ -54,10 +54,11 @@ ExportForm {
         }
         contentItem: ListView {
             id: list
+            ScrollGesture { viewport: list }
             clip: true
             model: group.rows
             contentWidth: Math.max(width, group.widestFile)
-            flickableDirection: Flickable.HorizontalAndVerticalFlick
+            flickableDirection: Flickable.AutoFlickIfNeeded
             Basic.ScrollBar.vertical: ScrollAreaBar {
                 id: verticalBar
                 viewport: list

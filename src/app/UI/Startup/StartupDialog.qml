@@ -82,7 +82,7 @@ FocusScope {
                 sourceSize.width: width * Screen.devicePixelRatio
                 sourceSize.height: height * Screen.devicePixelRatio
             }
-            Basic.ScrollView {
+            Ui.GestureScrollView {
                 id: viewport
                 Layout.fillWidth: true
                 Layout.fillHeight: true

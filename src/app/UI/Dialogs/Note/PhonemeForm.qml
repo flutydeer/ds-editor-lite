@@ -54,7 +54,6 @@ FocusScope {
                 id: phones
                 objectName: "phonemeRows"
                 clip: true
-                boundsBehavior: Flickable.StopAtBounds
                 model: form.controller.phones
                 Accessible.role: Accessible.List
                 delegate: Item {

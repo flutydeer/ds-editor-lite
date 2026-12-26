@@ -67,8 +67,8 @@ FocusScope {
         focusPolicy: Qt.StrongFocus
         focus: true
         keyNavigationEnabled: false
-        boundsBehavior: Flickable.StopAtBounds
-        flickableDirection: Flickable.HorizontalAndVerticalFlick
+        Ui.ScrollGesture { viewport: table }
+        flickableDirection: Flickable.AutoFlickIfNeeded
         clip: true
         Accessible.role: Accessible.Table
         onCurrentRowChanged: {

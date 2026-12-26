@@ -5,6 +5,8 @@
         <file alias="ui/packages/PackageDetailsPane.qml">../UI/Dialogs/PackageManager/PackageDetailsPane.qml</file>
         <file alias="ui/ViewportOverlayBar.qml">../UI/Quick/ViewportOverlayBar.qml</file>
         <file alias="ui/ScrollableViewport.qml">../UI/Quick/ScrollableViewport.qml</file>
+        <file alias="ui/ScrollGesture.qml">../UI/Quick/ScrollGesture.qml</file>
+        <file alias="ui/GestureScrollView.qml">../UI/Quick/GestureScrollView.qml</file>
         <file alias="ui/FormDivider.qml">../UI/Quick/FormDivider.qml</file>
         <file alias="ui/TableHeaderCell.qml">../UI/Quick/TableHeaderCell.qml</file>
         <file alias="ui/ThemedSwitch.qml">../UI/Quick/ThemedSwitch.qml</file>

@@ -39,7 +39,7 @@ FocusScope {
         source: form.iconSource
     }
 
-    Basic.ScrollView {
+    GestureScrollView {
         id: scroll
         anchors.top: icon.bottom
         anchors.topMargin: icon.visible ? 12 : 0

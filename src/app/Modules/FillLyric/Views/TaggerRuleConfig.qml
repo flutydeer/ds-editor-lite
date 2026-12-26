@@ -111,7 +111,7 @@ Ui.LyricRuleConfig {
                     }
                 }
             }
-            Basic.ScrollView {
+            Ui.GestureScrollView {
                 id: entryScroll
                 objectName: "taggerEntries"
                 Layout.fillWidth: true

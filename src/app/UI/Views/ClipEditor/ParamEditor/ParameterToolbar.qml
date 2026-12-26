@@ -115,7 +115,6 @@ Item {
                 selector: control
                 Window.onWindowChanged: strip.controller.bindPopupWindow(options)
                 highlightRangeMode: ListView.ApplyRange
-                boundsBehavior: Flickable.StopAtBounds
             }
             background: PopupSurface {
                 popup: choices

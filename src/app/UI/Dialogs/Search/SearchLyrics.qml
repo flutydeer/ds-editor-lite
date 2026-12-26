@@ -147,7 +147,6 @@ FocusScope {
                 objectName: "searchResults"
                 clip: true
                 activeFocusOnTab: true
-                boundsBehavior: Flickable.StopAtBounds
                 keyNavigationEnabled: false
                 flickableDirection: Flickable.AutoFlickIfNeeded
                 model: root.controller.matches

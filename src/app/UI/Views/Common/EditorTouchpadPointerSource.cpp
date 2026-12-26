@@ -114,13 +114,16 @@ namespace {
 
         ~Source() override { releaseInteraction(); }
 
-        void addSurface(QQuickItem *surface) {
+        void addSurface(QQuickItem *surface, bool scrollArea) {
             if (!surface || m_surfaces.contains(surface))
                 return;
             m_surfaces.insert(surface);
+            if (scrollArea)
+                m_scrollAreas.insert(surface);
             connect(surface, &QQuickItem::windowChanged, this, &Source::watchWindow);
             connect(surface, &QObject::destroyed, this, [this, surface] {
                 m_surfaces.remove(surface);
+                m_scrollAreas.remove(surface);
                 refreshRegistrations();
             });
             watchWindow(surface->window());
@@ -282,6 +285,8 @@ namespace {
                 return false;
 
             const UINT32 frameId = contacts[0].pointerInfo.frameId;
+            const auto packetTime = contacts[0].pointerInfo.dwTime;
+            const qint64 timestamp = packetTime ? packetTime : m_clock.elapsed();
             if (m_endedFrameId != 0 && frameId == m_endedFrameId) {
                 // A report reaches the window once per contact, so the messages
                 // that follow the report which ended the stroke belong to that
@@ -312,7 +317,7 @@ namespace {
                 const bool strokeWasActive = m_stroke.active;
                 if (strokeWasActive)
                     m_endedFrameId = frameId;
-                endStroke();
+                endStroke(timestamp);
                 return strokeWasActive;
             }
 
@@ -328,11 +333,10 @@ namespace {
             const QPointF &firstPosition = frameContacts[firstIndex].position;
             const QPointF &secondPosition = frameContacts[secondIndex].position;
 
-            const qint64 timestamp = m_clock.elapsed();
             if (m_stroke.active &&
                 (timestamp - m_stroke.lastFrameMs > kStrokeGapMs ||
                  m_stroke.window != msg->hwnd || !strokeTarget()))
-                endStroke();
+                endStroke(timestamp);
             if (!m_stroke.active) {
                 auto *target = targetSurface(msg->hwnd);
                 if (!target)
@@ -501,9 +505,10 @@ namespace {
             sendGesture(Qt::ZoomNativeGesture, delta.zoom - 1.0);
         }
 
-        void endStroke() {
+        void endStroke(qint64 timestamp) {
             if (!m_stroke.active)
                 return;
+            m_stroke.lastFrameMs = timestamp;
             if (m_stroke.panBegun)
                 sendWheel(QPointF(), Qt::ScrollEnd);
             if (m_stroke.zoomBegun)
@@ -517,11 +522,21 @@ namespace {
             if (!target)
                 return;
             const QPoint global = QCursor::pos();
-            const QPointF local(target->mapFromGlobal(global));
-            QWheelEvent event(local, QPointF(global), pixelDelta.toPoint(), QPoint(), Qt::NoButton,
-                              Qt::NoModifier, phase, false, Qt::MouseEventNotSynthesized,
-                              touchpadDevice());
-            QCoreApplication::sendEvent(target, &event);
+            const bool throughWindow = m_scrollAreas.contains(target);
+            const QPointF local = throughWindow ? target->window()->mapFromGlobal(global)
+                                                : target->mapFromGlobal(global);
+            // Quick discards angle-less ScrollUpdate events after an accepted
+            // wheel as compatibility duplicates. Provide both deltas for window
+            // delivery, as native touchpads do. Pixel scrolling uses only pixels.
+            const auto pixels = pixelDelta.toPoint();
+            const auto angles = throughWindow ? pixels * 2 : QPoint();
+            QWheelEvent event(local, QPointF(global), pixels, angles, Qt::NoButton, Qt::NoModifier,
+                              phase, false, Qt::MouseEventNotSynthesized, touchpadDevice());
+            event.setTimestamp(m_stroke.lastFrameMs);
+            if (throughWindow)
+                QCoreApplication::sendEvent(target->window(), &event);
+            else
+                QCoreApplication::sendEvent(target, &event);
         }
 
         void sendGesture(const Qt::NativeGestureType type, const double value) {
@@ -536,6 +551,7 @@ namespace {
         }
 
         QSet<QQuickItem *> m_surfaces;
+        QSet<QQuickItem *> m_scrollAreas;
         QHash<QWindow *, HWND> m_windows;
         QElapsedTimer m_clock;
         // Frame that ended the last stroke this source owned. The remaining
@@ -559,14 +575,23 @@ namespace {
 
 namespace EditorTouchpadPointerSource {
 
-    void addSurface(QQuickItem *surface) {
+    static void registerSurface(QQuickItem *surface, bool scrollArea) {
 #ifdef Q_OS_WIN
         if (qGuiApp && QGuiApplication::platformName() == QStringLiteral("windows") &&
             registerTouchpadCapableWindowFn() && getPointerFrameTouchpadInfoFn())
-            source()->addSurface(surface);
+            source()->addSurface(surface, scrollArea);
 #else
         Q_UNUSED(surface)
+        Q_UNUSED(scrollArea)
 #endif
+    }
+
+    void addSurface(QQuickItem *surface) {
+        registerSurface(surface, false);
+    }
+
+    void addScrollArea(QQuickItem *viewport) {
+        registerSurface(viewport, true);
     }
 
     const QPointingDevice *deviceIdentity() {

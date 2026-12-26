@@ -22,7 +22,7 @@ FocusScope {
         anchors.fill: parent
         anchors.margins: 16
         spacing: 10
-        Basic.ScrollView {
+        Ui.GestureScrollView {
             Layout.fillWidth: true
             Layout.fillHeight: true
             contentWidth: availableWidth

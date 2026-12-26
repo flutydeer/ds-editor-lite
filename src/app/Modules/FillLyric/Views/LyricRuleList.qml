@@ -84,7 +84,7 @@ ColumnLayout {
             clip: true
             activeFocusOnTab: true
             keyNavigationEnabled: false
-            boundsBehavior: Flickable.StopAtBounds
+            Ui.ScrollGesture { viewport: list }
             flickableDirection: Flickable.VerticalFlick
             interactive: panel.dragRow < 0
             model: panel.editor.rules

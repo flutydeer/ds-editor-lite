@@ -28,10 +28,14 @@ flowchart LR
   TouchPad -->|Windows 原始帧| padSource[EditorTouchpadPointerSource]
   padSource --> padRecognizer[Interaction Context]
   padRecognizer --> padLock[EditorTouchpadGestureLock]
-  padLock --> padPath[EditorWheelController]
+  padLock --> padEvents[滚轮与原生手势]
   padSource -->|识别器不可用| motion[EditorTouchpadMotion]
-  motion --> padPath
-  TouchPad -->|Qt 滚轮与原生手势| padPath
+  motion --> padEvents
+  TouchPad -->|平台事件| padEvents
+  padEvents -->|画布| padPath[EditorWheelController]
+  padEvents -->|滚动控件| scroll[ScrollGesture]
+  TouchScreen -->|滚动控件| scroll
+  Pen -->|滚动控件| scroll
 ```
 
 - `Mouse`：不吞。离散滚轮在动画开时做动画，关时即时跳变。
@@ -68,14 +72,14 @@ Windows 在窗口未登记为触摸板能力窗口时，把触摸板的两指手
 
 触摸板专用的 `ProcessPointerFramesInteractionContext2` 与 `BufferPointerPacketsInteractionContext2` 才是文档指定的触摸板入口，它们能带上 `POINTER_TYPE_INFO` 的接触几何。但这两个函数只以无名序号 2507、2508 导出，任何已装 SDK 的头文件都没有声明，`ninput.lib` 里也没有符号，因此当前无法链接，只能按序号 `GetProcAddress`。升级它们的前提是拿到一块会报告接触面积的触摸板，用于比对识别结果是否真的变化。
 
-双指手势开始时，`EditorTouchpadPointerSource` 在接收消息的 Quick 窗口内查找光标命中的画布，将这笔手势交给它的 `EditorWheelController`。画布移入分离窗口后，登记随画布迁移。在侧栏与列表上开始的手势仍由系统处理。单指移动保持系统光标行为。
+双指手势开始时，`EditorTouchpadPointerSource` 在接收消息的 Quick 窗口内查找光标命中的滚动区域。画布直接接收本地坐标下的事件。列表和表单通过所属窗口分发，让嵌套视口按可滚动方向处理事件。窗口登记随视图迁移，单指移动保持系统光标行为。
 
 平移：
 
 - `pixelDelta` 即时改视口，并按最近一段时间的位移记下速度。
-- `ScrollEnd` 以每秒 3.6 的指数衰减启动滑行，速度低于 20 px/s 时停止。定时器按画布所在屏幕的刷新率取 6 到 16 ms 的间隔，缺少刷新率时使用 16 ms。每帧位移按实际经过的时间计算。
+- 画布和滚动控件共用 `EditorPanGlide`。触摸板快速平移后松手，`ScrollEnd` 触发滑行。如果手指在松开前已停住，视口保持原位。速度按每秒 3.6 的指数衰减，低于 20 px/s 时停止。定时器按视口所在屏幕的刷新率取 6 到 16 ms 的间隔，缺少刷新率时使用 16 ms。每帧位移按实际经过的时间计算。
 - 新的滚轮、原生手势或鼠标按下停掉滑行。
-- `ScrollMomentum` 相位是系统自己在滑：只应用这些增量，不再启动编辑器的滑行，避免两段惯性叠加。
+- 收到 `ScrollMomentum` 后使用系统提供的增量，避免两段惯性叠加。
 
 捏合：
 
@@ -84,7 +88,17 @@ Windows 在窗口未登记为触摸板能力窗口时，把触摸板的两指手
 - `EndNativeGesture` 不启动任何惯性。缩放随手指停下，只有平移会在松手后滑行。
 - `BeginNativeGesture` 停掉进行中的平移惯性。触摸取消、窗口隐藏和失焦清除触点与尚未应用的缩放量，下一次手势重新判轴。
 
-像素增量不是离散事件，不进离散滚轮的动画档。
+触摸板平移优先使用像素增量，直接跟随手指。Wayland 可能通过主鼠标设备发送手指滚动。此时根据滚动阶段和系统合成标记识别连续输入，兼容没有标记的空起止帧。普通鼠标滚轮即使附带像素增量，也保留原有的角度步进和动画。
+
+## 越界滚动和缩放锚点
+
+列表、表格和表单在 `Flickable` 上挂接 `ScrollGesture`。手指拖动沿用 Quick 的抓取和回弹。笔尖拖动超过阈值后才开始平移，轻点仍交给原控件。画布按当前工具判断输入是否用于导航，笔画、框选和拖动对象时的边缘自动滚动保留原有行为。
+
+`ElasticScroll` 处理直接平移产生的越界量。可滚动方向到达边界后，继续拖动会受到逐渐增大的阻力。反向拖动先收回越界量，剩余位移继续滚动。松手后回到边界，未提供滚动阶段的设备在停顿后回弹。惯性滑行碰到边界时只吸收该轴的速度，另一轴可继续滑行。鼠标滚轮、键盘和滚动条始终使用有效范围内的位置。
+
+画布将有效位置和临时越界位移分开。保存视口和定位内容时只使用有效位置，绘制、命中测试及联动视图使用同一显示位置。轨道侧栏由手指拖动时，画布直接跟随列表的显示位置，避免重复计算阻力。参数面板跟随钢琴卷帘的时间轴。
+
+滚轮缩放逐帧保留指针下的时间或纵向位置，只有到达内容边界后才限制视口。缩放和偏移都保留小数精度，未缩放的轴保持原位。整数滚动条读数只用于显示和滚动条本身的操作。
 
 ## 设置与配置兼容
 

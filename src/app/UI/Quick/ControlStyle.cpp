@@ -1,5 +1,6 @@
 #include "ControlStyle.h"
 #include "DialogFocus.h"
+#include "DirectScrollInput.h"
 #include "FocusTapObserver.h"
 #include "PixelAlignment.h"
 #include "PopupWindowStyle.h"
@@ -29,6 +30,7 @@ void registerScreenControls() {
         qmlRegisterUncreatableType<DialogFocus>(uri, 1, 0, "DialogFocus",
                                                 QStringLiteral("Attached properties only")),
         qmlRegisterType<FocusTapObserver>(uri, 1, 0, "FocusTapObserver"),
+        qmlRegisterType<DirectScrollInput>(uri, 1, 0, "DirectScrollInput"),
         qmlRegisterSingletonType<QuickIcons>(
             uri, 1, 0, "QuickIcons", [](QQmlEngine *, QJSEngine *) { return new QuickIcons; }),
         qmlRegisterSingletonType<PopupWindowStyle>(

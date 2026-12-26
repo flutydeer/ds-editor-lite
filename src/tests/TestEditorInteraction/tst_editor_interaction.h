@@ -38,6 +38,13 @@ private slots:
     void emptyContentKeepsViewportZoomUsable_data();
     void emptyContentKeepsViewportZoomUsable();
     void pianoViewportZoomAnchor();
+    void wheelZoomKeepsPointerAnchored();
+    void directPanKeepsStateBoundedAndRebounds();
+    void momentumStopsOnlyAtTheImpactedEdge();
+    void wheelOverscrollHonorsDeviceAndAxis();
+    void formScrollReboundsForDirectInput_data();
+    void formScrollReboundsForDirectInput();
+    void touchpadScrollRespectsNestedViewports();
     void focusReveal();
     void repeatedBoundaryScrollDoesNotNotify();
     void animatedAndImmediateViewportDestinations();

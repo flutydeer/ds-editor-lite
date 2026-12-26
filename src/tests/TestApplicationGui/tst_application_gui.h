@@ -325,6 +325,7 @@ private slots:
     void lyricGridSplitKeepsTheNewLineEditable();
     void lyricGridMenusInsertAndClearWords();
     void lyricGridZoomAndScrollKeepWordsSelectable();
+    void lyricGridPanningKeepsTheSelection();
     void trackMenusCreateCutAndDeleteWithUndo();
     void trackAudioMenuPreparesClipOrCancels_data();
     void trackAudioMenuPreparesClipOrCancels();

@@ -69,14 +69,12 @@ namespace FillLyric {
         connect(m_viewport, &QQuickItem::heightChanged, this, &LyricWrapView::layoutRows);
         resizeCanvas();
         layoutRows();
-        m_scrollInput.setScrollTarget(
-            Qt::Vertical,
-            {[this] { return m_scrollOffset; }, [this](double pos) { setScrollOffset(pos); },
-             [this](double pos) {
-                 return qBound(0.0, pos, qMax(0.0, m_contentHeight - m_viewport->height()));
-             },
-             [this] { return m_viewport->height() * .15; },
-             [this] { return m_contentHeight > m_viewport->height(); }});
+        m_scrollInput.setScrollTarget(Qt::Vertical,
+                                      {[this] { return scrollOffset(); },
+                                       [this](double pos) { setScrollOffset(pos); },
+                                       [this](double pos) { return boundedScrollOffset(pos); },
+                                       [this] { return m_viewport->height() * .15; },
+                                       [this] { return m_contentHeight > m_viewport->height(); }});
     }
 
     LyricWrapView::~LyricWrapView() {
@@ -257,12 +255,24 @@ namespace FillLyric {
         return m_viewport ? m_viewport->mapToItem(this, point - QPointF(0, m_scrollOffset)) : QPointF{};
     }
 
+    qreal LyricWrapView::boundedScrollOffset(qreal value) const {
+        return m_viewport ? qBound(0.0, value, qMax(0.0, m_contentHeight - m_viewport->height()))
+                          : 0;
+    }
+
+    qreal LyricWrapView::scrollOffset() const {
+        return boundedScrollOffset(m_scrollOffset);
+    }
+
     void LyricWrapView::setScrollOffset(qreal value) {
-        const auto next =
-            m_viewport ? qBound(0.0, value, qMax(0.0, m_contentHeight - m_viewport->height())) : 0;
-        if (next == m_scrollOffset)
+        emit scrollRequested(boundedScrollOffset(value));
+    }
+
+    void LyricWrapView::presentScrollOffset(qreal value) {
+        // The viewport owns the rebound. Painting and picking follow its actual position.
+        if (value == m_scrollOffset)
             return;
-        m_scrollOffset = next;
+        m_scrollOffset = value;
         emit scrollOffsetChanged();
         if (m_canvas)
             m_canvas->update();
@@ -272,6 +282,7 @@ namespace FillLyric {
         if (!m_viewport)
             return;
         m_scrollInput.stop();
+        setScrollOffset(m_scrollOffset);
         const auto rect = cell->bounds();
         if (rect.top() < m_scrollOffset)
             setScrollOffset(rect.top());
@@ -288,7 +299,8 @@ namespace FillLyric {
                 setFont(face);
             }
             event->accept();
-        } else if (!m_scrollInput.handleWheel(event,
+        } else if (WheelInput::isDirectScroll(event) ||
+                   !m_scrollInput.handleWheel(event,
                                               WheelInputController::Action::VerticalScroll)) {
             event->ignore();
         }

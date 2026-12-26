@@ -130,9 +130,10 @@ void ParamEditorCanvas::stopTouchViewportAnimation() {
     m_wheel.stop();
 }
 
-void ParamEditorCanvas::panTouchViewportBy(const QPointF &deltaPixels) {
-    if (deltaPixels.x())
-        emit horizontalPanRequested(deltaPixels.x());
+Qt::Orientations ParamEditorCanvas::panTouchViewportBy(QPointF deltaPixels, Qt::ScrollPhase phase) {
+    if (deltaPixels.x() || phase == Qt::ScrollEnd)
+        emit horizontalPanRequested(deltaPixels.x(), phase);
+    return Qt::Vertical;
 }
 
 void ParamEditorCanvas::zoomTouchViewportBy(double horizontalFactor, double verticalFactor,

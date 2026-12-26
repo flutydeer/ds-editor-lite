@@ -187,7 +187,7 @@ Item {
             keyNavigationEnabled: false
             activeFocusOnTab: true
             property bool keyboardCursor: false
-            boundsBehavior: Flickable.StopAtBounds
+            ScrollGesture { viewport: trackList }
             topMargin: 3
             bottomMargin: 3
             Accessible.role: Accessible.List

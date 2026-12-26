@@ -36,7 +36,7 @@ FocusScope {
         radius: UiMetrics.itemRadius
         fill: Theme.surfaceInput
         stroke: Theme.borderDefault
-        Item {
+        Flickable {
             id: gridViewport
             objectName: "lyricGridViewport"
             x: 1; y: 1
@@ -46,14 +46,41 @@ FocusScope {
             width: Math.max(0, rowLayoutWidth - 2 * x)
             height: Math.max(0, parent.height - 2)
             clip: true
+            contentWidth: width
+            contentHeight: root.editor.contentHeight
+            flickableDirection: Flickable.VerticalFlick
+            acceptedButtons: Qt.NoButton
+            Ui.ScrollGesture {
+                id: gridScroll
+                viewport: gridViewport
+                onPanStarted: root.editor.stopWheelAnimation()
+                // A tap selects only after the gesture can no longer turn into a pan.
+                TapHandler {
+                    id: directTap
+                    acceptedDevices: PointerDevice.TouchScreen | PointerDevice.Stylus | PointerDevice.Airbrush
+                    acceptedPointerTypes: PointerDevice.Finger | PointerDevice.Pen
+                    onTapped: eventPoint => {
+                        gridViewport.forceActiveFocus(Qt.MouseFocusReason)
+                        root.editor.press(eventPoint.position, Qt.LeftButton, point.modifiers)
+                        root.editor.release(eventPoint.position, Qt.LeftButton, point.modifiers)
+                    }
+                    onDoubleTapped: eventPoint => root.editor.editAt(eventPoint.position)
+                    onLongPressed: root.openMenu(point.position)
+                }
+            }
+            onMovementStarted: root.editor.stopWheelAnimation()
+            onContentYChanged: root.editor.presentScrollOffset(contentY)
             focus: true
             activeFocusOnTab: true
             Accessible.role: Accessible.Table
             Accessible.name: qsTranslate("LyricInputItem", "Lyric Prev")
             MouseArea {
-                anchors.fill: parent
+                // The painted canvas and its hit tests both use viewport coordinates.
+                y: gridViewport.contentY
+                width: gridViewport.width
+                height: gridViewport.height
                 hoverEnabled: true
-                acceptedButtons: Qt.LeftButton | Qt.RightButton
+                acceptedButtons: directTap.pressed ? Qt.RightButton : Qt.LeftButton | Qt.RightButton
                 onPressed: event => {
                     gridViewport.forceActiveFocus(Qt.MouseFocusReason)
                     root.editor.press(Qt.point(event.x, event.y), event.button, event.modifiers)
@@ -68,10 +95,6 @@ FocusScope {
                 onDoubleClicked: event => {
                     if (event.button === Qt.LeftButton)
                         root.editor.editAt(Qt.point(event.x, event.y))
-                }
-                TapHandler {
-                    acceptedDevices: PointerDevice.TouchScreen
-                    onLongPressed: root.openMenu(point.position)
                 }
             }
             ContextMenuTarget {
@@ -141,6 +164,11 @@ FocusScope {
     }
     Connections {
         target: root.editor
+        function onScrollRequested(offset) {
+            gridScroll.reset()
+            gridViewport.cancelFlick()
+            gridViewport.contentY = offset
+        }
         function onEditRequested(bounds, text) {
             field.text = text
             edit.x = Math.max(0, Math.min(bounds.x, gridViewport.width - edit.width))

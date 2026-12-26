@@ -99,7 +99,7 @@ FocusScope {
         anchors.bottom: parent.bottom
         clip: true
         activeFocusOnTab: true
-        boundsBehavior: Flickable.StopAtBounds
+        Ui.ScrollGesture { viewport: list }
         keyNavigationEnabled: false
         flickableDirection: Flickable.VerticalFlick
         model: pane.controller.packages

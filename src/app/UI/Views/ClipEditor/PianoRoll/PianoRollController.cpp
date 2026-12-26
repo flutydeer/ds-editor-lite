@@ -219,7 +219,7 @@ bool PianoRollController::setViewScale(const double horizontal, const double ver
 }
 
 int PianoRollController::horizontalBarValue() const {
-    return qRound(scene.horizontalOffset());
+    return qRound(scene.viewport.boundedOffset().x());
 }
 
 void PianoRollController::setHorizontalBarValue(const int value) {

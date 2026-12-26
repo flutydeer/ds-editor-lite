@@ -21,6 +21,8 @@ namespace EditorTouchpadPointerSource {
 
     // Registration follows the canvas between the main and detached windows.
     void addSurface(QQuickItem *surface);
+    // Deliver through the Quick window so nested controls can route the wheel.
+    void addScrollArea(QQuickItem *viewport);
 
     // The device every synthesized event is stamped with. A controller that sees
     // this identity is handling a gesture from this source rather than a real

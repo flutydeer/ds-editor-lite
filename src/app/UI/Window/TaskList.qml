@@ -39,8 +39,8 @@ ScreenRoot {
         currentIndex: -1
         keyNavigationEnabled: true
         activeFocusOnTab: true
-        boundsBehavior: Flickable.StopAtBounds
-        flickableDirection: Flickable.HorizontalAndVerticalFlick
+        ScrollGesture { viewport: list }
+        flickableDirection: Flickable.AutoFlickIfNeeded
         contentWidth: count ? Math.max(width, surface.rowWidthHint) : width
         Accessible.role: Accessible.List
 

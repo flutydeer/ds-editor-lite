@@ -99,7 +99,6 @@ FocusScope {
         contentWidth: Math.max(width, form.minimumPageWidth,
                                form.widestChild(sectionsColumn) + 2 * form.pagePadding)
         contentHeight: sectionsColumn.implicitHeight + 2 * form.pagePadding
-        boundsBehavior: Flickable.StopAtBounds
         flickableDirection: Flickable.AutoFlickIfNeeded
         Basic.ScrollBar.horizontal: Controls.ScrollAreaBar {
             id: horizontal

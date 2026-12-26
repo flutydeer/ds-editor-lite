@@ -47,11 +47,13 @@ namespace FillLyric {
             return m_contentHeight;
         }
 
-        qreal scrollOffset() const {
-            return m_scrollOffset;
-        }
-
+        qreal scrollOffset() const;
         void setScrollOffset(qreal value);
+        Q_INVOKABLE void presentScrollOffset(qreal value);
+
+        Q_INVOKABLE void stopWheelAnimation() {
+            m_scrollInput.stop();
+        }
         void ensureVisible(const LyricCell *cell);
         QPointF mapContentToView(QPointF pos) const;
         QRectF viewportRect() const;
@@ -79,6 +81,7 @@ namespace FillLyric {
         void noteCountChanged(int count);
         void metricsChanged();
         void scrollOffsetChanged();
+        void scrollRequested(qreal offset);
         void editRequested(QRectF rect, const QString &text);
         void foldLeftRequested();
         void insertTextRequested();
@@ -88,6 +91,7 @@ namespace FillLyric {
 
 
     private:
+        qreal boundedScrollOffset(qreal value) const;
         void layoutRows();
         void clearSelection(bool keepCells = false);
         void selectRange(QPointF start, QPointF end);

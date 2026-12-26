@@ -1,7 +1,7 @@
 #ifndef EDITORTOUCHTARGET_H
 #define EDITORTOUCHTARGET_H
 
-#include <QPointF>
+#include "EditorPanGlide.h"
 
 // Viewport navigation and editing operations used by the shared touch gesture controller.
 class EditorTouchTarget {
@@ -16,11 +16,18 @@ public:
 
     virtual ~EditorTouchTarget();
 
+    // The next wheel, contact or press must stop any glide on this surface,
+    // regardless of which input device started it.
+    EditorPanGlide &panGlide() {
+        return m_glide;
+    }
+
     // Cancel any running scroll/zoom animation before a gesture takes over.
     virtual void stopTouchViewportAnimation() = 0;
     // Move the content with the finger: a positive delta drags content right
-    // and down, which means the scroll offset goes the other way.
-    virtual void panTouchViewportBy(const QPointF &deltaPixels) = 0;
+    // and down, which means the scroll offset goes the other way. The result
+    // identifies axes that have hit an edge and must stop coasting.
+    virtual Qt::Orientations panTouchViewportBy(QPointF deltaPixels, Qt::ScrollPhase phase) = 0;
     // Multiply the current scales, keeping `anchor` (widget coordinates) fixed.
     virtual void zoomTouchViewportBy(double horizontalFactor, double verticalFactor,
                                      const QPointF &anchor) = 0;
@@ -137,6 +144,10 @@ public:
     }
     virtual void touchRelayTextCancel() {
     }
+
+private:
+    EditorPanGlide m_glide{
+        [this](QPointF delta) { return panTouchViewportBy(delta, Qt::ScrollMomentum); }};
 };
 
 #endif // EDITORTOUCHTARGET_H

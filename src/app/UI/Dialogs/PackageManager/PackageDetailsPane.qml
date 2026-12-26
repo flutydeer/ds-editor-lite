@@ -117,7 +117,7 @@ Item {
             anchors.bottom: parent.bottom
             width: parent.width
             clip: true
-            boundsBehavior: Flickable.StopAtBounds
+            Ui.ScrollGesture { viewport: scroll }
             flickableDirection: Flickable.VerticalFlick
             contentHeight: cards.implicitHeight + 2 * cards.y
 

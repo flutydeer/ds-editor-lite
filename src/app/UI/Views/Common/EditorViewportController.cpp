@@ -9,7 +9,10 @@
 #include <cmath>
 
 EditorViewportController::EditorViewportController(QObject *parent)
-    : QObject(parent), m_offsetAnimation([this](const QPointF &offset) { applyOffset(offset); }) {
+    : QObject(parent), m_offsetAnimation([this](QPointF offset) { applyOffset(offset); }),
+      m_pan([this](QPointF movement, QPointF displacement) {
+          applyOffset(boundedOffset() + movement, displacement);
+      }) {
 }
 
 void EditorViewportController::setPixelsPerQuarterNote(const double value) {
@@ -92,8 +95,8 @@ void EditorViewportController::setLeftMarginPx(const double px) {
 
 EditorViewportController::State EditorViewportController::state() const {
     return {
-        .centerTick = (startTick() + endTick()) * 0.5,
-        .centerUnit = (topUnit() + bottomUnit()) * 0.5,
+        .centerTick = sceneXToTick(m_offsetX + m_viewportSize.width() * 0.5),
+        .centerUnit = sceneYToUnit(m_offsetY + m_viewportSize.height() * 0.5),
         .horizontalScale = m_scaleX,
         .verticalScale = m_scaleY,
     };
@@ -118,29 +121,25 @@ bool EditorViewportController::restoreState(const State &state) {
 
 bool EditorViewportController::setScale(const double horizontal, const double vertical,
                                         const QPointF &anchor) {
-    if (!std::isfinite(horizontal) || !std::isfinite(vertical) || horizontal <= 0.0 ||
-        vertical <= 0.0) {
+    if (!EditorViewportScale::isUsable(horizontal) || !EditorViewportScale::isUsable(vertical) ||
+        !std::isfinite(anchor.x()) || !std::isfinite(anchor.y())) {
         return false;
     }
     stopAnimation();
-    const auto previousOffset = QPointF(m_offsetX, m_offsetY);
-    const bool horizontalChanged = horizontal != m_scaleX;
-    const bool verticalChanged = vertical != m_scaleY;
-    const auto anchorTick = sceneXToTick(m_offsetX + anchor.x());
-    const auto anchorUnit = sceneYToUnit(m_offsetY + anchor.y());
-    m_scaleX = horizontal;
-    m_scaleY = vertical;
-    normalize(true);
-    m_offsetX = tickToSceneX(anchorTick) - anchor.x();
-    m_offsetY = unitToSceneY(anchorUnit) - anchor.y();
-    normalize(false);
-    // A vertical-only zoom must leave the horizontal camera exactly alone,
-    // including a fractional offset owned by automatic scrolling. Likewise a
-    // horizontal-only zoom must not quantize a fractional vertical offset.
-    if (!horizontalChanged)
-        m_offsetX = previousOffset.x();
-    if (!verticalChanged)
-        m_offsetY = previousOffset.y();
+    // The next zoom frame inherits this frame's anchor. Rounding the camera to
+    // scrollbar pixels here accumulates drift throughout the animation.
+    const auto scaleX = boundedScale(Qt::Horizontal, horizontal);
+    const auto scaleY = boundedScale(Qt::Vertical, vertical);
+    if (scaleX != m_scaleX) {
+        const auto tick = sceneXToTick(m_offsetX + anchor.x());
+        m_scaleX = scaleX;
+        m_offsetX = std::clamp(tickToSceneX(tick) - anchor.x(), 0.0, maximumOffset(Qt::Horizontal));
+    }
+    if (scaleY != m_scaleY) {
+        const auto unit = sceneYToUnit(m_offsetY + anchor.y());
+        m_scaleY = scaleY;
+        m_offsetY = std::clamp(unitToSceneY(unit) - anchor.y(), 0.0, maximumOffset(Qt::Vertical));
+    }
     notify(true);
     return true;
 }
@@ -148,6 +147,7 @@ bool EditorViewportController::setScale(const double horizontal, const double ve
 bool EditorViewportController::centerAt(const double tick, const double unit, const bool animated) {
     if (!std::isfinite(tick) || !std::isfinite(unit))
         return false;
+    cancelPan();
     auto target = QPointF(tickToSceneX(tick) - m_viewportSize.width() * 0.5,
                           unitToSceneY(unit) - m_viewportSize.height() * 0.5);
     target.setX(
@@ -167,7 +167,8 @@ bool EditorViewportController::ensureVisible(const QRectF &rect, const double xM
         return false;
     }
 
-    const auto currentOffset = QPointF(m_offsetX, m_offsetY);
+    cancelPan();
+    const auto currentOffset = boundedOffset();
     const auto logicalOffset = m_offsetAnimation.logicalOffset(currentOffset);
     auto target =
         QPointF(EditorScrollUtils::ensureVisibleOffset(logicalOffset.x(), m_viewportSize.width(),
@@ -198,6 +199,7 @@ bool EditorViewportController::setOffset(const QPointF &offset, const bool anima
     if (!std::isfinite(offset.x()) || !std::isfinite(offset.y()))
         return false;
 
+    cancelPan();
     auto target = offset;
     const bool keepOffsetX = target.x() == m_offsetX;
     const bool keepOffsetY = target.y() == m_offsetY;
@@ -216,7 +218,9 @@ bool EditorViewportController::setOffset(const QPointF &offset, const bool anima
 bool EditorViewportController::setStartTickPrecise(const double tick) {
     if (!std::isfinite(tick))
         return false;
-    stopAnimation();
+    m_offsetAnimation.stop();
+    if (m_displacement.x() != 0)
+        cancelPan();
     const auto previousOffset = QPointF(m_offsetX, m_offsetY);
     m_offsetX = std::clamp(tickToSceneX(tick), 0.0, maximumOffset(Qt::Orientation::Horizontal));
     if (QPointF(m_offsetX, m_offsetY) != previousOffset)
@@ -237,7 +241,21 @@ bool EditorViewportController::setOffsetPrecise(const QPointF &offset) {
 }
 
 void EditorViewportController::scrollBy(const QPointF &deltaPixels) {
-    setOffset(QPointF(m_offsetX, m_offsetY) + deltaPixels);
+    setOffset(boundedOffset() + deltaPixels);
+}
+
+Qt::Orientations EditorViewportController::panBy(QPointF deltaPixels, Qt::ScrollPhase phase) {
+    m_offsetAnimation.stop();
+    return m_pan.pan(boundedOffset(), deltaPixels,
+                     {maximumOffset(Qt::Horizontal), maximumOffset(Qt::Vertical)}, m_viewportSize,
+                     phase);
+}
+
+void EditorViewportController::followVerticalPan(double position) {
+    m_offsetAnimation.stop();
+    m_pan.reset();
+    const auto bounded = std::clamp(position, 0.0, maximumOffset(Qt::Vertical));
+    applyOffset({m_offsetX, bounded}, {0, position - bounded});
 }
 
 double EditorViewportController::horizontalScale() const {
@@ -249,30 +267,34 @@ double EditorViewportController::verticalScale() const {
 }
 
 double EditorViewportController::startTick() const {
-    return sceneXToTick(m_offsetX);
+    return sceneXToTick(horizontalOffset());
 }
 
 double EditorViewportController::endTick() const {
-    return sceneXToTick(m_offsetX + m_viewportSize.width());
+    return sceneXToTick(horizontalOffset() + m_viewportSize.width());
 }
 
 double EditorViewportController::topUnit() const {
-    return sceneYToUnit(m_offsetY);
+    return sceneYToUnit(verticalOffset());
 }
 
 double EditorViewportController::bottomUnit() const {
-    return sceneYToUnit(m_offsetY + m_viewportSize.height());
+    return sceneYToUnit(verticalOffset() + m_viewportSize.height());
 }
 
 double EditorViewportController::horizontalOffset() const {
-    return m_offsetX;
+    return m_offsetX + m_displacement.x();
 }
 
 double EditorViewportController::verticalOffset() const {
-    return m_offsetY;
+    return m_offsetY + m_displacement.y();
 }
 
 QPointF EditorViewportController::offset() const {
+    return boundedOffset() + m_displacement;
+}
+
+QPointF EditorViewportController::boundedOffset() const {
     return {m_offsetX, m_offsetY};
 }
 
@@ -292,11 +314,11 @@ double EditorViewportController::boundedScale(const Qt::Orientation orientation,
 }
 
 QRectF EditorViewportController::visibleSceneRect() const {
-    return {QPointF(m_offsetX, m_offsetY), m_viewportSize};
+    return {offset(), m_viewportSize};
 }
 
 QRectF EditorViewportController::logicalVisibleSceneRect() const {
-    return {m_offsetAnimation.logicalOffset({m_offsetX, m_offsetY}), m_viewportSize};
+    return {m_offsetAnimation.logicalOffset(boundedOffset()), m_viewportSize};
 }
 
 QSizeF EditorViewportController::viewportSize() const {
@@ -320,7 +342,7 @@ double EditorViewportController::sceneYToUnit(const double y) const {
 }
 
 QPointF EditorViewportController::viewportToScene(const QPointF &position) const {
-    return position + QPointF(m_offsetX, m_offsetY);
+    return position + offset();
 }
 
 void EditorViewportController::normalize(const bool scaleChanged) {
@@ -332,17 +354,24 @@ void EditorViewportController::normalize(const bool scaleChanged) {
         EditorScrollUtils::boundedOffset(m_offsetY, contentHeight(), m_viewportSize.height());
 }
 
-void EditorViewportController::applyOffset(const QPointF &offset) {
-    const auto previousOffset = QPointF(m_offsetX, m_offsetY);
-    m_offsetX =
-        std::clamp(offset.x(), 0.0, maximumOffset(Qt::Orientation::Horizontal));
-    m_offsetY = std::clamp(offset.y(), 0.0, maximumOffset(Qt::Orientation::Vertical));
-    if (QPointF(m_offsetX, m_offsetY) != previousOffset)
+void EditorViewportController::applyOffset(QPointF position, QPointF displacement) {
+    const auto previousOffset = offset();
+    m_offsetX = std::clamp(position.x(), 0.0, maximumOffset(Qt::Horizontal));
+    m_offsetY = std::clamp(position.y(), 0.0, maximumOffset(Qt::Vertical));
+    m_displacement = displacement;
+    if (offset() != previousOffset)
         notify(false);
 }
 
 void EditorViewportController::stopAnimation() {
     m_offsetAnimation.stop();
+    cancelPan();
+}
+
+void EditorViewportController::cancelPan() {
+    m_pan.reset();
+    if (!m_displacement.isNull())
+        applyOffset(boundedOffset());
 }
 
 quint64 EditorViewportController::horizontalRevision() const {
@@ -350,7 +379,7 @@ quint64 EditorViewportController::horizontalRevision() const {
 }
 
 bool EditorViewportController::isOffsetAnimationRunning() const {
-    return m_offsetAnimation.isRunning();
+    return m_offsetAnimation.isRunning() || !qFuzzyIsNull(m_displacement.x());
 }
 
 void EditorViewportController::notify(const bool emitScaleChanged,
@@ -360,7 +389,7 @@ void EditorViewportController::notify(const bool emitScaleChanged,
         m_startTick != m_notifiedStartTick || m_endTick != m_notifiedEndTick ||
         m_leftMarginPx != m_notifiedLeftMarginPx ||
         m_viewportSize.width() != m_notifiedViewportWidth || m_scaleX != m_notifiedScaleX ||
-        m_offsetX != m_notifiedOffsetX;
+        horizontalOffset() != m_notifiedOffsetX;
     if (horizontalChanged) {
         if (!automaticHorizontalWrite)
             ++m_horizontalRevision;
@@ -370,13 +399,13 @@ void EditorViewportController::notify(const bool emitScaleChanged,
         m_notifiedLeftMarginPx = m_leftMarginPx;
         m_notifiedViewportWidth = m_viewportSize.width();
         m_notifiedScaleX = m_scaleX;
-        m_notifiedOffsetX = m_offsetX;
+        m_notifiedOffsetX = horizontalOffset();
     }
     if (emitScaleChanged)
         emit scaleChanged(m_scaleX, m_scaleY);
     emit timeRangeChanged(startTick(), endTick());
     emit verticalRangeChanged(topUnit(), bottomUnit());
-    emit scrollChanged(m_offsetX, m_offsetY);
+    emit scrollChanged(horizontalOffset(), verticalOffset());
     emit viewportChanged();
 }
 

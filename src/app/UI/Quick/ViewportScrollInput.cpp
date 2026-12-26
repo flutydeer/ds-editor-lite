@@ -73,6 +73,8 @@ bool ViewportScrollInput::eventFilter(QObject *watched, QEvent *event) {
         !m_viewport->isEnabled())
         return QQuickItem::eventFilter(watched, event);
     auto *wheel = static_cast<QWheelEvent *>(event);
+    if (watched == m_viewport && WheelInput::isDirectScroll(wheel))
+        return false;
     if (wheel->modifiers() != Qt::NoModifier)
         return false;
     emit wheelStarted();

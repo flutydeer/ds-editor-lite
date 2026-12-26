@@ -13,6 +13,26 @@
 
 namespace WheelInput {
 
+    bool isTouchpadScroll(const QWheelEvent *event) {
+        using Device = QInputDevice::DeviceType;
+        if (event->deviceType() == Device::TouchPad)
+            return true;
+        // Wayland uses the seat's mouse for finger scrolls. Updates are
+        // synthesized, but the empty phase markers can be untagged.
+        if (event->deviceType() != Device::Mouse || event->phase() == Qt::NoScrollPhase)
+            return false;
+        return event->source() == Qt::MouseEventSynthesizedBySystem ||
+               ((event->phase() == Qt::ScrollBegin || event->phase() == Qt::ScrollEnd) &&
+                event->pixelDelta().isNull() && event->angleDelta().isNull());
+    }
+
+    bool isDirectScroll(const QWheelEvent *event) {
+        using Device = QInputDevice::DeviceType;
+        const auto type = event->deviceType();
+        return isTouchpadScroll(event) || type == Device::TouchScreen || type == Device::Stylus ||
+               type == Device::Airbrush;
+    }
+
     double axisValue(const QPoint &delta, const Qt::Orientation axis) {
         return axis == Qt::Horizontal ? delta.x() : delta.y();
     }
@@ -20,8 +40,7 @@ namespace WheelInput {
     bool usesPixelDelta(const QWheelEvent *event) {
         if (event->pixelDelta().isNull())
             return false;
-        return event->angleDelta().isNull() ||
-               event->deviceType() == QInputDevice::DeviceType::TouchPad;
+        return event->angleDelta().isNull() || isDirectScroll(event);
     }
 
     double zoomDelta(const QWheelEvent *event, const Qt::Orientation axis) {
@@ -136,7 +155,7 @@ bool WheelInputController::handleWheel(QWheelEvent *event, const Action requeste
     if (action == Action::Automatic)
         return false;
 
-    const auto discrete = m_inputState.isDiscrete(event);
+    const auto discrete = !WheelInput::isDirectScroll(event) && m_inputState.isDiscrete(event);
     if (!discrete && m_continuousInputMode == ContinuousInputMode::PassThrough) {
         switch (action) {
             case Action::HorizontalScroll:
@@ -296,6 +315,11 @@ bool WheelInputController::handleScroll(QWheelEvent *event, const Qt::Orientatio
         }
     }
 
+    if (target.panBy && WheelInput::isDirectScroll(event)) {
+        stopMotion(motion, false);
+        target.panBy(offset, *event);
+        return true;
+    }
     const auto baseValue = target.boundedValue(
         discrete && motion.logicalValue.has_value() ? *motion.logicalValue : currentValue);
     const auto endValue = target.boundedValue(baseValue + offset);

@@ -60,7 +60,7 @@ protected:
     void geometryChange(const QRectF &next, const QRectF &previous) override;
     void itemChange(ItemChange change, const ItemChangeData &data) override;
     void stopTouchViewportAnimation() override;
-    void panTouchViewportBy(const QPointF &deltaPixels) override;
+    Qt::Orientations panTouchViewportBy(QPointF deltaPixels, Qt::ScrollPhase phase) override;
     void zoomTouchViewportBy(double horizontalFactor, double verticalFactor,
                              const QPointF &anchor) override;
     [[nodiscard]] ContentHit touchContentAt(const QPointF &viewportPosition) const override;
