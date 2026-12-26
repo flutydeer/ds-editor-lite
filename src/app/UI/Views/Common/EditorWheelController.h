@@ -60,7 +60,7 @@ private:
     void zoomBy(double factor);
     bool routeWheel(QWheelEvent *event, WheelInputController::Action action,
                     std::optional<Qt::Orientation> sourceAxis = std::nullopt);
-    void panBy(Qt::Orientation axis, double step, Qt::ScrollPhase phase);
+    void panBy(Qt::Orientation axis, double step, const QWheelEvent &event);
     void stopPan();
     [[nodiscard]] qint64 now() const;
 
@@ -72,11 +72,6 @@ private:
 
     QElapsedTimer m_clock;
     bool m_horizontalGestureActive = false;
-    QPointF m_panVelocity;
-    qint64 m_lastPanMs = -1;
-    // The system is gliding on its own (ScrollMomentum); its increments are
-    // applied but no glide of our own may be started on top of them.
-    bool m_systemMomentum = false;
     QPointF m_zoomAnchor;
     EditorTouchGesture m_touchpadGesture;
     const QPointingDevice *m_touchpadDevice = nullptr;

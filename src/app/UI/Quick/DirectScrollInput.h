@@ -1,6 +1,7 @@
 #pragma once
 
 #include "UI/Views/Common/ElasticScroll.h"
+#include "UI/Views/Common/EditorPanGlide.h"
 
 #include <QPointer>
 #include <QQuickItem>
@@ -32,6 +33,7 @@ signals:
 private:
     bool eventFilter(QObject *watched, QEvent *event) override;
     void releaseWheel();
+    Qt::Orientations applyPan(QPointF delta, Qt::ScrollPhase phase);
 
     QPointer<QQuickItem> m_viewport;
     QPointer<QQuickWindow> m_wheelWindow;
@@ -41,4 +43,5 @@ private:
     bool m_horizontalOnly = false;
     bool m_applying = false;
     ElasticScroll m_pan;
+    EditorPanGlide m_glide;
 };

@@ -14,8 +14,6 @@ public:
         Pan,
     };
 
-    explicit EditorTouchTarget(QQuickItem *surface) : m_glide(this, surface) {
-    }
     virtual ~EditorTouchTarget();
 
     // The next wheel, contact or press must stop any glide on this surface,
@@ -148,7 +146,8 @@ public:
     }
 
 private:
-    EditorPanGlide m_glide;
+    EditorPanGlide m_glide{
+        [this](QPointF delta) { return panTouchViewportBy(delta, Qt::ScrollMomentum); }};
 };
 
 #endif // EDITORTOUCHTARGET_H

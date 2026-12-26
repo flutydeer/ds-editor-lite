@@ -88,29 +88,32 @@ void ApplicationGuiTests::pianoTouchpadScrollUsesOneMomentumSource() {
     auto *pad = QTest::createTouchDevice(QInputDevice::DeviceType::TouchPad,
                                         QInputDevice::Capability::Position |
                                             QInputDevice::Capability::PixelScroll);
+    quint64 timestamp = 100;
     const auto send = [&](Qt::ScrollPhase phase, int pixels = 0) {
         // Cocoa supplies both deltas for a precision-touchpad scroll.
         QWheelEvent event(position, window.mapToGlobal(position), {0, pixels}, {0, pixels * 2},
                           Qt::NoButton, Qt::NoModifier, phase, false,
                           Qt::MouseEventSynthesizedBySystem, pad);
+        event.setTimestamp(timestamp += 16);
         QCoreApplication::sendEvent(&window, &event);
     };
     const auto original = canvas.scrollOffset();
-    for (const bool platformMomentum : {false, true}) {
+    enum class Release { Moving, Stationary, SystemMomentum };
+    for (auto release : {Release::Moving, Release::Stationary, Release::SystemMomentum}) {
         canvas.setScrollOffset(original);
         send(Qt::ScrollBegin);
         send(Qt::ScrollUpdate, -30);
-        // The wheel controller estimates velocity from elapsed time between samples.
-        QTest::qWait(20);
         send(Qt::ScrollUpdate, -30);
         QCOMPARE(canvas.scrollOffset().y(), original.y() + 60);
-        if (platformMomentum) {
+        if (release == Release::Stationary)
+            timestamp += 500;
+        if (release == Release::SystemMomentum) {
             send(Qt::ScrollMomentum, -10);
             QCOMPARE(canvas.scrollOffset().y(), original.y() + 70);
         }
         send(Qt::ScrollEnd);
         const auto released = canvas.scrollOffset();
-        if (platformMomentum) {
+        if (release != Release::Moving) {
             QVERIFY(!QTest::qWaitFor([&] { return canvas.scrollOffset() != released; }, 80));
         } else {
             QTRY_VERIFY(canvas.scrollOffset().y() > released.y());

@@ -59,7 +59,7 @@ public:
         std::function<bool()> canScroll;
         // Receive the mapped delta before clamping, including zero-delta
         // phase transitions. Discrete wheels always use the bounded target.
-        std::function<void(double, Qt::ScrollPhase)> panBy;
+        std::function<void(double, const QWheelEvent &)> panBy;
     };
 
     struct ZoomTarget {

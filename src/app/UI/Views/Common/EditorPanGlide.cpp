@@ -1,21 +1,64 @@
 #include "EditorPanGlide.h"
 #include "EditorGlideTiming.h"
-#include "EditorTouchTarget.h"
 
 #include <lite/Support/ObjectContext.h>
 
 #include <QQuickItem>
+#include <QWheelEvent>
 #include <cmath>
+#include <utility>
 
-EditorPanGlide::EditorPanGlide(EditorTouchTarget *target, QQuickItem *surface)
-    : m_target(target), m_surface(surface) {
+EditorPanGlide::EditorPanGlide(Pan pan) : m_pan(std::move(pan)) {
+    m_clock.start();
     m_timer.setTimerType(Qt::PreciseTimer);
     ObjectContext::connect(&m_timer, &QTimer::timeout, &m_timer, [this] { advance(); });
 }
 
-void EditorPanGlide::start(QPointF velocity, Qt::Orientations blocked) {
-    if (!m_surface || !m_target)
+void EditorPanGlide::trackScroll(QQuickItem *surface, QPointF delta, const QWheelEvent &event,
+                                 Qt::Orientations blocked) {
+    if (event.deviceType() != QInputDevice::DeviceType::TouchPad) {
+        stop();
         return;
+    }
+    // Use sample times even when the GUI thread delivers several updates at once.
+    const auto now = event.timestamp() ? qint64(event.timestamp()) : m_clock.elapsed();
+    constexpr qint64 maxPauseMs = 100;
+    const auto elapsed = now - m_lastPanMs;
+    const bool recent = m_lastPanMs >= 0 && elapsed >= 0 && elapsed <= maxPauseMs;
+    switch (event.phase()) {
+        case Qt::ScrollBegin:
+            stop();
+            m_lastPanMs = now;
+            break;
+        case Qt::ScrollUpdate:
+            if (running() || !recent)
+                stop();
+            else if (elapsed > 0) {
+                constexpr double smoothing = 0.55;
+                m_velocity =
+                    m_velocity * smoothing + delta * ((1.0 - smoothing) * 1000.0 / elapsed);
+            }
+            m_lastPanMs = now;
+            break;
+        case Qt::ScrollEnd:
+            if (recent)
+                start(surface, m_velocity, blocked);
+            else
+                stop();
+            break;
+        case Qt::ScrollMomentum:
+        case Qt::NoScrollPhase:
+            // An OS momentum stream already supplies its own coast.
+            stop();
+            break;
+    }
+}
+
+void EditorPanGlide::start(QQuickItem *surface, QPointF velocity, Qt::Orientations blocked) {
+    stop();
+    if (!surface)
+        return;
+    m_surface = surface;
     m_velocity = velocity;
     m_clock.start();
     m_timer.start(editorGlideIntervalMs(m_surface, 16));
@@ -24,6 +67,7 @@ void EditorPanGlide::start(QPointF velocity, Qt::Orientations blocked) {
 
 void EditorPanGlide::stop() {
     m_timer.stop();
+    m_lastPanMs = -1;
     m_velocity = {};
 }
 
@@ -54,7 +98,7 @@ void EditorPanGlide::advance() {
     if (dt <= 0)
         return;
     constexpr double decayPerSecond = 3.6;
-    const auto blocked = m_target->panTouchViewportBy(m_velocity * dt, Qt::ScrollMomentum);
+    const auto blocked = m_pan(m_velocity * dt);
     m_velocity *= std::exp(-decayPerSecond * dt);
     stopAxes(blocked);
 }

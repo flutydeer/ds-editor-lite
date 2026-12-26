@@ -342,7 +342,7 @@ public:
 };
 
 AudioCanvasItem::AudioCanvasItem(QQuickItem *parent)
-    : EditorCanvasItem(parent), EditorTouchTarget(this), m_document(SingletonRegistry::current()),
+    : EditorCanvasItem(parent), m_document(SingletonRegistry::current()),
       d(std::make_unique<Private>(this)) {
     ObjectContext::bind(this);
     setAcceptTouchEvents(true);

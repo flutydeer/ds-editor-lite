@@ -33,7 +33,7 @@
 using namespace ClipEditorGlobal;
 
 PianoRollCanvasItem::PianoRollCanvasItem(QQuickItem *parent)
-    : EditorCanvasItem(parent), EditorTouchTarget(this), m_context(SingletonRegistry::current()) {
+    : EditorCanvasItem(parent), m_context(SingletonRegistry::current()) {
     ObjectContext::bind(this);
     d = std::make_unique<PianoRollController>(this);
     setAcceptedMouseButtons(Qt::AllButtons);

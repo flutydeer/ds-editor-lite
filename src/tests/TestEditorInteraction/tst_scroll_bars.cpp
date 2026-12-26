@@ -103,7 +103,7 @@ void EditorInteractionTests::formScrollReboundsForDirectInput() {
             const auto buttons = release ? Qt::NoButton : Qt::LeftButton;
             if (!promoted) {
                 TestSupport::sendTabletEvent(window, pen, type, point, release ? 0 : .8, button,
-                                             buttons);
+                                             buttons, timestamp += 16);
                 return;
             }
             // Unhandled tablet events arrive as mouse events carrying the pen device.
@@ -180,10 +180,12 @@ void EditorInteractionTests::touchpadScrollRespectsNestedViewports() {
     window.show();
     QVERIFY(QTest::qWaitForWindowExposed(&window));
     auto *device = QTest::createTouchDevice(QInputDevice::DeviceType::TouchPad);
+    quint64 timestamp = 100;
     const auto send = [&](Qt::ScrollPhase phase, QPoint pixels = {}) {
         const QPoint at(100, 80);
         QWheelEvent event(at, window.mapToGlobal(at), pixels, pixels * 2, Qt::NoButton,
                           Qt::NoModifier, phase, false, Qt::MouseEventSynthesizedBySystem, device);
+        event.setTimestamp(timestamp += 16);
         QCoreApplication::sendEvent(&window, &event);
     };
     send(Qt::ScrollBegin);
@@ -195,10 +197,27 @@ void EditorInteractionTests::touchpadScrollRespectsNestedViewports() {
     send(Qt::ScrollEnd);
     QTRY_COMPARE(outer->property("contentY").toReal(), 0.);
 
+    // Precision touchpad packets on Windows end without system momentum.
+    send(Qt::ScrollBegin, {0, -12});
+    send(Qt::ScrollUpdate, {0, -32});
+    send(Qt::ScrollEnd);
+    QTRY_VERIFY(outer->property("contentY").toReal() > 44.);
+    outer->setProperty("contentY", 0.);
+
     send(Qt::ScrollBegin, {-60, 0});
     send(Qt::ScrollUpdate, {-36, 0});
     QCOMPARE(inner->property("contentX").toReal(), 96.);
-    send(Qt::ScrollUpdate, {150, 0});
+    send(Qt::ScrollMomentum, {-12, 0});
+    send(Qt::ScrollEnd);
+    // The system already coasted horizontally. No second glide should
+    // move the inner view while the outer one rebounds.
+    send(Qt::ScrollBegin, {0, 48});
+    QVERIFY(outer->property("contentY").toReal() < 0);
+    send(Qt::ScrollEnd);
+    QTRY_COMPARE(outer->property("contentY").toReal(), 0.);
+    QCOMPARE(inner->property("contentX").toReal(), 108.);
+
+    send(Qt::ScrollBegin, {150, 0});
     QVERIFY(inner->property("contentX").toReal() < 0);
     send(Qt::ScrollEnd);
     inner->setProperty("contentX", 20.);

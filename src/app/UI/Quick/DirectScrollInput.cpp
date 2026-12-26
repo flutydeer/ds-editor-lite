@@ -13,7 +13,8 @@ DirectScrollInput::DirectScrollInput(QQuickItem *parent)
     : QQuickItem(parent), m_pan([this](QPointF movement, QPointF displacement) {
           const QScopedValueRollback applying(m_applying, true);
           emit positionRequested(m_position + movement + displacement);
-      }) {
+      }),
+      m_glide([this](QPointF delta) { return applyPan(delta, Qt::ScrollMomentum); }) {
 }
 
 void DirectScrollInput::setScrollPosition(QPointF position) {
@@ -21,7 +22,7 @@ void DirectScrollInput::setScrollPosition(QPointF position) {
         return;
     m_position = position;
     // A keyboard command, scrollbar or a relayout can take over mid-rebound.
-    if (!m_applying && m_pan.displaced())
+    if (!m_applying && (m_wheelWindow || m_pan.displaced() || m_glide.running()))
         reset();
     emit metricsChanged();
 }
@@ -36,14 +37,20 @@ void DirectScrollInput::bind(QQuickItem *viewport, bool handleWheel) {
 }
 
 void DirectScrollInput::panBy(QPointF delta, Qt::ScrollPhase phase) {
+    m_glide.stop();
+    applyPan(delta, phase);
+}
+
+Qt::Orientations DirectScrollInput::applyPan(QPointF delta, Qt::ScrollPhase phase) {
     if (!m_viewport)
-        return;
+        return Qt::Horizontal | Qt::Vertical;
     emit panStarted();
-    m_pan.pan(m_position, -delta, m_maximum, m_viewport->size(), phase);
+    return m_pan.pan(m_position, -delta, m_maximum, m_viewport->size(), phase);
 }
 
 void DirectScrollInput::reset() {
     releaseWheel();
+    m_glide.stop();
     const bool displaced = m_pan.displaced();
     m_pan.reset();
     if (displaced)
@@ -106,7 +113,8 @@ bool DirectScrollInput::eventFilter(QObject *watched, QEvent *event) {
     }
     if (phase == Qt::ScrollEnd)
         releaseWheel();
-    panBy(delta, phase);
+    const auto blocked = applyPan(delta, phase);
+    m_glide.trackScroll(m_viewport, delta, *wheel, blocked);
     event->accept();
     return true;
 }

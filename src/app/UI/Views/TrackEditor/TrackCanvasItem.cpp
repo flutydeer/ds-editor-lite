@@ -142,7 +142,7 @@ public:
 };
 
 TrackCanvasItem::TrackCanvasItem(QQuickItem *parent)
-    : EditorCanvasItem(parent), EditorTouchTarget(this), d(std::make_unique<Private>(*this)) {
+    : EditorCanvasItem(parent), d(std::make_unique<Private>(*this)) {
     ObjectContext::bind(this);
     setAcceptHoverEvents(true);
     setAcceptTouchEvents(true);

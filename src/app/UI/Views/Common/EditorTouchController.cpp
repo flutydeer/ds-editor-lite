@@ -624,7 +624,7 @@ void EditorTouchController::startInertia(const QPointF &velocity) {
     const auto blocked = m_target->panTouchViewportBy({}, Qt::ScrollEnd);
     const auto speed = std::hypot(velocity.x(), velocity.y());
     if (speed >= m_gesture.config().inertiaMinVelocityPxPerSec)
-        m_target->panGlide().start(velocity, blocked);
+        m_target->panGlide().start(m_surface, velocity, blocked);
 }
 
 void EditorTouchController::cancel() {

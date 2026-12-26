@@ -12,9 +12,8 @@
 #include <utility>
 
 ParamEditorCanvas::ParamEditorCanvas(const ParamProperties &foreground,
-                                     const ParamProperties &background, QQuickItem *parent)
-    : ParamEditorItem(foreground, background, parent), EditorTouchTarget(this),
-      m_wheel(this, m_wheelInput, this) {
+                                   const ParamProperties &background, QQuickItem *parent)
+    : ParamEditorItem(foreground, background, parent), m_wheel(this, m_wheelInput, this) {
     m_touch = new EditorTouchController(this, this);
     m_pen = new EditorPenController(this, this);
     setAcceptTouchEvents(true);

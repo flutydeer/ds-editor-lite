@@ -304,7 +304,7 @@ bool WheelInputController::handleScroll(QWheelEvent *event, const Qt::Orientatio
 
     if (target.panBy && WheelInput::isDirectScroll(event)) {
         stopMotion(motion, false);
-        target.panBy(offset, event->phase());
+        target.panBy(offset, *event);
         return true;
     }
     const auto baseValue = target.boundedValue(
