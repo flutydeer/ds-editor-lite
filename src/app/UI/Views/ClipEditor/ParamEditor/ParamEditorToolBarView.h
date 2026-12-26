@@ -29,9 +29,9 @@ class ParamEditorToolBarView final : public QObject {
     Q_OBJECT
     Q_PROPERTY(QFont controlFont MEMBER m_font NOTIFY metricsChanged)
     Q_PROPERTY(
-        QList<ParameterLabel> foregroundChoices MEMBER m_foregroundChoices NOTIFY metricsChanged)
+        QList<ParameterLabel> foregroundChoices MEMBER m_foregroundChoices NOTIFY choicesChanged)
     Q_PROPERTY(
-        QList<ParameterLabel> backgroundChoices MEMBER m_backgroundChoices NOTIFY metricsChanged)
+        QList<ParameterLabel> backgroundChoices MEMBER m_backgroundChoices NOTIFY choicesChanged)
     Q_PROPERTY(int foregroundWidth MEMBER m_foregroundWidth NOTIFY metricsChanged)
     Q_PROPERTY(int backgroundWidth MEMBER m_backgroundWidth NOTIFY metricsChanged)
     Q_PROPERTY(ChoiceMetrics choiceMetrics MEMBER m_choiceMetrics NOTIFY metricsChanged)
@@ -87,6 +87,7 @@ public slots:
     void showHint(const QString &text, QQuickItem *source);
 
 signals:
+    void choicesChanged();
     void metricsChanged();
     void selectionChanged();
     void speakersChanged();
@@ -112,6 +113,7 @@ private:
     bool bypassed() const { return m_mixState == SpeakerMixDynamicUiState::Bypassed; }
     QList<int> availableModes() const;
     void refreshSelection();
+    void updateChoices();
     void updateMetrics();
 
     QFont m_font;

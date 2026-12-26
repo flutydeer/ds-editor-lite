@@ -28,8 +28,7 @@ Item {
         hintedSinger = null
         popupTrack = track
         singers.opener = button
-        singers.setEntries(track.singerMenu())
-        singers.openBelow(button)
+        singers.openFor(button, track.singerActions())
     }
     Connections {
         target: menus.popupTrack
@@ -47,7 +46,7 @@ Item {
         visible: menus.sidebar.visible && !singers.visible && !trackMenu.visible
                  && menus.hintedSinger !== null && text.length > 0
     }
-    QuickActionMenu {
+    SingerMenu {
         id: singers
         objectName: "trackSingerMenu"
         property Item opener

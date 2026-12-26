@@ -36,6 +36,7 @@ public:
     static void applyFrameEffects(QWindow &window);
     static void applyPopupEffects(QWindow &window,
                                   CornerPreference cornerPreference = CornerPreference::Round);
+    static void deferPopupReveal(QQuickWindow &window);
     // macOS: extends the content view under the title bar and hides the title,
     // so a custom title bar can reclaim that row and the traffic lights can be
     // moved inside it. Idempotent, safe to call on every show.
@@ -70,6 +71,7 @@ inline void WindowFrameUtils::mergeTitleBarIntoContent(QWindow &) {}
 
 #if !defined(Q_OS_WIN)
 inline void WindowFrameUtils::applyPopupEffects(QWindow &, CornerPreference) {}
+inline void WindowFrameUtils::deferPopupReveal(QQuickWindow &) {}
 #endif
 
 #endif // WINDOWFRAMEUTILS_H

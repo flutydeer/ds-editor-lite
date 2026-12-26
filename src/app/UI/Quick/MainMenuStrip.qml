@@ -15,12 +15,18 @@ Item {
     readonly property QtObject presenter: controller?.presenter ?? null
     readonly property bool windowBlocked: controller?.windowBlocked ?? false
     property var liveMenu: null
-    property var sessionMenus: []
+    property var menus: []
     readonly property int activeIndex: liveMenu ? liveMenu.anchorIndex : -1
     Accessible.role: Accessible.MenuBar
     onWindowBlockedChanged: if (windowBlocked) dismissMenu()
     onVisibleChanged: if (!visible) dismissMenu()
-    onWindowChanged: dismissMenu()
+    onWindowChanged: {
+        // A Popup.Window keeps the transient parent from its first opening.
+        dismissMenu()
+        for (const menu of menus)
+            menu.destroy()
+        menus = []
+    }
     Connections {
         target: strip.presenter
         function onMenuRequested(index, source) { strip.showMenu(index, source) }
@@ -39,12 +45,12 @@ Item {
             return
         }
         const previous = liveMenu
-        let popup = sessionMenus.find(menu => menu.sourceMenu === source)
+        let popup = menus.find(menu => menu.sourceMenu === source)
         if (!popup) {
             popup = tree.createObject(strip, {
                 strip: strip, presenter: presenter, sourceMenu: source
             })
-            sessionMenus.push(popup)
+            menus.push(popup)
         }
         popup.anchorTitle = anchor.text
         popup.anchorIndex = index
@@ -64,12 +70,8 @@ Item {
         }
     }
     function finishedMenu(popup: QtObject) {
-        if (liveMenu === popup) {
+        if (liveMenu === popup)
             liveMenu = null
-            for (const menu of sessionMenus)
-                menu.destroy()
-            sessionMenus = []
-        }
     }
     function dismissMenu() {
         if (liveMenu)

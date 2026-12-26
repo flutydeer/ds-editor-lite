@@ -41,6 +41,6 @@ MenuEntry {
     }
     background: Rectangle {
         radius: UiMetrics.fieldRadius
-        color: choice.enabled && choice.highlighted ? Theme.controlFillHover : "transparent"
+        color: choice.activeRow ? Theme.controlFillHover : "transparent"
     }
 }

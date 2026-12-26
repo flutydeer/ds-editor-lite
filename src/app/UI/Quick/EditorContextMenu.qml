@@ -4,12 +4,12 @@ import QtQuick
 Item {
     id: host
     required property QtObject presenter
-    required property QtObject sourceMenu
-    required property font menuFont
+    readonly property font menuFont: Qt.application.font
 
     Connections {
         target: host.presenter
-        function onOpenRequested(position) {
+        function onOpenRequested(source, position) {
+            popup.sourceMenu = source
             popup.rebuild()
             popup.openAt(host, position)
         }
@@ -20,6 +20,6 @@ Item {
         id: popup
         strip: host
         presenter: host.presenter
-        sourceMenu: host.sourceMenu
+        sourceMenu: null
     }
 }

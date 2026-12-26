@@ -122,10 +122,6 @@ target_link_libraries(EditorRuntime PUBLIC
         re2::re2
 )
 
-if(WIN32)
-    target_link_libraries(EditorRuntime PUBLIC d3d11)
-endif()
-
 lite_add_application(${PROJECT_NAME}
     QT_AUTOGEN
     SOURCES main.cpp

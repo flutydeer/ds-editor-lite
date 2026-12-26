@@ -124,6 +124,7 @@ private slots:
     void audioExportProgressFollowsTheTaskOutcome();
     void appearanceInputsPersistAcrossReopening();
     void pageTurnSettingsPersistFromEditorPage();
+    void dropdownTracksOffscreenLabelsAndRevealsTheSelection();
     void ghostReferenceSwitchUpdatesTheCanvasAndKeepsInputOnTheHost();
     void publicUiSettingsPersistAndRollback_data();
     void publicUiSettingsPersistAndRollback();
@@ -187,6 +188,7 @@ private slots:
     void speakerMixPresetsFollowSaveSelectAndDeleteInputs();
     void voiceMenusApplyPresetsToTheChosenTarget_data();
     void voiceMenusApplyPresetsToTheChosenTarget();
+    void singerMenuTracksPresetChangesAcrossTracks();
     void clipVoicePresetMenusConfirmLanguageRepair_data();
     void clipVoicePresetMenusConfirmLanguageRepair();
     void clipToolbarNameEditingKeepsTheOriginalTarget_data();
@@ -214,6 +216,7 @@ private slots:
     void mainMenuOverflowRestoresWithoutHysteresis();
     void mainMenuOverflowRecalculatesAfterTitleChange();
     void mainMenuFitsAtSizeHint();
+    void windowMenuRefreshesTitlesAndTargetsOnReopen();
     void titleBarLayoutPlanFollowsPlatformChrome();
     void dialogTitleBarFollowsFrameMode_data();
     void dialogTitleBarFollowsFrameMode();
@@ -327,6 +330,7 @@ private slots:
     void lyricGridZoomAndScrollKeepWordsSelectable();
     void lyricGridPanningKeepsTheSelection();
     void trackMenusCreateCutAndDeleteWithUndo();
+    void reopeningContextMenuKeepsEachCommandWithItsTarget();
     void trackAudioMenuPreparesClipOrCancels_data();
     void trackAudioMenuPreparesClipOrCancels();
     void trackAudioRelinkKeepsClipIdentityAndCanBeCanceled();

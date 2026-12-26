@@ -385,10 +385,6 @@ void ClipEditorToolBarViewPrivate::activate(int index) {
         editorViewController->setPianoRollAutoPageTurn(!pageTurning());
 }
 
-QList<QuickMenuEntry> ClipEditorToolBarViewPrivate::singerEntries() {
-    return quickMenuActions(*m_cbSinger->mainMenu());
-}
-
 void ClipEditorToolBarViewPrivate::showHint(QQuickItem *source, const QString &title,
                                            const QString &description, const QString &key) {
     m_hint->updateHint(title, source);
