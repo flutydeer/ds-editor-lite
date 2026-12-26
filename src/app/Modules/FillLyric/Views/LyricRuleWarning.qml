@@ -22,9 +22,7 @@ FocusScope {
         anchors.fill: parent
         anchors.margins: 16
         spacing: 10
-        Basic.ScrollView {
-            id: ruleScroll
-            readonly property Ui.ScrollGesture scrolling: Ui.ScrollGesture { viewport: ruleScroll.contentItem }
+        Ui.GestureScrollView {
             Layout.fillWidth: true
             Layout.fillHeight: true
             contentWidth: availableWidth

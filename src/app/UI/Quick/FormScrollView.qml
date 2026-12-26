@@ -2,9 +2,8 @@ pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Controls.Basic as Basic
 
-Basic.ScrollView {
+GestureScrollView {
     id: area
-    readonly property ScrollGesture scrolling: ScrollGesture { viewport: area.contentItem }
     property real minimumContentWidth: 0
     // The enclosing layout sets the viewport size independently of the scrollable content.
     implicitWidth: 0

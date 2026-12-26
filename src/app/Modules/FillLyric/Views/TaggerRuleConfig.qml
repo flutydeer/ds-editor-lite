@@ -111,9 +111,8 @@ Ui.LyricRuleConfig {
                     }
                 }
             }
-            Basic.ScrollView {
+            Ui.GestureScrollView {
                 id: entryScroll
-                readonly property Ui.ScrollGesture scrolling: Ui.ScrollGesture { viewport: entryScroll.contentItem }
                 objectName: "taggerEntries"
                 Layout.fillWidth: true
                 Layout.fillHeight: true

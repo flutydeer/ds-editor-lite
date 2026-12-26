@@ -82,11 +82,8 @@ FocusScope {
                 sourceSize.width: width * Screen.devicePixelRatio
                 sourceSize.height: height * Screen.devicePixelRatio
             }
-            Basic.ScrollView {
-                id: messageScroll
-                readonly property Ui.ScrollGesture scrolling: Ui.ScrollGesture {
-                    viewport: messageScroll.contentItem
-                }
+            Ui.GestureScrollView {
+                id: viewport
                 Layout.fillWidth: true
                 Layout.fillHeight: true
                 Layout.preferredHeight: messageText.implicitHeight
@@ -95,7 +92,7 @@ FocusScope {
                 Basic.ScrollBar.horizontal.policy: Basic.ScrollBar.AlwaysOff
                 Ui.ThemedTextArea {
                     id: messageText
-                    scrollView: messageScroll
+                    scrollView: viewport
                     padding: 0
                     leftPadding: 0
                     readOnly: true
