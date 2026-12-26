@@ -35,7 +35,8 @@ void SingerMenuActions::clear() {
     m_choices.clear();
     m_groups.clear();
     m_currentItem = {};
-    m_checkedPreset = nullptr;
+    m_checkedChoice = nullptr;
+    m_presetId.clear();
     m_displayTextOverride.clear();
     m_mainMenu->clear();
 }
@@ -52,24 +53,23 @@ void SingerMenuActions::setItems(const QList<PackageInfo> &packages) {
         m_mainMenu->addSeparator();
     }
     addChoice(*m_mainMenu, tr("(No singer)"), {}, {});
+    const auto languages = UiLanguageManager::currentBcp47Candidates();
     for (const auto &package : std::as_const(packages)) {
         const auto singers = package.singers();
         for (const auto &singer : singers) {
-            QString singerText = singer.displayName(UiLanguageManager::currentBcp47Candidates());
-            if (singer.speakers().size() == 1) {
-                const auto spk = singer.speakers().first();
-                addChoice(*m_mainMenu, singerText, singer, spk);
-                continue;
-            }
-            if (singer.speakers().isEmpty()) {
-                addChoice(*m_mainMenu, singerText, singer, {});
+            const auto singerText = singer.displayName(languages);
+            const auto speakers = singer.speakers();
+            if (speakers.size() <= 1) {
+                addChoice(*m_mainMenu, singerText, singer, speakers.value(0));
                 continue;
             }
             auto *menu = m_mainMenu->addMenu(singerText);
-            m_groups.append(Group{singer, menu, {}});
-            for (const auto &spk : singer.speakers())
-                addChoice(*menu, spk.displayName(UiLanguageManager::currentBcp47Candidates()),
-                          singer, spk);
+            const auto index = m_groups.size();
+            m_groups.append(Group{singer, menu, {}, {}});
+            for (const auto &spk : speakers)
+                addChoice(*menu, spk.displayName(languages), singer, spk);
+            ObjectContext::connect(menu, &QuickMenu::aboutToShow, this,
+                                   [this, index] { refreshPresets(m_groups[index]); });
         }
     }
     m_currentItem = m_choices.first();
@@ -78,7 +78,7 @@ void SingerMenuActions::setItems(const QList<PackageInfo> &packages) {
     else if (!prevSinger.isEmpty() || !prevSpeaker.isEmpty())
         matchChoice(prevSinger, prevSpeaker, false);
     m_loadingText.clear();
-    updateActionCheckStates();
+    updateCheckedChoice();
     emit itemsPopulated();
 }
 
@@ -116,7 +116,9 @@ void SingerMenuActions::setCurrentVoice(const SingerInfo &singer, const SpeakerI
                                        bool preferInherit) {
     matchChoice(singer, speaker, preferInherit);
     m_displayTextOverride = SpeakerMixDisplayUtils::comboDisplayText(singer, mix);
-    refreshPresets(singer, mix.sourcePresetId);
+    m_presetSinger = singer.identifier();
+    m_presetId = mix.sourcePresetId;
+    updateCheckedChoice();
 }
 
 void SingerMenuActions::matchChoice(const SingerInfo &singer, const SpeakerInfo &speaker,
@@ -160,54 +162,56 @@ void SingerMenuActions::selectChoice(QAction *action) {
     m_currentItem = *selected;
     m_inheritWasSelected = selected->inherit;
     m_displayTextOverride.clear();
-    m_checkedPreset = nullptr;
-    updateActionCheckStates();
+    m_presetId.clear();
+    updateCheckedChoice();
     emit singerSelected();
 }
 
-void SingerMenuActions::updateActionCheckStates() const {
-    for (const auto &itemData : m_choices) {
-        if (!itemData.action)
-            continue;
-        itemData.action->setChecked(m_displayTextOverride.isEmpty() && !m_checkedPreset &&
-                                    itemData.action == m_currentItem.action);
-    }
-
-    for (const auto &group : m_groups)
-        for (auto *action : group.presets)
-            if (action->isCheckable())
-                action->setChecked(action == m_checkedPreset);
+void SingerMenuActions::updateCheckedChoice() {
+    auto *checked = m_displayTextOverride.isEmpty() && m_presetId.isEmpty()
+                        ? m_currentItem.action
+                        : nullptr;
+    if (m_checkedChoice && m_checkedChoice != checked)
+        m_checkedChoice->setChecked(false);
+    m_checkedChoice = checked;
+    if (checked)
+        checked->setChecked(true);
 }
 
-void SingerMenuActions::refreshPresets(const SingerInfo &singer, const QString &currentId) {
-    m_checkedPreset = nullptr;
-    for (auto &group : m_groups) {
-        for (auto *action : std::as_const(group.presets)) {
+void SingerMenuActions::refreshPresets(Group &group) {
+    const auto presets = SpeakerMixPresetStore::presetsForSinger(group.singer);
+    QStringList ids;
+    for (const auto &preset : presets)
+        ids.append(preset.id);
+    if (group.footer.isEmpty() || ids != group.presetIds) {
+        for (auto *action : std::as_const(group.footer)) {
             group.menu->removeAction(action);
             action->deleteLater();
         }
-        group.presets.clear();
-        const auto presets = SpeakerMixPresetStore::presetsForSinger(group.singer);
+        group.footer.clear();
+        group.presetIds = ids;
         if (!presets.isEmpty())
-            group.presets.append(group.menu->addSeparator());
+            group.footer.append(group.menu->addSeparator());
         for (const auto &preset : presets) {
             auto *action = group.menu->addAction(preset.name);
-            group.presets.append(action);
+            group.footer.append(action);
             action->setCheckable(true);
-            if (!currentId.isEmpty() && currentId == preset.id &&
-                group.singer.identifier() == singer.identifier())
-                m_checkedPreset = action;
             ObjectContext::connect(action, &QAction::triggered, this,
                                    [this, id = preset.id] { selectPreset(id); });
         }
-        group.presets.append(group.menu->addSeparator());
+        group.footer.append(group.menu->addSeparator());
         auto *manage = group.menu->addAction(tr("Manage mix presets..."));
-        group.presets.append(manage);
+        group.footer.append(manage);
         connect(manage, &QAction::triggered, this, [this, singer = group.singer] {
             emit managePresetsRequested(singer);
         });
     }
-    updateActionCheckStates();
+    const bool currentSinger = m_presetSinger == group.singer.identifier();
+    for (qsizetype i = 0; i < presets.size(); ++i) {
+        auto *action = group.footer.at(i + 1); // The first row separates voices and presets.
+        action->setText(presets[i].name);
+        action->setChecked(currentSinger && m_presetId == presets[i].id);
+    }
 }
 
 void SingerMenuActions::selectPreset(const QString &id) {
@@ -229,6 +233,6 @@ void SingerMenuActions::setLoadingText(const QString &text) {
     m_loadingText = text;
 }
 
-QuickMenu *SingerMenuActions::mainMenu() const {
-    return m_mainMenu;
+QList<QuickMenuEntry> SingerMenuActions::entries() const {
+    return quickMenuActions(*m_mainMenu);
 }

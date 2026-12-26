@@ -1,7 +1,7 @@
 #pragma once
 
 #include "Automation/LanguageRepair.h"
-#include "UI/Utils/QuickMenuActions.h"
+#include "UI/Controls/SingerMenuActions.h"
 #include "ClipEditorToolBarLayout.h"
 #include "UI/Views/ClipEditor/ClipEditorGlobal.h"
 #include <lite/Core/SingletonRegistry.h>
@@ -14,7 +14,6 @@
 class Clip;
 class SingingClip;
 class SingerInfo;
-class SingerMenuActions;
 class ClipEditorToolBarView;
 class ToolTipFilter;
 class QuickInlineTextEdit;
@@ -65,7 +64,6 @@ public:
     Q_INVOKABLE void activate(int index);
     Q_INVOKABLE void chooseQuantize(int index);
     Q_INVOKABLE void rename(QQuickItem *item, bool leftRounded, bool rightRounded);
-    Q_INVOKABLE QList<QuickMenuEntry> singerEntries();
     Q_INVOKABLE void showHint(QQuickItem *source, const QString &title, const QString &description,
                               const QString &key);
     Q_INVOKABLE void cancelHint(QQuickItem *source);
@@ -78,7 +76,7 @@ public:
     void onPresetApplied(const SingerInfo &singer, const SpeakerMixModel::SpeakerMixData &mix);
     void onManagePresetsAction(const SingerInfo &singerInfo);
 
-    SingerMenuActions *singers() const {
+    Q_INVOKABLE SingerMenuActions *singers() const {
         return m_cbSinger;
     }
 

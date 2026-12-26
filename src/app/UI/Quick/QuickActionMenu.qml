@@ -10,15 +10,22 @@ ThemedMenu {
     property string accessibleTitle
     property Basic.Popup containingPopup
     property var parentEntry: null
+    property Component submenuFactory
+    property bool prepared: false
     property real measuredWidth: 114
     FontMetrics { id: measure; font: menu.controlFont }
     implicitWidth: measuredWidth + leftPadding + rightPadding
     font: controlFont
-    onAboutToShow: {
-        if (parentEntry) {
-            setEntries(parentEntry.children)
-            contentItem.forceLayout()
-        }
+    onAboutToShow: prepareChildren()
+    onClosed: prepared = false
+    onParentEntryChanged: prepared = false
+
+    function prepareChildren() {
+        if (!parentEntry || prepared)
+            return
+        setEntries(parentEntry.children())
+        contentItem.forceLayout()
+        prepared = true
     }
 
     function rowWidth(textWidth: real, hasChildren: bool, indicatorWidth: real): real {
@@ -50,8 +57,9 @@ ThemedMenu {
             : choiceComponent.createObject(menu.contentItem, {command: entry.command})
     }
     function createSubmenu() {
-        const factory = Qt.createComponent("QuickActionMenu.qml")
-        return factory.createObject(menu, {
+        if (!submenuFactory)
+            submenuFactory = Qt.createComponent("QuickActionMenu.qml", menu)
+        return submenuFactory.createObject(menu, {
             controlFont: Qt.binding(() => menu.controlFont),
             containingPopup: Qt.binding(() => menu.containingPopup)
         })
@@ -71,6 +79,16 @@ ThemedMenu {
         glyph: subMenu?.glyph ?? ""
         // Cascading entries use hover input to open their child windows.
         hoverEnabled: true
+        // Qt looks up the first enabled item before opening a submenu from the keyboard.
+        onHighlightedChanged: {
+            if (!subMenu?.parentEntry)
+                return
+            if (highlighted && !hovered)
+                subMenu.prepareChildren()
+            else if (!highlighted)
+                subMenu.prepared = false
+        }
+        onPressed: if (subMenu?.parentEntry) subMenu.prepareChildren()
     }
     Component {
         id: separatorComponent

@@ -188,6 +188,7 @@ private slots:
     void speakerMixPresetsFollowSaveSelectAndDeleteInputs();
     void voiceMenusApplyPresetsToTheChosenTarget_data();
     void voiceMenusApplyPresetsToTheChosenTarget();
+    void singerMenuTracksPresetChangesAcrossTracks();
     void clipVoicePresetMenusConfirmLanguageRepair_data();
     void clipVoicePresetMenusConfirmLanguageRepair();
     void clipToolbarNameEditingKeepsTheOriginalTarget_data();
