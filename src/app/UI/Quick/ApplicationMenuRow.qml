@@ -9,7 +9,6 @@ MenuEntry {
     required property var menuOwner
     property var entry
     readonly property var modelAction: entry ? entry.command : null
-    readonly property bool active: enabled && highlighted
     readonly property color ink: enabled ? Theme.textPrimary : Theme.controlForegroundDisabled
     width: menuOwner.availableWidth
     height: entry ? entry.height : 26
@@ -29,7 +28,7 @@ MenuEntry {
     }
     background: ControlSurface {
         radius: UiMetrics.fieldRadius
-        fill: item.active ? Theme.controlFillHover : "transparent"
+        fill: item.activeRow ? Theme.controlFillHover : "transparent"
     }
     contentItem: Item {
         EditorIcon {
@@ -57,7 +56,7 @@ MenuEntry {
             visible: text.length > 0
             text: item.entry ? item.entry.shortcut : ""
             font: item.entry ? item.entry.font : item.menuOwner.strip.menuFont
-            color: !item.enabled ? item.ink : item.active ? Theme.textPrimary
+            color: !item.enabled ? item.ink : item.activeRow ? Theme.textPrimary
                                                           : Theme.textSecondary
         }
         EditorIcon {

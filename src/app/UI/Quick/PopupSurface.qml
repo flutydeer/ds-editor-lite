@@ -10,7 +10,8 @@ ControlSurface {
     property real fallbackRadius: popup ? 6 : 0
     property var initialPosition: null
     property int profile: PopupWindowStyle.Standard
-    readonly property bool nativeFrame: popup ? PopupWindowStyle.configureWindow(
+    // An unattached native popup has no client-side border to lay out.
+    readonly property bool nativeFrame: popup && Window.window ? PopupWindowStyle.configureWindow(
         Window.window, popup.parent?.Window.window ?? null, Theme.surfacePopup, initialPosition, profile)
         : PopupWindowStyle.usesNativeFrame(Theme.surfacePopup)
     readonly property bool selector: profile === PopupWindowStyle.ParameterSelector

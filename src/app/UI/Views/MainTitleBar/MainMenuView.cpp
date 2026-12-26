@@ -72,20 +72,7 @@ MainMenuView::MainMenuView(MainWindow *mainWindow, QWindow *owner)
         for (auto *action : topLevelMenuActions())
             connect(QuickMenu::fromAction(action), &QuickMenu::aboutToShow, this, finishEdit);
         connect(overflowMenu(), &QuickMenu::aboutToShow, this, finishEdit);
-        connect(d->menuWindow, &QuickMenu::aboutToShow, this, [d] {
-            d->menuWindow->clear();
-            if (auto *manager = DocumentWindowManager::instance()) {
-                for (const auto &entry : manager->documents()) {
-                    if (entry->closing)
-                        continue;
-                    auto *action = d->menuWindow->addAction(entry->window->title());
-                    action->setCheckable(true);
-                    action->setChecked(entry->window.get() == d->m_mainWindow);
-                    connect(action, &QAction::triggered, entry->window.get(),
-                            [manager, target = entry.get()] { manager->activate(*target); });
-                }
-            }
-        });
+        connect(d->menuWindow, &QuickMenu::aboutToShow, this, [d] { d->refreshWindowMenu(); });
         d->setMenuIcon(overflowAction(), QStringLiteral(":/svg/icons/more_horizontal_24_regular.svg"));
         d->retranslateOverflowUi();
     } else {
@@ -422,6 +409,36 @@ void MainMenuView::updateQuickStrip() {
     if (m_quickEntries != entries) {
         m_quickEntries = std::move(entries);
         emit entriesChanged();
+    }
+}
+
+void MainMenuViewPrivate::refreshWindowMenu() {
+    auto *manager = DocumentWindowManager::instance();
+    QList<QPointer<MainWindow>> targets;
+    if (manager) {
+        for (const auto &entry : manager->documents()) {
+            if (!entry->closing)
+                targets.append(entry->window.get());
+        }
+    }
+    if (targets != m_windowTargets) {
+        menuWindow->clear();
+        m_windowTargets = targets;
+        if (!manager)
+            return;
+        for (const auto &entry : manager->documents()) {
+            if (entry->closing)
+                continue;
+            auto *action = menuWindow->addAction(entry->window->title());
+            action->setCheckable(true);
+            connect(action, &QAction::triggered, entry->window.get(),
+                    [manager, target = entry.get()] { manager->activate(*target); });
+        }
+    }
+    const auto actions = menuWindow->actions();
+    for (qsizetype i = 0; i < targets.size(); ++i) {
+        actions.at(i)->setText(targets.at(i)->title());
+        actions.at(i)->setChecked(targets.at(i) == m_mainWindow);
     }
 }
 

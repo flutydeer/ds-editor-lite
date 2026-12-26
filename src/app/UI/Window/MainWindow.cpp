@@ -71,6 +71,24 @@
 #include <utility>
 
 MainWindow::MainWindow() {
+#ifdef Q_OS_WIN
+    const auto backendOverrides = AppEnvironment::GraphicsBackendOverrides::current();
+    const bool backendIsD3D11 =
+        !qEnvironmentVariableIsSet("QSG_RHI_BACKEND") &&
+        qEnvironmentVariable("QT_QUICK_BACKEND").isEmpty() &&
+        qEnvironmentVariable("QMLSCENE_DEVICE").isEmpty() &&
+        !qEnvironmentVariableIsSet("QT_D3D_ADAPTER_INDEX") &&
+        qEnvironmentVariableIntValue("QSG_RHI_PREFER_SOFTWARE_RENDERER") == 0 &&
+        qEnvironmentVariableIntValue("QSG_RHI_DEBUG_LAYER") == 0 &&
+        (backendOverrides.commandLine
+             ? *backendOverrides.commandLine == AppOptionsGlobal::GraphicsBackend::Direct3D11
+             : appOptions->appearance()->graphicsBackend ==
+                       AppOptionsGlobal::GraphicsBackend::Automatic ||
+                   appOptions->appearance()->graphicsBackend ==
+                       AppOptionsGlobal::GraphicsBackend::Direct3D11);
+    if (backendIsD3D11 && QGuiApplication::platformName() == QStringLiteral("windows"))
+        D3D11Prewarm::startForPopups();
+#endif
     WindowDialogs::associateProjectWindow(*this, *this);
     m_useNativeFrame = appOptions->appearance()->effectiveUseNativeFrame();
     m_mainMenu = new MainMenuView(this, this);
@@ -194,20 +212,6 @@ MainWindow::MainWindow() {
     // Reuse the D3D11 device that was created on a worker thread while the UI
     // was still being assembled. Skip it when the user selected another backend
     // or forced one through the environment.
-    const auto backendOverrides = AppEnvironment::GraphicsBackendOverrides::current();
-    const bool backendIsD3D11 =
-        !qEnvironmentVariableIsSet("QSG_RHI_BACKEND") &&
-        qEnvironmentVariable("QT_QUICK_BACKEND").isEmpty() &&
-        qEnvironmentVariable("QMLSCENE_DEVICE").isEmpty() &&
-        !qEnvironmentVariableIsSet("QT_D3D_ADAPTER_INDEX") &&
-        qEnvironmentVariableIntValue("QSG_RHI_PREFER_SOFTWARE_RENDERER") == 0 &&
-        qEnvironmentVariableIntValue("QSG_RHI_DEBUG_LAYER") == 0 &&
-        (backendOverrides.commandLine
-             ? *backendOverrides.commandLine == AppOptionsGlobal::GraphicsBackend::Direct3D11
-             : appOptions->appearance()->graphicsBackend ==
-                       AppOptionsGlobal::GraphicsBackend::Automatic ||
-                   appOptions->appearance()->graphicsBackend ==
-                       AppOptionsGlobal::GraphicsBackend::Direct3D11);
     if (backendIsD3D11) {
         if (const auto device = D3D11Prewarm::takeDevice(); !device.isNull())
             setGraphicsDevice(device);

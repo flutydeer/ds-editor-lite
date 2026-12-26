@@ -5,6 +5,8 @@
 
 #ifdef Q_OS_WIN
 #  include <QGuiApplication>
+#  include <QQuickWindow>
+#  include <QTimer>
 #  include <QWindow>
 #  include <dwmapi.h>
 
@@ -66,6 +68,41 @@ void WindowFrameUtils::applyFrameEffects(QWindow &window) {
 void WindowFrameUtils::applyPopupEffects(QWindow &window, const CornerPreference preference) {
     if (QGuiApplication::platformName() == QStringLiteral("windows") && window.handle())
         ::applyPopupEffects(reinterpret_cast<HWND>(window.winId()), preference);
+}
+
+void WindowFrameUtils::deferPopupReveal(QQuickWindow &window) {
+    if (QGuiApplication::platformName() != QStringLiteral("windows") || !window.handle())
+        return;
+    // The native show precedes Quick's first present. DWM can compose the new
+    // frame while the previous contents of a reused surface remain hidden.
+    const auto hwnd = reinterpret_cast<HWND>(window.winId());
+    const BOOL cloak = TRUE;
+    if (FAILED(DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, &cloak, sizeof(cloak))))
+        return;
+
+    auto *pending = new QTimer(&window);
+    pending->setSingleShot(true);
+    const auto reveal = [pending, &window, hwnd] {
+        pending->stop();
+        pending->deleteLater();
+        if (!window.handle() || reinterpret_cast<HWND>(window.winId()) != hwnd)
+            return;
+        const BOOL cloak = FALSE;
+        DwmSetWindowAttribute(hwnd, DWMWA_CLOAK, &cloak, sizeof(cloak));
+    };
+    QObject::connect(&window, &QQuickWindow::frameSwapped, pending, [pending, reveal] {
+        if (pending->isActive())
+            reveal();
+    }, Qt::QueuedConnection);
+    QObject::connect(&window, &QWindow::visibleChanged, pending, [pending](bool visible) {
+        // An already queued frame must not reveal a later opening.
+        if (!visible) {
+            pending->stop();
+            pending->deleteLater();
+        }
+    });
+    QObject::connect(pending, &QTimer::timeout, pending, reveal);
+    pending->start(1000); // Fail open if the graphics backend stops presenting.
 }
 
 #endif

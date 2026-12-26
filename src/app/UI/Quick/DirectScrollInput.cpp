@@ -11,10 +11,26 @@
 
 DirectScrollInput::DirectScrollInput(QQuickItem *parent)
     : QQuickItem(parent), m_pan([this](QPointF movement, QPointF displacement) {
-          const QScopedValueRollback applying(m_applying, true);
-          emit positionRequested(m_position + movement + displacement);
+          {
+              const QScopedValueRollback applying(m_applying, true);
+              emit positionRequested(m_position + movement + displacement);
+          }
+          updateScrolling();
       }),
-      m_glide([this](QPointF delta) { return applyPan(delta, Qt::ScrollMomentum); }) {
+      m_glide([this](QPointF delta) { return applyPan(delta, Qt::ScrollMomentum); },
+              [this](bool) { updateScrolling(); }) {
+}
+
+bool DirectScrollInput::scrolling() const {
+    return m_wheelWindow || m_pointerPanning || m_pan.displaced() || m_glide.running();
+}
+
+void DirectScrollInput::updateScrolling() {
+    const bool current = scrolling();
+    if (current == m_scrolling)
+        return;
+    m_scrolling = current;
+    emit scrollingChanged();
 }
 
 void DirectScrollInput::setScrollPosition(QPointF position) {
@@ -38,23 +54,29 @@ void DirectScrollInput::bind(QQuickItem *viewport, bool handleWheel) {
 
 void DirectScrollInput::panBy(QPointF delta, Qt::ScrollPhase phase) {
     m_glide.stop();
+    m_pointerPanning = phase == Qt::ScrollBegin || phase == Qt::ScrollUpdate;
     applyPan(delta, phase);
+    updateScrolling();
 }
 
 Qt::Orientations DirectScrollInput::applyPan(QPointF delta, Qt::ScrollPhase phase) {
     if (!m_viewport)
         return Qt::Horizontal | Qt::Vertical;
     emit panStarted();
-    return m_pan.pan(m_position, -delta, m_maximum, m_viewport->size(), phase);
+    const auto stopped = m_pan.pan(m_position, -delta, m_maximum, m_viewport->size(), phase);
+    updateScrolling();
+    return stopped;
 }
 
 void DirectScrollInput::reset() {
     releaseWheel();
     m_glide.stop();
+    m_pointerPanning = false;
     const bool displaced = m_pan.displaced();
     m_pan.reset();
     if (displaced)
         emit positionRequested(m_position);
+    updateScrolling();
 }
 
 void DirectScrollInput::releaseWheel() {

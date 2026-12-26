@@ -248,10 +248,6 @@ void TrackControlView::refreshSingerComboPresentation() {
     emit singerMenuInvalidated();
 }
 
-QList<QuickMenuEntry> TrackControlView::singerMenu() {
-    return quickMenuActions(*singerActions()->mainMenu());
-}
-
 void TrackControlView::selectSinger() {
     const SingletonRegistry::Scope scope(m_context);
     const auto singerInfo = m_singers->currentSinger();

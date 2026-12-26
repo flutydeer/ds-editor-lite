@@ -9,7 +9,8 @@
 #include <cmath>
 #include <utility>
 
-EditorPanGlide::EditorPanGlide(Pan pan) : m_pan(std::move(pan)) {
+EditorPanGlide::EditorPanGlide(Pan pan, RunningChanged runningChanged)
+    : m_pan(std::move(pan)), m_runningChanged(std::move(runningChanged)) {
     m_clock.start();
     m_timer.setTimerType(Qt::PreciseTimer);
     ObjectContext::connect(&m_timer, &QTimer::timeout, &m_timer, [this] { advance(); });
@@ -64,12 +65,17 @@ void EditorPanGlide::start(QQuickItem *surface, QPointF velocity, Qt::Orientatio
     m_clock.start();
     m_timer.start(editorGlideIntervalMs(m_surface, 16));
     stopAxes(blocked);
+    if (m_runningChanged)
+        m_runningChanged(running());
 }
 
 void EditorPanGlide::stop() {
+    const bool wasRunning = running();
     m_timer.stop();
     m_lastPanMs = -1;
     m_velocity = {};
+    if (wasRunning && m_runningChanged)
+        m_runningChanged(false);
 }
 
 bool EditorPanGlide::running() const {

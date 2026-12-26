@@ -44,7 +44,7 @@ void PopupInlineEditLabel::press(QQuickItem *anchor, bool immediate) {
     m_anchor = anchor;
     if (popupOpen()) {
         const QScopedValueRollback closing(m_closingFromAnchor, true);
-        m_popup->close();
+        m_popup->hide();
     } else if (immediate) {
         openPopup();
     } else {
@@ -88,7 +88,7 @@ void PopupInlineEditLabel::beginEditing(QQuickItem *anchor, const QFont &font, c
     m_ignoreNextOpen = false;
     if (popupOpen()) {
         const QScopedValueRollback closing(m_closingFromAnchor, true);
-        m_popup->close();
+        m_popup->hide();
     }
     if (!m_editor) {
         m_editor = new QuickInlineTextEdit(anchor);

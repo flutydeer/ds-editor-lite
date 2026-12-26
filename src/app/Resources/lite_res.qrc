@@ -60,6 +60,7 @@
         <file alias="ui/TrackSidebarMenus.qml">../UI/Views/TrackEditor/TrackSidebarMenus.qml</file>
         <file alias="ui/TrackDragPreview.qml">../UI/Views/TrackEditor/TrackDragPreview.qml</file>
         <file alias="ui/QuickActionMenu.qml">../UI/Quick/QuickActionMenu.qml</file>
+        <file alias="ui/SingerMenu.qml">../UI/Quick/SingerMenu.qml</file>
         <file alias="ui/ThemedMenu.qml">../UI/Quick/ThemedMenu.qml</file>
         <file alias="ui/QuickMenuChoice.qml">../UI/Quick/QuickMenuChoice.qml</file>
         <file alias="ui/PopupSurface.qml">../UI/Quick/PopupSurface.qml</file>

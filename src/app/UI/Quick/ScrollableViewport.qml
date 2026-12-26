@@ -6,10 +6,12 @@ ViewportScrollInput {
     id: input
     required property Flickable viewport
     property bool horizontalOnly: false
+    readonly property bool directScrolling: gesture.scrolling
     anchors.fill: viewport
     contentSize: Qt.size(viewport.contentWidth, viewport.contentHeight)
     contentOffset: Qt.point(viewport.contentX - viewport.originX, viewport.contentY - viewport.originY)
     ScrollGesture {
+        id: gesture
         viewport: input.viewport
         horizontalOnly: input.horizontalOnly
         onPanStarted: input.stop()

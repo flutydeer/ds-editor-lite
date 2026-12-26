@@ -24,23 +24,22 @@ public:
     Q_INVOKABLE void trigger(QObject *action);
 
 signals:
-    void openRequested(QPointF position);
+    void openRequested(QObject *source, QPointF position);
     void closeRequested();
 
 private:
-    explicit EditorContextMenuPresenter(QQuickItem &anchor, std::unique_ptr<QuickMenu> menu);
+    explicit EditorContextMenuPresenter(QQuickItem &anchor);
     ~EditorContextMenuPresenter() override;
-    bool open(QPointF globalPosition);
+    void open(std::unique_ptr<QuickMenu> menu, QPointF globalPosition);
+    bool createRoot();
     void close();
     void finish();
     bool eventFilter(QObject *watched, QEvent *event) override;
 
     const SingletonRegistry::Context m_context;
-    QPointer<QuickMenu> m_menu;
+    struct Session;
+    std::shared_ptr<Session> m_session;
     QPointer<QQuickItem> m_anchor;
     QPointer<QQuickItem> m_root;
     QPointer<QQuickWindow> m_scene;
-    QPointer<QQuickItem> m_previousQuickFocus;
-    QPointer<QAction> m_triggered;
-    bool m_finishing = false;
 };

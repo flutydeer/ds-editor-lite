@@ -45,6 +45,9 @@ private slots:
     void formScrollReboundsForDirectInput_data();
     void formScrollReboundsForDirectInput();
     void touchpadScrollRespectsNestedViewports();
+    void choicePopupOverscrollStaysUnderPointer_data();
+    void choicePopupOverscrollStaysUnderPointer();
+    void choicePopupTouchOverscrollStaysUnderFinger();
     void focusReveal();
     void repeatedBoundaryScrollDoesNotNotify();
     void animatedAndImmediateViewportDestinations();

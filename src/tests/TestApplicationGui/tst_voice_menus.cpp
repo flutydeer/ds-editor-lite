@@ -40,6 +40,7 @@
 #include <QClipboard>
 #include <QCursor>
 #include <QScopeGuard>
+#include <QScreen>
 #include <QQuickWindow>
 #include <QWindow>
 #include <QPointer>
@@ -383,12 +384,37 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
     if (clipTarget) {
         auto onlySpeaker = singer;
         onlySpeaker.setSpeakers({first});
-        const PackageInfo package(singer.packageId(), singer.packageVersion(), {}, {}, {}, {}, {},
-                                  {}, {onlySpeaker});
+        PackageInfo package(singer.packageId(), singer.packageVersion());
+        for (int i = 0; i < 64; ++i)
+            package.addSinger(SingerInfo({QString::number(i), package.id(), package.version()},
+                                         QStringLiteral("Singer %1").arg(i), {first}));
+        package.addSinger(onlySpeaker);
         commands->setItems({package});
         TestSupport::ClipBar::click(*toolbar, combo);
+        QQuickItem *follow = nullptr;
+        const auto action = QStringLiteral("quickMenuAction");
+        QTRY_VERIFY((follow = TestSupport::popupControl(action, followTrackLabel)));
+        auto *popup = follow->window();
+        auto *menu = follow->property("menu").value<QObject *>();
+        QVERIFY(popup && menu);
+        auto *viewport = menu->property("contentItem").value<QQuickItem *>();
+        QVERIFY(viewport);
+        const auto available = popup->screen()->availableGeometry();
+        QTRY_VERIFY(popup->height() <= available.height());
+        // Keyboard navigation must scroll the last singer into the clickable viewport.
         QQuickItem *entry = nullptr;
-        QTRY_VERIFY(entry = TestSupport::popupControl(QStringLiteral("quickMenuAction"), title));
+        const int count = menu->property("count").toInt();
+        for (int i = 0; i < count; ++i) {
+            QTest::keyClick(popup, Qt::Key_Down);
+            entry = TestSupport::popupControl(action, title);
+            if (entry && entry->property("highlighted").toBool())
+                break;
+        }
+        QTRY_VERIFY((entry = TestSupport::popupControl(action, title)) &&
+                    entry->property("highlighted").toBool());
+        QTRY_VERIFY(viewport->boundingRect().adjusted(-1, -1, 1, 1).contains(
+            entry->mapRectToItem(viewport, entry->boundingRect())));
+        QVERIFY(available.contains(popup->mapToGlobal(TestSupport::quickCenter(entry))));
         TestSupport::clickPopupControl(entry);
         QVERIFY(!modelClip->usesTrackVoiceContext());
         QCOMPARE(modelClip->singerInfo().identifier(), singer.identifier());
@@ -446,6 +472,95 @@ void ApplicationGuiTests::voiceMenusApplyPresetsToTheChosenTarget() {
     QVERIFY(runtime.history().undo(commandContext()));
     QCOMPARE(modelTrack->speakerMixData().mode, SpeakerMixModel::SingerSourceMode::Single);
     QVERIFY(!historyManager->canUndo());
+}
+
+void ApplicationGuiTests::singerMenuTracksPresetChangesAcrossTracks() {
+    const auto cursor = QCursor::pos();
+    const auto restore = qScopeGuard([&] { QCursor::setPos(cursor); });
+    SingerInfo singer;
+    for (const auto &package : packageManager->installedPackages().successfulPackages) {
+        for (const auto &candidate : package.singers()) {
+            if (candidate.singerId() == TestSupport::fixtureSingerId())
+                singer = candidate;
+        }
+    }
+    QVERIFY(!singer.isEmpty());
+    const auto voices = singer.speakers();
+    if (voices.size() < 2)
+        QSKIP("The selected voicebank needs two speakers for the mix preset menu");
+    QQuickWindow host;
+    TrackEditorView tracks;
+    tracks.attachQuickPresentation(host.contentItem());
+    auto document = Automation::DocumentAutomationFacade::newDocumentDraft(false);
+    Automation::TrackDraftDto track;
+    track.singerInfo = singer;
+    track.speakerInfo = voices.last();
+    document.tracks = {track, track};
+    QVERIFY(context->m_coreRuntime->documents().commitNewDocument(commandContext(), document));
+    TestSupport::showQuickEditorWindow(host, {1100, 440});
+    QCursor::setPos(host.mapToGlobal(QPoint(5, 5)));
+    const auto model = context->m_appModel->tracks();
+    const auto title = singer.displayName(UiLanguageManager::currentBcp47Candidates());
+    auto *sidebar = tracks.trackList();
+    auto *field = TestSupport::sidebarControl(sidebar, 0, QStringLiteral("cbSinger"));
+    QVERIFY(field && field->isEnabled());
+    field->forceActiveFocus(Qt::TabFocusReason);
+    QTest::keyClick(&host, Qt::Key_Space);
+    QQuickItem *branch = nullptr;
+    QTRY_VERIFY((branch = TestSupport::popupControl({}, title, true)));
+    auto *menu = branch->property("menu").value<QObject *>();
+    QVERIFY(menu);
+    const int count = menu->property("count").toInt();
+    for (int i = 0; i < count && !branch->property("highlighted").toBool(); ++i)
+        QTest::keyClick(branch->window(), Qt::Key_Down);
+    QVERIFY(branch->property("highlighted").toBool());
+    QTest::keyClick(branch->window(), QGuiApplication::isRightToLeft() ? Qt::Key_Left
+                                                                      : Qt::Key_Right);
+    QQuickItem *first = nullptr;
+    const auto voice = voices.first().displayName(UiLanguageManager::currentBcp47Candidates());
+    QTRY_VERIFY((first = TestSupport::popupControl(QStringLiteral("quickMenuAction"), voice)));
+    QVERIFY(first->property("highlighted").toBool());
+    QTest::keyClick(first->window(), Qt::Key_Return);
+    QTRY_COMPARE(model[0]->speakerInfo().id(), voices.first().id());
+    QCOMPARE(model[1]->speakerInfo().id(), voices.last().id());
+
+    const auto choose = [&](int row, const QString &label) {
+        auto *target = TestSupport::sidebarControl(sidebar, row, QStringLiteral("cbSinger"));
+        QVERIFY(target && target->isEnabled() && target->isVisible());
+        TestSupport::clickSidebarItem(sidebar, target);
+        TestSupport::choosePopupSubmenuAction(title, label);
+    };
+    auto preset = SpeakerMixPresetStore::savePreset({.name = QStringLiteral("Blend"),
+                                                     .packageId = singer.packageId(),
+                                                     .singerId = singer.singerId(),
+                                                     .packageVersion = singer.packageVersion(),
+                                                     .sources = {{voices.first()}, {voices.last()}},
+                                                     .fixedWeights = {0.3}});
+    QVERIFY(preset);
+    const auto cleanup = qScopeGuard([&] {
+        if (preset)
+            QVERIFY(SpeakerMixPresetStore::deletePreset(preset->id));
+    });
+    choose(0, preset->name);
+    QCOMPARE(model[0]->speakerMixData().sourcePresetId, preset->id);
+    preset->name = QStringLiteral("Renamed blend");
+    preset->fixedWeights = {0.6};
+    QVERIFY(SpeakerMixPresetStore::savePreset(*preset));
+    choose(0, preset->name);
+    QCOMPARE(model[0]->speakerMixData().fixedWeights, QVector<double>{0.6});
+    QVERIFY(model[1]->speakerMixData().sourcePresetId.isEmpty());
+    choose(1, preset->name);
+    QCOMPARE(model[1]->speakerMixData().sourcePresetId, preset->id);
+
+    QVERIFY(SpeakerMixPresetStore::deletePreset(preset->id));
+    preset->id.clear();
+    preset->fixedWeights = {0.4};
+    preset = SpeakerMixPresetStore::savePreset(*preset);
+    QVERIFY(preset);
+    choose(1, preset->name);
+    QCOMPARE(model[1]->speakerMixData().sourcePresetId, preset->id);
+    QCOMPARE(model[1]->speakerMixData().fixedWeights, QVector<double>{0.4});
+    QCOMPARE(model[0]->speakerMixData().fixedWeights, QVector<double>{0.6});
 }
 
 void ApplicationGuiTests::clipVoicePresetMenusConfirmLanguageRepair_data() {
