@@ -48,6 +48,7 @@ void EditorInteractionTests::formScrollReboundsForDirectInput_data() {
     QTest::newRow("pen") << QInputDevice::DeviceType::Stylus << false;
     QTest::newRow("promoted-pen") << QInputDevice::DeviceType::Stylus << true;
     QTest::newRow("touchpad") << QInputDevice::DeviceType::TouchPad << false;
+    QTest::newRow("system-touchpad") << QInputDevice::DeviceType::Mouse << true;
     QTest::newRow("mouse") << QInputDevice::DeviceType::Mouse << false;
 }
 
@@ -126,15 +127,20 @@ void EditorInteractionTests::formScrollReboundsForDirectInput() {
                                   ? QPointingDevice::primaryPointingDevice()
                                   : QTest::createTouchDevice(device, capabilities);
         const auto send = [&](Qt::ScrollPhase phase, int pixels, int angle) {
+            // Wayland sends finger scrolls from the seat's primary pointer.
+            // The zero-delta begin does not carry the synthesized source flag.
+            const auto source = promoted && phase != Qt::ScrollBegin
+                                    ? Qt::MouseEventSynthesizedBySystem
+                                    : Qt::MouseEventNotSynthesized;
             QWheelEvent event(start, window.mapToGlobal(start), {0, pixels}, {0, angle},
-                              Qt::NoButton, Qt::NoModifier, phase, false,
-                              Qt::MouseEventNotSynthesized, pointer);
+                              Qt::NoButton, Qt::NoModifier, phase, false, source, pointer);
             QCoreApplication::sendEvent(&window, &event);
         };
         if (device == Device::Mouse) {
             send(Qt::NoScrollPhase, 0, 120);
             QCOMPARE(position(), 0.);
-        } else {
+        }
+        if (device == Device::TouchPad || promoted) {
             send(Qt::ScrollBegin, 0, 0);
             send(Qt::ScrollUpdate, 55, 110);
             QVERIFY(position() < 0 && position() > -55);

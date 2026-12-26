@@ -13,10 +13,23 @@
 
 namespace WheelInput {
 
+    bool isTouchpadScroll(const QWheelEvent *event) {
+        using Device = QInputDevice::DeviceType;
+        if (event->deviceType() == Device::TouchPad)
+            return true;
+        // Wayland uses the seat's mouse for finger scrolls. Updates are
+        // synthesized, but the empty phase markers can be untagged.
+        if (event->deviceType() != Device::Mouse || event->phase() == Qt::NoScrollPhase)
+            return false;
+        return event->source() == Qt::MouseEventSynthesizedBySystem ||
+               ((event->phase() == Qt::ScrollBegin || event->phase() == Qt::ScrollEnd) &&
+                event->pixelDelta().isNull() && event->angleDelta().isNull());
+    }
+
     bool isDirectScroll(const QWheelEvent *event) {
         using Device = QInputDevice::DeviceType;
         const auto type = event->deviceType();
-        return type == Device::TouchPad || type == Device::TouchScreen || type == Device::Stylus ||
+        return isTouchpadScroll(event) || type == Device::TouchScreen || type == Device::Stylus ||
                type == Device::Airbrush;
     }
 

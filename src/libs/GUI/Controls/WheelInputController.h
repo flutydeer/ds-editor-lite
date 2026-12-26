@@ -16,6 +16,7 @@ namespace WheelInput {
 
     [[nodiscard]] double axisValue(const QPoint &delta, Qt::Orientation axis);
     [[nodiscard]] bool usesPixelDelta(const QWheelEvent *event);
+    [[nodiscard]] bool isTouchpadScroll(const QWheelEvent *event);
     [[nodiscard]] bool isDirectScroll(const QWheelEvent *event);
     [[nodiscard]] double zoomDelta(const QWheelEvent *event, Qt::Orientation axis);
     [[nodiscard]] Qt::Orientation dominantAxis(const QWheelEvent *event);

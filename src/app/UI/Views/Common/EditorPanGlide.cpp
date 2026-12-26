@@ -1,6 +1,7 @@
 #include "EditorPanGlide.h"
 #include "EditorGlideTiming.h"
 
+#include <lite/GUI/Controls/WheelInputController.h>
 #include <lite/Support/ObjectContext.h>
 
 #include <QQuickItem>
@@ -16,7 +17,7 @@ EditorPanGlide::EditorPanGlide(Pan pan) : m_pan(std::move(pan)) {
 
 void EditorPanGlide::trackScroll(QQuickItem *surface, QPointF delta, const QWheelEvent &event,
                                  Qt::Orientations blocked) {
-    if (event.deviceType() != QInputDevice::DeviceType::TouchPad) {
+    if (!WheelInput::isTouchpadScroll(&event)) {
         stop();
         return;
     }
