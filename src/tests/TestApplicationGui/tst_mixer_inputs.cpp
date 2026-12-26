@@ -365,6 +365,7 @@ void ApplicationGuiTests::mixerChannelInputsAndLevelsStayScoped() {
         textInput.setCommitString(value);
         QApplication::sendEvent(input, &textInput);
         QTest::keyClick(scene, finish);
+        QTRY_VERIFY2(!input->isVisible(), "Finishing the edit must hide the inline field");
     };
     historyManager->reset();
     const auto before = runtime.documentVersion();
