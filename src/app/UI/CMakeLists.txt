@@ -2,6 +2,7 @@ find_package(Qt6 REQUIRED COMPONENTS Core Gui Widgets Quick Svg GuiPrivate)
 find_path(INTERVAL_TREE_INCLUDE_DIRS "interval-tree/interval_tree.hpp" REQUIRED)
 
 add_library(EditorGuiCore STATIC
+    ../Bootstrap/D3D11Prewarm.cpp
     ../Controller/EditorViewController.cpp
     ../Controller/UndoRedoController.cpp
     ../Model/AppStatus/AppStatus.cpp
@@ -58,7 +59,7 @@ target_link_libraries(EditorGuiCore PUBLIC
 )
 
 if(WIN32)
-    target_link_libraries(EditorGuiCore PRIVATE ninput.lib)
+    target_link_libraries(EditorGuiCore PRIVATE ninput.lib d3d11)
 endif()
 
 qt_add_shaders(EditorGuiCore "editor_canvas_shaders"

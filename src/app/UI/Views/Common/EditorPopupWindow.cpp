@@ -29,7 +29,7 @@ EditorPopupWindow::EditorPopupWindow() : QQuickView(&sharedEditorQmlEngine(), nu
             if (window == this)
                 return;
         }
-        close();
+        hide();
     });
 }
 
@@ -66,7 +66,7 @@ bool EditorPopupWindow::eventFilter(QObject *object, QEvent *event) {
         if ((child || touch) && !receiver->geometry().contains(position)) {
             // Close one level. Replaying the press would reopen the same combo
             // or start a workspace drag whose release goes to the parent popup.
-            receiver->close();
+            receiver->hide();
             event->accept();
             return true;
         }

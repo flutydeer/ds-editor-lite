@@ -23,6 +23,7 @@ lite_add_test(${PROJECT_NAME} SOURCES
     tst_export_progress.cpp
     SettingsPageInputs.h SettingsPageInputs.cpp
     tst_settings_pages.cpp
+    tst_choice_popup.cpp
     tst_settings_paths.cpp
     tst_automation_settings.cpp
     tst_inference_settings.cpp

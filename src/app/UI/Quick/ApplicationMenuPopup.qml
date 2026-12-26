@@ -29,23 +29,20 @@ ThemedMenu {
 
     function rebuild() {
         spec = presenter.prepare(sourceMenu)
-        const rows = spec.rows ?? []
-        const sameActions = rows.length === count && rows.every((row, index) => {
-            const item = itemAt(index)
-            return row.separator ? "rowHeight" in item : item.entry?.command === row.command
-        })
-        if (sameActions) {
-            rows.forEach((row, index) => {
-                if (row.separator)
-                    itemAt(index).rowHeight = row.height
-                else
-                    itemAt(index).entry = row
-            })
-        } else {
-            MenuContents.replace(menu, rows, createRow, createSubmenu,
-                                 (item, row) => { item.entry = row })
-        }
+        MenuContents.sync(menu, spec.rows, createRow, createSubmenu, updateRow)
+        options.positionViewAtBeginning()
         prepared = true
+    }
+    function updateRow(item, row) {
+        if (row.separator) {
+            item.rowHeight = row.height
+            return
+        }
+        item.entry = row
+        if (item.subMenu) {
+            item.subMenu.sourceMenu = row.children
+            item.subMenu.parentEntry = row
+        }
     }
     function createRow(row) {
         return row.separator
@@ -55,8 +52,7 @@ ThemedMenu {
     function createSubmenu(row) {
         const component = Qt.createComponent("ApplicationMenuPopup.qml")
         return component.createObject(menu, {
-            strip: strip, presenter: presenter, sourceMenu: row.children,
-            parentEntry: row, parentPopup: menu
+            strip: strip, presenter: presenter, sourceMenu: row.children, parentPopup: menu
         })
     }
     function firstEnabled() {

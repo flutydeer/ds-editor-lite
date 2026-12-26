@@ -3,7 +3,7 @@
 #include <lite/PackageManager/Models/PackageInfo.h>
 #include <lite/ProjectModel/AppModel/SpeakerMixData.h>
 #include <lite/ProjectModel/Voice/SingerInfo.h>
-#include "UI/Utils/QuickMenu.h"
+#include "UI/Utils/QuickMenuActions.h"
 
 class SingerMenuActions : public QObject {
     Q_OBJECT
@@ -21,7 +21,7 @@ public:
     bool isInheritSelected() const;
     void setShowInheritItem(bool show);
 
-    QuickMenu *mainMenu() const;
+    Q_INVOKABLE QList<QuickMenuEntry> entries() const;
 
     void setLoadingText(const QString &text);
 
@@ -44,16 +44,17 @@ private:
     struct Group {
         SingerInfo singer;
         QuickMenu *menu;
-        QList<QAction *> presets;
+        QList<QAction *> footer;
+        QStringList presetIds;
     };
     void clear();
     void matchChoice(const SingerInfo &singer, const SpeakerInfo &speaker, bool preferInherit);
-    void refreshPresets(const SingerInfo &singer, const QString &currentId);
+    void refreshPresets(Group &group);
     void selectPreset(const QString &id);
     void selectChoice(QAction *action);
     void addChoice(QuickMenu &menu, const QString &text, const SingerInfo &singer,
                    const SpeakerInfo &speaker, bool inherit = false);
-    void updateActionCheckStates() const;
+    void updateCheckedChoice();
 
     QuickMenu *const m_mainMenu;
     QList<Choice> m_choices;
@@ -61,7 +62,9 @@ private:
     Choice m_currentItem{};
     bool m_showInheritItem = false;
     bool m_inheritWasSelected = false;
-    QAction *m_checkedPreset = nullptr;
+    QAction *m_checkedChoice = nullptr;
+    SingerIdentifier m_presetSinger;
+    QString m_presetId;
     QString m_loadingText;
     QString m_displayTextOverride;
 };

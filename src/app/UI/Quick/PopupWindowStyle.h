@@ -30,6 +30,7 @@ public:
     Q_INVOKABLE bool configureWindow(QQuickWindow *window, QQuickWindow *owner, QColor surface,
                                      QVariant initialPosition, Profile profile);
     Q_INVOKABLE QPointF below(QQuickItem *anchor, QSizeF size) const;
+    Q_INVOKABLE qreal availableMenuHeight(QQuickItem *anchor) const;
     Q_INVOKABLE static ChoiceMetrics choiceMetrics(const QFont &font);
     Q_INVOKABLE QRectF placeChoice(QQuickItem *selector, int count,
                                     int padding, const ChoiceMetrics &metrics) const;

@@ -269,8 +269,7 @@ Item {
             function openSinger() {
                 if (!singerLoader.item)
                     return;
-                singerLoader.item.setEntries(strip.commands.singerEntries());
-                singerLoader.item.openBelow(cell);
+                singerLoader.item.openFor(cell, strip.commands.singers());
             }
             Loader {
                 id: faceLoader
@@ -322,7 +321,7 @@ Item {
             Loader {
                 id: singerLoader
                 active: cell.isSinger
-                sourceComponent: QuickActionMenu {
+                sourceComponent: SingerMenu {
                     id: singerPopup
                     parent: cell
                     controlFont: strip.controlFont
