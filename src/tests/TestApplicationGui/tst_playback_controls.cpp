@@ -83,6 +83,8 @@ void ApplicationGuiTests::playbackTextInputsValidateCommitAndCancel() {
         return;
     QCOMPARE(context->m_appModel->timeline().tempoAt(0), 132.5);
     QCOMPARE(tempo->text(), Tempo::formatValue(132.5));
+    QVERIFY(!tempo->editing());
+    QCOMPARE(surface.window.activeFocusItem(), TransportInput::readout(tempo));
     const auto tempoEdit = runtime.documentVersion();
     enter(tempo, QStringLiteral("-1"));
     enter(tempo, QStringLiteral("160"), Qt::Key_Escape);

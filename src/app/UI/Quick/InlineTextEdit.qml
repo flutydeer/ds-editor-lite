@@ -52,12 +52,20 @@ ThemedTextField {
     }
     onTextChanged: controller.updateInput(text)
     onAccepted: controller.submit()
+    // Let the TextField handle typing and accepted() before these handlers consume keys.
+    Keys.priority: Keys.AfterItem
     Keys.onShortcutOverride: function(event) {
         if (!inputMethodComposing && (event.key === Qt.Key_Escape ||
             (navigationEnabled && (event.key === Qt.Key_Tab || event.key === Qt.Key_Backtab))))
             event.accepted = true
     }
     Keys.onPressed: function(event) {
+        if (event.key === Qt.Key_Return || event.key === Qt.Key_Enter) {
+            // TextField leaves Return ignored after accepted(); consume it so a
+            // host Return handler cannot reopen the editor that just submitted.
+            event.accepted = true
+            return
+        }
         if (inputMethodComposing)
             return
         if (event.key === Qt.Key_Escape) {
