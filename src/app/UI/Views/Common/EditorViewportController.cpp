@@ -118,29 +118,25 @@ bool EditorViewportController::restoreState(const State &state) {
 
 bool EditorViewportController::setScale(const double horizontal, const double vertical,
                                         const QPointF &anchor) {
-    if (!std::isfinite(horizontal) || !std::isfinite(vertical) || horizontal <= 0.0 ||
-        vertical <= 0.0) {
+    if (!EditorViewportScale::isUsable(horizontal) || !EditorViewportScale::isUsable(vertical) ||
+        !std::isfinite(anchor.x()) || !std::isfinite(anchor.y())) {
         return false;
     }
     stopAnimation();
-    const auto previousOffset = QPointF(m_offsetX, m_offsetY);
-    const bool horizontalChanged = horizontal != m_scaleX;
-    const bool verticalChanged = vertical != m_scaleY;
-    const auto anchorTick = sceneXToTick(m_offsetX + anchor.x());
-    const auto anchorUnit = sceneYToUnit(m_offsetY + anchor.y());
-    m_scaleX = horizontal;
-    m_scaleY = vertical;
-    normalize(true);
-    m_offsetX = tickToSceneX(anchorTick) - anchor.x();
-    m_offsetY = unitToSceneY(anchorUnit) - anchor.y();
-    normalize(false);
-    // A vertical-only zoom must leave the horizontal camera exactly alone,
-    // including a fractional offset owned by automatic scrolling. Likewise a
-    // horizontal-only zoom must not quantize a fractional vertical offset.
-    if (!horizontalChanged)
-        m_offsetX = previousOffset.x();
-    if (!verticalChanged)
-        m_offsetY = previousOffset.y();
+    // The next zoom frame inherits this frame's anchor. Rounding the camera to
+    // scrollbar pixels here accumulates drift throughout the animation.
+    const auto scaleX = boundedScale(Qt::Horizontal, horizontal);
+    const auto scaleY = boundedScale(Qt::Vertical, vertical);
+    if (scaleX != m_scaleX) {
+        const auto tick = sceneXToTick(m_offsetX + anchor.x());
+        m_scaleX = scaleX;
+        m_offsetX = std::clamp(tickToSceneX(tick) - anchor.x(), 0.0, maximumOffset(Qt::Horizontal));
+    }
+    if (scaleY != m_scaleY) {
+        const auto unit = sceneYToUnit(m_offsetY + anchor.y());
+        m_scaleY = scaleY;
+        m_offsetY = std::clamp(unitToSceneY(unit) - anchor.y(), 0.0, maximumOffset(Qt::Vertical));
+    }
     notify(true);
     return true;
 }

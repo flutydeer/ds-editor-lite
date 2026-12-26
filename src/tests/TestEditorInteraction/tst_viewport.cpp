@@ -1,10 +1,14 @@
 #include "tst_editor_interaction.h"
+#include "../TestSupport/GuiAppFixture.h"
 
 #include "AppContext.h"
 #include "UI/Views/Common/EditorViewportAnimation.h"
 #include "UI/Views/Common/EditorViewportController.h"
+#include "UI/Views/Common/EditorWheelController.h"
 #include "UI/Views/ClipEditor/PianoRoll/PianoRollCoord.h"
 
+#include <QQuickItem>
+#include <QWheelEvent>
 #include <QtTest/QTest>
 
 #include <cmath>
@@ -91,6 +95,44 @@ void EditorInteractionTests::pianoViewportZoomAnchor() {
     QVERIFY2((qFuzzyCompare(zoomedPianoCenter.centerTick, pianoCenter.centerTick) &&
               qFuzzyCompare(zoomedPianoCenter.centerUnit, pianoCenter.centerUnit)),
              "piano-roll zooming through the shared viewport must preserve its center anchor");
+}
+
+void EditorInteractionTests::wheelZoomKeepsPointerAnchored() {
+    const auto animations = TestSupport::enableAnimationsForScope();
+    QQuickItem surface;
+    EditorViewportController viewport;
+    viewport.setContentTickRange(480, 96000);
+    viewport.setLeftMarginPx(10);
+    viewport.setVerticalContent(128, 12);
+    viewport.setViewportSize({831, 357});
+    viewport.setOffsetPrecise({743.25, 416.75});
+    EditorWheelController wheel(&viewport, nullptr, &surface);
+
+    const QPointF pointer(273.375, 119.25);
+    const auto scene = viewport.viewportToScene(pointer);
+    const double tick = viewport.sceneXToTick(scene.x());
+    const double unit = viewport.sceneYToUnit(scene.y());
+    double peakError = 0;
+    connect(&viewport, &EditorViewportController::viewportChanged, &surface, [&] {
+        const QPointF projected(viewport.tickToSceneX(tick), viewport.unitToSceneY(unit));
+        const auto error = projected - viewport.viewportToScene(pointer);
+        peakError = std::max(peakError, error.manhattanLength());
+    });
+    for (const auto modifiers : {Qt::ControlModifier, Qt::AltModifier}) {
+        const auto scale = [&] {
+            return modifiers == Qt::ControlModifier ? viewport.horizontalScale()
+                                                    : viewport.verticalScale();
+        };
+        for (const int delta : {120, -120}) {
+            QWheelEvent event(pointer, pointer, {}, {0, delta}, Qt::NoButton, modifiers,
+                              Qt::NoScrollPhase, false);
+            QVERIFY(wheel.handleWheel(&event));
+            const auto expected =
+                delta < 0 ? 1.0 : (modifiers == Qt::ControlModifier ? 1.4 : 1.3);
+            QTRY_COMPARE(scale(), expected);
+            QVERIFY2(peakError < 1e-6, qPrintable(QString::number(peakError) + " px of drift"));
+        }
+    }
 }
 
 void EditorInteractionTests::focusReveal() {

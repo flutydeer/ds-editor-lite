@@ -38,6 +38,7 @@ private slots:
     void emptyContentKeepsViewportZoomUsable_data();
     void emptyContentKeepsViewportZoomUsable();
     void pianoViewportZoomAnchor();
+    void wheelZoomKeepsPointerAnchored();
     void focusReveal();
     void repeatedBoundaryScrollDoesNotNotify();
     void animatedAndImmediateViewportDestinations();
