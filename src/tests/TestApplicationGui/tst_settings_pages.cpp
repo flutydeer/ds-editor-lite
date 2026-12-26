@@ -303,8 +303,10 @@ void ApplicationGuiTests::switchingUiLanguagePreservesSettingsAndTheOpenDocument
     QQuickItem *midiResult = nullptr;
     QTRY_VERIFY((midiResult = TestSupport::settingsItem(
                      panel.bodyItem(), QStringLiteral("optionsSearchResult_midiDevice"))));
-    const auto midiPoint = midiResult->mapToScene(midiResult->boundingRect().center()).toPoint();
-    QTest::mouseClick(&panel, Qt::LeftButton, {}, midiPoint);
+    TestSupport::polishQuickLayout(*midiResult);
+    const auto midiBounds = TestSupport::visibleSettingBounds(*midiResult);
+    QVERIFY(!midiBounds.isEmpty());
+    QTest::mouseClick(&panel, Qt::LeftButton, {}, midiBounds.center().toPoint());
     QTRY_COMPARE(panel.currentOption(), AppOptionsGlobal::Midi);
     QTRY_VERIFY(search->property("text").toString().isEmpty());
     QVERIFY(search->isVisible());
