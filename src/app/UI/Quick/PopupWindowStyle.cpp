@@ -1,5 +1,6 @@
 #include "PopupWindowStyle.h"
 #include "ControlStyle.h"
+#include "Bootstrap/D3D11Prewarm.h"
 
 #include <lite/GUI/Utils/WindowFrameUtils.h>
 #include <lite/GUI/Theme/ThemeManager.h>
@@ -77,8 +78,10 @@ bool PopupWindowStyle::eventFilter(QObject *watched, QEvent *event) {
     auto *quick = qobject_cast<QQuickWindow *>(window);
     if (!quick)
         return false;
-    if (type == QEvent::Show)
+    if (type == QEvent::Show) {
+        D3D11Prewarm::preparePopup(*quick);
         WindowFrameUtils::deferPopupReveal(*quick);
+    }
     if (window->type() != Qt::Popup)
         return false;
     if (consumeTouchMouse(event))
