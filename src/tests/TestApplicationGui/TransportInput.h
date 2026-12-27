@@ -43,6 +43,7 @@ namespace TransportInput {
         QVERIFY(arrow);
         QTRY_VERIFY(arrow->isVisible());
         const auto point = TestSupport::quickCenter(arrow);
+        QVERIFY(field->window()->contentItem()->boundingRect().contains(point));
         QVERIFY(point.y() > field->mapToScene({0, field->height()}).y());
         hover(arrow);
         QVERIFY(arrow->isVisible());

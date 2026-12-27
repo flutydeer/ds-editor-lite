@@ -170,8 +170,7 @@ void ApplicationGuiTests::transportHoverArrowsOpenPopupsImmediately() {
         auto *arrow = field->findChild<QQuickItem *>(QStringLiteral("transportExpand"));
         QVERIFY(arrow);
         if (control == tempo) {
-            const auto anchor = arrow->mapToGlobal(arrow->boundingRect().center()).toPoint();
-            QTest::mouseClick(popup, Qt::LeftButton, {}, popup->mapFromGlobal(anchor));
+            QTest::mouseClick(&window, Qt::LeftButton, {}, TestSupport::quickCenter(arrow));
             QTRY_VERIFY(!control->popupOpen());
             TransportInput::expand(control);
             if (QTest::currentTestFailed())
@@ -237,7 +236,6 @@ void ApplicationGuiTests::playbackPopupsEditTheMarkerChosenWhenTheyOpen() {
     QVERIFY(runtime.timeline().setTempo(commandContext(), 1920, 90));
     QVERIFY(runtime.timeline().setTimeSignature(commandContext(), 2, 3, 4));
     playbackController->setPosition(0);
-    second.window->setGeometry(first.window->geometry());
     auto &otherRuntime = *second.context->m_coreRuntime;
     {
         const SingletonRegistry::Scope scope(second.context->services());
@@ -248,6 +246,10 @@ void ApplicationGuiTests::playbackPopupsEditTheMarkerChosenWhenTheyOpen() {
     const auto otherVersion = otherRuntime.documentVersion();
     projects.activate(first);
     QVERIFY(QTest::qWaitForWindowActive(first.window.get()));
+    // The virtual desktop can be narrower than the title bar at high DPI.
+    if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
+        first.window->resize(first.window->size().expandedTo(first.window->minimumSizeHint()));
+    second.window->setGeometry(first.window->geometry());
     auto *tempo = first.window->findChild<TempoComboBox *>();
     auto *signature = first.window->findChild<TimeSignatureComboBox *>();
     QVERIFY(tempo && signature);
