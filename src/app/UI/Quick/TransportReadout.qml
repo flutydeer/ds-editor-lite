@@ -1,6 +1,5 @@
 pragma ComponentBehavior: Bound
 import QtQuick
-import QtQuick.Shapes
 import DsEditor.Controls
 import DsEditor.Theme
 
@@ -97,20 +96,9 @@ FocusScope {
                 height: 1
                 color: Theme.borderSubtle
             }
-            Shape {
-                anchors.centerIn: parent
-                width: 10
-                height: 5
-                preferredRendererType: Shape.CurveRenderer
-                ShapePath {
-                    strokeWidth: -1
-                    fillColor: Theme.iconPrimary
-                    startX: 0
-                    startY: 0
-                    PathLine { x: 10; y: 0 }
-                    PathLine { x: 5; y: 5 }
-                    PathLine { x: 0; y: 0 }
-                }
+            EditorIcon {
+                anchors.fill: parent
+                glyph: "chevron_down_16_regular"
             }
             TapHandler {
                 id: expandTap
