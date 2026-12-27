@@ -76,18 +76,21 @@ FocusScope {
             visible: readout.extended
             y: readout.height
             width: readout.width
-            height: 18
+            height: 20
             radius: 4
             topLeftRadius: 0
             topRightRadius: 0
             underlay: readout.fill
             fill: expandTap.pressed ? Theme.controlFillPressed
                 : readout.overArrow ? Theme.controlFillHover : "transparent"
+            stroke: Theme.light ? Theme.transportExpandBorder : "transparent"
+            // Dark separates the strip with its top edge only.
             PixelAlignedRect {
                 edge: Qt.TopEdge
+                visible: !Theme.light
                 width: parent.width
                 height: 1
-                color: Theme.borderSubtle
+                color: Theme.transportExpandBorder
             }
             EditorIcon {
                 anchors.fill: parent

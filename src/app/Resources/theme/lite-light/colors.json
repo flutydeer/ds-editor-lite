@@ -184,6 +184,7 @@
 
         "playback.control.playingFill": "{accent.alpha25}",
         "playback.control.pausedFill": "#409A5A18",
+        "transport.expand.border": "{neutral.black06}",
 
         "editor.canvas": "{neutral.50}",
         "editor.canvasAlternate": "{neutral.0}",
