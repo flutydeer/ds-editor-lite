@@ -57,6 +57,20 @@ namespace {
         return focus;
     }
 
+    HistoryFocus insertionOrRemovalFocus(const QList<Note *> &notes, SingingClip *clip) {
+        auto focus = noteFocus(notes, clip);
+        if (focus.objectIds.size() > 1) {
+            focus.fallbackSpans.reserve(focus.objectIds.size());
+            for (const auto *note : notes) {
+                if (!note)
+                    continue;
+                const double start = note->localStart();
+                focus.fallbackSpans.append({start, start + note->length(), note->keyIndex()});
+            }
+        }
+        return focus;
+    }
+
     template <typename EndPosition>
     int projectedContentEnd(const SingingClip *clip, EndPosition endPosition) {
         return ClipResizeUtils::furthestContentEnd(clip->notes().begin(), clip->notes().end(), 0,
@@ -97,14 +111,14 @@ void NoteActions::insertNotes(const QList<Note *> &notes, SingingClip *clip, Tra
     }
     addClipExtensionToFit(contentEnd, clip, track);
     addAction(new InsertNoteAction(notes, clip, suppliedTimings));
-    const auto focus = noteFocus(notes, clip);
+    const auto focus = insertionOrRemovalFocus(notes, clip);
     setFocusTransition({focus, focus});
 }
 
 void NoteActions::removeNotes(const QList<Note *> &notes, SingingClip *clip) {
     setTranslatableName("NoteActions", QT_TRANSLATE_NOOP("NoteActions", "Remove note(s)"));
     addAction(new RemoveNoteAction(notes, clip));
-    const auto focus = noteFocus(notes, clip);
+    const auto focus = insertionOrRemovalFocus(notes, clip);
     setFocusTransition({focus, focus});
 }
 

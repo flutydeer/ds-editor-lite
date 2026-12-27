@@ -52,9 +52,7 @@ struct PianoRollScene {
     void scheduleSnapshot() const;
     QRectF noteSceneRect(const Note *note) const;
     QRectF noteSceneRect(const EditorPreview::Note &note) const;
-    QRectF focusSceneRect(const HistoryFocus &focus, QList<int> *resolvedIds = nullptr) const;
-    bool ensureSceneRectVisible(const QRectF &rect, const double xMargin, const double yMargin,
-                                const bool animated);
+    QList<QRectF> focusSceneRects(const HistoryFocus &focus) const;
     double pixelsPerTick() const;
     double sceneWidth() const;
     double sceneHeight() const;

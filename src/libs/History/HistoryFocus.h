@@ -10,6 +10,18 @@ enum class HistoryFocusKind {
     Mixer,
 };
 
+enum class FocusRevealMode { Nearest, FitAll };
+
+// Individual locations survive a batch insertion or deletion even when the
+// objects are absent. The row is a track index or a MIDI key.
+struct HistoryFocusSpan {
+    double tickStart;
+    double tickEnd;
+    int row;
+
+    bool operator==(const HistoryFocusSpan &) const = default;
+};
+
 struct HistoryFocus {
     HistoryFocusKind kind = HistoryFocusKind::TrackClips;
     QList<int> objectIds;
@@ -21,6 +33,8 @@ struct HistoryFocus {
     double valueStart = 0;
     double valueEnd = 0;
     bool ticksAreLocal = false;
+    QList<HistoryFocusSpan> fallbackSpans;
+    FocusRevealMode revealMode = FocusRevealMode::Nearest;
 
     [[nodiscard]] bool isValid() const;
 };

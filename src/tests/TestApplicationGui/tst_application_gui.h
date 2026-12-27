@@ -237,6 +237,7 @@ private slots:
     void editorAutomationConfiguresTheVisibleWorkspaceWithoutEditingTheDocument();
     void undoShortcutRevealsTheTrackEditBeforeChangingIt_data();
     void undoShortcutRevealsTheTrackEditBeforeChangingIt();
+    void undoAndRedoIgnoreEmptySpaceBetweenClips();
     void trackEditInputsFollowTheFocusedPanelAndUndo_data();
     void trackEditInputsFollowTheFocusedPanelAndUndo();
     void editorCommandShortcutsRouteLyricsDialogs();

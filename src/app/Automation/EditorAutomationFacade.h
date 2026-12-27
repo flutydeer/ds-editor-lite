@@ -99,6 +99,8 @@ namespace Automation {
         double valueEnd = 0.0;
         bool ticksAreLocal = false;
         bool allowRangeFallback = false;
+        QList<HistoryFocusSpan> fallbackSpans;
+        FocusRevealMode revealMode = FocusRevealMode::FitAll;
 
         friend bool operator==(const EditorRevealDto &, const EditorRevealDto &) = default;
     };

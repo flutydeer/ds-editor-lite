@@ -2,6 +2,7 @@
 #include "../TestSupport/GuiAppFixture.h"
 
 #include "AppContext.h"
+#include "UI/Views/Common/EditorFocus.h"
 #include "UI/Views/Common/EditorViewportAnimation.h"
 #include "UI/Views/Common/EditorViewportController.h"
 #include "UI/Views/Common/EditorWheelController.h"
@@ -275,6 +276,54 @@ void EditorInteractionTests::focusReveal() {
               focusViewport.visibleSceneRect().topLeft() == QPointF(300, 400) &&
               focusViewport.logicalVisibleSceneRect().topLeft() == QPointF(300, 400)),
              "an immediate viewport move must replace a pending animated destination");
+}
+
+void EditorInteractionTests::nearestFocusPreservesZoomAndOverlappingAxes() {
+    EditorViewportController viewport;
+    viewport.setContentTickRange(0, 96000);
+    viewport.setVerticalContent(128, 24);
+    viewport.setViewportSize({800, 300});
+    QVERIFY(viewport.setScale(2.0, 1.5, {}));
+    QVERIFY(viewport.setOffsetPrecise({1500.25, 400.5}));
+    const auto initial = viewport.visibleSceneRect();
+    const auto mode = FocusRevealMode::Nearest;
+    QList<QRectF> targets{{0, 500, 400, 36}, {2400, 300, 6000, 120}};
+    const auto reveal = [&](bool animated) {
+        return EditorFocus::reveal(viewport, mode, animated, [&] { return targets; });
+    };
+
+    // The viewport is in a gap. The long object on the right has the closest edge.
+    QCOMPARE(EditorFocus::visibility(viewport, mode, targets),
+             HistoryFocusVisibility::ScrollRequired);
+    QVERIFY(reveal(true));
+    const auto destination = viewport.logicalVisibleSceneRect();
+    QCOMPARE(destination.intersected(targets.last()).width(), destination.width() / 5);
+    QCOMPARE(destination.top(), initial.top());
+    QCOMPARE(EditorFocus::visibility(viewport, mode, targets), HistoryFocusVisibility::Visible);
+    QVERIFY(reveal(false));
+    QCOMPARE(viewport.visibleSceneRect(), destination);
+
+    // Neither axis alone suffices. Touching an edge has no visible area.
+    targets = {{destination.left(), destination.bottom(), 200, 36},
+               {0, destination.top(), 200, 36}};
+    QCOMPARE(EditorFocus::visibility(viewport, mode, targets),
+             HistoryFocusVisibility::ScrollRequired);
+    QVERIFY(reveal(false));
+    QCOMPARE(viewport.visibleSceneRect().left(), destination.left());
+    QVERIFY(viewport.visibleSceneRect().contains(targets.first()));
+
+    targets = {{0, 0, 1200, 360}};
+    QVERIFY(reveal(false));
+    const auto finalView = viewport.visibleSceneRect();
+    QCOMPARE(finalView.intersected(targets.first()).size(), finalView.size() / 5);
+
+    // The inset applies to a new reveal only. One pixel already in view is enough.
+    targets = {{0, finalView.top(), finalView.left() + 1, 36}};
+    QCOMPARE(EditorFocus::visibility(viewport, mode, targets), HistoryFocusVisibility::Visible);
+    QVERIFY(reveal(false));
+    QCOMPARE(viewport.visibleSceneRect(), finalView);
+    QCOMPARE(viewport.horizontalScale(), 2.0);
+    QCOMPARE(viewport.verticalScale(), 1.5);
 }
 
 void EditorInteractionTests::repeatedBoundaryScrollDoesNotNotify() {

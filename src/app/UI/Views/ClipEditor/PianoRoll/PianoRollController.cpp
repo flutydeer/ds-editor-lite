@@ -6,6 +6,7 @@
 #include "Model/AppOptions/AppOptions.h"
 #include "Model/AppStatus/AppStatus.h"
 #include "UI/Views/Common/AutoPageTurnUtils.h"
+#include "UI/Views/Common/EditorFocus.h"
 #include "UI/Views/Common/EditorPointerUtils.h"
 #include <lite/Support/ObjectContext.h>
 #include "UI/Views/Common/EditorPenController.h"
@@ -275,56 +276,16 @@ HistoryFocusVisibility PianoRollController::focusVisibility(const HistoryFocus &
         return HistoryFocusVisibility::Unavailable;
     if (focus.containerId >= 0 && focus.containerId != scene.clip->id())
         return HistoryFocusVisibility::ContextSwitchRequired;
-    QList<int> resolvedIds;
-    const auto bounds = scene.focusSceneRect(focus, &resolvedIds);
-    if (!resolvedIds.isEmpty()) {
-        return scene.viewport.logicalVisibleSceneRect().contains(bounds)
-                   ? HistoryFocusVisibility::Visible
-                   : HistoryFocusVisibility::ScrollRequired;
-    }
-    const auto tickOffset = focus.ticksAreLocal ? scene.clip->start() : 0.0;
-    const auto logical = scene.viewport.logicalVisibleSceneRect();
-    const auto visibleStartTick = scene.clip->start() + scene.viewport.sceneXToTick(logical.left());
-    const auto visibleEndTick = scene.clip->start() + scene.viewport.sceneXToTick(logical.right());
-    const auto tickVisible = focus.tickStart + tickOffset >= visibleStartTick &&
-                             focus.tickEnd + tickOffset <= visibleEndTick;
-    const auto topKey = 127.0 - scene.viewport.sceneYToUnit(logical.top());
-    const auto bottomKey = 127.0 - scene.viewport.sceneYToUnit(logical.bottom());
-    const auto keyVisible = focus.valueStart >= bottomKey && focus.valueEnd <= topKey;
-    return tickVisible && keyVisible ? HistoryFocusVisibility::Visible
-                                     : HistoryFocusVisibility::ScrollRequired;
+    return EditorFocus::visibility(scene.viewport, focus.revealMode, scene.focusSceneRects(focus));
 }
 
 bool PianoRollController::revealFocus(const HistoryFocus &focus, const bool animated) {
-    if (focusVisibility(focus) == HistoryFocusVisibility::Unavailable || !scene.clip)
-        return false;
-    if (focus.containerId >= 0 && focus.containerId != scene.clip->id())
+    if (!scene.clip || focus.kind != HistoryFocusKind::PianoRollNotes || !focus.isValid() ||
+        (focus.containerId >= 0 && focus.containerId != scene.clip->id()))
         return false;
     wheel.stop();
-    auto bounds = scene.focusSceneRect(focus);
-    if (!bounds.isValid() || bounds.isNull())
-        return false;
-    constexpr double margin = 24.0;
-    const auto viewportSize = scene.viewport.viewportSize();
-    const auto availableWidth = std::max(1.0, viewportSize.width() - margin * 2.0);
-    const auto availableHeight = std::max(1.0, viewportSize.height() - margin * 2.0);
-    auto targetScaleX = scene.horizontalScale();
-    auto targetScaleY = scene.verticalScale();
-    if (bounds.width() > availableWidth)
-        targetScaleX *= availableWidth / bounds.width();
-    if (bounds.height() > availableHeight)
-        targetScaleY *= availableHeight / bounds.height();
-    targetScaleX = scene.viewport.boundedScale(Qt::Horizontal, targetScaleX);
-    targetScaleY = scene.viewport.boundedScale(Qt::Vertical, targetScaleY);
-    if (!scene.viewport.setScale(
-            targetScaleX, targetScaleY,
-            QPointF(viewportSize.width() * 0.5, viewportSize.height() * 0.5))) {
-        return false;
-    }
-    bounds = scene.focusSceneRect(focus);
-    if (!scene.ensureSceneRectVisible(bounds, margin, margin, animated))
-        return false;
-    return scene.viewport.logicalVisibleSceneRect().contains(bounds);
+    return EditorFocus::reveal(scene.viewport, focus.revealMode, animated,
+                               [this, &focus] { return scene.focusSceneRects(focus); });
 }
 
 void PianoRollController::horizontalScale(QWheelEvent *event) {

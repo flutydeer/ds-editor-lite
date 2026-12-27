@@ -398,16 +398,21 @@ void NativeDesktopTests::movingSelectedNotesCommitsAtomically() {
     const auto originalView = canvas.viewState();
     resizeCanvasWindow(canvas, {qRound(originalSize.width()), 200});
     QVERIFY(canvas.setViewScale(5.0, 8.0));
-    QVERIFY(canvas.centerAt(1440, 62));
+    QVERIFY(canvas.centerAt(1200, 61));
     fixture.waitForFrame();
     if (QTest::currentTestFailed())
         return;
-    QCOMPARE(canvas.focusVisibility(focus), HistoryFocusVisibility::ScrollRequired);
+    QCOMPARE(canvas.focusVisibility(focus), HistoryFocusVisibility::Visible);
     const auto zoomed = canvas.viewState();
     QVERIFY(canvas.revealFocus(focus, false));
+    QCOMPARE(canvas.viewState(), zoomed);
+    auto fit = focus;
+    fit.revealMode = FocusRevealMode::FitAll;
+    QCOMPARE(canvas.focusVisibility(fit), HistoryFocusVisibility::ScrollRequired);
+    QVERIFY(canvas.revealFocus(fit, false));
     QVERIFY(canvas.scaleX() < zoomed.horizontalScale);
     QVERIFY(canvas.scaleY() < zoomed.verticalScale);
-    QCOMPARE(canvas.focusVisibility(focus), HistoryFocusVisibility::Visible);
+    QCOMPARE(canvas.focusVisibility(fit), HistoryFocusVisibility::Visible);
     fixture.waitForFrame();
     if (QTest::currentTestFailed())
         return;

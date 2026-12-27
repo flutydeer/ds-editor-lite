@@ -954,6 +954,8 @@ namespace Automation {
                 focus.valueStart = target.valueStart;
                 focus.valueEnd = target.valueEnd;
                 focus.ticksAreLocal = target.ticksAreLocal;
+                focus.fallbackSpans = target.fallbackSpans;
+                focus.revealMode = target.revealMode;
 
                 if (target.kind == EditorRevealKind::TrackClips) {
                     focus.kind = HistoryFocusKind::TrackClips;
