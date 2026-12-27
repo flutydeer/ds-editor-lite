@@ -136,9 +136,15 @@ static void verifyMenuNavigation(MenuBarProbe &probe) {
     TestSupport::openMainMenu(bar, *file);
     if (QTest::currentTestFailed())
         return;
-    auto *grabber = bar.menuSurface(file)->window();
+    QTRY_VERIFY(fileIsExposed());
+    auto *grabber = surface->window();
     auto *strip = bar.quickStrip();
     QVERIFY(strip && strip->window() == owner);
+    // A long menu must scroll within the space above the title instead of covering it.
+    const auto *sample = TestSupport::menuRow(*surface, file->actions().front());
+    QVERIFY(sample && sample->height() > 0);
+    for (int i = 0; i * sample->height() < bounds.height(); ++i)
+        edit->addAction(QStringLiteral("Command %1").arg(i));
     const auto next = strip->mapToGlobal(bar.actionGeometry(edit->menuAction()).center());
     TestSupport::hoverWindowAtGlobal(*grabber, next.toPoint());
     QTRY_VERIFY(bar.menuSurface(edit));
@@ -386,7 +392,8 @@ void ApplicationGuiTests::mainMenuOverflowsFromRightToLeft() {
     TestSupport::hoverWindowAtGlobal(*submenu->window(), global);
     QTest::mouseClick(bar.commandWindow(), Qt::LeftButton, Qt::NoModifier,
                       bar.commandWindow()->mapFromGlobal(global));
-    QTRY_VERIFY(!bar.menuSurface(more) && !bar.menuSurface(file));
+    QTRY_VERIFY2(!bar.menuSurface(more) && !bar.menuSurface(file),
+                 bar.menuSurface(more) ? "Overflow menu still open" : "File submenu still open");
 }
 
 void ApplicationGuiTests::mainMenuOverflowRestoresWithoutHysteresis() {
