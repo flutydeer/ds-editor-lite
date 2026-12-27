@@ -90,7 +90,13 @@ FocusScope {
             topRightRadius: 0
             underlay: readout.fill
             fill: expandTap.pressed ? Theme.controlFillPressed
-                : readout.overArrow ? Theme.controlFillHover : Theme.controlFillDefault
+                : readout.overArrow ? Theme.controlFillHover : "transparent"
+            PixelAlignedRect {
+                edge: Qt.TopEdge
+                width: parent.width
+                height: 1
+                color: Theme.borderSubtle
+            }
             Shape {
                 anchors.centerIn: parent
                 width: 10
@@ -98,7 +104,7 @@ FocusScope {
                 preferredRendererType: Shape.CurveRenderer
                 ShapePath {
                     strokeWidth: -1
-                    fillColor: readout.overArrow ? Theme.accentDefault : Theme.iconPrimary
+                    fillColor: Theme.iconPrimary
                     startX: 0
                     startY: 0
                     PathLine { x: 10; y: 0 }
