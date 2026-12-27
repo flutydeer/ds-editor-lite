@@ -11,26 +11,13 @@ public:
     enum Type { Original, Edited, Envelope, Unknown };
 
     Param() = default;
-    Param(const Param &) = default;
+    Param(Param &&) noexcept = default;
+    Param &operator=(Param other) noexcept;
     ~Param();
     [[nodiscard]] const QList<Curve *> &curves(Type type) const;
-    void setCurves(Type type, const QList<Curve *> &curves, SingingClip *clip);
-
-    Param &operator=(const Param &from) = default;
-
-    Param &operator=(Param &&from) noexcept {
-        m_original = from.m_original;
-        m_edited = from.m_edited;
-        m_envelope = from.m_envelope;
-        m_unknown = from.m_unknown;
-
-        from.m_original.clear();
-        from.m_edited.clear();
-        from.m_envelope.clear();
-        from.m_unknown.clear();
-
-        return *this;
-    }
+    // Both operations take ownership of a fresh set. A swap returns ownership of the old set.
+    void setCurves(Type type, QList<Curve *> curves, SingingClip *clip);
+    void swapCurves(Type type, QList<Curve *> &curves, SingingClip *clip);
 
 private:
     QList<Curve *> m_original;
