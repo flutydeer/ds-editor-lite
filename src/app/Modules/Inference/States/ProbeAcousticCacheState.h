@@ -22,13 +22,17 @@ signals:
     void dropped();
 
 private:
+    using Transition = void (ProbeAcousticCacheState::*)();
+
     void onEntry(QEvent *event) override;
     void onExit(QEvent *event) override;
     void handleTaskFinished(InferAcousticCacheProbeTask &task);
     void cancelCurrentTask();
+    void postTransition(Transition transition, quint64 generation);
 
     InferPipeline &m_pipeline;
     QPointer<InferAcousticCacheProbeTask> m_currentTask;
+    quint64 m_generation = 0;
 };
 
 #endif // DS_EDITOR_LITE_PROBEACOUSTICCACHESTATE_H
