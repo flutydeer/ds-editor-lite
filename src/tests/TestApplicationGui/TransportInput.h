@@ -3,7 +3,6 @@
 #include "UI/Views/Common/PopupInlineEditLabel.h"
 #include "UI/Views/MainTitleBar/PlaybackView.h"
 #include "../TestSupport/QuickItems.h"
-#include <QCursor>
 #include <QSignalSpy>
 #include <QtTest/QTest>
 
@@ -29,23 +28,25 @@ namespace TransportInput {
                     : nullptr;
     }
 
-    inline void hover(QQuickItem *item) {
-        const auto center = item->boundingRect().center();
-        QCursor::setPos(item->mapToGlobal(center).toPoint());
-        QTest::mouseMove(item->window(), item->mapToScene(center).toPoint());
+    inline bool waitForHoverFrame(QQuickWindow &window) {
+        // Let Quick process the previous native move before crossing the readout edge.
+        QSignalSpy frame(&window, &QQuickWindow::afterAnimating);
+        window.update();
+        return !frame.isEmpty() || frame.wait();
     }
 
     inline void expand(const PopupInlineEditLabel *control) {
         auto *field = readout(control);
         QVERIFY(field && field->isVisible() && field->window());
-        hover(field);
+        TestSupport::hoverPopupControl(field);
         auto *arrow = field->findChild<QQuickItem *>(QStringLiteral("transportExpand"));
         QVERIFY(arrow);
+        QVERIFY(waitForHoverFrame(*field->window()));
         QTRY_VERIFY(arrow->isVisible());
         const auto point = TestSupport::quickCenter(arrow);
         QVERIFY(field->window()->contentItem()->boundingRect().contains(point));
         QVERIFY(point.y() > field->mapToScene({0, field->height()}).y());
-        hover(arrow);
+        TestSupport::hoverPopupControl(arrow);
         QVERIFY(arrow->isVisible());
         QSignalSpy opening(control, &PopupInlineEditLabel::popupAboutToShow);
         QTest::mouseClick(field->window(), Qt::LeftButton, {}, point);

@@ -176,19 +176,21 @@ void ApplicationGuiTests::transportHoverArrowsOpenPopupsImmediately() {
         QCOMPARE(playbackController->position(), initialPosition);
         auto *arrow = field->findChild<QQuickItem *>(QStringLiteral("transportExpand"));
         QVERIFY(arrow);
-        TransportInput::hover(field);
+        TestSupport::hoverPopupControl(field);
+        QVERIFY(control->popupOpen());
         QVERIFY(!arrow->isVisible());
         if (control == tempo) {
             auto *neighbor = TransportInput::readout(meter);
             QVERIFY(neighbor);
             auto *otherArrow = neighbor->findChild<QQuickItem *>(QStringLiteral("transportExpand"));
             QVERIFY(otherArrow);
-            TransportInput::hover(neighbor);
+            TestSupport::hoverPopupControl(neighbor);
+            QVERIFY(control->popupOpen());
             QVERIFY(!otherArrow->isVisible());
-            TransportInput::hover(field);
+            TestSupport::hoverPopupControl(field);
             TransportInput::click(control, Qt::LeftButton);
             QTRY_VERIFY(!control->popupOpen());
-            TransportInput::hover(neighbor);
+            TestSupport::hoverPopupControl(neighbor);
             QTRY_VERIFY(otherArrow->isVisible());
             TransportInput::expand(control);
             if (QTest::currentTestFailed())
@@ -199,10 +201,10 @@ void ApplicationGuiTests::transportHoverArrowsOpenPopupsImmediately() {
         QTest::keyClick(popup, Qt::Key_Escape);
         QTRY_VERIFY(!control->popupOpen());
         const auto below = TestSupport::quickCenter(arrow) + QPoint(0, 40);
-        QCursor::setPos(window.mapToGlobal(below));
-        QTest::mouseMove(&window, below);
+        TestSupport::hoverWindowAtGlobal(window, window.mapToGlobal(below));
+        QVERIFY(TransportInput::waitForHoverFrame(window));
         QTRY_VERIFY(!arrow->isVisible());
-        QTest::mouseMove(&window, TestSupport::quickCenter(arrow));
+        TestSupport::hoverPopupControl(arrow);
         QVERIFY(!arrow->isVisible());
     }
 }
