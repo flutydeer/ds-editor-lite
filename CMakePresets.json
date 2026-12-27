@@ -7,16 +7,6 @@
   },
   "configurePresets": [
     {
-      "name": "ci-windows",
-      "displayName": "Windows CI tests with embedded debug information",
-      "inherits": "tests",
-      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
-      "cacheVariables": {
-        "CMAKE_POLICY_DEFAULT_CMP0141": "NEW",
-        "CMAKE_MSVC_DEBUG_INFORMATION_FORMAT": "Embedded"
-      }
-    },
-    {
       "name": "coverage",
       "displayName": "Isolated Debug coverage",
       "inherits": "tests",
@@ -28,6 +18,20 @@
       "displayName": "Isolated Debug tests",
       "inherits": "debug",
       "binaryDir": "${sourceDir}/build/Tests"
+    },
+    {
+      "name": "ci-windows",
+      "displayName": "Windows CI tests with embedded debug information",
+      "description": "Serialize link and post-build steps that deploy DLLs into the same directory.",
+      "inherits": "tests",
+      "condition": { "type": "equals", "lhs": "${hostSystemName}", "rhs": "Windows" },
+      "binaryDir": "${sourceDir}/build/WinCI",
+      "cacheVariables": {
+        "CMAKE_POLICY_DEFAULT_CMP0141": "NEW",
+        "CMAKE_MSVC_DEBUG_INFORMATION_FORMAT": "Embedded",
+        "CMAKE_JOB_POOLS": "deploy=1",
+        "CMAKE_JOB_POOL_LINK": "deploy"
+      }
     },
     {
       "name": "debug",
@@ -100,11 +104,6 @@
   ],
   "buildPresets": [
     {
-      "name": "ci-windows",
-      "inherits": "tests",
-      "configurePreset": "ci-windows"
-    },
-    {
       "name": "coverage",
       "inherits": "tests",
       "configurePreset": "coverage"
@@ -114,6 +113,11 @@
       "displayName": "Build editor, connector and tests",
       "configurePreset": "tests",
       "targets": ["DsEditorLite", "DsConnectorLite", "lite_tests"]
+    },
+    {
+      "name": "ci-windows",
+      "inherits": "tests",
+      "configurePreset": "ci-windows"
     },
     {
       "name": "debug",
@@ -161,6 +165,11 @@
       "name": "ci-coverage",
       "inherits": "ci",
       "configurePreset": "coverage"
+    },
+    {
+      "name": "ci-windows",
+      "inherits": "ci",
+      "configurePreset": "ci-windows"
     },
     {
       "name": "coverage",

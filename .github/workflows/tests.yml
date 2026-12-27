@@ -26,6 +26,8 @@ jobs:
             ccache-sha256: 239cfd2344a3de92629c7a517fea55f6d81f72bfcfae16075e6415628a57202a
             qt-arch: linux_gcc_64
             preset: coverage
+            test-preset: ci-coverage
+            build-dir: build/Coverage
             jobs: 4
           - name: Windows x64
             runner: windows-latest
@@ -34,6 +36,8 @@ jobs:
             ccache-sha256: e3084bd3660319dd27d561edb95e33a926b11ca1617985ea50ed8a2ec24fe80e
             qt-arch: win64_msvc2022_64
             preset: ci-windows
+            test-preset: ci-windows
+            build-dir: build/WinCI
             jobs: 4
           - name: macOS arm64
             runner: macos-latest
@@ -42,6 +46,8 @@ jobs:
             ccache-sha256: de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72
             qt-arch: clang_64
             preset: tests
+            test-preset: ci
+            build-dir: build/Tests
             jobs: 2
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 120
@@ -51,9 +57,10 @@ jobs:
       CCACHE_DIR: '${{ github.workspace }}/build/ci/ccache'
       CCACHE_MAXSIZE: '1G'
       CCACHE_COMPILERCHECK: content
-      # Re-evaluate include lookup on every checkout, including newly added headers.
-      CCACHE_NODIRECT: '1'
-      CCACHE_NODEPEND: '1'
+      # Hash source and header bytes, including changes that disappear in preprocessed text.
+      CCACHE_DEPEND: '1'
+      TEST_BUILD_DIR: ${{ matrix.build-dir }}
+      TEST_PRESET: ${{ matrix.test-preset }}
       CMAKE_BUILD_PARALLEL_LEVEL: ${{ matrix.jobs }}
       VCPKG_MAX_CONCURRENCY: '2'
       VCPKG_BINARY_SOURCES: 'clear;files,${{ github.workspace }}/build/ci/vcpkg-cache,readwrite'
@@ -126,27 +133,22 @@ jobs:
         run: |
           package="ccache-${CCACHE_VERSION}-${{ matrix.ccache-platform }}"
           archive="$package.${{ runner.os == 'Windows' && 'zip' || 'tar.gz' }}"
-          curl -fsSL --retry 3 -o "$archive" "https://github.com/ccache/ccache/releases/download/v${CCACHE_VERSION}/$archive"
-          echo "${{ matrix.ccache-sha256 }}  $archive" | shasum -a 256 -c -
+          curl -fsSL --retry 3 --retry-all-errors -o "$archive" "https://github.com/ccache/ccache/releases/download/v${CCACHE_VERSION}/$archive"
+          checksum="$(cmake -E sha256sum "$archive")"
+          if [[ "${checksum%% *}" != "${{ matrix.ccache-sha256 }}" ]]; then
+            echo "::error::Unexpected SHA-256 for $archive"
+            exit 1
+          fi
           cmake -E tar xf "$archive"
           "./$package/ccache" --version
           echo "$RUNNER_TEMP/$package" >> "$GITHUB_PATH"
+          # The same source can be built by several targets. MSVC embeds the object path.
           for lang in C CXX OBJCXX; do
-            echo "CMAKE_${lang}_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
+            echo "CMAKE_${lang}_COMPILER_LAUNCHER=ccache;namespace=\$<TARGET_PROPERTY:NAME>" >> "$GITHUB_ENV"
           done
-          echo "prefix=$package-${{ matrix.triplet }}-${{ matrix.preset }}-qt$QT_VERSION-${{ steps.cache-environment.outputs.image }}-" >> "$GITHUB_OUTPUT"
-      # Restore only compiler results. Ninja, Qt generators and the linker start fresh.
-      - name: Restore compiler results
-        id: objects
-        uses: actions/cache/restore@v6
-        with:
-          path: build/ci/ccache
-          key: ${{ steps.compiler-cache.outputs.prefix }}${{ github.sha }}
-          restore-keys: ${{ steps.compiler-cache.outputs.prefix }}
+          echo "prefix=$package-${{ matrix.preset }}-${{ steps.packages.outputs.cache-primary-key }}-" >> "$GITHUB_OUTPUT"
       - name: Environment
         run: |
-          ccache --zero-stats
-          ccache --show-config > build/test-results/ccache-config.txt
           {
             git rev-parse HEAD
             git submodule status
@@ -158,6 +160,8 @@ jobs:
           } > build/test-results/environment.txt
       - name: Configure
         if: runner.os != 'Windows'
+        env:
+          CCACHE_DISABLE: '1'
         run: |
           platform_args=()
           if [[ "$RUNNER_OS" == macOS ]]; then
@@ -170,9 +174,28 @@ jobs:
       - name: Configure Windows
         if: runner.os == 'Windows'
         shell: pwsh
+        env:
+          CCACHE_DISABLE: '1'
         run: |
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File .agents/skills/scripts/run-cmake-preset.ps1 -Mode Configure -Preset '${{ matrix.preset }}' -QtDir "$env:QT_ROOT_DIR" 2>&1 | Tee-Object build/test-results/configure.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify compiler cache and header tracking
+        id: verify
+        run: |
+          cmake -Dbuild_dir="$TEST_BUILD_DIR" -P scripts/ci/test-compiler-cache.cmake
+          echo "CCACHE_EXTRAFILES=$GITHUB_WORKSPACE/build/ci/include-paths.txt" >> "$GITHUB_ENV"
+          paths="$(tr -d '\r\n' < build/ci/include-paths.txt)"
+          echo "prefix=${{ steps.compiler-cache.outputs.prefix }}$paths-" >> "$GITHUB_OUTPUT"
+      # Restore only compiler results. Ninja, Qt generators and the linker start fresh.
+      - name: Restore compiler results
+        id: objects
+        uses: actions/cache/restore@v6
+        with:
+          path: build/ci/ccache
+          key: ${{ steps.verify.outputs.prefix }}${{ github.sha }}
+          restore-keys: ${{ steps.verify.outputs.prefix }}
+      - name: Reset compiler cache counters
+        run: ccache --zero-stats
       - name: Build editor, connector and tests
         id: build
         if: runner.os != 'Windows'
@@ -184,20 +207,23 @@ jobs:
         run: |
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File .agents/skills/scripts/run-cmake-preset.ps1 -Mode Build -Preset '${{ matrix.preset }}' -QtDir "$env:QT_ROOT_DIR" 2>&1 | Tee-Object build/test-results/build.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Compiler cache statistics
+      - name: Compiler cache statistics and Ninja dependencies
         if: ${{ !cancelled() && (steps.build.outcome != 'skipped' || steps.build_windows.outcome != 'skipped') }}
-        run: ccache --show-stats --verbose | tee build/test-results/ccache-stats.txt
+        run: |
+          ccache --show-config > build/test-results/ccache-config.txt
+          ccache --show-stats --verbose | tee build/test-results/ccache-stats.txt
+          ninja -C "$TEST_BUILD_DIR" -t deps > build/test-results/ninja-deps.txt
       - name: Linux tests
         if: runner.os == 'Linux'
         run: |
           xvfb-run -a -s '-screen 0 2560x1600x24' bash -ec '
             openbox >build/test-results/openbox.log 2>&1 &
-            exec ctest --preset ci-coverage --output-junit "$PWD/build/test-results/junit.xml"
+            exec ctest --preset "$TEST_PRESET" --output-junit "$PWD/build/test-results/junit.xml"
           ' 2>&1 | tee build/test-results/ctest.log
       - name: Windows and macOS tests
         if: runner.os != 'Linux'
         run: |
-          ctest --preset ci --output-junit "$PWD/build/test-results/junit.xml" \
+          ctest --preset "$TEST_PRESET" --output-junit "$PWD/build/test-results/junit.xml" \
             2>&1 | tee build/test-results/ctest.log
       # Refresh on main. A PR only needs its own snapshot when there is no baseline.
       - name: Save compiler results
@@ -225,14 +251,12 @@ jobs:
         timeout-minutes: 15
         run: |
           python scripts/ci/test-verify-ui-gallery.py
-          build_dir=build/Tests
           if [[ "$RUNNER_OS" == Linux ]]; then
-            build_dir=build/Coverage
             xvfb-run -a -s '-screen 0 2560x1600x24' \
-              python scripts/ci/capture-ui-gallery.py --build-dir "$build_dir" \
+              python scripts/ci/capture-ui-gallery.py --build-dir "$TEST_BUILD_DIR" \
                 --output "$PWD/build/ui-screenshots"
           else
-            python scripts/ci/capture-ui-gallery.py --build-dir "$build_dir" \
+            python scripts/ci/capture-ui-gallery.py --build-dir "$TEST_BUILD_DIR" \
               --output "$PWD/build/ui-screenshots"
           fi
       - name: Upload UI screenshot package
@@ -246,7 +270,7 @@ jobs:
       - name: macOS crash diagnostics
         if: always() && runner.os == 'macOS'
         continue-on-error: true
-        run: python scripts/ci/collect-macos-crashes.py --build-dir build/Tests
+        run: python scripts/ci/collect-macos-crashes.py --build-dir "$TEST_BUILD_DIR"
       - name: Test diagnostics
         if: always()
         uses: actions/upload-artifact@v7

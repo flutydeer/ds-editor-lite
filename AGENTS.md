@@ -29,6 +29,7 @@ CMake 生成规则时会记录 MSVC `/showIncludes` 的本地化前缀。Ninja �
 
 - 构建脚本在每次调用时执行 `chcp 65001`。手动操作时，在每个启动 CMake 或 Ninja 的终端先设置 UTF-8。
 - CLion 等 IDE 可能分别启动配置和构建进程。只在 IDE 终端或一次性环境脚本中切换代码页，其他进程未必会继承。无法确认一致时，请给 IDE 和命令行指定不同的构建目录。
+- 本地不要求安装 ccache。自行启用其 depend 模式时，`CCACHE_MSVC_DEP_PREFIX` 必须与当前 MSVC 的 `/showIncludes` 前缀一致。若已用错误的前缀写入缓存，恢复构建时还要禁用缓存或换用空缓存目录。
 - 如果日志中出现大量未被 Ninja 过滤的头文件路径，或修改头文件后没有重编，用 `ninja -C build/Release -t deps` 检查相关对象是否记录了预期头文件。已漏记时，先统一环境，再重新配置并执行 `cmake --build --preset release --clean-first`，也可以换用全新构建目录。仅重新配置可能继续使用旧对象。目录和预设按实际配置替换。
 
 #### 1. 初始化 VS 2026 x64 开发者环境
