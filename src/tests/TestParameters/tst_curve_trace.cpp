@@ -5,6 +5,7 @@
 #include "UI/Views/ClipEditor/DrawCurveEditUtils.h"
 
 #include <lite/ProjectModel/AppModel/DrawCurve.h>
+#include <lite/ProjectModel/AppModel/AnchorCurve.h>
 #include <lite/ProjectModel/AppModel/SingingClip.h>
 #include <lite/ProjectModel/Utils/AppModelUtils.h>
 #include <lite/Support/MathUtils.h>
@@ -19,6 +20,21 @@
 namespace {
 
     using TestSupport::expect;
+
+    AnchorCurve *observedCurve(bool &released) {
+        struct Node final : AnchorNode {
+            explicit Node(bool &released) : AnchorNode(0, 60), released(released) {
+            }
+            ~Node() override {
+                released = true;
+            }
+            bool &released;
+        };
+        auto *result = new AnchorCurve;
+        result->insertNode(new Node(released));
+        result->insertNode(new AnchorNode(40, 80));
+        return result;
+    }
 
     DrawCurve *curve(const int start, const QList<int> &values) {
         auto *result = new DrawCurve;
@@ -409,8 +425,8 @@ namespace {
                "undo/redo setup must produce a replacement trace curve");
 
         SingingClip clip;
-        auto *oldCurve = curve(0, QList<int>(20, 111));
-        clip.params.getParamByName(paramName)->setCurves(Param::Edited, {oldCurve}, &clip);
+        clip.params.getParamByName(paramName)->setCurves(
+            Param::Edited, {curve(0, QList<int>(20, 111))}, &clip);
 
         QList<Curve *> replacement;
         for (const auto &item : traced.replacement)
@@ -429,8 +445,6 @@ namespace {
         action.execute();
         expect(snapshot(clip.params.getParamByName(paramName)->curves(Param::Edited)) == after,
                "redo must restore the same five-tick traced curve");
-
-        delete oldCurve;
     }
 
 }
@@ -442,6 +456,37 @@ namespace {
         QTest::newRow("parameter") << false;
     }
 
+}
+
+void ParametersTests::refreshingInferenceReleasesReplacedCurves() {
+    bool released = false;
+    SingingClip clip;
+    clip.params.pitch.setCurves(Param::Original, {observedCurve(released)}, &clip);
+    clip.updateOriginalParam(ParamInfo::Pitch);
+    QVERIFY(clip.params.pitch.curves(Param::Original).isEmpty());
+    QVERIFY(released);
+}
+
+void ParametersTests::discardingParameterHistoryReleasesInactiveCurves() {
+    bool released = false;
+    SingingClip clip;
+    auto &pitch = clip.params.pitch;
+    pitch.setCurves(Param::Edited, {observedCurve(released)}, &clip);
+    DrawCurve replacement;
+    replacement.setValues({6000, 6100});
+    {
+        ReplaceParamAction edit(ParamInfo::Pitch, Param::Edited, {&replacement}, &clip);
+        edit.execute();
+        edit.undo();
+        QCOMPARE(pitch.curves(Param::Edited).size(), 1);
+        QCOMPARE(pitch.curves(Param::Edited).first()->type(), Curve::Anchor);
+        edit.execute();
+    }
+    QVERIFY(released);
+    const auto current = AppModelUtils::getDrawCurves(pitch.curves(Param::Edited));
+    QCOMPARE(current.size(), 1);
+    QCOMPARE(current.first()->values(), replacement.values());
+    QCOMPARE(pitch.curves(Param::Edited).first()->clip(), &clip);
 }
 
 void ParametersTests::curveTraceSingleClickAndOneSampleInterval_data() {

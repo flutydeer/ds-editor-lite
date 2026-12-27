@@ -1,4 +1,5 @@
 #include "InferPitchState.h"
+#include "Modules/Inference/Tasks/InferPitchTask.h"
 
 #include "Modules/Inference/InferController.h"
 #include "Modules/Inference/InferPipeline.h"
@@ -27,13 +28,10 @@ bool InferPitchState::resetState() {
     return static_cast<bool>(result);
 }
 
-void InferPitchState::buildTaskInput() {
-    auto &piece = m_pipeline.piece();
-    m_taskInput = Helper::buildInferPitchInput(piece, piece.clip->singerIdentifier());
-}
-
 IInferTask *InferPitchState::createTask() {
-    return new InferPitchTask(m_taskInput);
+    auto &piece = m_pipeline.piece();
+    return new InferPitchTask(
+        Helper::buildInferPitchInput(piece, piece.clip->singerIdentifier()));
 }
 
 void InferPitchState::addTaskToController(IInferTask *task) {

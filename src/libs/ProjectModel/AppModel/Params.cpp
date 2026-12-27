@@ -5,19 +5,23 @@
 
 #include <QDebug>
 #include <QLoggingCategory>
+#include <utility>
 
 Q_LOGGING_CATEGORY(logParams, "model.params")
 
+Param &Param::operator=(Param other) noexcept {
+    m_original.swap(other.m_original);
+    m_edited.swap(other.m_edited);
+    m_envelope.swap(other.m_envelope);
+    m_unknown.swap(other.m_unknown);
+    return *this;
+}
+
 Param::~Param() {
-    auto dispose = [=](const QList<Curve *> &curves) {
-        for (int i = 0; i < curves.count(); i++) {
-            delete curves[i];
-        }
-    };
-    dispose(m_edited);
-    dispose(m_envelope);
-    dispose(m_original);
-    dispose(m_unknown);
+    qDeleteAll(m_edited);
+    qDeleteAll(m_envelope);
+    qDeleteAll(m_original);
+    qDeleteAll(m_unknown);
 }
 
 const QList<Curve *> &Param::curves(const Type type) const {
@@ -34,18 +38,23 @@ const QList<Curve *> &Param::curves(const Type type) const {
     }
 }
 
-void Param::setCurves(const Type type, const QList<Curve *> &curves, SingingClip *clip) {
-    for (const auto &curve : curves)
+void Param::setCurves(const Type type, QList<Curve *> curves, SingingClip *clip) {
+    swapCurves(type, curves, clip);
+    qDeleteAll(curves);
+}
+
+void Param::swapCurves(const Type type, QList<Curve *> &curves, SingingClip *clip) {
+    for (auto *curve : std::as_const(curves))
         curve->setClip(clip);
     switch (type) {
         case Original:
-            m_original = curves;
+            m_original.swap(curves);
             break;
         case Edited:
-            m_edited = curves;
+            m_edited.swap(curves);
             break;
         case Envelope:
-            m_envelope = curves;
+            m_envelope.swap(curves);
             break;
         case Unknown:
             break;

@@ -1,4 +1,5 @@
 #include "InferDurationState.h"
+#include "Modules/Inference/Tasks/InferDurationTask.h"
 
 #include "Modules/Inference/InferControllerHelper.h"
 #include "Modules/Inference/InferenceAutomationBridge.h"
@@ -28,13 +29,10 @@ bool InferDurationState::resetState() {
     return static_cast<bool>(result);
 }
 
-void InferDurationState::buildTaskInput() {
-    auto &piece = m_pipeline.piece();
-    m_taskInput = Helper::buildInferDurInput(piece, piece.clip->singerIdentifier());
-}
-
 IInferTask *InferDurationState::createTask() {
-    return new InferDurationTask(m_taskInput);
+    auto &piece = m_pipeline.piece();
+    return new InferDurationTask(
+        Helper::buildInferDurInput(piece, piece.clip->singerIdentifier()));
 }
 
 void InferDurationState::addTaskToController(IInferTask *task) {

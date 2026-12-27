@@ -28,6 +28,11 @@
 #include <QLoggingCategory>
 #include <QDir>
 
+#ifdef Q_OS_WIN
+#    include <QThreadPool>
+#    include <qt_windows.h>
+#endif
+
 Q_LOGGING_CATEGORY(logInferController, "infer.controller")
 
 #include <algorithm>
@@ -500,6 +505,19 @@ void InferControllerPrivate::handleModelChanged() {
     m_inferVarianceTasks.cancelAll();
     m_inferAcousticTasks.cancelAll();
     m_inferAcousticCacheProbeTasks.cancelAll();
+#ifdef Q_OS_WIN
+    if (!m_inferPipelines.isEmpty()) {
+        // The model deletes the old tracks after modelChanged returns. Let the default
+        // heap decommit unused pages off the UI thread once those objects are gone.
+        QTimer::singleShot(0, this, [] {
+            QThreadPool::globalInstance()->tryStart([] {
+                HEAP_OPTIMIZE_RESOURCES_INFORMATION info{
+                    HEAP_OPTIMIZE_RESOURCES_CURRENT_VERSION, 0};
+                HeapSetInformation(GetProcessHeap(), HeapOptimizeResources, &info, sizeof(info));
+            });
+        });
+    }
+#endif
     for (const auto pipeline : std::as_const(m_inferPipelines))
         delete pipeline;
     m_inferPipelines.clear();

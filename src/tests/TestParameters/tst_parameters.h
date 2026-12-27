@@ -34,6 +34,8 @@ private slots:
     void curveTraceGeneratedSegmentWaitsForNextStroke();
     void curveTraceUndoRedo_data();
     void curveTraceUndoRedo();
+    void refreshingInferenceReleasesReplacedCurves();
+    void discardingParameterHistoryReleasesInactiveCurves();
     void curveTransformMappings();
     void curveTransformSelectionDirectionAndPartitions();
     void curveTransformExplicitRange();
