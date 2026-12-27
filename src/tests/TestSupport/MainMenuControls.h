@@ -58,9 +58,10 @@ namespace TestSupport {
         const QPointer<QQuickItem> surface(bar.menuSurface(&menu));
         QVERIFY(surface);
         QPointer<QQuickItem> item;
+        const QPointer<QAction> guard(&action);
         const auto label = action.text();
         const auto rowIsClickable = [&] {
-            item = surface ? menuRow(*surface, &action) : nullptr;
+            item = surface && guard ? menuRow(*surface, guard) : nullptr;
             const auto *window = item ? item->window() : nullptr;
             if (!window || !window->isExposed() || !item->isVisible() || !item->isEnabled())
                 return false;
@@ -69,17 +70,14 @@ namespace TestSupport {
                    QRect(QPoint(), window->size()).contains(quickCenter(item));
         };
         QTRY_VERIFY2(rowIsClickable(), qPrintable(label));
-        const QPointer<QAction> guard(&action);
         const QSignalSpy invoked(&action, &QAction::triggered);
         auto *submenu = QuickMenu::fromAction(&action);
         const QPointer<QQuickWindow> popup(item->window());
-        // Qt routes cascading menus using the platform cursor when popup windows change.
-        // Keep that cursor at the same row as the press, including on the offscreen platform.
-        QCursor::setPos(popup->mapToGlobal(quickCenter(item)));
-        QCoreApplication::processEvents();
-        if (submenu && bar.menuSurface(submenu))
+        // Native popup exposure can change while the platform delivers the hover.
+        hoverPopupControl(item);
+        if (QTest::currentTestFailed() || (submenu && bar.menuSurface(submenu)))
             return;
-        QVERIFY2(rowIsClickable() && item->window() == popup, qPrintable(label));
+        QTRY_VERIFY2(rowIsClickable() && item->window() == popup, qPrintable(label));
         const auto clickAt = quickCenter(item);
         const auto popupGeometry = popup->geometry();
         QTest::mouseClick(popup, Qt::LeftButton, Qt::NoModifier, clickAt);
