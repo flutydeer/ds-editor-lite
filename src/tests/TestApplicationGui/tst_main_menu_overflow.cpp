@@ -378,8 +378,14 @@ void ApplicationGuiTests::mainMenuOverflowsFromRightToLeft() {
     TestSupport::clickMenuRow(bar, *more, *menus.first());
     if (QTest::currentTestFailed())
         return;
-    const auto heading = bar.quickStrip()->mapToScene(bar.actionGeometry(probe.overflowAction).center());
-    QTest::mouseClick(bar.commandWindow(), Qt::LeftButton, Qt::NoModifier, heading.toPoint());
+    QQuickItem *submenu = nullptr;
+    QTRY_VERIFY((submenu = bar.menuSurface(file)) && submenu->window() &&
+                submenu->window()->isExposed());
+    const auto heading = bar.actionGeometry(probe.overflowAction).center();
+    const auto global = bar.quickStrip()->mapToGlobal(heading).toPoint();
+    TestSupport::hoverWindowAtGlobal(*submenu->window(), global);
+    QTest::mouseClick(bar.commandWindow(), Qt::LeftButton, Qt::NoModifier,
+                      bar.commandWindow()->mapFromGlobal(global));
     QTRY_VERIFY(!bar.menuSurface(more) && !bar.menuSurface(file));
 }
 
