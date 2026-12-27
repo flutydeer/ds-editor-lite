@@ -150,8 +150,8 @@ qm_add_win_rc_enhanced(${PROJECT_NAME}
     ORIGINAL_FILENAME "${LITE_EXECUTABLE_BASENAME}.exe"
 )
 
-# Edit and Continue is incompatible with native static coverage instrumentation.
-if(MSVC AND NOT LITE_TEST_COVERAGE)
+# Edit and Continue requires a shared compiler PDB and conflicts with static coverage.
+if(MSVC AND NOT LITE_TEST_COVERAGE AND NOT CMAKE_MSVC_DEBUG_INFORMATION_FORMAT STREQUAL "Embedded")
     qm_configure_target(EditorRuntime
         CCFLAGS $<$<CONFIG:Debug>:/ZI>
     )

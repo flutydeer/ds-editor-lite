@@ -22,18 +22,24 @@ jobs:
           - name: Linux x64
             runner: ubuntu-latest
             triplet: x64-linux
+            ccache-platform: linux-x86_64-glibc
+            ccache-sha256: 239cfd2344a3de92629c7a517fea55f6d81f72bfcfae16075e6415628a57202a
             qt-arch: linux_gcc_64
             preset: coverage
             jobs: 4
           - name: Windows x64
             runner: windows-latest
             triplet: x64-windows
+            ccache-platform: windows-x86_64
+            ccache-sha256: e3084bd3660319dd27d561edb95e33a926b11ca1617985ea50ed8a2ec24fe80e
             qt-arch: win64_msvc2022_64
-            preset: tests
+            preset: ci-windows
             jobs: 4
           - name: macOS arm64
             runner: macos-latest
             triplet: arm64-osx
+            ccache-platform: darwin
+            ccache-sha256: de1429cbcd37d761c5b01153aa99f6f7df7b9a6796d0bd6661bea72782954c72
             qt-arch: clang_64
             preset: tests
             jobs: 2
@@ -41,6 +47,13 @@ jobs:
     timeout-minutes: 120
     env:
       QT_VERSION: '6.11.2'
+      CCACHE_VERSION: '4.14.4'
+      CCACHE_DIR: '${{ github.workspace }}/build/ci/ccache'
+      CCACHE_MAXSIZE: '1G'
+      CCACHE_COMPILERCHECK: content
+      # Re-evaluate include lookup on every checkout, including newly added headers.
+      CCACHE_NODIRECT: '1'
+      CCACHE_NODEPEND: '1'
       CMAKE_BUILD_PARALLEL_LEVEL: ${{ matrix.jobs }}
       VCPKG_MAX_CONCURRENCY: '2'
       VCPKG_BINARY_SOURCES: 'clear;files,${{ github.workspace }}/build/ci/vcpkg-cache,readwrite'
@@ -107,8 +120,33 @@ jobs:
         with:
           path: build/ci/vcpkg-cache
           key: ${{ steps.packages.outputs.cache-primary-key }}-partial-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Set up compiler cache
+        id: compiler-cache
+        working-directory: ${{ runner.temp }}
+        run: |
+          package="ccache-${CCACHE_VERSION}-${{ matrix.ccache-platform }}"
+          archive="$package.${{ runner.os == 'Windows' && 'zip' || 'tar.gz' }}"
+          curl -fsSL --retry 3 -o "$archive" "https://github.com/ccache/ccache/releases/download/v${CCACHE_VERSION}/$archive"
+          echo "${{ matrix.ccache-sha256 }}  $archive" | shasum -a 256 -c -
+          cmake -E tar xf "$archive"
+          "./$package/ccache" --version
+          echo "$RUNNER_TEMP/$package" >> "$GITHUB_PATH"
+          for lang in C CXX OBJCXX; do
+            echo "CMAKE_${lang}_COMPILER_LAUNCHER=ccache" >> "$GITHUB_ENV"
+          done
+          echo "prefix=$package-${{ matrix.triplet }}-${{ matrix.preset }}-qt$QT_VERSION-${{ steps.cache-environment.outputs.image }}-" >> "$GITHUB_OUTPUT"
+      # Restore only compiler results. Ninja, Qt generators and the linker start fresh.
+      - name: Restore compiler results
+        id: objects
+        uses: actions/cache/restore@v6
+        with:
+          path: build/ci/ccache
+          key: ${{ steps.compiler-cache.outputs.prefix }}${{ github.sha }}
+          restore-keys: ${{ steps.compiler-cache.outputs.prefix }}
       - name: Environment
         run: |
+          ccache --zero-stats
+          ccache --show-config > build/test-results/ccache-config.txt
           {
             git rev-parse HEAD
             git submodule status
@@ -146,6 +184,9 @@ jobs:
         run: |
           powershell.exe -NoProfile -ExecutionPolicy Bypass -File .agents/skills/scripts/run-cmake-preset.ps1 -Mode Build -Preset '${{ matrix.preset }}' -QtDir "$env:QT_ROOT_DIR" 2>&1 | Tee-Object build/test-results/build.log
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Compiler cache statistics
+        if: ${{ !cancelled() && (steps.build.outcome != 'skipped' || steps.build_windows.outcome != 'skipped') }}
+        run: ccache --show-stats --verbose | tee build/test-results/ccache-stats.txt
       - name: Linux tests
         if: runner.os == 'Linux'
         run: |
@@ -158,6 +199,13 @@ jobs:
         run: |
           ctest --preset ci --output-junit "$PWD/build/test-results/junit.xml" \
             2>&1 | tee build/test-results/ctest.log
+      # Refresh on main. A PR only needs its own snapshot when there is no baseline.
+      - name: Save compiler results
+        if: steps.objects.outputs.cache-hit != 'true' && (github.event_name == 'push' || !steps.objects.outputs.cache-matched-key)
+        uses: actions/cache/save@v6
+        with:
+          path: build/ci/ccache
+          key: ${{ steps.objects.outputs.cache-primary-key }}
       - name: Linux coverage
         if: always() && runner.os == 'Linux' && steps.build.outcome == 'success'
         run: |
