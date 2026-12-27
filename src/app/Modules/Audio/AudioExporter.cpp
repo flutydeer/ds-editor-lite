@@ -313,7 +313,7 @@ namespace Audio {
     QString AudioExporterPrivate::projectName() const {
         const auto path =
             automationBackend ? projectPath : documentWorkflowController->projectPath();
-        const auto name = QFileInfo(path).baseName();
+        const auto name = QFileInfo(path).completeBaseName();
         return name.isEmpty()
                    ? QCoreApplication::translate("Audio::AudioExporterPrivate", "Untitled")
                    : name;

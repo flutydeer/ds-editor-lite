@@ -170,6 +170,19 @@ void ApplicationWorkflowTests::customExportPresetPersistsAndProducesIntegerWave(
     QCOMPARE(HistoryManager::instance()->nextUndoEntry(), beforeUndo);
 }
 
+void ApplicationWorkflowTests::audioExportTemplatePreservesDotsInProjectName() {
+    QTemporaryDir files;
+    QVERIFY(files.isValid());
+    Automation::AudioExportConfigDto config;
+    config.fileName = QStringLiteral("${projectName}.wav");
+    const auto services = Automation::createAudioExportAutomationServices();
+    const auto projectPath = files.filePath(QStringLiteral("song.v3.final.dspx"));
+    const auto job = services.createJob(context->m_appModel, projectPath, config);
+    QVERIFY(job);
+    QCOMPARE(job.get()->preview().filePaths,
+             QStringList{files.filePath(QStringLiteral("song.v3.final.wav"))});
+}
+
 void ApplicationWorkflowTests::audioExportRejectsMp3BitrateTheSampleRateCannotEncode() {
     auto *model = context->m_appModel;
     QVERIFY(model);
