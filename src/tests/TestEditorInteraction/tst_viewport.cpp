@@ -297,8 +297,7 @@ void EditorInteractionTests::nearestFocusPreservesZoomAndOverlappingAxes() {
              HistoryFocusVisibility::ScrollRequired);
     QVERIFY(reveal(true));
     const auto destination = viewport.logicalVisibleSceneRect();
-    QVERIFY(destination.intersects(targets.last()));
-    QVERIFY(destination.left() < targets.last().left());
+    QCOMPARE(destination.intersected(targets.last()).width(), destination.width() / 5);
     QCOMPARE(destination.top(), initial.top());
     QCOMPARE(EditorFocus::visibility(viewport, mode, targets), HistoryFocusVisibility::Visible);
     QVERIFY(reveal(false));
@@ -311,14 +310,18 @@ void EditorInteractionTests::nearestFocusPreservesZoomAndOverlappingAxes() {
              HistoryFocusVisibility::ScrollRequired);
     QVERIFY(reveal(false));
     QCOMPARE(viewport.visibleSceneRect().left(), destination.left());
-    QVERIFY(viewport.visibleSceneRect().intersects(targets.first()));
+    QVERIFY(viewport.visibleSceneRect().contains(targets.first()));
 
     targets = {{0, 0, 1200, 360}};
     QVERIFY(reveal(false));
     const auto finalView = viewport.visibleSceneRect();
-    QVERIFY(finalView.intersects(targets.first()));
-    QVERIFY(finalView.right() > targets.first().right());
-    QVERIFY(finalView.bottom() > targets.first().bottom());
+    QCOMPARE(finalView.intersected(targets.first()).size(), finalView.size() / 5);
+
+    // The inset applies to a new reveal only. One pixel already in view is enough.
+    targets = {{0, finalView.top(), finalView.left() + 1, 36}};
+    QCOMPARE(EditorFocus::visibility(viewport, mode, targets), HistoryFocusVisibility::Visible);
+    QVERIFY(reveal(false));
+    QCOMPARE(viewport.visibleSceneRect(), finalView);
     QCOMPARE(viewport.horizontalScale(), 2.0);
     QCOMPARE(viewport.verticalScale(), 1.5);
 }

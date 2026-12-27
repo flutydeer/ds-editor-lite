@@ -32,8 +32,8 @@ namespace {
     }
 
     double revealOffset(double start, double size, double nearEdge, double farEdge) {
-        // Leave overlapping axes alone. Bring the closest edge just inside the viewport.
-        const auto inset = std::min(margin, size * 0.5);
+        // Bring an offscreen edge at least a fifth of the way in, at most to the center.
+        const auto inset = std::clamp(margin, size * 0.2, size * 0.5);
         if (farEdge <= start)
             return farEdge - inset;
         if (nearEdge >= start + size)
