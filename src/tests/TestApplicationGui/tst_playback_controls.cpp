@@ -1,6 +1,7 @@
 #include "tst_application_gui.h"
 #include "../TestSupport/QuickItems.h"
 #include "TransportInput.h"
+#include "../TestSupport/MainWindowFixture.h"
 #include "UI/Window/DocumentWindowManager.h"
 #include "UI/Window/MainWindow.h"
 
@@ -30,7 +31,9 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QScopeGuard>
+#include <QScreen>
 #include <QSignalSpy>
+#include <QStyleHints>
 #include <QtTest/QTest>
 
 namespace {
@@ -137,6 +140,114 @@ void ApplicationGuiTests::playbackTextInputsValidateCommitAndCancel() {
     QVERIFY(!historyManager->canUndo());
 }
 
+void ApplicationGuiTests::transportHoverArrowsOpenPopupsImmediately() {
+    TestSupport::MainWindowFixture fixture;
+    fixture.show();
+    if (QTest::currentTestFailed())
+        return;
+    auto &window = *fixture.window;
+    auto *tempo = window.findChild<TempoComboBox *>();
+    auto *meter = window.findChild<TimeSignatureComboBox *>();
+    auto *time = window.findChild<TimeComboBox *>();
+    QVERIFY(tempo && meter && time);
+    const auto initialPosition = playbackController->position();
+    TransportInput::click(tempo, Qt::LeftButton);
+    QVERIFY(!QTest::qWaitFor([&] { return tempo->popupOpen(); },
+                             QGuiApplication::styleHints()->mouseDoubleClickInterval() + 100));
+    QVERIFY(!tempo->editing());
+
+    for (auto *control : QList<PopupInlineEditLabel *>{time, tempo, meter}) {
+        auto *field = TransportInput::readout(control);
+        QVERIFY(field);
+        const auto initialRect = field->mapRectToScene(field->boundingRect());
+        const auto anchor = field->mapToGlobal(QPointF(0, field->height())).toPoint();
+        TransportInput::expand(control);
+        if (QTest::currentTestFailed())
+            return;
+        auto *popup = control->findChild<TransportPopupWindow *>();
+        QTRY_VERIFY(popup && popup->isExposed());
+        QCOMPARE(field->mapRectToScene(field->boundingRect()), initialRect);
+        const auto available = popup->screen()->availableGeometry();
+        if (anchor.y() >= available.top() && anchor.y() + popup->height() <= available.bottom() + 1)
+            QVERIFY(qAbs(popup->y() - anchor.y()) <= 1);
+        if (anchor.x() >= available.left() && anchor.x() + popup->width() <= available.right() + 1)
+            QVERIFY(qAbs(popup->x() - anchor.x()) <= 1);
+        QVERIFY(!control->editing());
+        QCOMPARE(playbackController->position(), initialPosition);
+        auto *arrow = field->findChild<QQuickItem *>(QStringLiteral("transportExpand"));
+        QVERIFY(arrow);
+        TestSupport::hoverPopupControl(field);
+        QVERIFY(control->popupOpen());
+        QVERIFY(!arrow->isVisible());
+        if (control == tempo) {
+            auto *neighbor = TransportInput::readout(meter);
+            QVERIFY(neighbor);
+            auto *otherArrow = neighbor->findChild<QQuickItem *>(QStringLiteral("transportExpand"));
+            QVERIFY(otherArrow);
+            TestSupport::hoverPopupControl(neighbor);
+            QVERIFY(control->popupOpen());
+            QVERIFY(!otherArrow->isVisible());
+            TestSupport::hoverPopupControl(field);
+            TransportInput::click(control, Qt::LeftButton);
+            QTRY_VERIFY(!control->popupOpen());
+            TestSupport::hoverPopupControl(neighbor);
+            QTRY_VERIFY(otherArrow->isVisible());
+            TransportInput::expand(control);
+            if (QTest::currentTestFailed())
+                return;
+            QTRY_VERIFY(popup->isExposed());
+            QVERIFY(!arrow->isVisible());
+        }
+        QTest::keyClick(popup, Qt::Key_Escape);
+        QTRY_VERIFY(!control->popupOpen());
+        const auto below = TestSupport::quickCenter(arrow) + QPoint(0, 40);
+        TestSupport::hoverWindowAtGlobal(window, window.mapToGlobal(below));
+        QVERIFY(TransportInput::waitForHoverFrame(window));
+        QTRY_VERIFY(!arrow->isVisible());
+        TestSupport::hoverPopupControl(arrow);
+        QVERIFY(!arrow->isVisible());
+    }
+}
+
+void ApplicationGuiTests::transportReadoutsSupportKeyboardAndTouch() {
+    TransportSurface surface;
+    surface.show();
+    if (QTest::currentTestFailed())
+        return;
+    auto *time = surface.controls.findChild<TimeComboBox *>();
+    auto *tempo = surface.controls.findChild<TempoComboBox *>();
+    QVERIFY(time && tempo);
+    auto *field = TransportInput::readout(time);
+    auto *popup = time->findChild<TimecodePopup *>();
+    QVERIFY(field && popup);
+    field->forceActiveFocus(Qt::TabFocusReason);
+    QTRY_VERIFY(field->hasActiveFocus());
+    QTest::keyClick(&surface.window, Qt::Key_Down, Qt::AltModifier);
+    QTRY_VERIFY(popup->isExposed());
+    QTest::keyClick(popup, Qt::Key_Escape);
+    QTRY_VERIFY(!time->popupOpen());
+
+    auto *device = QTest::createTouchDevice();
+    auto touch = QTest::touchEvent(&surface.window, device, false);
+    const auto tap = [&](QQuickItem *item) {
+        const auto center = TestSupport::quickCenter(item);
+        touch.press(0, center).commit();
+        touch.release(0, center).commit();
+    };
+    tap(field);
+    QTRY_VERIFY(popup->isExposed());
+    QTest::keyClick(popup, Qt::Key_Escape);
+    QTRY_VERIFY(!time->popupOpen());
+    auto *tempoField = TransportInput::readout(tempo);
+    QVERIFY(tempoField);
+    tap(tempoField);
+    tap(tempoField);
+    QTRY_VERIFY(tempo->editing());
+    QVERIFY(!tempo->popupOpen());
+    QTest::keyClick(&surface.window, Qt::Key_Escape);
+    QTRY_VERIFY(!tempo->editing());
+}
+
 void ApplicationGuiTests::playbackPopupsEditTheMarkerChosenWhenTheyOpen() {
     DocumentWindowManager projects(*context);
     auto &first = projects.createDocument();
@@ -146,7 +257,6 @@ void ApplicationGuiTests::playbackPopupsEditTheMarkerChosenWhenTheyOpen() {
     QVERIFY(runtime.timeline().setTempo(commandContext(), 1920, 90));
     QVERIFY(runtime.timeline().setTimeSignature(commandContext(), 2, 3, 4));
     playbackController->setPosition(0);
-    second.window->setGeometry(first.window->geometry());
     auto &otherRuntime = *second.context->m_coreRuntime;
     {
         const SingletonRegistry::Scope scope(second.context->services());
@@ -157,6 +267,10 @@ void ApplicationGuiTests::playbackPopupsEditTheMarkerChosenWhenTheyOpen() {
     const auto otherVersion = otherRuntime.documentVersion();
     projects.activate(first);
     QVERIFY(QTest::qWaitForWindowActive(first.window.get()));
+    // The virtual desktop can be narrower than the title bar at high DPI.
+    if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
+        first.window->resize(first.window->size().expandedTo(first.window->minimumSizeHint()));
+    second.window->setGeometry(first.window->geometry());
     auto *tempo = first.window->findChild<TempoComboBox *>();
     auto *signature = first.window->findChild<TimeSignatureComboBox *>();
     QVERIFY(tempo && signature);
@@ -170,9 +284,10 @@ void ApplicationGuiTests::playbackPopupsEditTheMarkerChosenWhenTheyOpen() {
     historyManager->reset();
     const auto before = runtime.documentVersion();
 
-    // Switching readouts before the double-click interval ends must open only the last one.
     TransportInput::click(signature, Qt::LeftButton);
-    TransportInput::click(tempo, Qt::LeftButton);
+    TransportInput::expand(tempo);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(tempoPopup->isExposed());
     QVERIFY(!signaturePopup->isVisible());
     auto *spin = tempoPopup->rootObject()->findChild<QQuickItem *>(QStringLiteral("spinTempo"));
@@ -317,8 +432,8 @@ void ApplicationGuiTests::timePopupEditsPositionAndDisplayFormat() {
     historyManager->reset();
     const auto document = runtime.documentVersion();
 
-    // A single click opens the popup; both fields describe the same playhead.
-    TransportInput::click(combo, Qt::LeftButton);
+    // Both fields describe the same playhead.
+    TransportInput::click(combo, Qt::RightButton);
     QTRY_VERIFY(popup->isVisible() && popup->isExposed());
     auto *form = popup->rootObject();
     QVERIFY(form);

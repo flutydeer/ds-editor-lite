@@ -79,6 +79,8 @@ ScreenRoot {
 
     Item {
         id: titlePane
+        // The transport dropdown tabs extend over the top edge of the editor.
+        z: 1
         width: workspace.viewportWidth
         height: Math.min(workspace.height, workspace.titleHeight)
     }

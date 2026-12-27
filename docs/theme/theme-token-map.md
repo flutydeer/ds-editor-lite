@@ -168,6 +168,7 @@ Mute/Solo 可覆盖 checked 色相；未覆盖的状态继续使用通用矩阵�
 | `window.closeButton.pressed` | 系统关闭按钮按下填充 |
 | `playback.control.playingFill` | 播放进行状态填充 |
 | `playback.control.pausedFill` | 暂停状态填充 |
+| `transport.expand.border` | 标题栏读数展开区边线，浅色画整圈，深色只画上沿 |
 
 ## 编辑领域 Token
 

@@ -13,6 +13,7 @@ class PopupInlineEditLabel : public QObject {
     Q_OBJECT
     Q_PROPERTY(QString text READ text NOTIFY textChanged)
     Q_PROPERTY(bool editing READ editing NOTIFY editingChanged)
+    Q_PROPERTY(bool popupOpen READ popupOpen NOTIFY popupOpenChanged)
 public:
     explicit PopupInlineEditLabel(QObject *owner);
 
@@ -28,6 +29,7 @@ public:
                                   bool leading, bool trailing);
 signals:
     void popupAboutToShow();
+    void popupOpenChanged();
     void editingStarted();
     void editingChanged();
     void textChanged();
@@ -55,6 +57,4 @@ private:
     QTimer m_clickTimer;
     QString m_text;
     QString m_initialText;
-    bool m_ignoreNextOpen = false;
-    bool m_closingFromAnchor = false;
 };

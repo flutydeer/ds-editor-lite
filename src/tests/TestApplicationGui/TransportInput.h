@@ -3,6 +3,7 @@
 #include "UI/Views/Common/PopupInlineEditLabel.h"
 #include "UI/Views/MainTitleBar/PlaybackView.h"
 #include "../TestSupport/QuickItems.h"
+#include <QSignalSpy>
 #include <QtTest/QTest>
 
 namespace TransportInput {
@@ -25,6 +26,32 @@ namespace TransportInput {
         auto *item = readout(control);
         return item ? item->findChild<QQuickItem *>(QStringLiteral("inlineEditTextField"))
                     : nullptr;
+    }
+
+    inline bool waitForHoverFrame(QQuickWindow &window) {
+        // Let Quick process the previous native move before crossing the readout edge.
+        QSignalSpy frame(&window, &QQuickWindow::afterAnimating);
+        window.update();
+        return !frame.isEmpty() || frame.wait();
+    }
+
+    inline void expand(const PopupInlineEditLabel *control) {
+        auto *field = readout(control);
+        QVERIFY(field && field->isVisible() && field->window());
+        TestSupport::hoverPopupControl(field);
+        auto *arrow = field->findChild<QQuickItem *>(QStringLiteral("transportExpand"));
+        QVERIFY(arrow);
+        QVERIFY(waitForHoverFrame(*field->window()));
+        QTRY_VERIFY(arrow->isVisible());
+        const auto point = TestSupport::quickCenter(arrow);
+        QVERIFY(field->window()->contentItem()->boundingRect().contains(point));
+        QVERIFY(point.y() > field->mapToScene({0, field->height()}).y());
+        TestSupport::hoverPopupControl(arrow);
+        QVERIFY(arrow->isVisible());
+        QSignalSpy opening(control, &PopupInlineEditLabel::popupAboutToShow);
+        QTest::mouseClick(field->window(), Qt::LeftButton, {}, point);
+        QCOMPARE(opening.size(), 1);
+        QVERIFY(!arrow->isVisible());
     }
 
     inline void click(const PopupInlineEditLabel *control, Qt::MouseButton button,
