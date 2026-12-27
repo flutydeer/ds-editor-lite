@@ -33,7 +33,6 @@ protected:
     void handleTaskFinished(IInferTask &task);
 
     virtual bool resetState() = 0;
-    virtual void buildTaskInput() = 0;
     virtual IInferTask *createTask() = 0;
     virtual void addTaskToController(IInferTask *task) = 0;
     virtual void cancelTaskInController(int taskId) = 0;
@@ -44,7 +43,6 @@ protected:
 
     InferPipeline &m_pipeline;
     QPointer<IInferTask> currentTask;
-    int m_preparationEpoch = 0;
 
     QState *m_runningInferenceState;
     QState *m_awaitingModelReleaseState;

@@ -32,6 +32,7 @@ void UpdatePitchState::onEntry(QEvent *event) {
     request.clipId = Automation::ClipId(m_pipeline.applyContext().clipId);
     request.pieceId = Automation::PieceId(m_pipeline.applyContext().pieceId);
     request.pitchResult = m_pipeline.pitchResult();
+    m_pipeline.setPitchResult({});
     request.pitchSmoothKernelSize = m_pipeline.applyContext().pitchSmoothKernelSize;
     const auto result = InferenceAutomationBridge::executeAfterGate(
         m_pipeline.applyContext().documentVersion, request);

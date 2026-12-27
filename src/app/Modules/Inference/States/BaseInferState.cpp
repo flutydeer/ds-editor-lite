@@ -64,8 +64,6 @@ void BaseInferState::onRunningInferenceStateEntered() {
         return;
     }
 
-    ++m_preparationEpoch;
-    buildTaskInput();
     auto *task = createTask();
     connect(
         task, &IInferTask::finished, this, [this, task] { handleTaskFinished(*task); },
@@ -76,7 +74,6 @@ void BaseInferState::onRunningInferenceStateEntered() {
 
 void BaseInferState::onRunningInferenceStateExited() {
     qDebug() << "BaseInferState::onRunningInferenceStateExited";
-    m_preparationEpoch++;
     if (!currentTask)
         return;
 

@@ -2,7 +2,6 @@
 #define DS_EDITOR_LITE_INFERACOUSTICSTATE_H
 
 #include "BaseInferState.h"
-#include "Modules/Inference/Tasks/InferAcousticTask.h"
 
 class InferAcousticState : public BaseInferState {
     Q_OBJECT
@@ -13,7 +12,6 @@ public:
 
 private:
     bool resetState() override;
-    void buildTaskInput() override;
     IInferTask *createTask() override;
     void addTaskToController(IInferTask *task) override;
     void cancelTaskInController(int taskId) override;
@@ -21,8 +19,6 @@ private:
     void setTaskResultToPipeline(IInferTask *task) override;
     QString getStateNamePrefix() const override;
     bool validateTaskResult(IInferTask *task, SingingClip *clip) override;
-
-    InferAcousticTask::InferAcousticInput m_taskInput;
 };
 
 #endif // DS_EDITOR_LITE_INFERACOUSTICSTATE_H

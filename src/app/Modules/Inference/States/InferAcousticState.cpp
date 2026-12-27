@@ -1,4 +1,5 @@
 #include "InferAcousticState.h"
+#include "Modules/Inference/Tasks/InferAcousticTask.h"
 
 #include "Modules/Inference/InferPipeline.h"
 #include "Modules/Inference/InferControllerHelper.h"
@@ -27,13 +28,10 @@ bool InferAcousticState::resetState() {
     return static_cast<bool>(result);
 }
 
-void InferAcousticState::buildTaskInput() {
-    auto &piece = m_pipeline.piece();
-    m_taskInput = Helper::buildInferAcousticInput(piece, piece.clip->singerIdentifier());
-}
-
 IInferTask *InferAcousticState::createTask() {
-    return new InferAcousticTask(m_taskInput);
+    auto &piece = m_pipeline.piece();
+    return new InferAcousticTask(
+        Helper::buildInferAcousticInput(piece, piece.clip->singerIdentifier()));
 }
 
 void InferAcousticState::addTaskToController(IInferTask *task) {

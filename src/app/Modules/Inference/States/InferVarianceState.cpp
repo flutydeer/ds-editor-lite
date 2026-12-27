@@ -1,4 +1,5 @@
 #include "InferVarianceState.h"
+#include "Modules/Inference/Tasks/InferVarianceTask.h"
 
 #include "Modules/Inference/InferController.h"
 #include "Modules/Inference/InferPipeline.h"
@@ -27,13 +28,10 @@ bool InferVarianceState::resetState() {
     return static_cast<bool>(result);
 }
 
-void InferVarianceState::buildTaskInput() {
-    auto &piece = m_pipeline.piece();
-    m_taskInput = Helper::buildInferVarianceInput(piece, piece.clip->singerIdentifier());
-}
-
 IInferTask *InferVarianceState::createTask() {
-    return new InferVarianceTask(m_taskInput);
+    auto &piece = m_pipeline.piece();
+    return new InferVarianceTask(
+        Helper::buildInferVarianceInput(piece, piece.clip->singerIdentifier()));
 }
 
 void InferVarianceState::addTaskToController(IInferTask *task) {
