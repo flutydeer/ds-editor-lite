@@ -424,7 +424,8 @@ void ApplicationGuiTests::loopControlsCommitAndUndoTheSelectedRange() {
     TransportSurface surface;
     surface.show();
     auto &controls = surface.controls;
-    QVERIFY(runtime.timeline().setTimeSignature(commandContext(), 0, 3, 4));
+    QVERIFY(runtime.timeline().setTimeSignature(commandContext(), 0, 4, 4));
+    QVERIFY(runtime.timeline().setTimeSignature(commandContext(), 1, 3, 4));
     QVERIFY(runtime.playback().clearLoop(commandContext()));
     auto *strip = controls.quickTransportItem();
     QVERIFY(strip && strip->window());
@@ -434,7 +435,8 @@ void ApplicationGuiTests::loopControlsCommitAndUndoTheSelectedRange() {
     QVERIFY(accessible && accessible->state().checkable && !accessible->state().checked);
     QCOMPARE(accessible->role(), QAccessible::Button);
     QCOMPARE(accessible->text(QAccessible::Name), PlaybackView::tr("Loop"));
-    QVERIFY(runtime.playback().seek(commandContext(), 1920));
+    // The third bar starts after one bar of 4/4 and one bar of 3/4.
+    QVERIFY(runtime.playback().seek(commandContext(), 3840));
     historyManager->reset();
     const auto before = runtime.documentVersion();
     const auto project = TestSupport::projectSnapshot(*context->m_appModel);
@@ -450,7 +452,7 @@ void ApplicationGuiTests::loopControlsCommitAndUndoTheSelectedRange() {
     }
     QVERIFY(accessible->state().checked);
     QVERIFY(snapshot() && snapshot().get().loop.enabled);
-    const LoopSettings selected(true, 1440, 1440);
+    const LoopSettings selected(true, 3360, 1440);
     QCOMPARE(snapshot().get().loop.start, selected.start);
     QCOMPARE(snapshot().get().loop.length, selected.length);
     QCOMPARE(runtime.documentVersion().revision, before.revision + 1);

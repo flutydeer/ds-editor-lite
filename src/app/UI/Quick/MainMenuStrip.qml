@@ -54,6 +54,7 @@ Item {
         }
         popup.anchorTitle = anchor.text
         popup.anchorIndex = index
+        popup.heightLimit = PopupWindowStyle.availableMenuHeight(anchor)
         popup.rebuild()
         liveMenu = popup
         if (previous)

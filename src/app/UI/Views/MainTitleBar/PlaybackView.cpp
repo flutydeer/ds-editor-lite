@@ -15,7 +15,6 @@
 #include "TempoComboBox.h"
 #include "TimeComboBox.h"
 #include "TimeSignatureComboBox.h"
-#include "Global/AppGlobal.h"
 #include "UI/Views/Common/EditorShortcutUtils.h"
 
 #include <QEvent>
@@ -258,10 +257,11 @@ void PlaybackView::toggleLoop() {
     auto settings = m_appStatus->loopSettings.get();
     settings.enabled = !settings.enabled;
     if (settings.enabled && settings.length == 0) {
+        const auto &timeline = m_model->timeline();
         const int currentTick = static_cast<int>(playbackController->position());
-        const int barTicks = AppGlobal::ticksPerWholeNote * m_numerator / m_denominator;
-        settings.start = currentTick / barTicks * barTicks;
-        settings.length = barTicks;
+        const int bar = timeline.tickToTime(qMax(0, currentTick)).measure;
+        settings.start = timeline.barToTick(bar);
+        settings.length = timeline.timeSignatureAt(bar).ticksPerBar();
     }
     playbackController->setLoopSettings(settings);
 }

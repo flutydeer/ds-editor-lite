@@ -33,7 +33,7 @@ void ProbeAcousticCacheState::onEntry(QEvent *event) {
     const auto reset = InferenceAutomationBridge::executeCurrent(request);
     if (!reset) {
         m_pipeline.notifyDropped(InferenceAutomationBridge::dropReason(reset.getError()));
-        QTimer::singleShot(0, this, [this] { emit dropped(); });
+        postTransition(&ProbeAcousticCacheState::dropped, m_generation);
         return;
     }
     m_pipeline.setAcousticResult({});
@@ -49,8 +49,17 @@ void ProbeAcousticCacheState::onEntry(QEvent *event) {
 
 void ProbeAcousticCacheState::onExit(QEvent *event) {
     qDebug() << "ProbeAcousticCacheState::onExit";
+    ++m_generation;
     cancelCurrentTask();
     QState::onExit(event);
+}
+
+void ProbeAcousticCacheState::postTransition(Transition transition, quint64 generation) {
+    // An edit can re-enter this state between retiring the task and delivering its result.
+    QTimer::singleShot(0, this, [this, transition, generation] {
+        if (generation == m_generation)
+            (this->*transition)();
+    });
 }
 
 void ProbeAcousticCacheState::handleTaskFinished(InferAcousticCacheProbeTask &task) {
@@ -59,12 +68,15 @@ void ProbeAcousticCacheState::handleTaskFinished(InferAcousticCacheProbeTask &ta
         return;
     }
 
-    const auto finishCurrentTask = [this, &task] {
+    const auto finishCurrentTask = [this, &task](Transition next = nullptr) {
+        const auto generation = m_generation;
+        m_currentTask = nullptr;
         if (!inferController->finishCurrentInferAcousticCacheProbeTask(&task)) {
             qWarning() << "Failed to finish acoustic cache probe because it is not current"
                        << "taskId:" << task.id();
         }
-        m_currentTask = nullptr;
+        if (next)
+            postTransition(next, generation);
     };
 
     if (task.terminated()) {
@@ -74,8 +86,7 @@ void ProbeAcousticCacheState::handleTaskFinished(InferAcousticCacheProbeTask &ta
 
     if (!task.success()) {
         m_pipeline.notifyDropped("cache-probe-failed");
-        finishCurrentTask();
-        QTimer::singleShot(0, this, [this] { emit dropped(); });
+        finishCurrentTask(&ProbeAcousticCacheState::dropped);
         return;
     }
 
@@ -83,25 +94,18 @@ void ProbeAcousticCacheState::handleTaskFinished(InferAcousticCacheProbeTask &ta
     const auto gate = m_pipeline.resolveApplyContext(-1, false);
     if (gate.decision != InferenceApplyGate::Decision::Apply) {
         m_pipeline.notifyDropped(gate.reason);
-        finishCurrentTask();
-        QTimer::singleShot(0, this, [this] { emit dropped(); });
+        finishCurrentTask(&ProbeAcousticCacheState::dropped);
         return;
     }
 
-    const bool hasCacheHit = task.cacheHit();
-    if (hasCacheHit)
+    if (task.cacheHit()) {
         m_pipeline.setAcousticResult(task.result());
-    const bool immediateInference = m_pipeline.shouldStartAcousticInference();
-    finishCurrentTask();
-
-    QTimer::singleShot(0, this, [this, hasCacheHit, immediateInference] {
-        if (hasCacheHit)
-            emit cacheHit();
-        else if (immediateInference)
-            emit cacheMissWithImmediateInference();
-        else
-            emit cacheMissWithLazyInference();
-    });
+        finishCurrentTask(&ProbeAcousticCacheState::cacheHit);
+    } else if (m_pipeline.shouldStartAcousticInference()) {
+        finishCurrentTask(&ProbeAcousticCacheState::cacheMissWithImmediateInference);
+    } else {
+        finishCurrentTask(&ProbeAcousticCacheState::cacheMissWithLazyInference);
+    }
 }
 
 void ProbeAcousticCacheState::cancelCurrentTask() {

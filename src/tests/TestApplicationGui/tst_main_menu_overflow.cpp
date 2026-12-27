@@ -15,6 +15,7 @@
 #include <QEvent>
 #include <QKeySequence>
 #include <QPixmap>
+#include <QPointer>
 #include <QScopeGuard>
 #include <QScreen>
 #include <algorithm>
@@ -136,9 +137,15 @@ static void verifyMenuNavigation(MenuBarProbe &probe) {
     TestSupport::openMainMenu(bar, *file);
     if (QTest::currentTestFailed())
         return;
-    auto *grabber = bar.menuSurface(file)->window();
+    QTRY_VERIFY(fileIsExposed());
+    auto *grabber = surface->window();
     auto *strip = bar.quickStrip();
     QVERIFY(strip && strip->window() == owner);
+    // A long menu must scroll within the space above the title instead of covering it.
+    const auto *sample = TestSupport::menuRow(*surface, file->actions().front());
+    QVERIFY(sample && sample->height() > 0);
+    for (int i = 0; i * sample->height() < bounds.height(); ++i)
+        edit->addAction(QStringLiteral("Command %1").arg(i));
     const auto next = strip->mapToGlobal(bar.actionGeometry(edit->menuAction()).center());
     TestSupport::hoverWindowAtGlobal(*grabber, next.toPoint());
     QTRY_VERIFY(bar.menuSurface(edit));
@@ -375,12 +382,24 @@ void ApplicationGuiTests::mainMenuOverflowsFromRightToLeft() {
     }));
     auto &bar = *probe.menuBar;
     auto *file = QuickMenu::fromAction(menus.first());
+    const auto *branch = TestSupport::menuRow(*surface, menus.first());
+    QVERIFY(branch);
+    const QPointer<QObject> parentMenu = branch->property("menu").value<QObject *>();
     TestSupport::clickMenuRow(bar, *more, *menus.first());
     if (QTest::currentTestFailed())
         return;
-    const auto heading = bar.quickStrip()->mapToScene(bar.actionGeometry(probe.overflowAction).center());
-    QTest::mouseClick(bar.commandWindow(), Qt::LeftButton, Qt::NoModifier, heading.toPoint());
-    QTRY_VERIFY(!bar.menuSurface(more) && !bar.menuSurface(file));
+    QQuickItem *submenu = nullptr;
+    QTRY_VERIFY((submenu = bar.menuSurface(file)) && submenu->window() &&
+                submenu->window()->isExposed());
+    const auto heading = bar.actionGeometry(probe.overflowAction).center();
+    const auto global = bar.quickStrip()->mapToGlobal(heading).toPoint();
+    TestSupport::hoverWindowAtGlobal(*submenu->window(), global);
+    // Moving back to the heading can clear the parent highlight while the submenu is open.
+    QVERIFY(parentMenu && parentMenu->setProperty("currentIndex", -1));
+    QTest::mouseClick(bar.commandWindow(), Qt::LeftButton, Qt::NoModifier,
+                      bar.commandWindow()->mapFromGlobal(global));
+    QTRY_VERIFY2(!bar.menuSurface(more) && !bar.menuSurface(file),
+                 bar.menuSurface(more) ? "Overflow menu still open" : "File submenu still open");
 }
 
 void ApplicationGuiTests::mainMenuOverflowRestoresWithoutHysteresis() {
