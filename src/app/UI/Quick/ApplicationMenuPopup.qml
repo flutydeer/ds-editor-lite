@@ -28,6 +28,12 @@ ThemedMenu {
     implicitHeight: Math.max(1, Math.min(heightLimit, spec.height ?? 1))
     delegate: ApplicationMenuRow { menuOwner: menu }
 
+    // Qt closes the submenu of the current row, but the parent can lose its highlight first.
+    Connections {
+        target: menu.visible ? menu.parentPopup : null
+        function onAboutToHide() { menu.close() }
+    }
+
     function rebuild() {
         spec = presenter.prepare(sourceMenu)
         MenuContents.sync(menu, spec.rows, createRow, createSubmenu, updateRow)

@@ -15,6 +15,7 @@
 #include <QEvent>
 #include <QKeySequence>
 #include <QPixmap>
+#include <QPointer>
 #include <QScopeGuard>
 #include <QScreen>
 #include <algorithm>
@@ -381,6 +382,9 @@ void ApplicationGuiTests::mainMenuOverflowsFromRightToLeft() {
     }));
     auto &bar = *probe.menuBar;
     auto *file = QuickMenu::fromAction(menus.first());
+    const auto *branch = TestSupport::menuRow(*surface, menus.first());
+    QVERIFY(branch);
+    const QPointer<QObject> parentMenu = branch->property("menu").value<QObject *>();
     TestSupport::clickMenuRow(bar, *more, *menus.first());
     if (QTest::currentTestFailed())
         return;
@@ -390,6 +394,8 @@ void ApplicationGuiTests::mainMenuOverflowsFromRightToLeft() {
     const auto heading = bar.actionGeometry(probe.overflowAction).center();
     const auto global = bar.quickStrip()->mapToGlobal(heading).toPoint();
     TestSupport::hoverWindowAtGlobal(*submenu->window(), global);
+    // Moving back to the heading can clear the parent highlight while the submenu is open.
+    QVERIFY(parentMenu && parentMenu->setProperty("currentIndex", -1));
     QTest::mouseClick(bar.commandWindow(), Qt::LeftButton, Qt::NoModifier,
                       bar.commandWindow()->mapFromGlobal(global));
     QTRY_VERIFY2(!bar.menuSurface(more) && !bar.menuSurface(file),
