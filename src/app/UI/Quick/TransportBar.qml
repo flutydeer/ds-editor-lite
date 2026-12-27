@@ -12,6 +12,7 @@ Item {
     required property font musicFont
     required property font readoutFont
     readonly property alias buttons: controls
+    readonly property bool popupOpen: time.popupOpen || tempo.popupOpen || meter.popupOpen
     implicitWidth: signature.x + signature.width
     implicitHeight: controls.implicitHeight
     // Include the strip below the readouts in the frameless window's client area.
@@ -27,6 +28,7 @@ Item {
         y: controls.y
         width: implicitWidth
         height: implicitHeight
+        popupOpen: bar.popupOpen
         labelFont: bar.readoutFont
         inputFont: bar.musicFont
     }

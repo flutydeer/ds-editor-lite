@@ -9,12 +9,13 @@ FocusScope {
     required property font labelFont
     required property font inputFont
     required property string caption
+    required property bool popupOpen
     readonly property alias text: label.text
     property bool leadingCap: false
     property bool trailingCap: false
     readonly property bool editing: controller.editing
-    readonly property bool extended: !editing && (hover.hovered || controller.popupOpen)
-    readonly property bool overArrow: hover.hovered && hover.point.position.y >= height
+    readonly property bool extended: !editing && !popupOpen && hover.hovered
+    readonly property bool overArrow: extended && hover.point.position.y >= height
     readonly property color fill: Theme.surfaceRaised
     implicitWidth: Math.ceil(label.implicitWidth) + 24
     implicitHeight: UiMetrics.controlHeight
@@ -22,7 +23,7 @@ FocusScope {
     Accessible.role: Accessible.ComboBox
     Accessible.name: caption
     Accessible.description: controller.text
-    Accessible.onPressAction: controller.press(popupAnchor, true)
+    Accessible.onPressAction: controller.press(readout, true)
 
     function edit() {
         controller.beginEditing(readout, inputFont, caption, leadingCap, trailingCap)
@@ -34,7 +35,7 @@ FocusScope {
             edit()
             event.accepted = true
         } else if (event.key === Qt.Key_Down && event.modifiers & Qt.AltModifier) {
-            controller.press(popupAnchor, true)
+            controller.press(readout, true)
             event.accepted = true
         }
     }
@@ -58,23 +59,15 @@ FocusScope {
         font: readout.labelFont
         color: Theme.textPrimary
     }
-    // Keep the popup below the tab even when opened without hovering first.
+    // Only the hover area grows. The readout itself remains the popup anchor.
     Item {
-        id: popupAnchor
         width: readout.width
-        height: readout.height + expand.height
-        containmentMask: pointerArea
-
-        Item {
-            id: pointerArea
-            width: parent.width
-            height: readout.extended ? parent.height : readout.height
-            HoverHandler {
-                id: hover
-                enabled: !readout.editing
-                blocking: true
-                cursorShape: readout.overArrow ? Qt.PointingHandCursor : Qt.ArrowCursor
-            }
+        height: readout.height + (readout.extended ? expand.height : 0)
+        HoverHandler {
+            id: hover
+            enabled: !readout.editing
+            blocking: true
+            cursorShape: readout.overArrow ? Qt.PointingHandCursor : Qt.ArrowCursor
         }
 
         ControlSurface {
@@ -104,7 +97,7 @@ FocusScope {
                 id: expandTap
                 acceptedButtons: Qt.LeftButton | Qt.RightButton
                 gesturePolicy: TapHandler.WithinBounds
-                onTapped: readout.controller.press(popupAnchor, true)
+                onTapped: readout.controller.press(readout, true)
             }
         }
     }
@@ -116,11 +109,11 @@ FocusScope {
             if (!pressed)
                 return
             if (point.pressedButtons & Qt.RightButton)
-                readout.controller.press(popupAnchor, true)
+                readout.controller.press(readout, true)
             // Touch and pen input may have no hover phase to expose the tab.
             else if (point.device.type === PointerDevice.TouchScreen
                      || point.device.type === PointerDevice.Stylus)
-                readout.controller.press(popupAnchor, false)
+                readout.controller.press(readout, false)
         }
         onDoubleTapped: (point, button) => {
             if (button !== Qt.RightButton) readout.edit()

@@ -50,6 +50,7 @@ namespace TransportInput {
         QSignalSpy opening(control, &PopupInlineEditLabel::popupAboutToShow);
         QTest::mouseClick(field->window(), Qt::LeftButton, {}, point);
         QCOMPARE(opening.size(), 1);
+        QVERIFY(!arrow->isVisible());
     }
 
     inline void click(const PopupInlineEditLabel *control, Qt::MouseButton button,

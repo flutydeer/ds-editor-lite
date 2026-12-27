@@ -31,6 +31,7 @@
 #include <QQuickItem>
 #include <QQuickWindow>
 #include <QScopeGuard>
+#include <QScreen>
 #include <QSignalSpy>
 #include <QStyleHints>
 #include <QtTest/QTest>
@@ -159,23 +160,41 @@ void ApplicationGuiTests::transportHoverArrowsOpenPopupsImmediately() {
         auto *field = TransportInput::readout(control);
         QVERIFY(field);
         const auto initialRect = field->mapRectToScene(field->boundingRect());
+        const auto anchor = field->mapToGlobal(QPointF(0, field->height())).toPoint();
         TransportInput::expand(control);
         if (QTest::currentTestFailed())
             return;
         auto *popup = control->findChild<TransportPopupWindow *>();
         QTRY_VERIFY(popup && popup->isExposed());
         QCOMPARE(field->mapRectToScene(field->boundingRect()), initialRect);
+        const auto available = popup->screen()->availableGeometry();
+        if (anchor.y() >= available.top() && anchor.y() + popup->height() <= available.bottom() + 1)
+            QVERIFY(qAbs(popup->y() - anchor.y()) <= 1);
+        if (anchor.x() >= available.left() && anchor.x() + popup->width() <= available.right() + 1)
+            QVERIFY(qAbs(popup->x() - anchor.x()) <= 1);
         QVERIFY(!control->editing());
         QCOMPARE(playbackController->position(), initialPosition);
         auto *arrow = field->findChild<QQuickItem *>(QStringLiteral("transportExpand"));
         QVERIFY(arrow);
+        TransportInput::hover(field);
+        QVERIFY(!arrow->isVisible());
         if (control == tempo) {
-            QTest::mouseClick(&window, Qt::LeftButton, {}, TestSupport::quickCenter(arrow));
+            auto *neighbor = TransportInput::readout(meter);
+            QVERIFY(neighbor);
+            auto *otherArrow = neighbor->findChild<QQuickItem *>(QStringLiteral("transportExpand"));
+            QVERIFY(otherArrow);
+            TransportInput::hover(neighbor);
+            QVERIFY(!otherArrow->isVisible());
+            TransportInput::hover(field);
+            TransportInput::click(control, Qt::LeftButton);
             QTRY_VERIFY(!control->popupOpen());
+            TransportInput::hover(neighbor);
+            QTRY_VERIFY(otherArrow->isVisible());
             TransportInput::expand(control);
             if (QTest::currentTestFailed())
                 return;
             QTRY_VERIFY(popup->isExposed());
+            QVERIFY(!arrow->isVisible());
         }
         QTest::keyClick(popup, Qt::Key_Escape);
         QTRY_VERIFY(!control->popupOpen());
