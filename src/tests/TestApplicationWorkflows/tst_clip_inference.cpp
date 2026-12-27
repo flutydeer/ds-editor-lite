@@ -1308,31 +1308,27 @@ void ApplicationWorkflowTests::queuedCacheProbeCannotRestoreAudioAfterAnEdit() {
             commandContext(), Automation::ClipId(clip->id()), ParamInfo::Gender, Param::Edited, 480,
             5, QList<int>(97, value), false);
     };
-    QVERIFY(editGender());
-    QTRY_VERIFY_WITH_TIMEOUT(inferenceSettled(clip), 15000);
     QPointer<InferAcousticCacheProbeTask> probe;
-    bool captured = false;
+    bool undoQueued = false;
     std::atomic_bool paused = false;
     QObject observations;
     connect(taskManager, &TaskManager::taskChanged, &observations,
             [&](TaskManager::TaskChangeType change, Task *task, qsizetype) {
                 auto *candidate = qobject_cast<InferAcousticCacheProbeTask *>(task);
-                if (change != TaskManager::Added || !candidate || captured ||
-                    candidate->pieceId() != target->id())
+                if (!candidate || !target || candidate->pieceId() != target->id())
                     return;
-                captured = true;
-                probe = candidate;
-                connect(
-                    candidate, &Task::statusUpdated, &observations,
-                    [&](const TaskStatus &) {
-                        if (!paused.exchange(true)) {
-                            entered.release();
-                            release.acquire();
-                        }
-                    },
-                    Qt::DirectConnection);
+                if (change == TaskManager::Removed && !undoQueued) {
+                    // Undo as soon as the edited input's probe leaves the queue.
+                    undoQueued = true;
+                    QTimer::singleShot(0, &observations, [&] {
+                        QVERIFY(runtime().history().undo(commandContext()));
+                    });
+                } else if (change == TaskManager::Added && undoQueued && !probe) {
+                    probe = candidate;
+                    pauseAtFirstTaskStatus(candidate, &observations, paused, entered, release);
+                }
             });
-    QVERIFY(runtime().history().undo(commandContext()));
+    QVERIFY(editGender());
     QTRY_COMPARE_WITH_TIMEOUT(entered.available(), 1, 15000);
     QVERIFY(probe);
     release.release();
@@ -1525,6 +1521,10 @@ void ApplicationWorkflowTests::playbackWindowPrioritizesAndSuspendsAcousticInfer
         QThreadPool::globalInstance()->waitForDone();
         QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
     });
+    // From tick 3000 the next note (3840) is less than a second away only
+    // when the lookahead accounts for the upcoming tempo change.
+    QVERIFY(runtime().timeline().setTempo(commandContext(), 0, 60));
+    QVERIFY(runtime().timeline().setTempo(commandContext(), 3060, 120));
     prepareVoicebankTarget();
     if (QTest::currentTestFailed())
         return;

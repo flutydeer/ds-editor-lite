@@ -2,11 +2,13 @@
 
 #include "UI/Dialogs/Options/AppOptionsDialog.h"
 #include "QuickItems.h"
+#include <QCursor>
 #include <QGuiApplication>
 #include <QInputMethodEvent>
 #include <QPointer>
 #include <QQuickItem>
 #include <QQuickWindow>
+#include <QScopeGuard>
 #include <QtTest/QTest>
 
 namespace TestSupport {
@@ -68,6 +70,7 @@ namespace TestSupport {
 
     inline void chooseSetting(AppOptionsDialog &panel, QQuickItem *control, int row) {
         QVERIFY(row >= 0);
+        const auto restoreCursor = qScopeGuard([pos = QCursor::pos()] { QCursor::setPos(pos); });
         clickSetting(panel, control);
         if (QTest::currentTestFailed())
             return;
@@ -75,9 +78,15 @@ namespace TestSupport {
         QVERIFY(popup);
         QTRY_VERIFY(popup->property("opened").toBool() && panel.isActive() &&
                     control->hasActiveFocus());
+        // A native hover over the list can change the highlight between key events.
+        // Keep the platform cursor on the field that opened it.
+        hoverWindowAtGlobal(panel, panel.mapToGlobal(quickCenter(control)));
+        if (QTest::currentTestFailed())
+            return;
         QTest::keyClick(&panel, Qt::Key_Home);
         for (int i = 0; i < row; ++i)
             QTest::keyClick(&panel, Qt::Key_Down);
+        QCOMPARE(control->property("highlightedIndex").toInt(), row);
         QTest::keyClick(&panel, Qt::Key_Return);
         QTRY_VERIFY(!popup || !popup->property("visible").toBool());
     }

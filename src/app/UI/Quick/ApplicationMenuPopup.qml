@@ -13,6 +13,7 @@ ThemedMenu {
     property QtObject parentPopup: null
     property var parentEntry: null
     property string anchorTitle
+    property real heightLimit: Screen.desktopAvailableHeight
     property bool keyboardNavigation: parentPopup?.keyboardNavigation ?? false
     title: topLevel ? anchorTitle
                     : parentEntry?.command ? parentEntry.labelFor(parentEntry.command.text) : ""
@@ -24,8 +25,14 @@ ThemedMenu {
     margins: 0
     padding: spec.inset ?? 0
     implicitWidth: Math.max(1, spec.width ?? 1)
-    implicitHeight: Math.max(1, Math.min(Screen.desktopAvailableHeight, spec.height ?? 1))
+    implicitHeight: Math.max(1, Math.min(heightLimit, spec.height ?? 1))
     delegate: ApplicationMenuRow { menuOwner: menu }
+
+    // Qt closes the submenu of the current row, but the parent can lose its highlight first.
+    Connections {
+        target: menu.visible ? menu.parentPopup : null
+        function onAboutToHide() { menu.close() }
+    }
 
     function rebuild() {
         spec = presenter.prepare(sourceMenu)

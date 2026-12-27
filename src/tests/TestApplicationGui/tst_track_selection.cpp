@@ -684,19 +684,28 @@ void ApplicationGuiTests::trackClipRangeAnchorClearsWithTheSelection() {
              canonicalClipIds({firstId, lastId}));
     auto secondItem = TestSupport::trackClip(editor, clips.at(1)->id());
     QVERIFY(secondItem);
-    for (const auto modifier : {Qt::ControlModifier, Qt::ShiftModifier}) {
-        TestSupport::trackMouseClick(canvas, Qt::RightButton, modifier, pointFor(firstItem));
-        TestSupport::dismissEditorContextMenu();
-        QTRY_VERIFY(!TestSupport::editorContextMenu());
+    const auto rightClick = [&](QPoint point, Qt::KeyboardModifier modifier) {
+        QSignalSpy requested(canvas, &TrackCanvasItem::contextMenuRequested);
+        TestSupport::trackMouseClick(canvas, Qt::RightButton, modifier, point);
+        // A platform-generated context menu can grab the next press before it is exposed.
+        if (!requested.isEmpty()) {
+            QTRY_VERIFY(TestSupport::editorContextMenu());
+            TestSupport::dismissEditorContextMenu();
+            QTRY_VERIFY(!TestSupport::editorContextMenu());
+        }
         editor.requestActivate();
-        QTRY_VERIFY(editor.isActive());
+        QTRY_COMPARE(QGuiApplication::focusWindow(), &editor);
+    };
+    for (const auto modifier : {Qt::ControlModifier, Qt::ShiftModifier}) {
+        rightClick(pointFor(firstItem), modifier);
+        if (QTest::currentTestFailed())
+            return;
         QCOMPARE(canonicalClipIds(appStatus->selectedClips.get()),
                  canonicalClipIds({firstId, lastId}));
     }
-    TestSupport::trackMouseClick(canvas, Qt::RightButton, Qt::ControlModifier,
-                      pointFor(secondItem));
-    TestSupport::dismissEditorContextMenu();
-    QTRY_VERIFY(!TestSupport::editorContextMenu());
+    rightClick(pointFor(secondItem), Qt::ControlModifier);
+    if (QTest::currentTestFailed())
+        return;
     QCOMPARE(canonicalClipIds(appStatus->selectedClips.get()), canonicalClipIds({clips.at(1)->id()}));
     QCOMPARE(runtime.documentVersion(), before);
     QVERIFY(!historyManager->canUndo());
