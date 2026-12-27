@@ -126,6 +126,7 @@ namespace {
             return;
         HistoryFocus focus;
         focus.kind = HistoryFocusKind::PianoRollNotes;
+        focus.revealMode = FocusRevealMode::FitAll;
         focus.containerId = clip->id();
         focus.ticksAreLocal = true;
         focus.tickStart = std::numeric_limits<double>::max();

@@ -4,6 +4,7 @@
 #include "TrackClipLayer.h"
 #include "TrackClipPaintCache.h"
 #include "UI/Views/Common/EditorGlyphAtlas.h"
+#include "UI/Views/Common/EditorFocus.h"
 #include "UI/Views/Common/EditorViewportController.h"
 #include "UI/Views/Common/EdgeAutoScroller.h"
 #include <lite/Core/SingletonRegistry.h>
@@ -320,93 +321,50 @@ bool TrackCanvasItem::setViewScale(const double horizontalScale, const double ve
            centerAt(state.centerTick, state.centerTrackIndex);
 }
 
-HistoryFocusVisibility TrackCanvasItem::focusVisibility(const HistoryFocus &focus) const {
-    if (!focus.isValid() || focus.kind != HistoryFocusKind::TrackClips)
-        return HistoryFocusVisibility::Unavailable;
-    QRectF focusRect;
+QList<QRectF> TrackCanvasItem::focusSceneRects(const HistoryFocus &focus) const {
+    QList<QRectF> targets;
+    const auto add = [&](double start, double end, int trackIndex) {
+        if (trackIndex < 0 || trackIndex >= appModel->tracks().size())
+            return;
+        const auto left = d->viewport.tickToSceneX(start);
+        const auto right = d->viewport.tickToSceneX(end);
+        targets.append(QRectF(left, d->viewport.unitToSceneY(trackIndex),
+                              std::max(1.0, right - left), trackHeight * scaleY()));
+    };
     for (const auto id : focus.objectIds) {
         int trackIndex = -1;
         if (const auto *clip = appModel->findClipById(id, trackIndex)) {
-            const auto left = d->viewport.tickToSceneX(clip->start() + clip->clipStart());
-            const auto right =
-                d->viewport.tickToSceneX(clip->start() + clip->clipStart() + clip->clipLen());
-            const QRectF rect(left, d->viewport.unitToSceneY(trackIndex),
-                              std::max(1.0, right - left), trackHeight * scaleY());
-            focusRect = focusRect.isNull() ? rect : focusRect.united(rect);
+            const auto start = clip->start() + clip->clipStart();
+            add(start, start + clip->clipLen(), trackIndex);
         }
     }
-    int trackIndex = focus.trackIndex;
-    if (focus.trackId >= 0)
-        appModel->findTrackById(focus.trackId, trackIndex);
-    if (focusRect.isNull() && trackIndex >= 0 && trackIndex < appModel->tracks().size()) {
-        focusRect =
-            QRectF(d->viewport.tickToSceneX(focus.tickStart), d->viewport.unitToSceneY(trackIndex),
-                   std::max(1.0, d->viewport.tickToSceneX(focus.tickEnd) -
-                                     d->viewport.tickToSceneX(focus.tickStart)),
-                   trackHeight * scaleY());
+    if (!targets.isEmpty())
+        return targets;
+
+    if (!focus.fallbackSpans.isEmpty()) {
+        for (const auto &span : focus.fallbackSpans)
+            add(span.tickStart, span.tickEnd, span.row);
+    } else {
+        int trackIndex = focus.trackIndex;
+        if (focus.trackId >= 0)
+            appModel->findTrackById(focus.trackId, trackIndex);
+        add(focus.tickStart, focus.tickEnd, trackIndex);
     }
-    if (focusRect.isNull())
-        return HistoryFocusVisibility::ContextSwitchRequired;
-    return d->viewport.logicalVisibleSceneRect().contains(focusRect)
-               ? HistoryFocusVisibility::Visible
-               : HistoryFocusVisibility::ScrollRequired;
+    return targets;
+}
+
+HistoryFocusVisibility TrackCanvasItem::focusVisibility(const HistoryFocus &focus) const {
+    if (!focus.isValid() || focus.kind != HistoryFocusKind::TrackClips)
+        return HistoryFocusVisibility::Unavailable;
+    return EditorFocus::visibility(d->viewport, focus.revealMode, focusSceneRects(focus));
 }
 
 bool TrackCanvasItem::revealFocus(const HistoryFocus &focus, const bool animated) {
     if (!focus.isValid() || focus.kind != HistoryFocusKind::TrackClips)
         return false;
     d->wheelController->stop();
-    const auto focusBounds = [this, &focus] {
-        QRectF bounds;
-        for (const auto id : focus.objectIds) {
-            int trackIndex = -1;
-            if (const auto *clip = appModel->findClipById(id, trackIndex)) {
-                const auto left = d->viewport.tickToSceneX(clip->start() + clip->clipStart());
-                const auto right =
-                    d->viewport.tickToSceneX(clip->start() + clip->clipStart() + clip->clipLen());
-                const QRectF rect(left, d->viewport.unitToSceneY(trackIndex),
-                                  std::max(1.0, right - left), trackHeight * scaleY());
-                bounds = bounds.isNull() ? rect : bounds.united(rect);
-            }
-        }
-        if (!bounds.isNull())
-            return bounds;
-        int trackIndex = focus.trackIndex;
-        if (focus.trackId >= 0)
-            appModel->findTrackById(focus.trackId, trackIndex);
-        if (trackIndex < 0)
-            trackIndex = qRound((focus.valueStart + focus.valueEnd) * 0.5);
-        if (trackIndex < 0)
-            return QRectF();
-        const auto left = d->viewport.tickToSceneX(focus.tickStart);
-        const auto right = d->viewport.tickToSceneX(focus.tickEnd);
-        return QRectF(left, d->viewport.unitToSceneY(trackIndex), std::max(1.0, right - left),
-                      trackHeight * scaleY());
-    };
-
-    auto bounds = focusBounds();
-    if (!bounds.isValid() || bounds.isNull())
-        return false;
-    constexpr double margin = 24.0;
-    const auto viewportSize = d->viewport.viewportSize();
-    const auto availableWidth = std::max(1.0, viewportSize.width() - margin * 2.0);
-    const auto availableHeight = std::max(1.0, viewportSize.height() - margin * 2.0);
-    auto targetScaleX = scaleX();
-    auto targetScaleY = scaleY();
-    if (bounds.width() > availableWidth)
-        targetScaleX *= availableWidth / bounds.width();
-    if (bounds.height() > availableHeight)
-        targetScaleY *= availableHeight / bounds.height();
-    targetScaleX = d->viewport.boundedScale(Qt::Horizontal, targetScaleX);
-    targetScaleY = d->viewport.boundedScale(Qt::Vertical, targetScaleY);
-    if (!d->viewport.setScale(targetScaleX, targetScaleY,
-                              QPointF(viewportSize.width() * 0.5, viewportSize.height() * 0.5))) {
-        return false;
-    }
-    bounds = focusBounds();
-    if (!d->viewport.ensureVisible(bounds, margin, margin, animated))
-        return false;
-    return d->viewport.logicalVisibleSceneRect().contains(bounds);
+    return EditorFocus::reveal(d->viewport, focus.revealMode, animated,
+                               [this, &focus] { return focusSceneRects(focus); });
 }
 
 QRectF TrackCanvasItem::logicalVisibleRect() const {

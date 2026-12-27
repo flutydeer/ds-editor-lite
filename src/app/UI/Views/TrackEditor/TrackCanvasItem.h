@@ -152,6 +152,7 @@ protected:
     [[nodiscard]] EditorPenEraser penEraserAction() const override;
 
 private:
+    [[nodiscard]] QList<QRectF> focusSceneRects(const HistoryFocus &focus) const;
     void rebuildSnapshot(EditorCanvasFrame &frame) override;
     void rebuildModelConnections();
     [[nodiscard]] double physicalViewportX(double tick, double dpr) const;

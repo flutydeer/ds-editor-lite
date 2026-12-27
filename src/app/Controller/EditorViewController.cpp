@@ -40,6 +40,8 @@ namespace {
             .valueEnd = focus.valueEnd,
             .ticksAreLocal = focus.ticksAreLocal,
             .allowRangeFallback = true,
+            .fallbackSpans = focus.fallbackSpans,
+            .revealMode = focus.revealMode,
         };
     }
 }

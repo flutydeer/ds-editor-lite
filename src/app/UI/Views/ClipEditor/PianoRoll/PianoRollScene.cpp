@@ -6,7 +6,6 @@
 #include "UI/Views/Common/EditorPenController.h"
 #include <lite/ProjectModel/AppModel/Note.h>
 #include <algorithm>
-#include <cmath>
 
 using namespace ClipEditorGlobal;
 
@@ -122,37 +121,30 @@ QRectF PianoRollScene::noteSceneRect(const EditorPreview::Note &note) const {
             note.length * pixelsPerTick(), noteHeight * verticalScale()};
 }
 
-QRectF PianoRollScene::focusSceneRect(const HistoryFocus &focus, QList<int> *resolvedIds) const {
-    QRectF bounds;
+QList<QRectF> PianoRollScene::focusSceneRects(const HistoryFocus &focus) const {
+    QList<QRectF> targets;
     for (const auto id : focus.objectIds) {
-        if (const auto *note = clip->findNoteById(id)) {
-            if (resolvedIds)
-                resolvedIds->append(id);
-            const auto rect = noteSceneRect(note);
-            bounds = bounds.isNull() ? rect : bounds.united(rect);
-        }
+        if (const auto *note = clip->findNoteById(id))
+            targets.append(noteSceneRect(note));
     }
-    if (!bounds.isNull())
-        return bounds;
+    if (!targets.isEmpty())
+        return targets;
 
-    const auto localStart = focus.ticksAreLocal ? focus.tickStart : focus.tickStart - clip->start();
-    const auto localEnd = focus.ticksAreLocal ? focus.tickEnd : focus.tickEnd - clip->start();
-    const auto keyHeight = noteHeight * verticalScale();
-    const auto top = (127.0 - focus.valueEnd) * keyHeight;
-    const auto bottom = (127.0 - focus.valueStart) * keyHeight + keyHeight;
-    return {localStart * pixelsPerTick(), top,
-            std::max(1.0, (localEnd - localStart) * pixelsPerTick()),
-            std::max(keyHeight, bottom - top)};
-}
-
-bool PianoRollScene::ensureSceneRectVisible(const QRectF &rect, const double xMargin,
-                                            const double yMargin, const bool animated) {
-    const auto bounds = rect.normalized();
-    if (!bounds.isValid() || !std::isfinite(bounds.left()) || !std::isfinite(bounds.top()) ||
-        !std::isfinite(bounds.right()) || !std::isfinite(bounds.bottom())) {
-        return false;
+    const auto offset = focus.ticksAreLocal ? 0 : clip->start();
+    const auto add = [&](double start, double end, double lowKey, double highKey) {
+        const auto left = viewport.tickToSceneX(start - offset);
+        const auto right = viewport.tickToSceneX(end - offset);
+        const auto top = viewport.unitToSceneY(127.0 - highKey);
+        const auto bottom = viewport.unitToSceneY(128.0 - lowKey);
+        targets.append(QRectF(left, top, std::max(1.0, right - left), bottom - top));
+    };
+    if (!focus.fallbackSpans.isEmpty()) {
+        for (const auto &span : focus.fallbackSpans)
+            add(span.tickStart, span.tickEnd, span.row, span.row);
+    } else {
+        add(focus.tickStart, focus.tickEnd, focus.valueStart, focus.valueEnd);
     }
-    return viewport.ensureVisible(bounds, xMargin, yMargin, animated);
+    return targets;
 }
 
 double PianoRollScene::pixelsPerTick() const {

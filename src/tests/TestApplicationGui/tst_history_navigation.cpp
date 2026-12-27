@@ -113,6 +113,7 @@ void ApplicationGuiTests::undoShortcutRevealsTheTrackEditBeforeChangingIt() {
     QTRY_COMPARE(window.focusVisibility(focus.after),
                  hiddenPanel ? HistoryFocusVisibility::ContextSwitchRequired
                              : HistoryFocusVisibility::ScrollRequired);
+    const auto initialView = canvas->viewState();
     const auto beforeUndo = runtime.documentVersion();
     QVERIFY(runtime.windowId());
     auto *menuBar = window.menuView();
@@ -140,14 +141,17 @@ void ApplicationGuiTests::undoShortcutRevealsTheTrackEditBeforeChangingIt() {
     QCOMPARE(historyManager->nextUndoEntry(), entry);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), edited);
     QTRY_COMPARE(window.focusVisibility(focus.after), HistoryFocusVisibility::Visible);
+    QCOMPARE(canvas->scaleX(), initialView.horizontalScale);
+    QCOMPARE(canvas->scaleY(), initialView.verticalScale);
     auto item = TestSupport::trackClip(*tracks, singingClip->id());
     if (removedClip) {
         QVERIFY(!item && !context->m_appModel->findClipById(clipId.value()));
-        QVERIFY(canvas->startTick() <= focus.after.tickStart);
-        QVERIFY(canvas->endTick() >= focus.after.tickEnd);
+        QTRY_VERIFY(canvas->endTick() > focus.after.tickStart);
+        QVERIFY(canvas->startTick() < focus.after.tickStart);
+        QVERIFY(canvas->endTick() < focus.after.tickEnd);
     } else {
         QVERIFY(item);
-        QVERIFY(canvas->logicalVisibleRect().contains(item->sceneBounds()));
+        QVERIFY(canvas->logicalVisibleRect().intersects(item->sceneBounds()));
     }
     auto *workspace = &window;
     QTRY_VERIFY(workspace->tracksHaveFocus());
@@ -162,15 +166,69 @@ void ApplicationGuiTests::undoShortcutRevealsTheTrackEditBeforeChangingIt() {
     QTRY_COMPARE(window.focusVisibility(focus.before), HistoryFocusVisibility::Visible);
     const auto restoredItem = TestSupport::trackClip(*tracks, clipId.value());
     QVERIFY(restoredItem);
-    QVERIFY(canvas->logicalVisibleRect().contains(restoredItem->sceneBounds()));
+    QVERIFY(canvas->logicalVisibleRect().intersects(restoredItem->sceneBounds()));
+    QCOMPARE(canvas->scaleX(), initialView.horizontalScale);
+    QCOMPARE(canvas->scaleY(), initialView.verticalScale);
     QTest::keySequence(workspace, QKeySequence(QStringLiteral("Ctrl+Y")));
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), edited);
     QCOMPARE(context->m_appModel->findClipById(clipId.value()) == nullptr, removedClip);
     QCOMPARE(singingClip->start(), 24000);
     QCOMPARE(navigation.size(), 1);
     QTRY_COMPARE(window.focusVisibility(focus.after), HistoryFocusVisibility::Visible);
+    QCOMPARE(canvas->scaleX(), initialView.horizontalScale);
+    QCOMPARE(canvas->scaleY(), initialView.verticalScale);
     QVERIFY(historyManager->canUndo());
     QVERIFY(!historyManager->canRedo());
+}
+
+void ApplicationGuiTests::undoAndRedoIgnoreEmptySpaceBetweenClips() {
+    MainWindowFixture host;
+    host.show();
+    if (QTest::currentTestFailed())
+        return;
+    createPianoRollProject();
+    if (QTest::currentTestFailed())
+        return;
+    auto &window = *host.window;
+    auto &runtime = *context->m_coreRuntime;
+    auto *canvas = window.tracks()->canvas();
+    Automation::ClipDraftDto draft;
+    draft.type = Automation::ClipDraftDto::Type::Singing;
+    draft.properties.start = 24000;
+    draft.properties.length = 38400;
+    draft.properties.clipLen = 38400;
+    const auto inserted = runtime.project().insertClips(commandContext(), {{trackId, draft}});
+    QVERIFY(inserted && !inserted.get().affectedObjects.isEmpty());
+    const auto second = Automation::ClipId(inserted.get().affectedObjects.first().value);
+    historyManager->reset();
+    QVERIFY(runtime.project().removeClips(commandContext(),
+                                          {Automation::ClipId(singingClip->id()), second}));
+    QVERIFY(window.setTrackPanelScale(4.0, 1.0));
+    QVERIFY(window.centerTrackPanelAt(18000, 0));
+    QVERIFY(canvas->startTick() > 3840 && canvas->endTick() < draft.properties.start);
+    const auto before = runtime.documentVersion();
+    QSignalSpy navigation(undoRedoController, &UndoRedoController::focusNavigationRequested);
+    undoRedoController->requestUndo();
+    QCOMPARE(navigation.size(), 1);
+    QCOMPARE(runtime.documentVersion(), before);
+    const auto destination = canvas->logicalVisibleRect();
+    undoRedoController->requestUndo();
+    QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
+    QCOMPARE(canvas->logicalVisibleRect(), destination);
+    QVERIFY(canvas->startTick() < draft.properties.start);
+    QVERIFY(canvas->endTick() > draft.properties.start);
+    QCOMPARE(canvas->scaleX(), 4.0);
+
+    // A single visible slice of the long clip is enough for either direction.
+    QVERIFY(window.centerTrackPanelAt(36000, 0));
+    const auto inside = canvas->viewState();
+    undoRedoController->requestRedo();
+    QCOMPARE(runtime.documentVersion().revision, before.revision + 2);
+    QCOMPARE(canvas->viewState(), inside);
+    undoRedoController->requestUndo();
+    QCOMPARE(runtime.documentVersion().revision, before.revision + 3);
+    QCOMPARE(canvas->viewState(), inside);
+    QCOMPARE(navigation.size(), 1);
 }
 
 void ApplicationGuiTests::undoShortcutRevealsThePianoEditBeforeChangingIt_data() {
@@ -179,6 +237,7 @@ void ApplicationGuiTests::undoShortcutRevealsThePianoEditBeforeChangingIt_data()
     QTest::newRow("moved-note") << false << false;
     QTest::newRow("removed-note") << true << false;
     QTest::newRow("selection-exceeds-viewport") << false << true;
+    QTest::newRow("gap-between-deleted-notes") << true << true;
 }
 
 void ApplicationGuiTests::undoShortcutRevealsThePianoEditBeforeChangingIt() {
@@ -205,11 +264,13 @@ void ApplicationGuiTests::undoShortcutRevealsThePianoEditBeforeChangingIt() {
     QCOMPARE(singingClip->notes().count(), 1);
     const auto noteId = (*singingClip->notes().begin())->id();
     QList<Automation::NoteId> editedIds{Automation::NoteId(noteId)};
+    const bool inGap = wideSelection && removesNote;
+    const int companionStart = inGap ? 12000 : 2000;
     if (wideSelection) {
         auto companion = draft;
-        companion.localStart = 2000;
+        companion.localStart = companionStart;
         companion.length = 1600;
-        companion.keyIndex = 58;
+        companion.keyIndex = inGap ? draft.keyIndex : 58;
         const auto inserted = runtime.notes().insertNotes(commandContext(), clipId, {companion});
         QVERIFY(inserted);
         QCOMPARE(inserted.get().affectedObjects.size(), 1);
@@ -231,8 +292,7 @@ void ApplicationGuiTests::undoShortcutRevealsThePianoEditBeforeChangingIt() {
     historyManager->reset();
     const auto originalContent = TestSupport::projectSnapshot(*context->m_appModel);
     if (removesNote) {
-        QVERIFY(
-            runtime.notes().removeNotes(commandContext(), clipId, {Automation::NoteId(noteId)}));
+        QVERIFY(runtime.notes().removeNotes(commandContext(), clipId, editedIds));
     } else {
         QVERIFY(runtime.notes().moveNotes(commandContext(), clipId, editedIds, 0, 67));
     }
@@ -246,7 +306,13 @@ void ApplicationGuiTests::undoShortcutRevealsThePianoEditBeforeChangingIt() {
     const auto focus = *entry->focusTransition();
     if (wideSelection)
         QVERIFY(window.setPianoRollScale(5.0, 8.0));
-    QVERIFY(window.centerPianoRollAt(1920, 60));
+    if (inGap) {
+        QVERIFY(window.centerPianoRollAt(singingClip->start() + 10000, draft.keyIndex));
+        QVERIFY(piano->startTick() > singingClip->start() + draft.localStart + draft.length);
+        QVERIFY(piano->endTick() < singingClip->start() + companionStart);
+    } else {
+        QVERIFY(window.centerPianoRollAt(1920, 60));
+    }
     QTRY_COMPARE(window.focusVisibility(focus.after), HistoryFocusVisibility::ScrollRequired);
     const auto viewportBeforeReveal = window.captureEditorViewState().pianoRoll;
     const auto beforeUndo = runtime.documentVersion();
@@ -262,22 +328,32 @@ void ApplicationGuiTests::undoShortcutRevealsThePianoEditBeforeChangingIt() {
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), editedContent);
     QCOMPARE(historyManager->nextUndoEntry(), entry);
     QTRY_COMPARE(window.focusVisibility(focus.after), HistoryFocusVisibility::Visible);
-    if (wideSelection) {
-        const auto revealed = window.captureEditorViewState().pianoRoll;
-        QVERIFY(revealed.horizontalScale < viewportBeforeReveal.horizontalScale);
-        QVERIFY(revealed.verticalScale < viewportBeforeReveal.verticalScale);
+    QCOMPARE(piano->scaleX(), viewportBeforeReveal.horizontalScale);
+    QCOMPARE(piano->scaleY(), viewportBeforeReveal.verticalScale);
+    if (wideSelection && !removesNote)
         QCOMPARE(singingClip->findNoteById(editedIds.last().value())->keyIndex(), 125);
-    }
     QTRY_VERIFY(piano->hasActiveFocus());
     QTest::keySequence(input, QKeySequence(QStringLiteral("Ctrl+Z")));
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), originalContent);
     QCOMPARE(navigation.size(), 1);
     QVERIFY(!historyManager->canUndo());
     QTRY_COMPARE(window.focusVisibility(focus.before), HistoryFocusVisibility::Visible);
+    QCOMPARE(piano->scaleX(), viewportBeforeReveal.horizontalScale);
+    QCOMPARE(piano->scaleY(), viewportBeforeReveal.verticalScale);
+    const auto restoredView = piano->viewState();
+    if (inGap) {
+        QVERIFY(piano->startTick() < singingClip->start() + companionStart);
+        QVERIFY(piano->endTick() > singingClip->start() + companionStart);
+        QCOMPARE(restoredView.centerKeyIndex, viewportBeforeReveal.centerKeyIndex);
+    }
     QTest::keySequence(input, QKeySequence(QStringLiteral("Ctrl+Y")));
     QVERIFY(hasEditedState());
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), editedContent);
     QCOMPARE(navigation.size(), 1);
     QTRY_COMPARE(window.focusVisibility(focus.after), HistoryFocusVisibility::Visible);
+    QCOMPARE(piano->scaleX(), viewportBeforeReveal.horizontalScale);
+    QCOMPARE(piano->scaleY(), viewportBeforeReveal.verticalScale);
+    if (inGap)
+        QCOMPARE(piano->viewState(), restoredView);
     QVERIFY(!historyManager->canRedo());
 }

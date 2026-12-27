@@ -49,6 +49,7 @@ private slots:
     void choicePopupOverscrollStaysUnderPointer();
     void choicePopupTouchOverscrollStaysUnderFinger();
     void focusReveal();
+    void nearestFocusPreservesZoomAndOverlappingAxes();
     void repeatedBoundaryScrollDoesNotNotify();
     void animatedAndImmediateViewportDestinations();
     void autoPageTurnTriggersAtRatio();

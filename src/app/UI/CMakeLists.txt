@@ -23,6 +23,7 @@ add_library(EditorGuiCore STATIC
     Views/Common/EdgeAutoScroller.cpp
     Views/Common/EditorCanvasItem.cpp
     Views/Common/EditorCanvasRaster.cpp
+    Views/Common/EditorFocus.cpp
     Views/Common/EditorGlyphAtlas.cpp
     Views/Common/EditorPanGlide.cpp
     Views/Common/EditorGeometry.cpp

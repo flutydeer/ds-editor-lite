@@ -56,6 +56,16 @@ namespace {
         return result;
     }
 
+    HistoryFocus insertionOrRemovalFocus(const QList<HistoryFocus> &clips) {
+        auto focus = mergeFocus(clips);
+        if (clips.size() > 1) {
+            focus.fallbackSpans.reserve(clips.size());
+            for (const auto &clip : clips)
+                focus.fallbackSpans.append({clip.tickStart, clip.tickEnd, clip.trackIndex});
+        }
+        return focus;
+    }
+
 } // namespace
 
 void ClipActions::insertClips(const QList<Clip *> &clips, Track *track) {
@@ -65,7 +75,7 @@ void ClipActions::insertClips(const QList<Clip *> &clips, Track *track) {
     QList<HistoryFocus> focuses;
     for (const auto clip : clips)
         focuses.append(clipFocus(clip, track));
-    const auto focus = mergeFocus(focuses);
+    const auto focus = insertionOrRemovalFocus(focuses);
     setFocusTransition({focus, focus});
 }
 
@@ -76,7 +86,7 @@ void ClipActions::insertClips(const QList<Clip *> &clips, const QList<Track *> &
     QList<HistoryFocus> focuses;
     for (int i = 0; i < clips.count(); i++)
         focuses.append(clipFocus(clips[i], tracks[i]));
-    const auto focus = mergeFocus(focuses);
+    const auto focus = insertionOrRemovalFocus(focuses);
     setFocusTransition({focus, focus});
 }
 
@@ -90,7 +100,7 @@ void ClipActions::removeClips(const QList<Clip *> &clips, const QList<Track *> &
     QList<HistoryFocus> focuses;
     for (int j = 0; j < clips.count(); j++)
         focuses.append(clipFocus(clips[j], tracks[j]));
-    const auto focus = mergeFocus(focuses);
+    const auto focus = insertionOrRemovalFocus(focuses);
     setFocusTransition({focus, focus});
 }
 
@@ -99,8 +109,7 @@ void ClipActions::editClips(const QList<ClipPropertyEdit> &edits) {
         return;
 
     // The name describes what the whole batch did, so a gesture that mixes clip types still shows
-    // one honest entry in the undo menu. The focus transition is merged for the same reason: undo
-    // has to reveal every clip the batch touched, not just the last one.
+    // one honest entry in the undo menu. Keep all affected clips as navigation candidates.
     bool allSinging = true;
     bool allAudio = true;
     bool allCrossTrack = true;
