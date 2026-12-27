@@ -12,15 +12,19 @@
 
 所有测试启用 LITE_BUILD_TESTS。tests preset 使用 build/Tests，coverage 使用 build/Coverage，避免与 IDE 的 build/Debug 共享生成文件。build preset 同时构建完整产品和 lite_tests，不能仅编译测试程序后宣称产品构建通过。
 
+CI 每次从新的构建目录配置项目。ccache 根据编译器内容、编译选项和本次预处理结果复用对象，重新执行头文件查找。Ninja 依赖记录、Qt 生成目录、链接产物和测试数据均不跨任务恢复。命中统计见测试诊断包中的 `ccache-stats.txt`。本地构建无需安装 ccache。
+
 | 平台 | runner / 架构 | vcpkg triplet | CI 入口 |
 |---|---|---|---|
 | Linux | ubuntu-latest / x64 | x64-linux | coverage 构建，ctest --preset ci-coverage，随后独立 Coverage 步骤 |
-| Windows | windows-latest / x64 | x64-windows | 普通 Debug tests 构建，ctest --preset ci |
+| Windows | windows-latest / x64 | x64-windows | ci-windows 构建，ctest --preset ci |
 | macOS | macos-latest / arm64 | arm64-osx | 普通 Debug tests 构建，ctest --preset ci |
 
 ### 2.2. Windows
 
-通过项目 VS DevShell/preset wrapper 初始化 MSVC 和 Qt 环境：
+项目脚本初始化 MSVC 和 Qt，并在配置和编译时统一使用 UTF-8 控制台。与 IDE 交替构建时，注意 [MSVC 与 Ninja 的增量构建](../../../AGENTS.md#msvc-与-ninja-的增量构建)。
+
+CI 使用 `ci-windows` 预设，将调试信息嵌入各个对象文件（`/Z7`），以便独立缓存。以下本地步骤使用常规 `tests` 预设，保留“编辑并继续”。
 
 ```powershell
 powershell -NoProfile -ExecutionPolicy Bypass -File .agents/skills/scripts/run-cmake-preset.ps1 -Mode Dependencies -Preset tests
