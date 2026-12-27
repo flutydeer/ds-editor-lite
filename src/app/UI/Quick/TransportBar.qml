@@ -1,5 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
+import QtQuick.Layouts
+import "Viewport.js" as Viewport
 
 Item {
     id: bar
@@ -12,13 +14,17 @@ Item {
     readonly property alias buttons: controls
     implicitWidth: signature.x + signature.width
     implicitHeight: controls.implicitHeight
+    // Include the strip below the readouts in the frameless window's client area.
+    Layout.fillHeight: position.extended || beats.extended || signature.extended
     TransportButtons {
         id: controls
+        y: Viewport.aligned((bar.height - height) / 2, Screen.devicePixelRatio)
         width: implicitWidth
         height: implicitHeight
         playback: bar.playback
     }
     component Field: TransportReadout {
+        y: controls.y
         width: implicitWidth
         height: implicitHeight
         labelFont: bar.readoutFont

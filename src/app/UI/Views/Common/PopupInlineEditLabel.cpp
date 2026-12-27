@@ -3,15 +3,12 @@
 #include <lite/GUI/Utils/QuickItemCoordinates.h>
 #include "TransportPopupWindow.h"
 #include <lite/Support/ObjectContext.h>
-#include <QCursor>
 #include <QFontMetricsF>
 #include <QGuiApplication>
 #include <QMouseEvent>
-#include <QScopedValueRollback>
 #include <QStyleHints>
 #include <QWindow>
 #include <QtMath>
-#include <utility>
 
 PopupInlineEditLabel::PopupInlineEditLabel(QObject *owner)
     : QObject(owner), m_owner(owner), m_context(SingletonRegistry::current()) {
@@ -30,7 +27,7 @@ void PopupInlineEditLabel::setText(const QString &text) {
 void PopupInlineEditLabel::setPopupWindow(TransportPopupWindow *popup) {
     m_popup = popup;
     popup->QObject::setParent(this);
-    popup->installEventFilter(this);
+    connect(popup, &QWindow::visibleChanged, this, &PopupInlineEditLabel::popupOpenChanged);
 }
 
 bool PopupInlineEditLabel::popupOpen() const {
@@ -43,8 +40,7 @@ void PopupInlineEditLabel::press(QQuickItem *anchor, bool immediate) {
     cancelPendingOpen();
     m_anchor = anchor;
     if (popupOpen()) {
-        const QScopedValueRollback closing(m_closingFromAnchor, true);
-        m_popup->hide();
+        m_popup->cancelEditing();
     } else if (immediate) {
         openPopup();
     } else {
@@ -65,8 +61,7 @@ void PopupInlineEditLabel::cancelPendingOpen() {
 
 void PopupInlineEditLabel::openPopup() {
     cancelPendingOpen();
-    if (std::exchange(m_ignoreNextOpen, false) || !m_popup || popupOpen() ||
-        !quickItemWindowVisible(m_anchor))
+    if (!m_popup || popupOpen() || !quickItemWindowVisible(m_anchor))
         return;
     const SingletonRegistry::Scope scope(m_context);
     m_popup->setPresentationAnchor(m_anchor);
@@ -85,11 +80,8 @@ void PopupInlineEditLabel::beginEditing(QQuickItem *anchor, const QFont &font, c
         return;
     m_anchor = anchor;
     cancelPendingOpen();
-    m_ignoreNextOpen = false;
-    if (popupOpen()) {
-        const QScopedValueRollback closing(m_closingFromAnchor, true);
-        m_popup->hide();
-    }
+    if (popupOpen())
+        m_popup->cancelEditing();
     if (!m_editor) {
         m_editor = new QuickInlineTextEdit(anchor);
         connect(m_editor, &QuickInlineTextEdit::textSubmitted, this,
@@ -132,7 +124,7 @@ void PopupInlineEditLabel::endEditing(const QString &draft, bool submit) {
 bool PopupInlineEditLabel::eventFilter(QObject *object, QEvent *event) {
     const auto type = event->type();
     if (object == m_pendingWindow) {
-        // A new target supersedes a single click waiting for the double-click interval.
+        // A new target supersedes a tap waiting for a possible double tap.
         if (type == QEvent::TouchBegin || type == QEvent::TabletPress ||
             type == QEvent::MouseButtonPress) {
             const auto &points = static_cast<QPointerEvent *>(event)->points();
@@ -143,14 +135,6 @@ bool PopupInlineEditLabel::eventFilter(QObject *object, QEvent *event) {
                    type == QEvent::Hide || type == QEvent::TouchCancel) {
             cancelPendingOpen();
         }
-    }
-    if (object == m_popup && type == QEvent::Hide && m_anchor) {
-        const bool pressedAnchor = QGuiApplication::mouseButtons().testFlag(Qt::LeftButton) &&
-                                   m_anchor->contains(m_anchor->mapFromGlobal(QCursor::pos()));
-        if (pressedAnchor && !m_closingFromAnchor)
-            m_ignoreNextOpen = true;
-        if (pressedAnchor || m_closingFromAnchor)
-            m_popup->restoreOwnerFocus();
     }
     if (editing() && (type == QEvent::MouseButtonPress || type == QEvent::Wheel ||
                       type == QEvent::Hide) && !m_editor->menuVisible()) {

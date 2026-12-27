@@ -14,7 +14,7 @@
 
 ### 标题栏时间码弹层
 
-- `TimeComboBox` 支持单击打开弹层、双击内联编辑、右键开合。
+- 将鼠标移到标题栏时间码上，单击下方出现的三角箭头可立即展开弹层。双击读数可直接编辑，右键可开合弹层。
 - `TimecodePopup` 加载 `TransportTimecode.qml`。弹层左侧显示小节、拍与 tick，右侧显示分钟、秒与毫秒。下方可以切换音乐位置、经过时间或同时显示两种格式。
 - 两个输入框描述同一个位置。回车或结束编辑时，`submitPosition()` 将合法输入换算成 tick 并移动播放头。非法输入恢复当前值。
 - 播放头移动时，输入框通过绑定跟随当前位置。正在修改的字段暂时保留用户草稿，提交后恢复绑定。
@@ -61,9 +61,13 @@
 - 钢琴卷帘的秒轨读**外观选项** `AppearanceOption::showTimeLane`（默认 `false`），在 `updateInfoLanesVisibility()` 里与另两条轨一起处理，`anyLaneVisible` 也把它算进去，底部那条分隔线随三条轨一起显隐。
 - 两边互不影响：在轨道窗勾选秒轨不改变钢琴卷帘的设置，反之亦然。
 
-## 弹层开合的可复用语义（`PopupInlineEditLabel`）
+## 标题栏读数的展开与编辑
 
-单击后等待系统的双击间隔，双击时取消待打开的弹层并启动 `QuickInlineTextEdit`。右键可立即开合。点击同一字段关闭弹层时会阻止随后重复打开。`preparePopup()` 准备最新值，`presentPopup()` 接收锚点底边的全局坐标。
+时间码、曲速和拍号共用 `TransportReadout`。鼠标悬停时，读数下方会出现与字段同宽的展开区。鼠标移到箭头上或弹层保持打开时，展开区持续显示。单击箭头立即开合弹层，单击读数本身不会展开。展开区浮在编辑器上方，隐藏后不占用时间轴的点击区域。
+
+双击读数或在字段获得焦点后按 Enter、F2 可内联编辑。右键和 Alt+↓ 可直接开合弹层。触屏和笔输入保留轻点展开、双击编辑，轻点后等待系统的双击间隔以区分这两种操作。
+
+`PopupInlineEditLabel` 在展开时调用 `preparePopup()` 准备最新值，并把展开区底边的全局坐标传给 `presentPopup()`。点击同一字段关闭弹层时，只消耗本次按下事件。
 
 ## 主题
 
@@ -75,7 +79,8 @@
 |----|----|
 | 格式与解析 | `TestMusicTime::musicTimelineMinSecFormatting`（标尺简洁写法与时间码完整写法、进位、>99 分钟、负数/NaN、无十分位写法、两种写法的往返精度、变速 Timeline 往返） |
 | 选项存取 | `TestPreferences::appearanceTimecodeFormatAndTimeLane`（默认值、三值往返、未知值回落、非 bool 忽略） |
-| 弹层交互 | `TestApplicationGui::timePopupEditsPositionAndDisplayFormat`（单击开层、两框一致、秒值改位置、非法输入回滚、播放头跟随、模式切换落盘、内联编辑两种格式、文档不变） |
+| 标题栏输入 | `TestApplicationGui::transportHoverArrowsOpenPopupsImmediately`、`transportReadoutsSupportKeyboardAndTouch`（悬停展开区、立即开合、键盘和触屏操作） |
+| 时间码弹层 | `TestApplicationGui::timePopupEditsPositionAndDisplayFormat`（两框一致、秒值改位置、非法输入回滚、播放头跟随、模式切换落盘、内联编辑两种格式、文档不变） |
 | 轨道窗显隐与顺序 | `TestApplicationGui::trackHeaderLaneMenuTogglesBothLanes`（三个菜单项、秒轨排第一、默认隐藏、勾选只切换本窗口且不动钢琴卷帘选项、取消隐藏） |
 | 变速下的刻度密度 | `TestApplicationGui::timeAxisLaneStepKeepsLabelsApartAcrossTempos`（区间边界落在非整格位置时，相邻标签仍不小于 64px，只跳掉当格标签） |
 | 分段选档 | `TestApplicationGui::timeAxisLaneDividesEachTempoSegmentAtItsOwnStep`（快速段用更细的档位、慢速段用更粗的档位，两段间距都不小于 64px，且快速段不满半空） |

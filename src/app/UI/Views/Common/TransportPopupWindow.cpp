@@ -46,13 +46,27 @@ void TransportPopupWindow::restoreOwnerFocus() {
 }
 
 bool TransportPopupWindow::eventFilter(QObject *object, QEvent *event) {
+    if (EditorPopupWindow::eventFilter(object, event))
+        return true;
+    const auto type = event->type();
     if (object == m_owner) {
-        if (event->type() == QEvent::FontChange || event->type() == QEvent::PaletteChange)
+        if (type == QEvent::FontChange || type == QEvent::PaletteChange)
             emit appearanceChanged();
-        else if (event->type() == QEvent::LanguageChange || event->type() == QEvent::LocaleChange)
+        else if (type == QEvent::LanguageChange || type == QEvent::LocaleChange)
             emit languageChanged();
     }
-    return EditorPopupWindow::eventFilter(object, event);
+    // Consume only the press that dismisses this popup, whichever window received it.
+    if ((type == QEvent::MouseButtonPress || type == QEvent::MouseButtonDblClick) &&
+        isVisible() && m_presentationAnchor && (object == this || object == transientParent())) {
+        const auto global = static_cast<QMouseEvent *>(event)->globalPosition();
+        if (!geometry().contains(global.toPoint()) &&
+            m_presentationAnchor->contains(m_presentationAnchor->mapFromGlobal(global))) {
+            cancelEditing();
+            event->accept();
+            return true;
+        }
+    }
+    return false;
 }
 
 void TransportPopupWindow::showFormAt(const QPoint &globalPos, const QUrl &source,
@@ -107,12 +121,7 @@ void TransportPopupWindow::fitFormAtAnchor(const QSize &minimum) {
 
 void TransportPopupWindow::mousePressEvent(QMouseEvent *event) {
     if (!QRectF(QPointF(), size()).contains(event->position())) {
-        const bool onAnchor = m_presentationAnchor &&
-                              m_presentationAnchor->contains(
-                                  m_presentationAnchor->mapFromGlobal(event->globalPosition()));
         hide();
-        if (onAnchor)
-            restoreOwnerFocus();
         event->accept();
         return;
     }

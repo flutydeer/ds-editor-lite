@@ -1,6 +1,7 @@
 #include "tst_application_gui.h"
 #include "../TestSupport/QuickItems.h"
 #include "TransportInput.h"
+#include "../TestSupport/MainWindowFixture.h"
 #include "UI/Window/DocumentWindowManager.h"
 #include "UI/Window/MainWindow.h"
 
@@ -31,6 +32,7 @@
 #include <QQuickWindow>
 #include <QScopeGuard>
 #include <QSignalSpy>
+#include <QStyleHints>
 #include <QtTest/QTest>
 
 namespace {
@@ -137,6 +139,95 @@ void ApplicationGuiTests::playbackTextInputsValidateCommitAndCancel() {
     QVERIFY(!historyManager->canUndo());
 }
 
+void ApplicationGuiTests::transportHoverArrowsOpenPopupsImmediately() {
+    TestSupport::MainWindowFixture fixture;
+    fixture.show();
+    if (QTest::currentTestFailed())
+        return;
+    auto &window = *fixture.window;
+    auto *tempo = window.findChild<TempoComboBox *>();
+    auto *meter = window.findChild<TimeSignatureComboBox *>();
+    auto *time = window.findChild<TimeComboBox *>();
+    QVERIFY(tempo && meter && time);
+    const auto initialPosition = playbackController->position();
+    TransportInput::click(tempo, Qt::LeftButton);
+    QVERIFY(!QTest::qWaitFor([&] { return tempo->popupOpen(); },
+                             QGuiApplication::styleHints()->mouseDoubleClickInterval() + 100));
+    QVERIFY(!tempo->editing());
+
+    for (auto *control : QList<PopupInlineEditLabel *>{time, tempo, meter}) {
+        auto *field = TransportInput::readout(control);
+        QVERIFY(field);
+        const auto initialRect = field->mapRectToScene(field->boundingRect());
+        TransportInput::expand(control);
+        if (QTest::currentTestFailed())
+            return;
+        auto *popup = control->findChild<TransportPopupWindow *>();
+        QTRY_VERIFY(popup && popup->isExposed());
+        QCOMPARE(field->mapRectToScene(field->boundingRect()), initialRect);
+        QVERIFY(!control->editing());
+        QCOMPARE(playbackController->position(), initialPosition);
+        auto *arrow = field->findChild<QQuickItem *>(QStringLiteral("transportExpand"));
+        QVERIFY(arrow);
+        if (control == tempo) {
+            const auto anchor = arrow->mapToGlobal(arrow->boundingRect().center()).toPoint();
+            QTest::mouseClick(popup, Qt::LeftButton, {}, popup->mapFromGlobal(anchor));
+            QTRY_VERIFY(!control->popupOpen());
+            TransportInput::expand(control);
+            if (QTest::currentTestFailed())
+                return;
+            QTRY_VERIFY(popup->isExposed());
+        }
+        QTest::keyClick(popup, Qt::Key_Escape);
+        QTRY_VERIFY(!control->popupOpen());
+        const auto below = TestSupport::quickCenter(arrow) + QPoint(0, 40);
+        QCursor::setPos(window.mapToGlobal(below));
+        QTest::mouseMove(&window, below);
+        QTRY_VERIFY(!arrow->isVisible());
+        QTest::mouseMove(&window, TestSupport::quickCenter(arrow));
+        QVERIFY(!arrow->isVisible());
+    }
+}
+
+void ApplicationGuiTests::transportReadoutsSupportKeyboardAndTouch() {
+    TransportSurface surface;
+    surface.show();
+    if (QTest::currentTestFailed())
+        return;
+    auto *time = surface.controls.findChild<TimeComboBox *>();
+    auto *tempo = surface.controls.findChild<TempoComboBox *>();
+    QVERIFY(time && tempo);
+    auto *field = TransportInput::readout(time);
+    auto *popup = time->findChild<TimecodePopup *>();
+    QVERIFY(field && popup);
+    field->forceActiveFocus(Qt::TabFocusReason);
+    QTRY_VERIFY(field->hasActiveFocus());
+    QTest::keyClick(&surface.window, Qt::Key_Down, Qt::AltModifier);
+    QTRY_VERIFY(popup->isExposed());
+    QTest::keyClick(popup, Qt::Key_Escape);
+    QTRY_VERIFY(!time->popupOpen());
+
+    auto *device = QTest::createTouchDevice();
+    auto touch = QTest::touchEvent(&surface.window, device, false);
+    const auto tap = [&](QQuickItem *item) {
+        const auto center = TestSupport::quickCenter(item);
+        touch.press(0, center).commit();
+        touch.release(0, center).commit();
+    };
+    tap(field);
+    QTRY_VERIFY(popup->isExposed());
+    QTest::keyClick(popup, Qt::Key_Escape);
+    QTRY_VERIFY(!time->popupOpen());
+    auto *tempoField = TransportInput::readout(tempo);
+    QVERIFY(tempoField);
+    tap(tempoField);
+    tap(tempoField);
+    QTRY_VERIFY(tempo->editing());
+    QVERIFY(!tempo->popupOpen());
+    QTest::keyClick(&surface.window, Qt::Key_Escape);
+    QTRY_VERIFY(!tempo->editing());
+}
+
 void ApplicationGuiTests::playbackPopupsEditTheMarkerChosenWhenTheyOpen() {
     DocumentWindowManager projects(*context);
     auto &first = projects.createDocument();
@@ -170,9 +261,10 @@ void ApplicationGuiTests::playbackPopupsEditTheMarkerChosenWhenTheyOpen() {
     historyManager->reset();
     const auto before = runtime.documentVersion();
 
-    // Switching readouts before the double-click interval ends must open only the last one.
     TransportInput::click(signature, Qt::LeftButton);
-    TransportInput::click(tempo, Qt::LeftButton);
+    TransportInput::expand(tempo);
+    if (QTest::currentTestFailed())
+        return;
     QTRY_VERIFY(tempoPopup->isExposed());
     QVERIFY(!signaturePopup->isVisible());
     auto *spin = tempoPopup->rootObject()->findChild<QQuickItem *>(QStringLiteral("spinTempo"));
@@ -317,8 +409,8 @@ void ApplicationGuiTests::timePopupEditsPositionAndDisplayFormat() {
     historyManager->reset();
     const auto document = runtime.documentVersion();
 
-    // A single click opens the popup; both fields describe the same playhead.
-    TransportInput::click(combo, Qt::LeftButton);
+    // Both fields describe the same playhead.
+    TransportInput::click(combo, Qt::RightButton);
     QTRY_VERIFY(popup->isVisible() && popup->isExposed());
     auto *form = popup->rootObject();
     QVERIFY(form);
