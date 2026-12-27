@@ -1525,6 +1525,10 @@ void ApplicationWorkflowTests::playbackWindowPrioritizesAndSuspendsAcousticInfer
         QThreadPool::globalInstance()->waitForDone();
         QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
     });
+    // From tick 3000 the next note (3840) is less than a second away only
+    // when the lookahead accounts for the upcoming tempo change.
+    QVERIFY(runtime().timeline().setTempo(commandContext(), 0, 60));
+    QVERIFY(runtime().timeline().setTempo(commandContext(), 3060, 120));
     prepareVoicebankTarget();
     if (QTest::currentTestFailed())
         return;

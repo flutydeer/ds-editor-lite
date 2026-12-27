@@ -412,10 +412,9 @@ void InferControllerPrivate::onPlaybackPositionChanged(double tick) {
 }
 
 void InferControllerPrivate::refreshPlaybackWindow(const double pos) {
-    // Lookahead window: covers [pos, pos + windowSeconds] in wall-clock time. Converted
-    // to ticks via the timeline because inference engine operates on seconds, not ticks.
-    const double windowTicks =
-        appModel->timeline().secToTick(appOptions->inference()->playbackLookaheadSeconds);
+    const auto &timeline = appModel->timeline();
+    const double lookaheadSeconds = appOptions->inference()->playbackLookaheadSeconds;
+    const double windowEnd = timeline.secToTick(timeline.tickToSec(pos) + lookaheadSeconds);
     for (auto it = m_playbackRecoveryPieces.begin(); it != m_playbackRecoveryPieces.end();) {
         auto *piece = it->data();
         if (!piece || appModel->findClipById(piece->clipId()) != piece->clip ||
@@ -428,7 +427,7 @@ void InferControllerPrivate::refreshPlaybackWindow(const double pos) {
             continue;
         }
         const auto range = pieceGlobalRange(piece->clipId(), piece->id());
-        if (!range.isValid() || range.end <= pos || range.start >= pos + windowTicks) {
+        if (!range.isValid() || range.end <= pos || range.start >= windowEnd) {
             ++it;
             continue;
         }
@@ -445,7 +444,7 @@ void InferControllerPrivate::refreshPlaybackWindow(const double pos) {
         const auto range = pieceGlobalRange(pipeline->clipId(), pipeline->pieceId());
         if (!range.isValid())
             continue;
-        if (range.end <= pos || range.start >= pos + windowTicks)
+        if (range.end <= pos || range.start >= windowEnd)
             continue;
         inWindow.append(pipeline);
     }
