@@ -56,6 +56,7 @@ private slots:
     void inputConversionUnresolvedSpeakerMetadataPreservesInput();
     void inputConversionSurvivingMixCurvesAreRenormalized();
     void singerSessionCacheRetainsOnlySelectedSingers();
+    void singerSessionCacheSharesActiveHandlesAcrossSelectionChanges();
     void singerSessionCacheLatestRetainedIdentifiers();
     void singerSessionCacheActiveCallerAndStaleReplacement();
     void singerSessionCacheLeastRecentlyUsedEviction();

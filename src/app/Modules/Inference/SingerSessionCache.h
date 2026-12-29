@@ -41,10 +41,14 @@ public:
         std::shared_ptr<Handle> result;
         {
             std::lock_guard lock(m_mutex);
+            // Selection controls residency. An active worker may span two selections,
+            // and all callers must still see the same live handle for this generation.
+            const bool retain = m_retainedIdentifiers.contains(identifier);
             if (auto it = m_entries.find(identifier); it != m_entries.end()) {
                 auto existing = it->resident ? it->resident : it->live.lock();
                 if (existing && !existing->isStale()) {
-                    it->resident = existing;
+                    if (retain)
+                        it->resident = existing;
                     it->lastUsed = now;
                     return existing;
                 }
@@ -53,9 +57,8 @@ public:
             }
 
             result = std::forward<Factory>(factory)();
-            if (result && m_retainedIdentifiers.contains(identifier)) {
-                m_entries.insert(identifier, Entry{result, result, now});
-            }
+            if (result)
+                m_entries.insert(identifier, Entry{retain ? result : nullptr, result, now});
         }
         return result;
     }
@@ -83,7 +86,10 @@ public:
                     result.handles.push_back(std::move(it->resident));
                     ++result.released;
                 }
-                it = m_entries.erase(it);
+                if (it->live.expired())
+                    it = m_entries.erase(it);
+                else
+                    ++it;
             }
         }
         return result;

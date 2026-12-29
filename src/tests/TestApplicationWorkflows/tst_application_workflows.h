@@ -120,6 +120,13 @@ private slots:
     void voiceExportPreparationInterruptionsAllowRetry();
     void movingInheritedVoiceReusesOrRebuildsInference_data();
     void movingInheritedVoiceReusesOrRebuildsInference();
+    void toneShiftSurvivesResegmentationAndReopen();
+    void movingSingingClipsRespectsRelativeTempo_data();
+    void movingSingingClipsRespectsRelativeTempo();
+    void initialWordConversionSurvivesRenderEdits_data();
+    void initialWordConversionSurvivesRenderEdits();
+    void editingOnePronunciationKeepsInitialConversionForOtherNotes_data();
+    void editingOnePronunciationKeepsInitialConversionForOtherNotes();
 
     void unavailableInferenceProviderFallsBackAndExits();
     void availableGpuSelectionInitializesAndExits();
@@ -146,6 +153,15 @@ private slots:
     void publicParameterTransformsUseCapabilitiesAndPreserveOtherRanges_data();
     void publicParameterTransformsUseCapabilitiesAndPreserveOtherRanges();
     void publicInferenceStatusAssociatesTasksWithTheirScope();
+    void publicInferenceOwnsItsStageAndRejectsOverlappingRequests();
+    void publicInferenceResetsPreserveEachPiecesMissingPrerequisites();
+    void replacingAPublicInferenceRunCannotTransferOwnership_data();
+    void replacingAPublicInferenceRunCannotTransferOwnership();
+    void cancelingSharedInferenceIsIsolatedAcrossDocuments_data();
+    void cancelingSharedInferenceIsIsolatedAcrossDocuments();
+    void reservedInferenceRejectsAReplacedSingerSession();
+    void acousticInferenceRetriesOneUnrelatedCatalogChange_data();
+    void acousticInferenceRetriesOneUnrelatedCatalogChange();
 
     void offlineExportRestoresMixerState_data();
 

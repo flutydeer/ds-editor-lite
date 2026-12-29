@@ -8,7 +8,6 @@
 #include <synthrt/SVS/Inference.h>
 
 #include "IInferTask.h"
-#include "InferTaskCommon.h"
 #include "Modules/Inference/Models/GenericInferModel.h"
 #include "Modules/Inference/Models/InferInputBase.h"
 #include "Modules/Inference/Models/InferInputNote.h"
@@ -40,7 +39,6 @@ private:
     void runTask() override;
     bool runInference(const GenericInferModel &model, std::vector<double> &outDuration,
                       QString &error);
-    void terminate() override;
     void abort();
     void buildPreviewText();
     bool processOutput(const GenericInferModel &model);
@@ -51,7 +49,6 @@ private:
     InferDurInput m_result;
     QString m_inputHash;
     std::atomic<bool> m_success{false};
-    ActiveInference m_activeInference;
 };
 
 

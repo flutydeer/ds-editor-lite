@@ -198,7 +198,8 @@ namespace InferenceApplyGate {
         if (!clip)
             return drop("not-singing-clip");
 
-        const auto currentRevision = clip->inferenceRevision();
+        const auto currentRevision =
+            options.requirePiece ? clip->inferenceRevision() : clip->wordConversionRevision();
         InferPiece *piece = nullptr;
         if (options.requirePiece) {
             if (context.pieceId < 0)
@@ -255,7 +256,7 @@ namespace InferenceApplyGate {
         resolution = {clip, piece, notes, {}};
         if (hasPieceInputSignature(context, options)) {
             // Piece tasks are allowed to cross clip revision drift only when their full semantic
-            // input still matches the task snapshot. Clip-level tasks keep strict revision checks.
+            // input still matches the task snapshot. Word tasks check their own input revision.
             const auto currentSignature = InferControllerHelper::buildSemanticSignature(
                 context.taskType, *piece, context.singer);
             if (currentSignature.isEmpty())

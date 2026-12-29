@@ -8,6 +8,7 @@
 #include "Modules/Inference/Tasks/GetPronunciationTask.h"
 #include "Modules/Inference/Utils/InferCacheUtils.h"
 #include "../TestSupport/VoicebankFixture.h"
+#include "../TestSupport/ThreadPoolBarrier.h"
 #include "Controller/PlaybackController.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "Modules/Audio/AudioContext.h"
@@ -17,6 +18,8 @@
 #include "Modules/Inference/Tasks/InferVarianceTask.h"
 #include "Automation/Public/PublicAutomationHostAdapter.h"
 #include "Automation/Public/PublicAutomationRegistry.h"
+#include "Model/Utils/ParamUtils.h"
+#include <lite/ProjectConverters/DspxProjectConverter.h>
 
 #include <lite/History/HistoryManager.h>
 #include <lite/PackageManager/PackageManager.h>
@@ -1783,6 +1786,246 @@ void ApplicationWorkflowTests::changingSpeakerMixRefreshesExistingInference() {
     QCOMPARE(clip->pieces().first(), target.data());
     QCOMPARE(target->speakerMix, originalMix);
     QVERIFY(!HistoryManager::instance()->canUndo());
+}
+
+void ApplicationWorkflowTests::toneShiftSurvivesResegmentationAndReopen() {
+    prepareVoicebankTarget();
+    if (QTest::currentTestFailed())
+        return;
+    QVERIFY(paramUtils->isSupportedBySinger(ParamInfo::ToneShift, clip->singerInfo()));
+    const auto id = Automation::ClipId(clip->id());
+    QVERIFY(runtime().parameters().drawParameter(commandContext(), id, ParamInfo::ToneShift,
+                                                 Param::Edited, 480, 5, QList<int>(97, 100),
+                                                 false));
+    const auto sampledTone = [&] {
+        return InferControllerHelper::buildInferAcousticInput(*clip->pieces().first(),
+                                                              clip->singerIdentifier())
+            .toneShift;
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(inferenceSettled(clip) && sampledTone().values.contains(100.), 15000);
+    const QPointer<InferPiece> before(clip->pieces().first());
+    QVERIFY(
+        runtime().notes().moveNotes(commandContext(), id, {Automation::NoteId(note->id())}, 0, 1));
+    QTRY_VERIFY_WITH_TIMEOUT(!before && inferenceSettled(clip), 15000);
+    const auto rebuilt = sampledTone();
+    QVERIFY(rebuilt.values.contains(100.));
+
+    QTemporaryDir files;
+    QVERIFY(files.isValid());
+    const auto path = files.filePath(QStringLiteral("tone.dspx"));
+    QVERIFY(runtime().documents().saveDocumentAs(commandContext(), path));
+    DspxProjectConverter converter;
+    QString error;
+    AppModel reopened;
+    QVERIFY2(converter.load(path, &reopened, error, ImportMode::NewProject), qPrintable(error));
+    const auto data = reopened.takeProjectData();
+    const auto draft = Automation::documentDraftDto(data);
+    QVERIFY(runtime().documents().commitOpenedDocument(commandContext(), draft, path,
+                                                       QStringLiteral("tone"), true));
+    clip = dynamic_cast<SingingClip *>(*context->m_appModel->tracks().first()->clips().begin());
+    QTRY_VERIFY_WITH_TIMEOUT(inferenceSettled(clip), 15000);
+    const auto restored = sampledTone();
+    QCOMPARE(restored.localStartTick, rebuilt.localStartTick);
+    QCOMPARE(restored.values, rebuilt.values);
+    QCOMPARE(InferControllerHelper::buildInferVarianceInput(*clip->pieces().first(),
+                                                            clip->singerIdentifier())
+                 .toneShift.values,
+             restored.values);
+}
+
+void ApplicationWorkflowTests::movingSingingClipsRespectsRelativeTempo_data() {
+    QTest::addColumn<bool>("crossTrack");
+    QTest::addColumn<int>("newStart");
+    QTest::newRow("same-track") << false << 4800;
+    QTest::newRow("cross-track") << true << 4800;
+    QTest::newRow("tempo-break-inside-note") << false << 4100;
+}
+
+void ApplicationWorkflowTests::movingSingingClipsRespectsRelativeTempo() {
+    QFETCH(bool, crossTrack);
+    QFETCH(int, newStart);
+    QVERIFY(runtime().timeline().setTempo(commandContext(), 0, 120));
+    QVERIFY(runtime().timeline().setTempo(commandContext(), 4800, 60));
+    prepareVoicebankTarget();
+    if (QTest::currentTestFailed())
+        return;
+    const auto id = Automation::ClipId(clip->id());
+    const auto destination =
+        crossTrack ? Automation::TrackId(context->m_appModel->tracks().last()->id()) : trackId;
+    const auto rendered = [&] {
+        if (!inferenceSettled(clip))
+            return false;
+        const auto *target = clip->pieces().first();
+        if (target->state.get() == QStringLiteral("Acoustic.Awaiting")) {
+            inferController->startPendingAcousticInference();
+            return false;
+        }
+        return QFileInfo(target->audioPath).isFile();
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(rendered(), 15000);
+    const auto firstWave = clip->pieces().first()->audioPath;
+    const auto firstStart = clip->start();
+    // Translating within a constant-tempo region preserves the existing render.
+    QVERIFY(runtime().project().moveClips(commandContext(), {
+                                                                {id, destination, 2400}
+    }));
+    QCOMPARE(clip->pieces().first()->audioPath, firstWave);
+    QCOMPARE(clip->pieces().first()->state.get(), QStringLiteral("Ready"));
+    QVERIFY(runtime().project().moveClips(commandContext(), {
+                                                                {id, trackId, firstStart}
+    }));
+    QCOMPARE(clip->pieces().first()->audioPath, firstWave);
+    QCOMPARE(clip->pieces().first()->state.get(), QStringLiteral("Ready"));
+    HistoryManager::instance()->reset();
+    QVERIFY(runtime().project().moveClips(commandContext(), {
+                                                                {id, destination, newStart}
+    }));
+    QTRY_VERIFY_WITH_TIMEOUT(rendered(), 15000);
+    const auto movedWave = clip->pieces().first()->audioPath;
+    QVERIFY(movedWave != firstWave);
+    QVERIFY(QFileInfo(movedWave).size() > QFileInfo(firstWave).size());
+    QVERIFY(runtime().history().undo(commandContext()));
+    QTRY_VERIFY_WITH_TIMEOUT(rendered(), 15000);
+    QCOMPARE(clip->pieces().first()->audioPath, firstWave);
+    QVERIFY(runtime().history().redo(commandContext()));
+    QTRY_VERIFY_WITH_TIMEOUT(rendered(), 15000);
+    QCOMPARE(clip->pieces().first()->audioPath, movedWave);
+}
+
+void ApplicationWorkflowTests::initialWordConversionSurvivesRenderEdits_data() {
+    QTest::addColumn<bool>("phonemeStage");
+    QTest::addColumn<bool>("changeTempo");
+    QTest::newRow("parameter-before-pronunciation") << false << false;
+    QTest::newRow("tempo-before-pronunciation") << false << true;
+    QTest::newRow("parameter-before-phonemes") << true << false;
+    QTest::newRow("tempo-before-phonemes") << true << true;
+}
+
+void ApplicationWorkflowTests::initialWordConversionSurvivesRenderEdits() {
+    QFETCH(bool, phonemeStage);
+    QFETCH(bool, changeTempo);
+    const auto id = clip->id();
+    QObject observer;
+    bool queued = false;
+    bool edited = false;
+    connect(taskManager, &TaskManager::taskChanged, &observer,
+            [&](TaskManager::TaskChangeType change, Task *task, qsizetype) {
+                if (queued || change != TaskManager::Added)
+                    return;
+                const auto *pronunciation = qobject_cast<GetPronunciationTask *>(task);
+                const auto *phones = qobject_cast<GetPhonemeNameTask *>(task);
+                if (phonemeStage ? !phones || phones->clipId() != id
+                                 : !pronunciation || pronunciation->clipId() != id)
+                    return;
+                queued = true;
+                // The task is announced before dispatch. Queue the edit ahead of result delivery.
+                QMetaObject::invokeMethod(
+                    &observer,
+                    [&] {
+                        QVERIFY(inferController->hasPendingWordConversion(id));
+                        QVERIFY(clip->pieces().isEmpty());
+                        if (changeTempo) {
+                            QVERIFY(runtime().timeline().setTempo(commandContext(), 0, 95));
+                        } else {
+                            QVERIFY(runtime().parameters().drawParameter(
+                                commandContext(), Automation::ClipId(id), ParamInfo::Gender,
+                                Param::Edited, 480, 5, QList<int>(97, 100), false));
+                        }
+                        edited = true;
+                    },
+                    Qt::QueuedConnection);
+            });
+    prepareVoicebankTarget();
+    if (QTest::currentTestFailed())
+        return;
+    QVERIFY(edited);
+    QVERIFY(!inferController->hasPendingWordConversion(id));
+    QVERIFY(!note->pronunciation().original.isEmpty());
+    QVERIFY(!note->phonemeNameSeq().original.isEmpty());
+    if (changeTempo)
+        QCOMPARE(context->m_appModel->timeline().tempoAt(note->globalStart()), 95.);
+    else
+        QVERIFY(clip->pieces().first()->inputGender.values().contains(100));
+}
+
+void ApplicationWorkflowTests::editingOnePronunciationKeepsInitialConversionForOtherNotes_data() {
+    QTest::addColumn<bool>("deferred");
+    QTest::addColumn<bool>("original");
+    QTest::newRow("queued-edited") << false << false;
+    QTest::newRow("deferred-edited") << true << false;
+    QTest::newRow("queued-original") << false << true;
+    QTest::newRow("deferred-original") << true << true;
+}
+
+void ApplicationWorkflowTests::editingOnePronunciationKeepsInitialConversionForOtherNotes() {
+    QFETCH(bool, deferred);
+    QFETCH(bool, original);
+    // Use a known singable syllable for the manual reading, including external voicebanks.
+    prepareVoicebankTarget();
+    if (QTest::currentTestFailed())
+        return;
+    const auto reading = note->pronunciation().result();
+    const auto phones = note->phonemeNameSeq().result();
+    QVERIFY(!reading.isEmpty() && !phones.isEmpty());
+    const auto id = Automation::ClipId(otherClip->id());
+    auto *first = *otherClip->notes().begin();
+    Automation::NoteWordPatchDto word;
+    word.noteId = Automation::NoteId(first->id());
+    word.lyric = QStringLiteral("manual");
+    word.language = TestSupport::fixtureLanguage();
+    word.phonemes = Phonemes{};
+    QVERIFY(runtime().notes().patchWordProperties(commandContext(), id, {word}));
+    Automation::NoteDraftDto next;
+    next.localStart = first->localStart() + first->length();
+    next.length = 480;
+    next.keyIndex = 60;
+    next.lyric = TestSupport::fixtureLyric();
+    next.language = TestSupport::fixtureLanguage();
+    QVERIFY(runtime().notes().insertNotes(commandContext(), id, {next}));
+    auto *neighbor = otherClip->notes().toList().last();
+    QVERIFY(neighbor != first);
+    QVERIFY(runtime().parameters().selectClipSingleSpeaker(commandContext(), id, clip->singerInfo(),
+                                                           clip->speakerInfo()));
+    {
+        // Hold the pool before the queued first conversion starts.
+        TestSupport::ThreadPoolBarrier barrier;
+        QTRY_VERIFY_WITH_TIMEOUT(barrier.ready(), 5000);
+        const auto started = [&] {
+            for (const auto *task : taskManager->tasks()) {
+                const auto *word = qobject_cast<const GetPronunciationTask *>(task);
+                if (word && word->clipId() == id.value())
+                    return true;
+            }
+            return false;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(started(), 5000);
+        quint64 session = 0;
+        const auto cleanup = qScopeGuard(
+            [] { editSessionManager->endActiveTransaction(EditSessionEndReason::Cancel); });
+        if (deferred) {
+            // Allow the result to arrive, keeping it deferred until the edit commits.
+            session = editSessionManager->beginTransaction(AppStatus::EditObjectType::Note,
+                                                           id.value(), {}, {first->id()});
+            barrier.resume();
+            QTRY_VERIFY_WITH_TIMEOUT(!started(), 10000);
+        }
+        QVERIFY(inferController->hasPendingWordConversion(id.value()));
+        QVERIFY(first->pronunciation().original.isEmpty());
+        QVERIFY(neighbor->pronunciation().original.isEmpty());
+        auto command = commandContext();
+        command.source = Automation::InvocationSource::TrustedGui;
+        QVERIFY(runtime().notes().setPronunciation(command, id, word.noteId, original, reading));
+        if (deferred)
+            editSessionManager->endTransaction(session, EditSessionEndReason::Commit);
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(inferenceSettled(otherClip), 15000);
+    QCOMPARE(first->pronunciation().result(), reading);
+    QCOMPARE(first->phonemeNameSeq().result(), phones);
+    QVERIFY(!neighbor->pronunciation().original.isEmpty());
+    QVERIFY(!neighbor->phonemeNameSeq().result().isEmpty());
+    QVERIFY(otherClip->pieces().first()->notes.contains(first));
+    QVERIFY(otherClip->pieces().first()->notes.contains(neighbor));
+    QVERIFY(!inferController->hasPendingWordConversion(id.value()));
 }
 
 void ApplicationWorkflowTests::movingInheritedVoiceReusesOrRebuildsInference_data() {

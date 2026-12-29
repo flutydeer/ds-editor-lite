@@ -109,7 +109,8 @@ void InferPitchTask::runTask() {
                 }
             }
         } else {
-            qCritical() << "Task failed:" << errorMessage;
+            if (!executionInterrupted())
+                qCritical() << "Task failed:" << errorMessage;
             return;
         }
         JsonUtils::save(outputCachePath, model.serialize());
@@ -147,6 +148,8 @@ bool InferPitchTask::runInference(const GenericInferModel &model, InferParam &ou
     }
     auto modelExp = m_activeInference.acquire(handle, ds::infer::StageKind::Pitch);
     if (!modelExp) {
+        if (executionInterrupted())
+            return false;
         qCritical().noquote().nospace()
             << "inferPitch: failed to load pitch model for " << identifier << ": "
             << QString::fromUtf8(modelExp.error().message());
@@ -190,8 +193,10 @@ bool InferPitchTask::runInference(const GenericInferModel &model, InferParam &ou
         abort();
         return false;
     }
-    auto exp = inferencePitch->start(input);
+    auto exp = activeInference.start(input);
     if (!exp) {
+        if (executionInterrupted())
+            return false;
         qCritical().noquote().nospace() << "inferPitch: Failed to start pitch inference for "
                                         << identifier << ": " << exp.error().message();
         return false;
@@ -220,11 +225,6 @@ bool InferPitchTask::runInference(const GenericInferModel &model, InferParam &ou
     outPitch.values.assign(result->pitch.begin(), result->pitch.end());
 
     return true;
-}
-
-void InferPitchTask::terminate() {
-    IInferTask::terminate();
-    m_activeInference.stop();
 }
 
 void InferPitchTask::abort() {

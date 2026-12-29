@@ -3,6 +3,7 @@
 #include "Modules/Inference/InferControllerHelper.h"
 #include <lite/ProjectModel/AppModel/SingingClip.h>
 #include "Modules/Inference/Tasks/IInferTask.h"
+#include <lite/PackageManager/PackageManager.h>
 
 #include <QTimer>
 #include <QDebug>
@@ -64,6 +65,12 @@ void BaseInferState::onRunningInferenceStateEntered() {
         return;
     }
 
+    m_stageSinger = piece.clip->singerInfo();
+    m_retriedSession = false;
+    enqueueTask();
+}
+
+void BaseInferState::enqueueTask() {
     auto *task = createTask();
     connect(
         task, &IInferTask::finished, this, [this, task] { handleTaskFinished(*task); },
@@ -112,18 +119,43 @@ void BaseInferState::handleTaskFinished(IInferTask &task) {
         return;
     }
 
-    if (!task.success()) {
+    const bool staleSession = task.sessionReplaced();
+    if (!task.success() && (!staleSession || m_retriedSession)) {
+        if (staleSession)
+            qWarning() << "Singer session changed again during" << getStateNamePrefix();
         finishCurrentTask();
         QTimer::singleShot(0, this, [this] { emit failed(); });
         return;
     }
 
     m_pipeline.setApplyContext(task.inferenceContext());
+    if (staleSession) {
+        // Removing the worker can synchronously cancel this run or change its inputs.
+        finishCurrentTask();
+        if (m_pipeline.stopped() || !m_runningInferenceState->active())
+            return;
+    }
     const auto gate = m_pipeline.resolveApplyContext(-1, false);
     if (gate.decision != InferenceApplyGate::Decision::Apply) {
         m_pipeline.notifyDropped(gate.reason);
-        finishCurrentTask();
+        if (!staleSession)
+            finishCurrentTask();
         QTimer::singleShot(0, this, [this] { emit dropped(); });
+        return;
+    }
+
+    if (staleSession) {
+        // An unrelated catalog change can invalidate the handle between the acoustic
+        // and vocoder calls. Restart the whole stage once with a fresh model set.
+        if (gate.resolution.clip->singerInfo() != m_stageSinger ||
+            packageManager->findSingerByIdentifier(m_stageSinger.identifier()) != m_stageSinger) {
+            qWarning() << "Singer changed during" << getStateNamePrefix();
+            QTimer::singleShot(0, this, [this] { emit failed(); });
+            return;
+        }
+        m_retriedSession = true;
+        qInfo() << "Retrying" << getStateNamePrefix() << "with a fresh singer session";
+        enqueueTask();
         return;
     }
 

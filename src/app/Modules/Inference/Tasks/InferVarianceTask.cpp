@@ -108,7 +108,8 @@ void InferVarianceTask::runTask() {
             model = input;
             model.params = std::move(outParams);
         } else {
-            qCritical() << "Task failed:" << errorMessage;
+            if (!executionInterrupted())
+                qCritical() << "Task failed:" << errorMessage;
             return;
         }
         JsonUtils::save(outputCachePath, model.serialize());
@@ -151,6 +152,8 @@ bool InferVarianceTask::runInference(const GenericInferModel &model, QList<Infer
     }
     auto modelExp = m_activeInference.acquire(handle, ds::infer::StageKind::Variance);
     if (!modelExp) {
+        if (executionInterrupted())
+            return false;
         qCritical().noquote().nospace()
             << "inferVariance: failed to load variance model for " << identifier << ": "
             << QString::fromUtf8(modelExp.error().message());
@@ -194,8 +197,10 @@ bool InferVarianceTask::runInference(const GenericInferModel &model, QList<Infer
         abort();
         return false;
     }
-    auto exp = inferenceVariance->start(input);
+    auto exp = activeInference.start(input);
     if (!exp) {
+        if (executionInterrupted())
+            return false;
         qCritical().noquote().nospace() << "inferVariance: Failed to start variance inference for "
                                         << identifier << ": " << exp.error().message();
         return false;
@@ -228,11 +233,6 @@ bool InferVarianceTask::runInference(const GenericInferModel &model, QList<Infer
         outParams.emplace_back(std::move(inferParam));
     }
     return true;
-}
-
-void InferVarianceTask::terminate() {
-    IInferTask::terminate();
-    m_activeInference.stop();
 }
 
 void InferVarianceTask::abort() {

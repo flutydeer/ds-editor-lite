@@ -107,6 +107,27 @@ void VoiceAndInferenceTests::singerSessionCacheRetainsOnlySelectedSingers() {
     QCOMPARE(destroyedCount, 3);
 }
 
+void VoiceAndInferenceTests::singerSessionCacheSharesActiveHandlesAcrossSelectionChanges() {
+    int destroyed = 0;
+    FakeCache cache;
+    const auto singer = makeIdentifier(QStringLiteral("singer"));
+    const auto acquire = [&] {
+        return cache.acquire(singer, [&] { return std::make_shared<FakeHandle>(destroyed); });
+    };
+    // A task can start before the asynchronous selection update reaches the cache.
+    auto active = acquire();
+    QCOMPARE(acquire(), active);
+    cache.retainOnly({singer});
+    QCOMPARE(acquire(), active);
+    cache.retainOnly({});
+    QVERIFY(!cache.dropIdlePackage(singer.packageId));
+    QCOMPARE(acquire(), active);
+    const auto live = std::weak_ptr(active);
+    active.reset();
+    QVERIFY(live.expired());
+    QVERIFY(cache.dropIdlePackage(singer.packageId));
+}
+
 void VoiceAndInferenceTests::singerSessionCacheLatestRetainedIdentifiers() {
     FakeCache cache;
     const auto firstIdentifier = makeIdentifier(QStringLiteral("first"));

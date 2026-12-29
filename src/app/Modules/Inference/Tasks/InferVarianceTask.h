@@ -6,7 +6,6 @@
 #include <synthrt/SVS/Inference.h>
 
 #include "IInferTask.h"
-#include "InferTaskCommon.h"
 #include "Modules/Inference/Models/GenericInferModel.h"
 #include "Modules/Inference/Models/InferInputBase.h"
 #include "Modules/Inference/Models/InferParamCurve.h"
@@ -50,7 +49,6 @@ public:
 private:
     void runTask() override;
     bool runInference(const GenericInferModel &model, QList<InferParam> &outParams, QString &error);
-    void terminate() override;
     void abort();
     void buildPreviewText();
     bool processOutput(const GenericInferModel &model);
@@ -60,7 +58,6 @@ private:
     InferVarianceResult m_result;
     QString m_inputHash;
     std::atomic<bool> m_success{false};
-    ActiveInference m_activeInference;
 };
 
 #endif // INFERVARIANCETASK_H

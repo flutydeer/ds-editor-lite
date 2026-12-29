@@ -10,6 +10,7 @@ private slots:
     void musicTimelineDegenerateEquivalence();
     void musicTimelineTickMsRoundTrip();
     void musicTimelineTempoQueries();
+    void tempoDifferencesFollowTheMovedClip();
     void musicTimelineBarTickMapping();
     void musicTimelineTickTimeRoundTrip();
     void musicTimelineZeroPointInvariant();

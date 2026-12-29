@@ -3,6 +3,7 @@
 
 #include <QPointer>
 #include <QState>
+#include <lite/ProjectModel/Voice/SingerInfo.h>
 
 class InferPipeline;
 class QFinalState;
@@ -48,6 +49,11 @@ protected:
     QState *m_awaitingModelReleaseState;
     QState *m_errorState;
     QFinalState *m_finalState;
+
+private:
+    void enqueueTask();
+    SingerInfo m_stageSinger;
+    bool m_retriedSession = false;
 };
 
 #endif // DS_EDITOR_LITE_BASEINFERSTATE_H
