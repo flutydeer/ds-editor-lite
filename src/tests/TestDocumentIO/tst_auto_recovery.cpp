@@ -10,6 +10,7 @@
 #include <QFile>
 #include <QFileInfo>
 #include <QJsonDocument>
+#include <QJsonObject>
 #include <QTemporaryDir>
 #include <QUuid>
 #include <QtTest/QTest>
@@ -23,7 +24,6 @@ namespace {
             qputenv("DSEL_TEST_DATA_ROOT", path.toUtf8());
         }
         ~ScopedDataRoot() {
-            AutoRecover::removeAll();
             if (m_previous.isEmpty())
                 qunsetenv("DSEL_TEST_DATA_ROOT");
             else
@@ -59,9 +59,15 @@ namespace {
 
     void writeFile(const QString &path, const QByteArray &content) {
         QFile file(path);
-        if (!file.open(QIODevice::WriteOnly))
-            return;
-        file.write(content);
+        QVERIFY2(file.open(QIODevice::WriteOnly), qPrintable(file.errorString()));
+        QCOMPARE(file.write(content), content.size());
+    }
+
+    QByteArray readFile(const QString &path) {
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly))
+            return {};
+        return file.readAll();
     }
 
     QString newBackupId() {
@@ -88,6 +94,8 @@ void DocumentIOTests::unnamedBackupIsRecoverableWithoutPath() {
         ReplacementBlocker exclusive(AutoRecover::metadataPath(metadata.backupId), 0);
         QVERIFY(exclusive.valid());
         QCOMPARE(AutoRecover::scan({}, AutoRecover::kDefaultRetentionDays).unreadable, 1);
+        QVERIFY(AutoRecover::pendingBackups().isEmpty());
+        QCOMPARE(AutoRecover::storedBackupCount(), 1);
     }
 #endif
     const auto report = AutoRecover::scan({}, AutoRecover::kDefaultRetentionDays);
@@ -232,18 +240,118 @@ void DocumentIOTests::unreadableBackupIsHiddenButKept() {
     QCOMPARE(repeated.unreadable, 0);
 }
 
+void DocumentIOTests::unrecognizedMetadataPreservesOriginalFiles_data() {
+    QTest::addColumn<QString>("field");
+    QTest::addColumn<QJsonValue>("replacement");
+    QTest::newRow("newer-editor") << QStringLiteral("schema")
+                                  << QJsonValue(AutoRecover::kMetadataSchema + 1);
+    QTest::newRow("invalid-schema") << QStringLiteral("schema") << QJsonValue("unknown");
+    QTest::newRow("missing-schema")
+        << QStringLiteral("schema") << QJsonValue(QJsonValue::Undefined);
+    QTest::newRow("mismatched-id") << QStringLiteral("backupId") << QJsonValue(newBackupId());
+    QTest::newRow("mismatched-size") << QStringLiteral("contentSize") << QJsonValue(1);
+    QTest::newRow("invalid-date") << QStringLiteral("writtenAt") << QJsonValue("incomplete");
+    QTest::newRow("truncated-json") << QString() << QJsonValue();
+}
+
+void DocumentIOTests::unrecognizedMetadataPreservesOriginalFiles() {
+    QFETCH(QString, field);
+    QFETCH(QJsonValue, replacement);
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const ScopedDataRoot dataRoot(root.path());
+    const auto content = projectContent();
+    auto metadata = metadataFor(newBackupId(), {});
+    metadata.writtenAt = QDateTime::currentDateTime().addDays(-40);
+    storeBackup(metadata, content);
+    QCOMPARE(AutoRecover::scan({}, 0).candidates.size(), 1);
+
+    const auto path = AutoRecover::metadataPath(metadata.backupId);
+    auto bytes = readFile(path);
+    QVERIFY(!bytes.isEmpty());
+    if (field.isEmpty()) {
+        bytes.truncate(bytes.size() / 2);
+    } else {
+        auto json = QJsonDocument::fromJson(bytes).object();
+        json.insert(field, replacement);
+        bytes = QJsonDocument(json).toJson();
+    }
+    writeFile(path, bytes);
+
+    // A timestamp in a record we cannot trust must not expire the user's only copy.
+    const auto report = AutoRecover::scan({}, AutoRecover::kDefaultRetentionDays);
+    QVERIFY(report.candidates.isEmpty());
+    QCOMPARE(report.unreadable, 1);
+    QVERIFY(AutoRecover::pendingBackups().isEmpty());
+    QCOMPARE(AutoRecover::storedBackupCount(), 1);
+    QCOMPARE(readFile(AutoRecover::contentPath(metadata.backupId)), content);
+    QCOMPARE(readFile(path), bytes);
+}
+
+void DocumentIOTests::scanBetweenSnapshotAndMetadataPublicationKeepsContent() {
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const ScopedDataRoot dataRoot(root.path());
+    QVERIFY(AutoRecover::ensureDirectory());
+    auto metadata = metadataFor(newBackupId(), {});
+    const auto content = projectContent();
+    const auto path = AutoRecover::contentPath(metadata.backupId);
+    writeFile(path, content);
+
+    const auto inFlight = AutoRecover::scan({}, AutoRecover::kDefaultRetentionDays);
+    QVERIFY(inFlight.candidates.isEmpty());
+    QCOMPARE(readFile(path), content);
+    QVERIFY(AutoRecover::pendingBackups().isEmpty());
+
+    metadata.contentSize = content.size();
+    QString error;
+    QVERIFY2(AutoRecover::writeMetadata(metadata, &error), qPrintable(error));
+    const auto committed = AutoRecover::scan({}, AutoRecover::kDefaultRetentionDays);
+    QCOMPARE(committed.candidates.size(), 1);
+    QCOMPARE(committed.candidates.first().metadata.backupId, metadata.backupId);
+}
+
+void DocumentIOTests::recoveryCleanupOnlyDeletesConfirmedSnapshots() {
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const ScopedDataRoot dataRoot(root.path());
+    const auto content = projectContent();
+    auto future = metadataFor(newBackupId(), {});
+    future.schema = AutoRecover::kMetadataSchema + 1;
+    storeBackup(future, content);
+    const auto orphan = newBackupId();
+    writeFile(AutoRecover::contentPath(orphan), content);
+    const auto confirmed = AutoRecover::storedBackupIds();
+    QCOMPARE(confirmed, (QSet<QString>{future.backupId, orphan}));
+
+    const auto newer = metadataFor(newBackupId(), {});
+    storeBackup(newer, content);
+    QVERIFY(AutoRecover::removeBackups(confirmed).isEmpty());
+    QVERIFY(!QFileInfo::exists(AutoRecover::contentPath(future.backupId)));
+    QVERIFY(!QFileInfo::exists(AutoRecover::metadataPath(future.backupId)));
+    QVERIFY(!QFileInfo::exists(AutoRecover::contentPath(orphan)));
+    QCOMPARE(readFile(AutoRecover::contentPath(newer.backupId)), content);
+    const auto report = AutoRecover::scan({}, AutoRecover::kDefaultRetentionDays);
+    QCOMPARE(report.candidates.size(), 1);
+    QCOMPARE(report.candidates.first().metadata.backupId, newer.backupId);
+}
+
 void DocumentIOTests::leftoverMetadataIsRemoved() {
     QTemporaryDir root;
     const ScopedDataRoot dataRoot(root.path());
 
     const auto metadata = metadataFor(newBackupId(), {});
+    auto future = metadataFor(newBackupId(), {});
+    future.schema = AutoRecover::kMetadataSchema + 1;
     QString error;
     QVERIFY2(AutoRecover::writeMetadata(metadata, &error), qPrintable(error));
+    QVERIFY2(AutoRecover::writeMetadata(future, &error), qPrintable(error));
 
     const auto report = AutoRecover::scan({}, AutoRecover::kDefaultRetentionDays);
     QVERIFY(report.candidates.isEmpty());
     QCOMPARE(report.discarded, 1);
     QVERIFY(!QFileInfo::exists(AutoRecover::metadataPath(metadata.backupId)));
+    QVERIFY(QFileInfo::exists(AutoRecover::metadataPath(future.backupId)));
 }
 
 // A crash between committing a snapshot and removing the one it replaces leaves two files of one
@@ -334,6 +442,28 @@ void DocumentIOTests::backupsWithoutSessionAreKeptForTheSameFile() {
     QVERIFY(QFileInfo::exists(AutoRecover::contentPath(older.backupId)));
 }
 
+void DocumentIOTests::recoveryQuotaOnlyEvictsRecognizedBackups() {
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const ScopedDataRoot dataRoot(root.path());
+    const auto content = projectContent();
+    const auto newest = metadataFor(newBackupId(), {});
+    auto oldest = metadataFor(newBackupId(), {});
+    oldest.writtenAt = newest.writtenAt.addSecs(-3600);
+    auto future = metadataFor(newBackupId(), {});
+    future.schema = AutoRecover::kMetadataSchema + 1;
+    storeBackup(oldest, content);
+    storeBackup(newest, content);
+    storeBackup(future, content);
+
+    const auto report = AutoRecover::scan({}, 0, content.size());
+    QCOMPARE(report.candidates.size(), 1);
+    QCOMPARE(report.candidates.first().metadata.backupId, newest.backupId);
+    QVERIFY(!QFileInfo::exists(AutoRecover::contentPath(oldest.backupId)));
+    QCOMPARE(readFile(AutoRecover::contentPath(future.backupId)), content);
+    QVERIFY(QFileInfo::exists(AutoRecover::metadataPath(future.backupId)));
+}
+
 void DocumentIOTests::expiredBackupIsRemoved() {
     QTemporaryDir root;
     const ScopedDataRoot dataRoot(root.path());
@@ -399,10 +529,10 @@ void DocumentIOTests::hiddenBackupStillRequiresTheDeletionConfirmation() {
     const auto report = AutoRecover::scan({}, AutoRecover::kDefaultRetentionDays);
     QCOMPARE(report.unreadable, 1);
     QVERIFY(AutoRecover::pendingBackups().isEmpty());
-    // Turning the switch off deletes the whole directory, so the confirmation counts it too.
+    // Hidden snapshot content is also subject to the deletion confirmation.
     QCOMPARE(AutoRecover::storedBackupCount(), 1);
 
-    // An interrupted write is not a backup anyone made, so it needs no confirmation.
-    writeFile(AutoRecover::contentPath(newBackupId()), QByteArrayLiteral("orphan"));
+    // An empty file contains no project data.
+    writeFile(AutoRecover::contentPath(newBackupId()), {});
     QCOMPARE(AutoRecover::storedBackupCount(), 1);
 }

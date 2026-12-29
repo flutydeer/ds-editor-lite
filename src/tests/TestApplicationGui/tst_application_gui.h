@@ -133,6 +133,8 @@ private slots:
     void generalPathInputsCanBeEditedReorderedAndDropped();
     void switchingUiLanguagePreservesSettingsAndTheOpenDocument();
     void optionsSearchGroupsResultsAndRevealsTheRow();
+    void disablingRecoveryConfirmsHiddenAndNewBackups();
+    void recoveryRetriesKeepOneUnpublishedSnapshotAndTheLastGoodCopy();
     void enablingRecoveryProtectsUnsavedWork();
     void undoToSavePointKeepsTheSavedFileBaseline();
     void automationAccessInputsPersistAndRejectMissingFolders();

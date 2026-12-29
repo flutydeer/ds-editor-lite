@@ -18,6 +18,7 @@
 #include "Modules/Inference/ExecutionProvider.h"
 #include "Modules/AutoRecover/AutoRecoverScheduler.h"
 #include "Modules/AutoRecover/AutoRecoverStore.h"
+#include "Modules/AutoRecover/AutoRecoverWriteTask.h"
 #include "UI/Dialogs/Options/Pages/DeveloperPage.h"
 #include "UI/Dialogs/Base/RestartDialog.h"
 
@@ -25,6 +26,7 @@
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/Track.h>
 #include <lite/Support/JsonUtils.h>
+#include <lite/Tasking/TaskManager.h>
 
 #include <QGuiApplication>
 #include <QClipboard>
@@ -113,6 +115,123 @@ void ApplicationGuiTests::cacheCleanupRequiresConfirmationAndRefreshesThePage() 
     QVERIFY(!clean->isEnabled());
     QVERIFY(QFileInfo::exists(otherPath));
     QVERIFY(!historyManager->canUndo());
+}
+
+void ApplicationGuiTests::disablingRecoveryConfirmsHiddenAndNewBackups() {
+    auto &runtime = *context->m_coreRuntime;
+    const auto settings = runtime.settings().getSettings();
+    QVERIFY(settings && settings.get().general.autoRecoveryEnabled);
+    QVERIFY(AutoRecover::storedBackupIds().isEmpty());
+    AutoRecover::BackupMetadata future;
+    future.backupId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    future.schema = AutoRecover::kMetadataSchema + 1;
+    future.writtenAt = QDateTime::currentDateTime();
+    AutoRecover::BackupMetadata later;
+    later.backupId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    later.writtenAt = QDateTime::currentDateTime();
+    const auto cleanup = qScopeGuard([&] {
+        AutoRecover::removeBackup(future.backupId);
+        AutoRecover::removeBackup(later.backupId);
+        QVERIFY(runtime.settings().updateGeneral({}, settings.get().general));
+    });
+    const auto content = QJsonDocument(TestSupport::projectSnapshot(*context->m_appModel)).toJson();
+    QString error;
+    QVERIFY2(AutoRecover::writeBackup(future, content, &error), qPrintable(error));
+
+    AppOptionsDialog panel;
+    openOptionsPage(panel, AppOptionsGlobal::FileData);
+    if (QTest::currentTestFailed())
+        return;
+    auto *toggle =
+        TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("generalAutoRecovery"));
+    QVERIFY(toggle && toggle->property("checked").toBool());
+    const auto prompt = [&] { return TestSupport::visibleDialogForWindow<MessageDialog>(panel); };
+    TestSupport::clickSetting(panel, toggle);
+    QTRY_VERIFY(prompt());
+    QVERIFY(prompt()->message().contains(QStringLiteral("1")));
+    QVERIFY(TestSupport::clickDialogButton(*prompt(), MessageDialog::tr("Cancel")));
+    QTRY_VERIFY(!prompt());
+    QVERIFY(toggle->property("checked").toBool());
+    QVERIFY(appOptions->general()->autoRecoveryEnabled);
+    QVERIFY(QFileInfo::exists(AutoRecover::contentPath(future.backupId)));
+
+    TestSupport::clickSetting(panel, toggle);
+    QTRY_VERIFY(prompt());
+    // A different document finishes a snapshot after the user has seen the first warning.
+    QVERIFY2(AutoRecover::writeBackup(later, content, &error), qPrintable(error));
+    const auto disable = FileDataPage::tr("Disable and Delete");
+    QVERIFY(TestSupport::clickDialogButton(*prompt(), disable));
+    QTRY_VERIFY(prompt() && prompt()->message().contains(QStringLiteral("2")));
+    QVERIFY(appOptions->general()->autoRecoveryEnabled);
+    QVERIFY(QFileInfo::exists(AutoRecover::contentPath(future.backupId)));
+    QVERIFY(QFileInfo::exists(AutoRecover::contentPath(later.backupId)));
+
+    QVERIFY(TestSupport::clickDialogButton(*prompt(), disable));
+    QTRY_VERIFY(!prompt() && !appOptions->general()->autoRecoveryEnabled);
+    QVERIFY(!toggle->property("checked").toBool());
+    QVERIFY(!QFileInfo::exists(AutoRecover::contentPath(future.backupId)));
+    QVERIFY(!QFileInfo::exists(AutoRecover::contentPath(later.backupId)));
+}
+
+void ApplicationGuiTests::recoveryRetriesKeepOneUnpublishedSnapshotAndTheLastGoodCopy() {
+    auto *scheduler = context->autoRecover();
+    QVERIFY(scheduler);
+    QVERIFY(AutoRecover::ensureDirectory());
+    const auto unrelatedId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    const auto cleanup = qScopeGuard([&] {
+        scheduler->setTimings(30000, 300000, 1000);
+        scheduler->discardBackup();
+        AutoRecover::removeBackup(unrelatedId);
+    });
+    QFile unrelated(AutoRecover::contentPath(unrelatedId));
+    QVERIFY(unrelated.open(QIODevice::WriteOnly));
+    const auto content = QJsonDocument(TestSupport::projectSnapshot(*context->m_appModel)).toJson();
+    QCOMPARE(unrelated.write(content), content.size());
+    unrelated.close();
+
+    QSignalSpy published(scheduler, &AutoRecoverScheduler::backupWritten);
+    int failures = 0;
+    QObject observations;
+    connect(taskManager, &TaskManager::taskChanged, &observations,
+            [&](TaskManager::TaskChangeType change, Task *task, qsizetype) {
+                auto *write = dynamic_cast<AutoRecoverWriteTask *>(task);
+                if (!write || published.size() != 1)
+                    return;
+                const auto marker = AutoRecover::metadataPath(write->backupId());
+                if (change == TaskManager::Added) {
+                    if (failures == 2) {
+                        scheduler->setTimings(30000, 300000, 1000);
+                        return;
+                    }
+                    // A directory blocks just the commit marker while the DSPX can be written.
+                    QVERIFY(QDir().mkdir(marker));
+                } else if (!write->success()) {
+                    QVERIFY(QDir().rmdir(marker));
+                    ++failures;
+                    const auto committed = published.first().first().toString();
+                    const auto ready = AutoRecover::pendingBackups();
+                    QCOMPARE(ready.size(), 1);
+                    QCOMPARE(ready.first().backupId, committed);
+                    QCOMPARE(AutoRecover::storedBackupIds(),
+                             (QSet<QString>{unrelatedId, committed, write->backupId()}));
+                }
+            });
+    scheduler->setTimings(20, 20, 5);
+    Automation::TrackDraftDto track;
+    track.name = QStringLiteral("Work during a metadata write failure");
+    QVERIFY(context->m_coreRuntime->project().insertTrack(commandContext(), 0, track));
+    QTRY_VERIFY_WITH_TIMEOUT(published.size() >= 2, 5000);
+    QCOMPARE(failures, 2);
+    const auto replacement = published.last().first().toString();
+    QCOMPARE(AutoRecover::storedBackupIds(), (QSet<QString>{unrelatedId, replacement}));
+    const auto ready = AutoRecover::pendingBackups();
+    QCOMPARE(ready.size(), 1);
+    QCOMPARE(ready.first().backupId, replacement);
+
+    historyManager->undo();
+    QCOMPARE(AutoRecover::storedBackupIds(), QSet<QString>{unrelatedId});
+    QVERIFY(unrelated.open(QIODevice::ReadOnly));
+    QCOMPARE(unrelated.readAll(), content);
 }
 
 void ApplicationGuiTests::enablingRecoveryProtectsUnsavedWork() {

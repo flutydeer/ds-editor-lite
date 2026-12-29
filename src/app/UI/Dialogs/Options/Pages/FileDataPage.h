@@ -3,6 +3,7 @@
 #include "../OptionPageModel.h"
 #include "Modules/Inference/Utils/InferCacheUtils.h"
 #include <QFutureWatcher>
+#include <QSet>
 
 class FileDataPage final : public OptionPageModel {
     Q_OBJECT
@@ -17,7 +18,8 @@ public:
 
 private:
     enum class ScanState { Ready, Scanning, Cleaning };
-    bool applyGeneral(Setting::Key key, const QVariant &value);
+    bool applyGeneral(Setting::Key key, const QVariant &value,
+                      const QSet<QString> &confirmedIds = {});
     QString cacheDescription() const;
     void startCacheScan();
     void confirmCleanCache();

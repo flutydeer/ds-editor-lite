@@ -57,9 +57,14 @@ private slots:
     void hiddenBackupStillRequiresTheDeletionConfirmation();
     void pathOpenedElsewhereDetachesRecoveredPath();
     void unreadableBackupIsHiddenButKept();
+    void unrecognizedMetadataPreservesOriginalFiles_data();
+    void unrecognizedMetadataPreservesOriginalFiles();
+    void scanBetweenSnapshotAndMetadataPublicationKeepsContent();
+    void recoveryCleanupOnlyDeletesConfirmedSnapshots();
     void leftoverMetadataIsRemoved();
     void newerSnapshotOfTheSameSessionReplacesTheOlderBackup();
     void independentSessionsKeepBothBackupsForOneFile();
     void backupsWithoutSessionAreKeptForTheSameFile();
+    void recoveryQuotaOnlyEvictsRecognizedBackups();
     void expiredBackupIsRemoved();
 };

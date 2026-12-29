@@ -384,15 +384,17 @@ void DocumentWindowManager::presentRecovery(
     dialog->show();
 }
 
-QStringList DocumentWindowManager::clearRecoveryBackups() {
+QStringList DocumentWindowManager::clearRecoveryBackups(const QSet<QString> &confirmedIds) {
     if (auto *windows = instance()) {
         windows->m_recoveryOffer = RecoveryOffer::Finished;
         if (windows->m_recoveryDialog)
             windows->m_recoveryDialog->close();
-        for (const auto &entry : windows->m_documents)
-            discardAutoRecover(*entry);
+        for (const auto &entry : windows->m_documents) {
+            if (auto *scheduler = entry->context->autoRecover())
+                scheduler->stopTrackingBackup();
+        }
     }
-    return AutoRecover::removeAll();
+    return AutoRecover::removeBackups(confirmedIds);
 }
 
 bool DocumentWindowManager::documentClosing(const AppContext *context) const {

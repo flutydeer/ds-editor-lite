@@ -23,7 +23,7 @@ namespace AutoRecover {
     inline constexpr int kMetadataSchema = 1;
     inline constexpr int kDefaultRetentionDays = AppOptionsGlobal::defaultRecoveryRetentionDays;
 
-    // Hard cap applied after the retention rule, so "keep forever" still has a bound.
+    // Only snapshots with recognized metadata participate in retention and quota eviction.
     inline constexpr qint64 kQuotaBytes = 200LL * 1024 * 1024;
 
     struct BackupMetadata {
@@ -73,7 +73,7 @@ namespace AutoRecover {
         int discarded = 0;
         // Backups whose content already equals the project file on disk.
         int unchanged = 0;
-        // Temporary sharing failures are retried. Invalid project data is kept but hidden.
+        // Unrecognized or unreadable pairs stay on disk for manual recovery.
         int unreadable = 0;
         int expired = 0;
         // Same-session snapshots replaced by a newer one and removed.
@@ -95,19 +95,19 @@ namespace AutoRecover {
     // Returns the path of the first file that could not be removed, if any.
     QString removeBackup(const QString &backupId);
 
-    // Backups that still hold content, used by the automatic recovery switch before it deletes
-    // everything.
+    // Only matching, supported pairs can participate in automatic recovery.
     [[nodiscard]] QList<BackupMetadata> pendingBackups();
-    // Everything removeAll() would delete, including entries hidden because their content could not
-    // be parsed. Interrupted writes are not counted: nothing was ever readable there.
+    // Disabling recovery also affects hidden and unpaired content. Capture the IDs before
+    // asking for confirmation and delete only the approved snapshots.
+    [[nodiscard]] QSet<QString> storedBackupIds();
     [[nodiscard]] int storedBackupCount();
-    // Returns entries that could not be removed.
-    QStringList removeAll();
+    [[nodiscard]] QStringList removeBackups(const QSet<QString> &backupIds);
 
     // Classifies every backup on disk, removes leftovers, unchanged copies, superseded snapshots
     // of one editor session and expired backups, and returns the entries the user still has to
     // decide about. Touches the file system only, so it runs off the GUI thread.
-    [[nodiscard]] ScanReport scan(const QSet<QString> &openPaths, int retentionDays);
+    [[nodiscard]] ScanReport scan(const QSet<QString> &openPaths, int retentionDays,
+                                  qint64 quotaBytes = kQuotaBytes);
 
     // The path a candidate may still be restored to. The scan approves it from the fingerprint it
     // read, but another program can rewrite the file while the dialog waits for an answer, so the

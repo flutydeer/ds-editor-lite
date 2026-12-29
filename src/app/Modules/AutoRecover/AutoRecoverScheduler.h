@@ -25,6 +25,8 @@ public:
     // Drops the current backup and forgets its identity, e.g. when the user closed the document
     // without saving.
     void discardBackup();
+    // Cancel an outstanding publication. The caller owns cleanup of confirmed snapshots.
+    void stopTrackingBackup();
     [[nodiscard]] QString backupId() const;
 
     // Test seam for the snapshot delays and for the quiet period that keeps a snapshot out of the
@@ -54,11 +56,10 @@ private:
     AppContext *m_context;
     QTimer m_armTimer;
     QTimer m_idleTimer;
-    // Identity of the backup being written or already committed, and of the one it replaces. A
-    // snapshot never overwrites a committed backup in place, so a crash mid-write keeps the
-    // previous content readable.
+    // The last committed pair stays readable while this session retries its unpublished copy.
+    // A retry ID is never adopted from the recovery directory.
     QString m_backupId;
-    QString m_supersededBackupId;
+    QString m_pendingBackupId;
     // Identity of this document session, written into every backup it publishes. Scanning compares
     // it to tell a leftover of our own interrupted publication from another session's history.
     QString m_sessionId;
