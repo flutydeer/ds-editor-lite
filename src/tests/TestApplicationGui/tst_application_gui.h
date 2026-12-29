@@ -138,6 +138,12 @@ private slots:
     void optionsSearchGroupsResultsAndRevealsTheRow();
     void disablingRecoveryConfirmsHiddenAndNewBackups();
     void recoveryRetriesKeepOneUnpublishedSnapshotAndTheLastGoodCopy();
+    void recoveryWaitsForAllWindowsAfterStartupReplacement_data();
+    void recoveryWaitsForAllWindowsAfterStartupReplacement();
+    void recoveredDocumentKeepsItsBackupUntilHandover_data();
+    void recoveredDocumentKeepsItsBackupUntilHandover();
+    void recoveryDetachesWhenAnotherWindowClaimsTheFile();
+    void delayedRecoveryOnlyOffersPreviousSessions();
     void enablingRecoveryProtectsUnsavedWork();
     void undoToSavePointKeepsTheSavedFileBaseline();
     void automationAccessInputsPersistAndRejectMissingFolders();
@@ -273,10 +279,13 @@ private slots:
     void detachedMenuGlobalDialogsBlockAllProjects();
     void standaloneOptionsDialogBlocksBackgroundInteraction();
     void logWindowFiltersLiveMessagesAndCopiesDisplayedOrder();
-    void audioHashCompletionWaitsForTheSaveDecision_data();
-    void audioHashCompletionWaitsForTheSaveDecision();
+    void audioHashCompletionWaitsForDocumentIdle_data();
+    void audioHashCompletionWaitsForDocumentIdle();
+    void trackAudioImportRechecksDestination_data();
+    void trackAudioImportRechecksDestination();
     void newDocumentHonorsTheSaveDecision_data();
     void newDocumentHonorsTheSaveDecision();
+    void saveConflictRequiresACurrentChoice();
     void rejectedProjectInputAllowsTheNextRequest_data();
     void rejectedProjectInputAllowsTheNextRequest();
     void pendingProjectLoadCanCancelOrRequestExit_data();

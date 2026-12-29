@@ -1,6 +1,7 @@
 #include "CoreRuntime.h"
 
 #include <QDebug>
+#include <lite/Support/ObjectContext.h>
 
 namespace Automation {
     namespace {
@@ -31,8 +32,7 @@ namespace Automation {
         ApplicationRuntimeServices applicationServices, std::optional<WindowId> windowId,
         ParameterRuntimeServices parameterServices,
         std::shared_ptr<AutomationTaskManager> sharedTasks)
-        : m_session(model, historyManager, std::move(documentServices.modelInUse)),
-          m_documentResolver(m_session),
+        : m_session(model, historyManager), m_documentResolver(m_session),
           m_windowContext(std::move(windowId)), m_dispatcher(m_documentResolver, m_windowContext),
           m_sharedTasks(sharedTasks ? std::move(sharedTasks)
                                     : std::make_shared<AutomationTaskManager>()),
@@ -65,6 +65,10 @@ namespace Automation {
 
     const QString &CoreRuntime::documentPath() const {
         return m_session.path();
+    }
+
+    const FileSystem::FileVersion &CoreRuntime::documentFileVersion() const {
+        return m_session.fileVersion();
     }
 
     bool CoreRuntime::documentBusy(const DocumentId &documentId) const {
@@ -206,6 +210,22 @@ namespace Automation {
         return m_timelineFacade;
     }
 
+    void CoreRuntime::setModelUseDepth(const DocumentModelUse reason, const qsizetype depth) {
+        const bool wasBusy = m_session.isBusy();
+        m_session.setModelUseDepth(reason, depth);
+        if (wasBusy && !m_session.isBusy())
+            emit documentBecameIdle();
+    }
+
+    void CoreRuntime::whenDocumentIdle(const DocumentId &documentId, QObject *receiver,
+                                       std::function<void()> apply) {
+        const auto owner = ObjectContext::of(this);
+        m_session.whenIdle(documentId, receiver, [owner, apply = std::move(apply)] {
+            const SingletonRegistry::Scope scope(owner);
+            apply();
+        });
+    }
+
     bool CoreRuntime::setDocumentBusy(const DocumentId &documentId, const bool busy) {
         if (busy) {
             if (documentId != m_session.documentId() ||
@@ -216,10 +236,12 @@ namespace Automation {
             m_session.setBusy(true);
             return true;
         }
-        if (documentId != m_documentBusyOwner)
+        if (documentId.isNull() || documentId != m_documentBusyOwner)
             return false;
         m_documentBusyOwner = {};
         m_session.setBusy(false);
+        if (!m_session.isBusy())
+            emit documentBecameIdle();
         return true;
     }
 

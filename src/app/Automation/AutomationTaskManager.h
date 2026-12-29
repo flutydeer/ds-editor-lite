@@ -95,6 +95,12 @@ namespace Automation {
         QList<AutomationTaskSnapshot> list(const DocumentId &documentId) const;
         QList<AutomationTaskSnapshot> listApplication() const;
 
+        // An open can replace or retire the temporary document returned at admission.
+        // Keep only the terminal snapshot addressable by that original document/task pair.
+        void observePublicOpen(const DocumentId &documentId, const TaskId &taskId);
+        [[nodiscard]] std::optional<AutomationTaskSnapshot>
+            completedOpen(const DocumentId &documentId, const TaskId &taskId) const;
+
         AutomationResult<AutomationTaskSnapshot> requestCancel(const DocumentId &documentId,
                                                                const TaskId &taskId);
         AutomationResult<AutomationTaskSnapshot> requestCancelApplication(const TaskId &taskId);
@@ -117,17 +123,20 @@ namespace Automation {
                                        const TaskId &preservedTaskId = {});
         [[nodiscard]] qsizetype size() const;
 
+        static bool isTerminal(AutomationTaskState state);
+
     private:
         struct Record {
             AutomationTaskSnapshot snapshot;
             CancelCallback cancel;
             UnsuccessfulCallback unsuccessful;
             TerminalCallback terminal;
+            DocumentId publicOpenAddress;
         };
 
-        static bool isTerminal(AutomationTaskState state);
         static AutomationError notCancelable(const TaskId &taskId);
         void retainTerminalDocumentLocked(const TaskId &taskId);
+        void retainOpenResultLocked(const Record &record);
         void retainTerminalApplicationLocked(const TaskId &taskId);
         AutomationResult<AutomationTaskSnapshot> findLocked(const DocumentId &documentId,
                                                             const TaskId &taskId) const;
@@ -135,6 +144,13 @@ namespace Automation {
 
         mutable QMutex m_mutex;
         QHash<TaskId, Record> m_records;
+
+        struct OpenResult {
+            DocumentId admittedDocument;
+            AutomationTaskSnapshot snapshot;
+        };
+
+        QList<OpenResult> m_completedOpens;
         QHash<DocumentId, QList<TaskId>> m_terminalDocumentOrder;
         QList<TaskId> m_terminalApplicationOrder;
     };

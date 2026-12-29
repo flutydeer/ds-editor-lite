@@ -80,6 +80,13 @@ private slots:
 
     void audioBatchCancellationReleasesRetry();
     void audioBatchCancellationReleasesRetry_data();
+    void closingSecondaryDocumentDrainsAudioImport_data();
+    void closingSecondaryDocumentDrainsAudioImport();
+    void failedHeadlessOpensRetireOnlyUntouchedDocuments();
+    void publicOpensKeepResultsAfterTemporaryDocumentsClose_data();
+    void publicOpensKeepResultsAfterTemporaryDocumentsClose();
+    void audioWorkerFailureIsTerminal_data();
+    void audioWorkerFailureIsTerminal();
     void audioBatchValidationDoesNotStartTasks_data();
     void audioBatchValidationDoesNotStartTasks();
     void audioBatchRejectsChangesBeforeCommit_data();

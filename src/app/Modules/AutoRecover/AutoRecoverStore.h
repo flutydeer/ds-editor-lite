@@ -2,6 +2,7 @@
 #define AUTORECOVERSTORE_H
 
 #include "Global/AppOptionsGlobal.h"
+#include <lite/Support/FileTarget.h>
 #include <QByteArray>
 #include <QDateTime>
 #include <QList>
@@ -15,15 +16,14 @@
 //
 // A backup is a pair of files in the application data directory: the encoded project content and
 // its metadata. The metadata is written last and acts as the commit marker, so a process that dies
-// mid-write never leaves a readable half backup behind. The metadata also records the size and
-// modification time the project file had at the last save point, which is what decides whether a
-// recovered document may still be linked to its original file.
+// mid-write never leaves a readable half backup behind. The last known file identity and content
+// digest decide whether a recovered document may still be linked to its original file.
 namespace AutoRecover {
 
     inline constexpr int kMetadataSchema = 1;
     inline constexpr int kDefaultRetentionDays = AppOptionsGlobal::defaultRecoveryRetentionDays;
 
-    // Only snapshots with recognized metadata participate in retention and quota eviction.
+    // Only recognized snapshots from earlier sessions participate in retention and quota eviction.
     inline constexpr qint64 kQuotaBytes = 200LL * 1024 * 1024;
 
     struct BackupMetadata {
@@ -42,6 +42,9 @@ namespace AutoRecover {
         bool hasBaseline = false;
         qint64 baselineSize = -1;
         qint64 baselineModifiedMs = -1;
+        QString baselineFileId;
+        QByteArray baselineSha256;
+        void setBaseline(const FileSystem::FileVersion &version);
         // Serialization complaints recorded while the snapshot was taken. The content is still kept.
         QString validationError;
         // Content that cannot be read back is hidden from recovery instead of being deleted, so a
@@ -84,6 +87,7 @@ namespace AutoRecover {
     };
 
     [[nodiscard]] QString directoryPath();
+    [[nodiscard]] QString newSessionId();
     [[nodiscard]] QString contentPath(const QString &backupId);
     [[nodiscard]] QString metadataPath(const QString &backupId);
     [[nodiscard]] bool ensureDirectory();
@@ -103,17 +107,17 @@ namespace AutoRecover {
     [[nodiscard]] int storedBackupCount();
     [[nodiscard]] QStringList removeBackups(const QSet<QString> &backupIds);
 
-    // Classifies every backup on disk, removes leftovers, unchanged copies, superseded snapshots
-    // of one editor session and expired backups, and returns the entries the user still has to
-    // decide about. Touches the file system only, so it runs off the GUI thread.
+    // Startup scans exclude this process's writers and any older snapshots adopted by a live
+    // document. Explicit deletion uses the complete list of stored IDs instead.
     [[nodiscard]] ScanReport scan(const QSet<QString> &openPaths, int retentionDays,
-                                  qint64 quotaBytes = kQuotaBytes);
+                                  qint64 quotaBytes = kQuotaBytes,
+                                  const QSet<QString> &ownedBackupIds = {});
 
     // The path a candidate may still be restored to. The scan approves it from the fingerprint it
     // read, but another program can rewrite the file while the dialog waits for an answer, so the
     // restore asks again here and drops the path instead of letting a save overwrite those changes.
-    [[nodiscard]] QString restorablePath(const RecoveryCandidate &candidate);
-
+    [[nodiscard]] QString restorablePath(const RecoveryCandidate &candidate,
+                                         FileSystem::FileVersion *version = nullptr);
 }
 
 #endif // AUTORECOVERSTORE_H

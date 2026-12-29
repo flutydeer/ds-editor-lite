@@ -8,6 +8,7 @@
 #include "Controller/Tasks/OpenDspxProjectTask.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "Modules/ProjectFormats/LibreSVIPFormatHandler.h"
+#include "UI/Window/DocumentWindowManager.h"
 #include "TestSupport/WaveFixture.h"
 
 #include <lite/History/HistoryManager.h>
@@ -82,6 +83,134 @@ namespace {
         QSemaphore release;
         std::atomic_bool paused = false;
     };
+}
+
+void ApplicationWorkflowTests::publicOpensKeepResultsAfterTemporaryDocumentsClose_data() {
+    QTest::addColumn<bool>("mcp");
+    QTest::newRow("mcp") << true;
+    QTest::newRow("json-rpc") << false;
+}
+
+void ApplicationWorkflowTests::publicOpensKeepResultsAfterTemporaryDocumentsClose() {
+    using namespace Automation;
+    QTemporaryDir files;
+    QVERIFY(files.isValid());
+    QFile broken(files.filePath(QStringLiteral("broken.dspx")));
+    QVERIFY(broken.open(QIODevice::WriteOnly));
+    QCOMPARE(broken.write("{"), 1);
+    broken.close();
+    DocumentWindowManager windows(*context);
+    windows.createDocument();
+    PublicAutomationHostServices services = createPublicAutomationHostServices(
+        runtime(), context->m_appModel, &SynthrtEngine::instance());
+    services.hostMode = QStringLiteral("headless");
+    windows.configureAutomation(services);
+    AutomationAccessPolicy access(AutomationWire::ControlLevel::L3);
+    AutomationFileGuard guard;
+    QVERIFY(guard.setConfiguredRoots({files.path()}));
+    AdmissionController admission;
+    PublicAutomationRegistry registry(runtime(), access, guard, admission, services);
+    QFETCH(bool, mcp);
+    const PublicInvocationContext caller{
+        .clientId = QStringLiteral("open-client"),
+        .source = mcp ? InvocationSource::PublicMcp : InvocationSource::PublicJsonRpc};
+    const auto original = runtime().documentVersion();
+    const auto open = [&](const QString &path) {
+        return registry.invoke(QStringLiteral("documents.open"), {{"path", path}}, caller);
+    };
+    const auto lookup = [](const QJsonObject &accepted) {
+        const auto document = accepted.value("document").toObject();
+        return QJsonObject{{"scope", "document"},
+                           {"document_id", document.value("document_id")},
+                           {"task_id", accepted.value("task_id")}};
+    };
+    const auto query = [&](const QJsonObject &args) {
+        return registry.invoke(QStringLiteral("tasks.get"), args, caller);
+    };
+    QJsonObject first;
+    enum class Action { Wait, Cancel, Edit };
+    for (const auto action : {Action::Wait, Action::Wait, Action::Cancel, Action::Edit}) {
+        const auto accepted = open(broken.fileName());
+        QVERIFY2(accepted, qPrintable(accepted ? QString() : accepted.getError().message));
+        const auto args = lookup(accepted.get());
+        const auto id = DocumentId::fromString(args.value("document_id").toString());
+        QVERIFY(!id.isNull() && id != original.documentId);
+        const QPointer<CoreRuntime> pending(services.findDocument(id));
+        QVERIFY(pending);
+        QVERIFY(query(args));
+        if (first.isEmpty()) {
+            first = args;
+            const auto samePath = open(broken.fileName());
+            QVERIFY(samePath);
+            QCOMPARE(lookup(samePath.get()), args);
+        }
+        if (action == Action::Cancel)
+            QVERIFY(registry.invoke(QStringLiteral("tasks.cancel"), args, caller));
+        if (action == Action::Edit) {
+            const SingletonRegistry::Scope scope(ObjectContext::of(pending));
+            const auto *model = windows.find(id)->context->m_appModel;
+            const auto target = TrackId(model->tracks().first()->id());
+            QVERIFY(pending->project().renameTrack({.expected = pending->documentVersion()},
+                                                    target, QStringLiteral("Keep this edit")));
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(!services.findOpenPath(broken.fileName()), 10000);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+        if (action == Action::Edit) {
+            QVERIFY(pending && windows.find(id));
+            QCOMPARE(windows.find(id)->context->m_appModel->tracks().first()->name(),
+                     QStringLiteral("Keep this edit"));
+            QVERIFY(services.closeDocument(*pending, true));
+        }
+        QTRY_VERIFY_WITH_TIMEOUT(!pending, 10000);
+        QCOMPARE(services.documentStatus().size(), 1);
+        QVERIFY(runtime().automationTasks().list(id).isEmpty());
+        const auto completed = query(args);
+        QVERIFY2(completed, qPrintable(completed ? QString() : completed.getError().message));
+        QVERIFY(completed.get().value("document").isNull());
+        QCOMPARE(completed.get().value("created_by_client_id").toString(), caller.clientId);
+        QCOMPARE(completed.get().value("state").toString(),
+                 action == Action::Cancel ? QStringLiteral("canceled") : QStringLiteral("failed"));
+        if (action != Action::Cancel)
+            QVERIFY(!completed.get().value("error").toObject().isEmpty());
+        auto wrong = args;
+        wrong.insert("document_id", original.documentId.toString());
+        QVERIFY(!query(wrong));
+        if (first != args) {
+            wrong.insert("document_id", first.value("document_id"));
+            QVERIFY(!query(wrong));
+        }
+    }
+    QVERIFY(!registry.invoke(QStringLiteral("tasks.cancel"), first, caller));
+    QVERIFY(!query({{"scope", "application"}, {"task_id", first.value("task_id")}}));
+    access.update(AutomationWire::ControlLevel::L1);
+    const auto denied = query(first);
+    QVERIFY(!denied);
+    QCOMPARE(denied.getError().code, AutomationErrorCode::PermissionDenied);
+    access.update(AutomationWire::ControlLevel::L3);
+    QVERIFY(query(first));
+
+    AppModel source;
+    QVERIFY(source.appendTrack(new Track));
+    DspxProjectConverter converter;
+    QString error;
+    const auto valid = files.filePath(QStringLiteral("valid.dspx"));
+    QVERIFY2(converter.save(valid, &source, error), qPrintable(error));
+    const auto accepted = open(valid);
+    QVERIFY(accepted);
+    const auto args = lookup(accepted.get());
+    const auto succeeded = [&] {
+        const auto status = query(args);
+        return status && status.get().value("state") == "succeeded";
+    };
+    QTRY_VERIFY_WITH_TIMEOUT(succeeded(), 10000);
+    const auto result = query(args).get().value("result").toObject();
+    const auto current = result.value("current").toObject();
+    const auto id = DocumentId::fromString(current.value("document_id").toString());
+    QVERIFY(!id.isNull() && id.toString() != args.value("document_id").toString());
+    auto *opened = services.findDocument(id);
+    QVERIFY(opened && services.closeDocument(*opened, true));
+    QTRY_COMPARE(windows.documents().size(), size_t(1));
+    QCOMPARE(runtime().documentVersion(), original);
 }
 
 void ApplicationWorkflowTests::projectBatchImportUsesRealLoaders_data() {
@@ -580,6 +709,14 @@ void ApplicationWorkflowTests::publicSaveChecksTheCurrentPathBeforeReplacingTheD
     QVERIFY2(task.get().state == Automation::AutomationTaskState::Succeeded,
              qPrintable(task.get().error ? task.get().error->message : QString{}));
     QVERIFY(runtime().documentVersion().documentId != dirtyVersion.documentId);
+    const auto status = registry.invoke(QStringLiteral("tasks.get"),
+                                        {{"scope", "document"},
+                                         {"document_id", dirtyVersion.documentId.toString()},
+                                         {"task_id", taskId.toString()}});
+    QVERIFY(status);
+    QCOMPARE(status.get().value("result").toObject().value("current").toObject()
+                 .value("document_id").toString(),
+             runtime().documentVersion().documentId.toString());
     QCOMPARE(context->m_appModel->tracks().size(), 1);
     QCOMPARE(context->m_appModel->tracks().first()->name(), QStringLiteral("Replacement"));
     QVERIFY(historyManager->isOnSavePoint());

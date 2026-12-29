@@ -8,6 +8,7 @@
 #include <lite/ProjectModel/AppModel/Track.h>
 
 #include "Global/AppGlobal.h"
+#include "Automation/AutomationTypes.h"
 
 #include <QObject>
 #include <QPointer>
@@ -18,7 +19,6 @@
 
 class AudioClip;
 class DecodeAudioTask;
-class DocumentWorkflowController;
 class ResolveAudioPathTask;
 
 class AudioDecodingController final : public QObject {
@@ -32,8 +32,7 @@ public:
     LITE_SINGLETON_DECLARE_INSTANCE(AudioDecodingController)
     Q_DISABLE_COPY_MOVE(AudioDecodingController)
 
-    void setGuiServices(DocumentWorkflowController *workflow,
-                        std::function<void(const QString &)> notifier = {});
+    void setNotifier(std::function<void(const QString &)> notifier);
 
 public slots:
     void onModelChanged();
@@ -51,13 +50,16 @@ public:
     // therefore does NOT roll back cascade hits it triggered
     void resolveMissingClipsNear(const QString &filePath);
 
-    // Whether the clip's waveform can be drawn yet. A clip is Loading while either a path
-    // resolution or a waveform decode is in flight for it, Missing once resolution proved the
-    // file is gone, and Loaded otherwise. Taking the clip rather than the id keeps the render
-    // backends from paying a model lookup per snapshot.
+    // Includes resolution retries, decode and results waiting to be applied.
+    [[nodiscard]] bool hasPendingLoad(int clipId) const;
+
+    // The waveform keeps the Missing placeholder while a previously missing file is retried.
     [[nodiscard]] AppGlobal::AudioClipLoadState loadState(const AudioClip *clip) const;
 
 signals:
+    // A task started or finished, even if the visible placeholder stayed the same.
+    void loadActivityChanged(int clipId);
+
     // Emitted only when a clip's derived load state actually changes. Views cannot derive the
     // edges from Clip signals: a decode starts without touching the model and finishes by writing
     // audioInfo, and a resolution starts on a clip whose PathStatus is still the default.
@@ -80,14 +82,13 @@ private:
     // Work in flight for one clip. The two kinds are tracked side by side because a
     // resolution hit hands off to a decode inside the same commit: dropping the resolution
     // entry before the decode is registered would let the load state dip back to Loaded for an
-    // instant. Ownership is decided by identity, because a terminated task lingers in m_tasks
-    // until its queued completion slot runs and a relink may already have queued its successor.
+    // instant. The task id remains valid after the worker has released the file.
     struct InFlight {
-        DecodeAudioTask *decode = nullptr;
-        ResolveAudioPathTask *resolve = nullptr;
+        Automation::TaskId decode;
+        Automation::TaskId resolve;
 
         [[nodiscard]] bool any() const {
-            return decode != nullptr || resolve != nullptr;
+            return !decode.isNull() || !resolve.isNull();
         }
     };
 
@@ -102,7 +103,6 @@ private:
     QList<int> m_unconfirmedClipIds;
     int m_autoRelocatedCount = 0;
     quint64 m_modelChangeEpoch = 0;
-    QPointer<DocumentWorkflowController> m_documentWorkflow;
     std::function<void(const QString &)> m_notifier;
 
     // 路径回写同步触发 sourceChanged，后续任务沿用原检查的交互策略。
@@ -128,13 +128,12 @@ private:
     // derived load state, so the emitted edges follow the derived value rather than the order in
     // which the tasks happen to start and stop.
     void beginDecode(int clipId, DecodeAudioTask *task);
-    void endDecode(int clipId, DecodeAudioTask *task);
+    void endDecode(int clipId, const Automation::TaskId &task);
     void beginResolve(int clipId, ResolveAudioPathTask *task);
-    void endResolve(int clipId, ResolveAudioPathTask *task);
+    void endResolve(int clipId, const Automation::TaskId &task);
     void refreshLoadState(int clipId);
 
     void terminateTaskByClipId(int clipId);
-    void terminateTasksByTrackId(int trackId);
 };
 
 #endif // AUDIODECODINGCONTROLLER_H

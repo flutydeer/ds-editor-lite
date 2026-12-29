@@ -51,10 +51,8 @@ namespace {
 
     // Records the fingerprint the project file has right now, as the editor does at a save point.
     void recordBaseline(AutoRecover::BackupMetadata &metadata, const QString &filePath) {
-        const QFileInfo file(filePath);
-        metadata.hasBaseline = true;
-        metadata.baselineSize = file.size();
-        metadata.baselineModifiedMs = file.lastModified().toMSecsSinceEpoch();
+        metadata.setBaseline(FileSystem::FileVersion::read(filePath));
+        QVERIFY(metadata.hasBaseline);
     }
 
     void writeFile(const QString &path, const QByteArray &content) {
@@ -181,6 +179,32 @@ void DocumentIOTests::backupWithoutBaselineDetachesRecoveredPath() {
     QCOMPARE(candidate.metadata.originalPath, originalPath);
 }
 
+void DocumentIOTests::legacyRecoveryFingerprintCannotAuthorizeOverwrite() {
+    QTemporaryDir root;
+    const ScopedDataRoot dataRoot(root.path());
+    const auto originalPath = root.filePath(QStringLiteral("legacy.dspx"));
+    writeFile(originalPath, QByteArrayLiteral("{}"));
+    auto metadata = metadataFor(newBackupId(), originalPath);
+    recordBaseline(metadata, originalPath);
+    const auto snapshot = projectContent();
+    storeBackup(metadata, snapshot);
+    const auto marker = AutoRecover::metadataPath(metadata.backupId);
+    auto json = QJsonDocument::fromJson(readFile(marker)).object();
+    json.insert(QStringLiteral("baseline"),
+                QJsonObject{
+                    {QStringLiteral("size"),       metadata.baselineSize      },
+                    {QStringLiteral("modifiedMs"), metadata.baselineModifiedMs}
+    });
+    writeFile(marker, QJsonDocument(json).toJson());
+
+    const auto report = AutoRecover::scan({}, AutoRecover::kDefaultRetentionDays);
+    QCOMPARE(report.candidates.size(), 1);
+    const auto &candidate = report.candidates.first();
+    QCOMPARE(candidate.state, AutoRecover::CandidateState::FileModified);
+    QVERIFY(candidate.restorePath.isEmpty());
+    QCOMPARE(readFile(AutoRecover::contentPath(metadata.backupId)), snapshot);
+}
+
 void DocumentIOTests::changedFileDetachesRecoveredPath() {
     QTemporaryDir root;
     const ScopedDataRoot dataRoot(root.path());
@@ -191,9 +215,15 @@ void DocumentIOTests::changedFileDetachesRecoveredPath() {
 
     auto metadata = metadataFor(newBackupId(), originalPath);
     recordBaseline(metadata, originalPath);
-    // The file must look like it was written again after the backup was taken.
-    metadata.baselineSize -= 1;
     storeBackup(metadata, content);
+    // Preserve both the length and the timestamp of the original.
+    const auto modified = QFileInfo(originalPath).lastModified();
+    writeFile(originalPath, QByteArrayLiteral("[]"));
+    QFile changed(originalPath);
+    QVERIFY(changed.open(QIODevice::ReadWrite));
+    QVERIFY(changed.setFileTime(modified, QFileDevice::FileModificationTime));
+    changed.close();
+    QCOMPARE(QFileInfo(originalPath).lastModified(), modified);
 
     const auto report = AutoRecover::scan({}, AutoRecover::kDefaultRetentionDays);
     QCOMPARE(report.candidates.size(), 1);
@@ -464,6 +494,46 @@ void DocumentIOTests::recoveryQuotaOnlyEvictsRecognizedBackups() {
     QVERIFY(QFileInfo::exists(AutoRecover::metadataPath(future.backupId)));
 }
 
+void DocumentIOTests::startupCleanupExcludesLiveAndAdoptedSnapshots() {
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const ScopedDataRoot dataRoot(root.path());
+    const auto content = projectContent();
+    const auto path = root.filePath(QStringLiteral("open.dspx"));
+    writeFile(path, QByteArrayLiteral("{}"));
+
+    // The new writer may not yet have received its successful publication callback.
+    auto current = metadataFor(newBackupId(), path);
+    current.sessionId = AutoRecover::newSessionId();
+    current.writtenAt = QDateTime::currentDateTime().addDays(-40);
+    storeBackup(current, content);
+    auto adopted = metadataFor(newBackupId(), {});
+    adopted.sessionId = newBackupId();
+    storeBackup(adopted, content);
+    auto previous = metadataFor(newBackupId(), path);
+    previous.sessionId = newBackupId();
+    previous.writtenAt = QDateTime::currentDateTime().addDays(-1);
+    storeBackup(previous, content);
+
+    const auto report = AutoRecover::scan({path}, AutoRecover::kDefaultRetentionDays,
+                                          content.size(), {adopted.backupId});
+    QCOMPARE(report.expired, 0);
+    QCOMPARE(report.candidates.size(), 1);
+    QCOMPARE(report.candidates.first().metadata.backupId, previous.backupId);
+    QVERIFY(report.candidates.first().restorePath.isEmpty());
+    const auto all = AutoRecover::storedBackupIds();
+    QCOMPARE(all, (QSet<QString>{current.backupId, adopted.backupId, previous.backupId}));
+
+    const auto cleanup = AutoRecover::scan({}, 0, 0, {adopted.backupId});
+    QVERIFY(cleanup.candidates.isEmpty());
+    QCOMPARE(readFile(AutoRecover::contentPath(current.backupId)), content);
+    QCOMPARE(readFile(AutoRecover::contentPath(adopted.backupId)), content);
+    QVERIFY(!QFileInfo::exists(AutoRecover::contentPath(previous.backupId)));
+    // Turning recovery off after confirmation is an explicit deletion, including live copies.
+    QVERIFY(AutoRecover::removeBackups(all).isEmpty());
+    QVERIFY(AutoRecover::storedBackupIds().isEmpty());
+}
+
 void DocumentIOTests::expiredBackupIsRemoved() {
     QTemporaryDir root;
     const ScopedDataRoot dataRoot(root.path());
@@ -510,12 +580,19 @@ void DocumentIOTests::restoringRechecksTheOriginalFileFingerprint() {
     QCOMPARE(AutoRecover::restorablePath(candidate), originalPath);
 
     // Another program rewrites the file while the recovery dialog waits for an answer.
-    writeFile(originalPath, content.left(content.size() / 2));
+    writeFile(originalPath, QByteArray(content.size(), ' '));
     QVERIFY(AutoRecover::restorablePath(candidate).isEmpty());
 
     // A file that disappeared keeps its path: writing the recovered document there loses nothing.
     QVERIFY(QFile::remove(originalPath));
     QCOMPARE(AutoRecover::restorablePath(candidate), originalPath);
+
+    // A path that cannot be inspected as a regular file is not an absent destination.
+    QVERIFY(QDir().mkdir(originalPath));
+    QVERIFY(AutoRecover::restorablePath(candidate).isEmpty());
+    const auto report = AutoRecover::scan({}, AutoRecover::kDefaultRetentionDays);
+    QCOMPARE(report.candidates.size(), 1);
+    QVERIFY(report.candidates.first().restorePath.isEmpty());
 }
 
 void DocumentIOTests::hiddenBackupStillRequiresTheDeletionConfirmation() {

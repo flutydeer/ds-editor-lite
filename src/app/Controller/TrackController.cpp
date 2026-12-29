@@ -7,6 +7,7 @@
 #include "Automation/ProjectAutomationDtos.h"
 #include "EditorViewController.h"
 #include "Controller/DocumentWorkflow/DocumentWorkflowController.h"
+#include "Controller/Tasks/AudioTaskResult.h"
 #include "Controller/Tasks/DocumentTaskCompletion.h"
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/AudioClip.h>
@@ -24,6 +25,7 @@
 #include "Global/ControllerGlobal.h"
 #include "Modules/Import/AudioFilePreparer.h"
 #include <lite/ProjectModel/Utils/DiffscopeAudioWorkspace.h>
+#include <lite/Support/FileTarget.h>
 
 #include <QClipboard>
 #include <QFileInfo>
@@ -33,6 +35,7 @@
 #include <QWindow>
 
 #include <algorithm>
+#include <cmath>
 #include <limits>
 
 namespace {
@@ -191,22 +194,45 @@ void TrackController::changeTrackColor(const int trackId, const int colorIndex) 
                                      colorIndex);
 }
 
+struct TrackController::AudioImport {
+    Automation::DocumentId document;
+    int trackId;
+    int tick;
+    FileSystem::FileTarget source;
+    PreparedAudioItem prepared;
+};
 
 void TrackController::onAddAudioClip(const QString &path, talcs::AbstractAudioFormatIO *io,
                                      const QJsonObject &workspace, const int id, const int tick) {
     // The decode task takes ownership of `io` (the dialog already probed the
     // format); both dialog and drag-drop paths go through the same preparer.
     auto *decodeTask = AudioFilePreparer::createPrepareTask(path, io, workspace);
-    if (const auto *runtime = automationRuntime())
-        decodeTask->documentVersion = runtime->documentVersion();
+    auto *runtime = automationRuntime();
+    if (!runtime || runtime->shutdownCommitted()) {
+        delete decodeTask;
+        return;
+    }
+    decodeTask->documentVersion = runtime->documentVersion();
     decodeTask->trackId = id;
     decodeTask->tick = tick;
     TaskDialog::showForTask(*decodeTask, m_presentationWindow.data());
-    connect(
-        decodeTask, &Task::finished, this,
-        [decodeTask, this] { handleDecodeAudioTaskFinished(decodeTask); }, Qt::QueuedConnection);
-    taskManager->addTask(decodeTask);
-    taskManager->startTask(decodeTask);
+    DocumentTaskCompletion::start(
+        decodeTask, this, [this, source = FileSystem::FileTarget::resolve(path)](auto *done) {
+            auto *runtime = automationRuntime();
+            if (!runtime || done->terminated())
+                return;
+            const auto document = done->documentVersion.documentId;
+            if (!done->success || !done->exceptionMessage().isEmpty()) {
+                runtime->whenDocumentIdle(document, this, [this, path = done->path] {
+                    MessageDialog::showNotice(tr("Error"), tr("Failed to open audio file:"), path,
+                                              tr("Close"), m_presentationWindow.data());
+                });
+                return;
+            }
+            const AudioImport item{document, done->trackId, done->tick, source,
+                                   AudioFilePreparer::prepareResult(done)};
+            runtime->whenDocumentIdle(document, this, [this, item] { insertPreparedAudio(item); });
+        });
 }
 
 void TrackController::onRelocateAudioClip(const int clipId, const QString &path,
@@ -555,72 +581,91 @@ void TrackController::onSplitClip(const int clipId, const int tick) {
     runtime->project().splitClip(commandContext(*runtime), Automation::ClipId(clipId), tick);
 }
 
-void TrackController::handleDecodeAudioTaskFinished(DecodeAudioTask *task) {
-    if (DocumentTaskCompletion::deferCompletionWhileDocumentBusy(
-            automationRuntime(), documentWorkflowController, task, this,
-            [this](DecodeAudioTask *deferredTask) { handleDecodeAudioTaskFinished(deferredTask); }))
+void TrackController::insertPreparedAudio(const AudioImport &item, const bool newTrack) {
+    auto *runtime = automationRuntime();
+    if (!runtime || runtime->shutdownCommitted() ||
+        runtime->documentVersion().documentId != item.document)
         return;
 
-    const auto terminate = task->terminated();
-    taskManager->removeTask(task);
-    if (terminate) {
-        delete task;
-        return;
-    }
-    if (!task->success) {
-        MessageDialog::showNotice(tr("Error"), tr("Failed to open audio file:"), task->path,
-                                  tr("Close"), m_presentationWindow.data());
-        delete task;
+    const auto &audio = item.prepared;
+    const QFileInfo file(audio.path);
+    const auto report = [this, &audio](const QString &error) {
+        MessageDialog::showNotice(tr("Error"), error, audio.path, tr("Close"),
+                                  m_presentationWindow.data());
+    };
+    if (!item.source.exists() || FileSystem::FileTarget::resolve(audio.path) != item.source) {
+        report(tr("The audio file changed during import. Please select it again."));
         return;
     }
+    if (!newTrack && !appModel->findTrackById(item.trackId)) {
+        auto *dialog = new MessageDialog(
+            tr("Import Audio"),
+            tr("The target track was removed. Import %1 to a new track?").arg(file.fileName()),
+            m_presentationWindow.data());
+        dialog->setProjectModal();
+        dialog->addButton(MessageDialog::standardButtonText("Cancel"), DialogCommand::Cancel,
+                          DialogCommand::RejectRole);
+        dialog->addAccentButton(tr("Import to New Track"), DialogCommand::Ok,
+                                DialogCommand::AcceptRole);
+        connect(dialog, &QuickDialogWindow::closed, dialog, &QObject::deleteLater);
+        connect(dialog, &MessageDialog::buttonChosen, this,
+                [this, runtime = QPointer(runtime), item](int choice) {
+                    if (runtime && choice == DialogCommand::Ok) {
+                        runtime->whenDocumentIdle(
+                            item.document, this, [this, item] { insertPreparedAudio(item, true); });
+                    }
+                });
+        dialog->show();
+        return;
+    }
 
-    const auto tick = task->tick;
-    const auto path = task->path;
-    const auto trackId = task->trackId;
-    const auto result = task->result();
-
-    const auto sampleRate = result.sampleRate;
-    const auto frames = result.frames;
-    // Realtime truth comes from the file duration; ticks are derived at the
-    // drop position under the current tempo map
+    // Rebase the absolute insertion tick on the current tempo map and project location.
     const auto &timeline = appModel->timeline();
-    const double durationMs =
-        sampleRate > 0 ? static_cast<double>(frames) * 1000.0 / sampleRate : 0.0;
-    const double posMs = timeline.tickToMs(tick);
-    const int length = qMax(1, qRound(timeline.msToTick(posMs + durationMs)) - tick);
-
+    const auto endTick = timeline.msToTick(timeline.tickToMs(item.tick) + audio.durationMs);
+    if (item.tick < 0 || !std::isfinite(endTick) || endTick < item.tick ||
+        endTick > std::numeric_limits<int>::max() || item.tick == std::numeric_limits<int>::max()) {
+        report(tr("The audio clip is outside the supported timeline."));
+        return;
+    }
+    const auto length = qMax(1, qRound(endTick) - item.tick);
     Automation::ClipDraftDto draft;
+    draft.clientRef = QStringLiteral("audio");
     draft.type = Automation::ClipDraftDto::Type::Audio;
-    draft.properties.name = QFileInfo(path).baseName();
-    draft.properties.start = tick;
+    draft.properties.name = file.baseName();
+    draft.properties.start = item.tick;
     draft.properties.length = length;
     draft.properties.clipLen = length;
     draft.properties.trimStartMs = 0;
-    draft.properties.playLengthMs = durationMs;
-    draft.properties.materialLengthMs = durationMs;
-    draft.audioPath = path;
-    draft.audioInfo = result;
+    draft.properties.playLengthMs = audio.durationMs;
+    draft.properties.materialLengthMs = audio.durationMs;
+    draft.audioPath = audio.path;
+    draft.audioInfo = audio.audioInfo;
     draft.audioPathInfo = {
-        DiffscopeAudioWorkspace::relativeDirFor(path, documentWorkflowController->projectPath()),
-        {}};
+        DiffscopeAudioWorkspace::relativeDirFor(audio.path, runtime->documentPath()), {}};
     draft.hasRealTimeAnchor = true;
-    draft.workspace.insert("diffscope.audio.formatData", task->workspace);
-    auto *runtime = automationRuntime();
-    if (runtime) {
-        Automation::CommandContext context{.expected = task->documentVersion,
-                                           .source = Automation::InvocationSource::TrustedGui};
-        const auto commit = runtime->project().insertClips(
-            context, {
-                         {Automation::TrackId(trackId), std::move(draft)}
-        });
-        if (commit && commit.get().changed && !commit.get().affectedObjects.isEmpty()) {
-            const auto clipId = commit.get().affectedObjects.first().value;
-            const auto *clip = appModel->findClipById(clipId);
-            if (clip && clip->clipType() == IClip::Audio)
-                scheduleHashUpdate(static_cast<const AudioClip *>(clip));
+    draft.workspace.insert("diffscope.audio.formatData", audio.workspace);
+    const auto context = commandContext(*runtime);
+    const auto commit = [&] {
+        if (!newTrack)
+            return runtime->project().insertClips(context,
+                                                  {
+                                                      {Automation::TrackId(item.trackId), draft}
+            });
+        Automation::TrackDraftDto track;
+        track.name = draft.properties.name;
+        track.clips = {draft};
+        return runtime->project().insertTrack(context, appModel->tracks().size(), track);
+    }();
+    if (!commit) {
+        report(commit.getError().message);
+        return;
+    }
+    for (const auto &created : commit.get().createdObjects) {
+        if (created.clientRef == draft.clientRef) {
+            auto *clip = appModel->findClipById(created.object.value);
+            scheduleHashUpdate(qobject_cast<AudioClip *>(clip));
         }
     }
-    delete task;
 }
 
 void TrackController::scheduleHashUpdate(const AudioClip *clip) {
@@ -637,72 +682,31 @@ void TrackController::scheduleHashUpdate(const AudioClip *clip) {
     const auto automationTask = runtime->automationTasks().createTask(
         Automation::OperationIds::audio_clips::set_hash, hashTask->documentVersion,
         Automation::ObjectRef{Automation::ObjectKind::Clip, hashTask->clipId},
-        [hashTask] { hashTask->terminate(); });
+        DocumentTaskCompletion::cancellation(hashTask));
     hashTask->automationTaskId = automationTask.taskId;
     runtime->automationTasks().markRunning(automationTask.taskId);
-    connect(
-        hashTask, &Task::finished, trackController,
-        [hashTask] { trackController->handleComputeAudioHashTaskFinished(hashTask); },
-        Qt::QueuedConnection);
-    taskManager->addTask(hashTask);
-    taskManager->startTask(hashTask);
-}
-
-void TrackController::handleComputeAudioHashTaskFinished(ComputeAudioHashTask *task) {
-    if (DocumentTaskCompletion::deferCompletionWhileDocumentBusy(
-            automationRuntime(), documentWorkflowController, task, this,
-            [this](ComputeAudioHashTask *deferredTask) {
-                handleComputeAudioHashTaskFinished(deferredTask);
-            }))
-        return;
-
-    taskManager->removeTask(task);
-    auto *runtime = automationRuntime();
-    if (!runtime) {
-        delete task;
-        return;
-    }
-    if (!task->success || task->terminated()) {
-        if (task->terminated())
-            runtime->automationTasks().cancel(task->automationTaskId);
-        else
-            runtime->automationTasks().fail(
-                task->automationTaskId,
-                Automation::AutomationError{
-                    .code = Automation::AutomationErrorCode::IoError,
-                    .message = QStringLiteral("Failed to compute audio hash"),
-                    .operationId = Automation::OperationIds::audio_clips::set_hash,
+    DocumentTaskCompletion::start(hashTask, trackController, [](auto *done) {
+        auto *runtime = automationRuntime();
+        if (!runtime)
+            return;
+        const AudioTaskResult job(*done);
+        runtime->whenDocumentIdle(
+            job.version.documentId, trackController,
+            [runtime, job, success = done->success, hash = done->resultSha512] {
+                const auto operation = Automation::OperationIds::audio_clips::set_hash;
+                if (!job.available(*runtime, operation))
+                    return;
+                if (!success || hash.isEmpty()) {
+                    runtime->automationTasks().fail(
+                        job.id, {.code = Automation::AutomationErrorCode::IoError,
+                                 .message = QStringLiteral("Failed to compute audio hash"),
+                                 .operationId = operation});
+                    return;
+                }
+                job.commit(*runtime, [&](const auto &command) {
+                    return runtime->project().setAudioClipHash(
+                        command, Automation::ClipId(job.clipId), job.asset, hash);
                 });
-        delete task;
-        return;
-    }
-    auto contextResult = runtime->derivedWritebackContext(task->documentVersion, true);
-    if (!contextResult) {
-        runtime->automationTasks().fail(task->automationTaskId, contextResult.getError());
-        delete task;
-        return;
-    }
-    auto context = contextResult.get();
-    const auto validation = runtime->project().setAudioClipHash(
-        context, Automation::ClipId(task->clipId), task->assetSnapshot, task->resultSha512);
-    if (!validation) {
-        runtime->automationTasks().fail(task->automationTaskId, validation.getError());
-        delete task;
-        return;
-    }
-    const auto committing = runtime->automationTasks().beginCommitting(task->automationTaskId);
-    if (!committing || !committing.get()) {
-        if (committing)
-            runtime->automationTasks().cancel(task->automationTaskId);
-        delete task;
-        return;
-    }
-    context.validateOnly = false;
-    const auto result = runtime->project().setAudioClipHash(
-        context, Automation::ClipId(task->clipId), task->assetSnapshot, task->resultSha512);
-    if (result)
-        runtime->automationTasks().succeed(task->automationTaskId, result.get());
-    else
-        runtime->automationTasks().fail(task->automationTaskId, result.getError());
-    delete task;
+            });
+    });
 }

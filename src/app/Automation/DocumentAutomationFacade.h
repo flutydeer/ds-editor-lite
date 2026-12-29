@@ -32,17 +32,17 @@ namespace Automation {
 
     struct DocumentRuntimeServices {
         std::function<void(const LoopSettings &)> applyLoopSettings;
-        std::function<bool(const QString &, AppModel *, QString &)> saveProject;
+        std::function<bool(const QString &, const AppModel *, QByteArray &, QString &)>
+            serializeProject;
         std::function<void(const DocumentId &)> beforeReplaceGeneration;
         // Invoked inside the replace transaction, after the previous generation's
         // asynchronous work was discarded and before the new model is installed.
         // Host-side calls only: the session is still in Replacing, so any command
         // routed through the dispatcher would be rejected as document-busy.
         std::function<void()> resetDocumentScopedState;
-        // 此时文档已恢复 Active，接收者可同步查询完整的提交状态。
+        // The active document is available for synchronous queries by commit observers.
         std::function<void(const DocumentCommitInfo &)> afterCommit;
         std::function<bool(const QString &)> pathOwnedByAnotherDocument;
-        std::function<bool()> modelInUse;
     };
 
     class DocumentAutomationFacade final {
@@ -52,34 +52,44 @@ namespace Automation {
                                  DocumentRuntimeServices services = {});
 
         AutomationResult<DocumentSnapshotDto> getDocument(const DocumentId &documentId);
+
+        [[nodiscard]] const QString &committingPath() const {
+            return m_committingPath;
+        }
         static DocumentDraftDto newDocumentDraft(bool defaultTemplate);
         AutomationResult<MutationResult> commitNewDocument(const CommandContext &context,
                                                            const DocumentDraftDto &document);
         AutomationResult<MutationResult>
             commitOpenedDocument(const CommandContext &context, const DocumentDraftDto &document,
                                  const QString &path, const QString &projectName,
-                                 bool savedBaseline, const QString &sourcePath = {});
+                                 bool savedBaseline, const QString &sourcePath = {},
+                                 std::optional<FileSystem::FileVersion> sourceVersion = {});
         AutomationResult<MutationResult> commitImportedDocument(const CommandContext &context,
                                                                 const DocumentDraftDto &document,
                                                                 bool importTempo,
                                                                 bool importTimeSignature);
-        AutomationResult<MutationResult> saveDocument(const CommandContext &context,
-                                                      const QString &path,
-                                                      bool allowOverwrite = true);
-        AutomationResult<MutationResult> saveDocumentAs(const CommandContext &context,
-                                                        const QString &path,
-                                                        bool allowOverwrite = true);
+        // Ordinary saves compare against the document's last read or write. An explicit
+        // overwrite decision is valid only for the version that prompted it.
+        AutomationResult<MutationResult>
+            saveDocument(const CommandContext &context, const QString &path,
+                         bool allowOverwrite = true,
+                         std::optional<FileSystem::FileVersion> confirmedVersion = {});
+        AutomationResult<MutationResult>
+            saveDocumentAs(const CommandContext &context, const QString &path,
+                           bool allowOverwrite = true,
+                           std::optional<FileSystem::FileVersion> confirmedVersion = {});
 
     private:
         AutomationResult<MutationResult>
             replaceDocument(const OperationId &operationId, const CommandContext &context,
                             const DocumentDraftDto &document, const QString &path,
                             const QString &projectName, bool savedBaseline,
-                            const QString &sourcePath);
-        AutomationResult<MutationResult> saveDocumentWithOperation(const OperationId &operationId,
-                                                                   const CommandContext &context,
-                                                                   const QString &path,
-                                                                   bool allowOverwrite);
+                            const QString &sourcePath,
+                            std::optional<FileSystem::FileVersion> sourceVersion = {});
+        AutomationResult<MutationResult>
+            saveDocumentWithOperation(const OperationId &operationId, const CommandContext &context,
+                                      const QString &path, bool allowOverwrite,
+                                      std::optional<FileSystem::FileVersion> confirmedVersion);
         void notifyCommitted(const OperationId &operationId, const CommandContext &context,
                              const MutationResult &result, const DocumentSession &session,
                              const QString &sourcePath) const;
@@ -88,6 +98,7 @@ namespace Automation {
         CommandCommitter &m_committer;
         AutomationTaskManager &m_tasks;
         DocumentRuntimeServices m_services;
+        QString m_committingPath;
     };
 
 } // namespace Automation

@@ -256,6 +256,24 @@ void AutomationRuntimeTests::documentTaskRetention() {
               tasks.get(otherDocument.documentId, other.taskId)),
              "terminal document history must be bounded per generation without evicting active "
              "or unrelated tasks");
+
+    // Failed opens each have their own short-lived generation. The bound must span all of them.
+    QList<std::pair<Automation::DocumentId, Automation::TaskId>> opens;
+    for (qsizetype index = 0;
+         index <= Automation::AutomationTaskManager::MaximumRetainedDocumentTasks; ++index) {
+        const auto id = Automation::DocumentId::create();
+        const auto open = tasks.createTask(Automation::OperationIds::documents::open, {id, 0});
+        tasks.observePublicOpen(id, open.taskId);
+        tasks.observePublicOpen(id, open.taskId);
+        QVERIFY(tasks.fail(open.taskId, {.code = Automation::AutomationErrorCode::IoError}));
+        tasks.discardDocumentGeneration(id);
+        QVERIFY(tasks.list(id).isEmpty());
+        opens.append({id, open.taskId});
+    }
+    QVERIFY(!tasks.completedOpen(opens.first().first, opens.first().second));
+    QVERIFY(tasks.completedOpen(opens.at(1).first, opens.at(1).second));
+    QVERIFY(tasks.completedOpen(opens.last().first, opens.last().second));
+    QVERIFY(!tasks.completedOpen(opens.first().first, opens.last().second));
 }
 
 void AutomationRuntimeTests::cancelVersusCommitStress() {

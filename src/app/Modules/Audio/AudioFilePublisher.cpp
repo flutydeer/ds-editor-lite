@@ -7,68 +7,7 @@
 
 #include <utility>
 
-#ifdef Q_OS_WIN
-#  include <qt_windows.h>
-#else
-#  include <sys/stat.h>
-#endif
-
 namespace Audio::Internal {
-    // Read identity and native modification time without scanning audio on the UI thread.
-    AudioFileTarget AudioFileTarget::inspect(const QString &path) {
-        if (path.isEmpty())
-            return {};
-        const QFileInfo info(path);
-        const auto parent = info.dir().canonicalPath();
-        if (parent.isEmpty() || info.isSymLink() || info.isJunction())
-            return {};
-        AudioFileTarget target{.resolvedPath = QDir(parent).filePath(info.fileName())};
-        if (!info.exists())
-            return target;
-        if (!info.isFile())
-            return {};
-#ifdef Q_OS_WIN
-        const auto native = QDir::toNativeSeparators(path).toStdWString();
-        const auto handle =
-            CreateFileW(native.c_str(), FILE_READ_ATTRIBUTES,
-                        FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE, nullptr,
-                        OPEN_EXISTING, FILE_FLAG_OPEN_REPARSE_POINT, nullptr);
-        if (handle == INVALID_HANDLE_VALUE)
-            return {};
-        BY_HANDLE_FILE_INFORMATION attributes{};
-        const auto read = GetFileInformationByHandle(handle, &attributes);
-        CloseHandle(handle);
-        if (!read || (attributes.dwFileAttributes & FILE_ATTRIBUTE_REPARSE_POINT))
-            return {};
-        const auto combine = [](DWORD high, DWORD low) { return (quint64(high) << 32) | low; };
-        target.volume = attributes.dwVolumeSerialNumber;
-        target.fileId = combine(attributes.nFileIndexHigh, attributes.nFileIndexLow);
-        target.size = combine(attributes.nFileSizeHigh, attributes.nFileSizeLow);
-        target.modified = combine(attributes.ftLastWriteTime.dwHighDateTime,
-                                  attributes.ftLastWriteTime.dwLowDateTime);
-#else
-        struct stat attributes{};
-        if (lstat(QFile::encodeName(path).constData(), &attributes) != 0 ||
-            !S_ISREG(attributes.st_mode))
-            return {};
-        target.volume = attributes.st_dev;
-        target.fileId = attributes.st_ino;
-        target.size = attributes.st_size;
-#  ifdef Q_OS_MACOS
-        const auto time = attributes.st_mtimespec;
-#  else
-        const auto time = attributes.st_mtim;
-#  endif
-        target.modified = quint64(time.tv_sec) * 1000000000 + time.tv_nsec;
-#endif
-        return target;
-    }
-
-    bool AudioFileTarget::stillSameFile() const {
-        const auto current = inspect(resolvedPath);
-        return exists() && current.exists() && volume == current.volume && fileId == current.fileId;
-    }
-
     namespace {
         bool replaceFile(const QString &temporary, const QString &target,
                          const AudioFileTarget &expected) {

@@ -52,7 +52,7 @@ public:
 
     Document *find(const Automation::DocumentId &id) const;
     Document *find(const AppContext *context) const;
-    Document *findPath(const QString &path) const;
+    Document *findPath(const QString &path, const AppContext *except = nullptr) const;
     Document *active() const;
     void activateApplication();
     void activate(Document &document) const;
@@ -84,6 +84,7 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
+    bool reserveOpeningPath(Document &document, const QString &path);
     bool isLastProject(const Document &document) const;
     bool confirmClose(Document &document, TerminationSavePolicy policy,
                       const QString &progress = {});

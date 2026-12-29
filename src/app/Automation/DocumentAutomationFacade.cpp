@@ -2,16 +2,14 @@
 #include "OperationIds.h"
 
 #include "Controller/Actions/AppModel/ImportProjectActions.h"
+#include "Controller/DocumentWorkflow/DocumentWorkflowPathUtils.h"
 
 #include <lite/History/HistoryManager.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/Track.h>
 
-#include <QDir>
-#include <QFile>
 #include <QFileInfo>
-#include <QScopeGuard>
-#include <QTemporaryFile>
+#include <QScopedValueRollback>
 
 #include <memory>
 
@@ -22,6 +20,19 @@ namespace Automation {
             error.code = AutomationErrorCode::HostCapabilityUnavailable;
             error.message = message;
             return error;
+        }
+
+        AutomationError occupiedProjectPath() {
+            return {.code = AutomationErrorCode::OverwriteDenied,
+                    .message = QObject::tr(
+                        "Another open project uses this file. Choose a different path."),
+                    .fieldPath = QStringLiteral("path")};
+        }
+
+        AutomationError changedProjectFile() {
+            return {.code = AutomationErrorCode::OverwriteDenied,
+                    .message = QObject::tr("The project file has changed on disk."),
+                    .fieldPath = QStringLiteral("overwrite_policy")};
         }
 
         DocumentSnapshotDto documentSnapshot(const DocumentSession &session) {
@@ -69,24 +80,31 @@ namespace Automation {
 
     AutomationResult<MutationResult> DocumentAutomationFacade::commitOpenedDocument(
         const CommandContext &context, const DocumentDraftDto &document, const QString &path,
-        const QString &projectName, const bool savedBaseline, const QString &sourcePath) {
+        const QString &projectName, const bool savedBaseline, const QString &sourcePath,
+        std::optional<FileSystem::FileVersion> sourceVersion) {
         return replaceDocument(OperationIds::documents::commit_open, context, document, path,
-                               projectName, savedBaseline,
-                               sourcePath.isEmpty() ? path : sourcePath);
+                               projectName, savedBaseline, sourcePath.isEmpty() ? path : sourcePath,
+                               std::move(sourceVersion));
     }
 
     AutomationResult<MutationResult> DocumentAutomationFacade::replaceDocument(
         const OperationId &operationId, const CommandContext &context,
         const DocumentDraftDto &document, const QString &path, const QString &projectName,
-        const bool savedBaseline, const QString &sourcePath) {
+        const bool savedBaseline, const QString &sourcePath,
+        std::optional<FileSystem::FileVersion> sourceVersion) {
         return m_dispatcher.dispatchDocumentCommand(
             operationId, context,
-            [this, operationId, context, document, path, projectName, savedBaseline,
-             sourcePath](DocumentSession &session, const bool validateOnly) {
+            [this, operationId, context, document, path, projectName, savedBaseline, sourcePath,
+             sourceVersion = std::move(sourceVersion)](DocumentSession &session,
+                                                       const bool validateOnly) {
                 // A file read can finish while a dialog or an audio export uses the live model.
-                if (session.modelInUse())
+                if (session.modelInUse() || !m_committingPath.isEmpty())
                     return AutomationResult<MutationResult>(
                         AutomationError::documentBusy(session.documentId()));
+                if (!path.isEmpty() && m_services.pathOwnedByAnotherDocument &&
+                    m_services.pathOwnedByAnotherDocument(path))
+                    return AutomationResult<MutationResult>(occupiedProjectPath());
+                const QScopedValueRollback reservation(m_committingPath, path);
                 auto validation = validate(document);
                 if (!validation)
                     return AutomationResult<MutationResult>(validation.getError());
@@ -106,6 +124,15 @@ namespace Automation {
                     return AutomationResult<MutationResult>(
                         missingRuntime(QStringLiteral("Document runtime is unavailable")));
 
+                FileSystem::FileVersion baseline;
+                if (!path.isEmpty()) {
+                    baseline = sourceVersion ? *sourceVersion : FileSystem::FileVersion::read(path);
+                    // Keep the digest of the input bytes. A file swapped during parsing must
+                    // never become the baseline of the older model.
+                    if (sourceVersion && (!baseline.known() ||
+                                          baseline.target != FileSystem::FileTarget::resolve(path)))
+                        return AutomationResult<MutationResult>(changedProjectFile());
+                }
                 MutationResult result;
                 result.previous = session.version();
                 session.setLifecycleState(DocumentLifecycleState::Replacing);
@@ -121,7 +148,7 @@ namespace Automation {
                     m_services.applyLoopSettings(document.loopSettings);
                 history->reset(savedBaseline ? HistoryManager::ResetState::Saved
                                              : HistoryManager::ResetState::Unsaved);
-                result.current = session.replaceGeneration(path, projectName);
+                result.current = session.replaceGeneration(path, projectName, std::move(baseline));
                 m_tasks.replaceDocumentGeneration(result.previous.documentId, result.current,
                                                   context.taskId);
                 result.changed = true;
@@ -171,51 +198,65 @@ namespace Automation {
             });
     }
 
-    AutomationResult<MutationResult>
-        DocumentAutomationFacade::saveDocument(const CommandContext &context, const QString &path,
-                                               const bool allowOverwrite) {
+    AutomationResult<MutationResult> DocumentAutomationFacade::saveDocument(
+        const CommandContext &context, const QString &path, const bool allowOverwrite,
+        std::optional<FileSystem::FileVersion> confirmedVersion) {
         return saveDocumentWithOperation(OperationIds::documents::save, context, path,
-                                         allowOverwrite);
+                                         allowOverwrite, std::move(confirmedVersion));
     }
 
-    AutomationResult<MutationResult>
-        DocumentAutomationFacade::saveDocumentAs(const CommandContext &context, const QString &path,
-                                                 const bool allowOverwrite) {
+    AutomationResult<MutationResult> DocumentAutomationFacade::saveDocumentAs(
+        const CommandContext &context, const QString &path, const bool allowOverwrite,
+        std::optional<FileSystem::FileVersion> confirmedVersion) {
         return saveDocumentWithOperation(OperationIds::documents::save_as, context, path,
-                                         allowOverwrite);
+                                         allowOverwrite, std::move(confirmedVersion));
     }
 
     AutomationResult<MutationResult> DocumentAutomationFacade::saveDocumentWithOperation(
         const OperationId &operationId, const CommandContext &context, const QString &path,
-        const bool allowOverwrite) {
+        const bool allowOverwrite, std::optional<FileSystem::FileVersion> confirmedVersion) {
         return m_dispatcher.dispatchDocumentCommand(
             operationId, context,
-            [this, operationId, context, path, allowOverwrite](DocumentSession &session,
-                                                               const bool validateOnly) {
+            [this, operationId, context, path, allowOverwrite,
+             confirmedVersion = std::move(confirmedVersion)](DocumentSession &session,
+                                                             const bool validateOnly) {
                 if (path.trimmed().isEmpty()) {
                     return AutomationResult<MutationResult>(AutomationError::invalidArgument(
                         QStringLiteral("path"), QStringLiteral("Save path is empty")));
                 }
-                if (!m_services.saveProject) {
+                if (!m_services.serializeProject) {
                     return AutomationResult<MutationResult>(
                         missingRuntime(QStringLiteral("Project saving is unavailable")));
                 }
-                if (m_services.pathOwnedByAnotherDocument &&
-                    m_services.pathOwnedByAnotherDocument(path)) {
-                    return AutomationResult<MutationResult>(AutomationError{
-                        .code = AutomationErrorCode::OverwriteDenied,
-                        .message = QObject::tr(
-                            "Another open project uses this file. Choose a different path."),
-                        .fieldPath = QStringLiteral("path"),
-                    });
-                }
-                if (!allowOverwrite && QFileInfo::exists(path)) {
+                if (!m_committingPath.isEmpty())
+                    return AutomationResult<MutationResult>(
+                        AutomationError::documentBusy(session.documentId()));
+                const auto occupied = [&] {
+                    return m_services.pathOwnedByAnotherDocument &&
+                           m_services.pathOwnedByAnotherDocument(path);
+                };
+                if (occupied())
+                    return AutomationResult<MutationResult>(occupiedProjectPath());
+                const QScopedValueRollback reservation(m_committingPath, path);
+                const auto disk = FileSystem::FileVersion::read(path);
+                if (!allowOverwrite && disk.target.exists()) {
                     AutomationError error;
                     error.code = AutomationErrorCode::OverwriteDenied;
-                    error.fieldPath = QStringLiteral("allow_overwrite");
+                    error.fieldPath = QStringLiteral("overwrite_policy");
                     error.message = QStringLiteral("The destination file already exists");
                     return AutomationResult<MutationResult>(std::move(error));
                 }
+                if (!disk.known())
+                    return AutomationResult<MutationResult>(AutomationError{
+                        .code = AutomationErrorCode::IoError,
+                        .message =
+                            QObject::tr("Could not verify the destination file: %1").arg(path),
+                        .fieldPath = QStringLiteral("path")});
+                const auto samePath =
+                    DocumentWorkflowPathUtils::projectPathsEqual(session.path(), path);
+                if ((confirmedVersion && !confirmedVersion->matches(disk)) ||
+                    (!confirmedVersion && samePath && !session.fileVersion().matches(disk)))
+                    return AutomationResult<MutationResult>(changedProjectFile());
                 MutationResult result;
                 result.previous = session.version();
                 result.current = result.previous;
@@ -224,50 +265,26 @@ namespace Automation {
                 if (validateOnly)
                     return AutomationResult<MutationResult>(std::move(result));
 
+                QByteArray content;
                 QString errorMessage;
-                QString savePath = path;
-                if (!allowOverwrite) {
-                    QTemporaryFile stagingFile(
-                        QDir(QFileInfo(path).absolutePath())
-                            .filePath(QStringLiteral(".ds-editor-lite-document-XXXXXX.dspx")));
-                    if (!stagingFile.open()) {
-                        AutomationError error;
-                        error.code = AutomationErrorCode::IoError;
-                        error.fieldPath = QStringLiteral("path");
-                        error.message =
-                            QStringLiteral("Project save staging file could not be created");
-                        return AutomationResult<MutationResult>(std::move(error));
-                    }
-                    savePath = stagingFile.fileName();
-                    stagingFile.close();
-                    stagingFile.setAutoRemove(false);
-                }
-                auto removeStaging = qScopeGuard([&] {
-                    if (!allowOverwrite)
-                        QFile::remove(savePath);
-                });
-                if (!m_services.saveProject(savePath, session.model(), errorMessage)) {
-                    AutomationError error;
-                    error.code = AutomationErrorCode::IoError;
-                    error.fieldPath = QStringLiteral("path");
-                    error.message = errorMessage;
-                    return AutomationResult<MutationResult>(std::move(error));
-                }
-                if (!allowOverwrite && !QFile(savePath).rename(path)) {
-                    AutomationError error;
-                    error.code = QFileInfo::exists(path) ? AutomationErrorCode::OverwriteDenied
-                                                         : AutomationErrorCode::IoError;
-                    error.fieldPath = error.code == AutomationErrorCode::OverwriteDenied
-                                          ? QStringLiteral("allow_overwrite")
-                                          : QStringLiteral("path");
-                    error.message = error.code == AutomationErrorCode::OverwriteDenied
-                                        ? QStringLiteral("The destination file already exists")
-                                        : QStringLiteral("Saved project could not be published");
-                    return AutomationResult<MutationResult>(std::move(error));
-                }
-                if (!allowOverwrite)
-                    removeStaging.dismiss();
-                session.setPathAndProjectName(path, QFileInfo(path).fileName());
+                const auto failure = [&] {
+                    return AutomationResult<MutationResult>(
+                        AutomationError{.code = AutomationErrorCode::IoError,
+                                        .message = errorMessage,
+                                        .fieldPath = QStringLiteral("path")});
+                };
+                if (!m_services.serializeProject(path, session.model(), content, errorMessage))
+                    return failure();
+                if (occupied())
+                    return AutomationResult<MutationResult>(occupiedProjectPath());
+                const auto publication = FileSystem::publish(path, content, errorMessage, disk);
+                if (publication == FileSystem::Publication::Changed)
+                    return AutomationResult<MutationResult>(changedProjectFile());
+                if (publication != FileSystem::Publication::Saved)
+                    return failure();
+                session.setPathAndProjectName(path, QFileInfo(path).fileName(),
+                                              FileSystem::FileVersion::fromBytes(
+                                                  FileSystem::FileTarget::resolve(path), content));
                 if (auto *history = session.history())
                     history->setSavePoint();
                 notifyCommitted(operationId, context, result, session, path);

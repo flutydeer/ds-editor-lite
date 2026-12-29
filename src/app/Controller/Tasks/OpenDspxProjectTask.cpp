@@ -10,8 +10,9 @@ namespace {
     constexpr qint64 readChunkSize = 256 * 1024;
 }
 
-OpenDspxProjectTask::OpenDspxProjectTask(QString filePath, const quint64 requestId)
-    : m_filePath(std::move(filePath)), m_requestId(requestId) {
+OpenDspxProjectTask::OpenDspxProjectTask(QString filePath, const quint64 requestId,
+                                         QString sourcePath)
+    : m_filePath(std::move(filePath)), m_sourcePath(std::move(sourcePath)), m_requestId(requestId) {
     TaskStatus status;
     status.title = QCoreApplication::translate("OpenDspxProjectTask", "Opening Project");
     status.message = QCoreApplication::translate("OpenDspxProjectTask", "Reading project file...");
@@ -44,6 +45,8 @@ DspxParseResult OpenDspxProjectTask::takeResult() {
 }
 
 void OpenDspxProjectTask::runTask() {
+    // Automation can supply a private copy of the bytes while retaining the original path.
+    const auto source = FileSystem::FileTarget::resolve(m_sourcePath);
     QFile file(m_filePath);
     if (!file.open(QIODevice::ReadOnly)) {
         m_result.errorMessage =
@@ -86,6 +89,8 @@ void OpenDspxProjectTask::runTask() {
     if (isTerminateRequested())
         return;
 
+    if (!m_sourcePath.isEmpty())
+        m_sourceVersion = FileSystem::FileVersion::fromBytes(source, data);
     TaskStatus status;
     status.title = QCoreApplication::translate("OpenDspxProjectTask", "Opening Project");
     status.message = QCoreApplication::translate("OpenDspxProjectTask", "Parsing project file...");

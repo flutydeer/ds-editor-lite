@@ -42,6 +42,7 @@ add_library(EditorAutomationCore STATIC
     ../Controller/Actions/AppModel/MasterControl/EditMasterControlAction.cpp
     ../Controller/Actions/AppModel/MasterControl/MasterControlActions.cpp
     ../Controller/Actions/AppModel/ImportProjectActions.cpp
+    ../Controller/DocumentWorkflow/DocumentWorkflowPathUtils.cpp
     ../Controller/Actions/AppModel/Import/BatchImportActions.cpp
     ../Controller/Actions/AppModel/Tempo/EditTemposAction.cpp
     ../Controller/Actions/AppModel/Tempo/TempoActions.cpp

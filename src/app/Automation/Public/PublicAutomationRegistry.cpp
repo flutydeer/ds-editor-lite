@@ -3,6 +3,7 @@
 #include <lite/Support/VersionUtils.h>
 #include "PublicAutomationCodecs.h"
 #include "PublicCollectionPagination.h"
+#include <QPointer>
 
 #include "../CoreRuntime.h"
 #include "../OperationIds.h"
@@ -2041,6 +2042,35 @@ namespace Automation {
         }
     }
 
+    void PublicAutomationHostServices::trackCreatedDocument(CoreRuntime &target,
+                                                            const DocumentVersion &created,
+                                                            const TaskId &taskId) const {
+        if (!discardCreatedDocument)
+            return;
+        const QPointer<CoreRuntime> document(&target);
+        const auto discard = [document, created, retire = discardCreatedDocument] {
+            // A different client can adopt the blank document while its file is being read.
+            if (!document || document->shutdownCommitted() ||
+                document->documentVersion() != created || !document->documentPath().isEmpty() ||
+                document->documentBusy(created.documentId))
+                return;
+            for (const auto &task : document->automationTasks().list(created.documentId)) {
+                if (!AutomationTaskManager::isTerminal(task.state))
+                    return;
+            }
+            const SingletonRegistry::Scope scope(ObjectContext::of(document));
+            retire(*document);
+        };
+        if (taskId.isNull() ||
+            !target.automationTasks().addTerminalCallback(
+                taskId, [document, discard](const AutomationTaskSnapshot &snapshot) {
+                    // Leave the loader's completion stack before changing generations.
+                    if (document && snapshot.state != AutomationTaskState::Succeeded)
+                        QMetaObject::invokeMethod(document, discard, Qt::QueuedConnection);
+                }))
+            discard();
+    }
+
     PublicAutomationRegistry::PublicAutomationRegistry(CoreRuntime &runtime,
                                                        AutomationAccessPolicy &accessPolicy,
                                                        AutomationFileGuard &fileGuard,
@@ -2158,6 +2188,10 @@ namespace Automation {
             return reject(unavailable(QStringLiteral("Cannot create a document")));
         if (m_hostServices.findDocument && !id.isNull()) {
             target = m_hostServices.findDocument(id);
+            if (!target && operationId == ToolNames::tasks_get &&
+                m_runtime.automationTasks().completedOpen(
+                    id, TaskId::fromString(arguments.value(QStringLiteral("task_id")).toString())))
+                target = &m_runtime;
             if (!target)
                 return reject(AutomationError::documentChanged(id, {}));
         }
@@ -2202,16 +2236,24 @@ namespace Automation {
             }
         }
         const SingletonRegistry::Scope scope(ObjectContext::of(target));
+        const auto admitted = target->documentVersion();
         auto result = bindingsFor(*target).invokeForTarget(*contract, arguments, targetContext);
         if (!result && created)
-            m_hostServices.discardCreatedDocument(*target);
+            m_hostServices.trackCreatedDocument(*target, admitted);
         if (result && targetContext.alreadyOpen && m_hostServices.activateWindow &&
             !arguments.value(QStringLiteral("validate_only")).toBool())
             m_hostServices.activateWindow(*target);
-        else if (result && operationId == ToolNames::documents_open && m_hostServices.trackOpen &&
-                 result.get().contains("task_id"))
-            m_hostServices.trackOpen(*target, arguments.value("path").toString(),
-                                     TaskId::fromString(result.get().value("task_id").toString()));
+        if (result && operationId == ToolNames::documents_open &&
+            result.get().contains("task_id")) {
+            const auto taskId = TaskId::fromString(result.get().value("task_id").toString());
+            if (!targetContext.alreadyOpen && m_hostServices.trackOpen)
+                m_hostServices.trackOpen(*target, arguments.value("path").toString(), taskId);
+            if (created || !targetContext.pendingOpen.isNull())
+                result.get().insert(QStringLiteral("document"), encodeDocumentVersion(admitted));
+            target->automationTasks().observePublicOpen(admitted.documentId, taskId);
+            if (created)
+                m_hostServices.trackCreatedDocument(*target, admitted, taskId);
+        }
         return result;
     }
 
@@ -2258,11 +2300,8 @@ namespace Automation {
                 result.operationId = operationId;
                 return result;
             }
+            // Leave an omitted overwrite policy unset to enforce the document's baseline.
             effectiveArguments.insert(QStringLiteral("path"), document.get().path);
-            if (!effectiveArguments.contains(QStringLiteral("overwrite_policy"))) {
-                effectiveArguments.insert(QStringLiteral("overwrite_policy"),
-                                          QStringLiteral("overwrite"));
-            }
         }
         auto authorized = validateFileArguments(m_fileGuard, *contract, effectiveArguments);
         if (!authorized) {
@@ -3557,9 +3596,13 @@ namespace Automation {
                 return AutomationResult<QJsonObject>(reauthorized.getError());
             const auto overwritePolicy =
                 arguments.value(QStringLiteral("overwrite_policy")).toString();
+            const bool overwrite = overwritePolicy == QStringLiteral("overwrite");
+            std::optional<FileSystem::FileVersion> confirmed;
+            if (overwrite)
+                confirmed = FileSystem::FileVersion::read(path);
             return mutationResult(m_runtime.documents().saveDocument(
-                commandContext(arguments, invocation), path,
-                overwritePolicy.isEmpty() || overwritePolicy == QStringLiteral("overwrite")));
+                commandContext(arguments, invocation), path, overwritePolicy.isEmpty() || overwrite,
+                std::move(confirmed)));
         });
         addBinding(ToolNames::formats_list, [this](const QJsonObject &arguments,
                                                    const PublicInvocationContext &) {
@@ -4141,6 +4184,11 @@ namespace Automation {
             auto result = applicationScope
                               ? m_runtime.automationTasks().getApplication(taskId)
                               : m_runtime.tasks().getTask(documentId(arguments), taskId);
+            if (!result && !applicationScope) {
+                if (const auto opened =
+                        m_runtime.automationTasks().completedOpen(documentId(arguments), taskId))
+                    result = *opened;
+            }
             if (!result)
                 return AutomationResult<QJsonObject>(result.getError());
             if (!isPublicTaskKind(result.get().operationId)) {
@@ -4261,10 +4309,14 @@ namespace Automation {
             auto authorized = m_fileGuard.authorize(path, FileAccessPurpose::Write);
             if (!authorized)
                 return AutomationResult<QJsonObject>(authorized.getError());
+            const auto &target = authorized.get().canonicalPath;
+            const auto overwrite = arguments.value(QStringLiteral("overwrite_policy")).toString() ==
+                                   QStringLiteral("overwrite");
+            std::optional<FileSystem::FileVersion> confirmed;
+            if (overwrite)
+                confirmed = FileSystem::FileVersion::read(target);
             return mutationResult(m_runtime.documents().saveDocumentAs(
-                commandContext(arguments, invocation), authorized.get().canonicalPath,
-                arguments.value(QStringLiteral("overwrite_policy")).toString() ==
-                    QStringLiteral("overwrite")));
+                commandContext(arguments, invocation), target, overwrite, std::move(confirmed)));
         });
 
         addBinding(

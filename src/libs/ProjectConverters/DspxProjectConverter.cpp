@@ -20,12 +20,12 @@
 #include <lite/ProjectModel/AppModel/SpeakerMixData.h>
 #include <lite/PackageManager/PackageManager.h>
 #include <lite/ProjectModel/Utils/DiffscopeAudioWorkspace.h>
+#include <lite/Support/FileTarget.h>
 
 #include <QDebug>
 #include <QCoreApplication>
 #include <QFile>
 #include <QJsonArray>
-#include <QSaveFile>
 #include <QDir>
 #include <QFileInfo>
 
@@ -1342,88 +1342,45 @@ opendspx::Model DspxProjectConverter::encodeProject(const QString &path,
 }
 
 bool DspxProjectConverter::save(const QString &path, AppModel *model, QString &errMsg) {
-    const auto dspxModel = encodeProject(path, model);
-
-    auto saveModelToFile = [](const opendspx::Model &model_, const QString &filePath,
-                              QString &msg) -> bool {
-        opendspx::SerializationErrorList errors;
-        std::stringstream ss(std::ios::out);
-        opendspx::Serializer::serialize(ss, model_, errors, opendspx::Serializer::CheckError);
-
-        // Reject the write entirely when serialization fails validation, so an
-        // invalid model can never leave a partially-written file on disk.
-        if (!errors.empty()) {
-            QTextStream stream(&msg, QIODeviceBase::WriteOnly | QIODeviceBase::Text);
-            stream << QCoreApplication::translate("DspxProjectConverter",
-                                                  "Serialization errors occurred:")
-                   << '\n';
-            for (const auto &err : errors) {
-                stream << "0x" << Qt::hex << err->type();
-                QString jsonPath;
-                if (err->type() == opendspx::SerializationError::RangeConstraintViolation) {
-                    jsonPath = QString::fromStdString(
-                        std::static_pointer_cast<opendspx::RangeConstraintViolationError>(err)
-                            ->path());
-                } else if (err->type() == opendspx::SerializationError::InvalidRatioPartition) {
-                    jsonPath = QString::fromStdString(
-                        std::static_pointer_cast<opendspx::InvalidRatioPartitionError>(err)
-                            ->path());
-                } else if (err->type() == opendspx::SerializationError::PartCountNotMatch) {
-                    jsonPath = QString::fromStdString(
-                        std::static_pointer_cast<opendspx::PartCountNotMatchError>(err)->path());
-                } else if (err->type() == opendspx::SerializationError::EmptySingerMixing) {
-                    jsonPath = QString::fromStdString(
-                        std::static_pointer_cast<opendspx::EmptySingerMixingError>(err)->path());
-                }
-                if (!jsonPath.isEmpty()) {
-                    stream << QCoreApplication::translate("DspxProjectConverter", " at %1")
-                                  .arg(jsonPath);
-                }
-                stream << "\n";
-            }
-            return false;
-        }
-
-        QSaveFile file(filePath);
-        file.setDirectWriteFallback(false);
-        if (!file.open(QIODevice::WriteOnly)) {
-            msg += QCoreApplication::translate("DspxProjectConverter",
-                                               "Failed to open file for writing: %1")
-                       .arg(filePath);
-            return false;
-        }
-
-        auto jsonData = QByteArray::fromStdString(ss.str());
-
-        if (file.write(jsonData) != jsonData.size()) {
-            file.cancelWriting();
-            msg += QCoreApplication::translate("DspxProjectConverter",
-                                               "Failed to write all data to file: %1")
-                       .arg(filePath);
-            return false;
-        }
-        if (!file.flush()) {
-            file.cancelWriting();
-            msg += QCoreApplication::translate("DspxProjectConverter", "Failed to flush file: %1")
-                       .arg(filePath);
-            return false;
-        }
-        if (!file.commit()) {
-            msg += QCoreApplication::translate("DspxProjectConverter", "Failed to commit file: %1")
-                       .arg(filePath);
-            msg += QStringLiteral("\n%1").arg(file.errorString());
-            return false;
-        }
-
-        return true;
-    };
-
-    QString errorMsg;
-    const auto returnCode = saveModelToFile(dspxModel, path, errorMsg);
-
-    if (!returnCode) {
-        errMsg = errorMsg;
+    QByteArray content;
+    if (!serializeProject(path, model, content, errMsg))
         return false;
+    return FileSystem::publish(path, content, errMsg) == FileSystem::Publication::Saved;
+}
+
+bool DspxProjectConverter::serializeProject(const QString &path, const AppModel *model,
+                                            QByteArray &content, QString &errMsg) const {
+    const auto dspxModel = encodeProject(path, model);
+    opendspx::SerializationErrorList errors;
+    std::stringstream ss(std::ios::out);
+    opendspx::Serializer::serialize(ss, dspxModel, errors, opendspx::Serializer::CheckError);
+    if (errors.empty()) {
+        content = QByteArray::fromStdString(ss.str());
+        return true;
     }
-    return true;
+
+    QTextStream stream(&errMsg, QIODeviceBase::WriteOnly | QIODeviceBase::Text);
+    stream << QCoreApplication::translate("DspxProjectConverter", "Serialization errors occurred:")
+           << '\n';
+    for (const auto &err : errors) {
+        stream << "0x" << Qt::hex << err->type();
+        QString jsonPath;
+        if (err->type() == opendspx::SerializationError::RangeConstraintViolation) {
+            jsonPath = QString::fromStdString(
+                std::static_pointer_cast<opendspx::RangeConstraintViolationError>(err)->path());
+        } else if (err->type() == opendspx::SerializationError::InvalidRatioPartition) {
+            jsonPath = QString::fromStdString(
+                std::static_pointer_cast<opendspx::InvalidRatioPartitionError>(err)->path());
+        } else if (err->type() == opendspx::SerializationError::PartCountNotMatch) {
+            jsonPath = QString::fromStdString(
+                std::static_pointer_cast<opendspx::PartCountNotMatchError>(err)->path());
+        } else if (err->type() == opendspx::SerializationError::EmptySingerMixing) {
+            jsonPath = QString::fromStdString(
+                std::static_pointer_cast<opendspx::EmptySingerMixingError>(err)->path());
+        }
+        if (!jsonPath.isEmpty())
+            stream << QCoreApplication::translate("DspxProjectConverter", " at %1").arg(jsonPath);
+        stream << '\n';
+    }
+    return false;
 }

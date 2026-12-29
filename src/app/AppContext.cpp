@@ -147,23 +147,18 @@ AppContext::AppContext(std::unique_ptr<AppOptions> options, AppHostMode hostMode
         process ? process->m_packageManager : ObjectContext::create<PackageManager>();
     SingletonRegistry::add(m_packageManager);
     Automation::DocumentRuntimeServices documentServices;
-    documentServices.modelInUse = [this] {
-        return (m_projectAudio && m_projectAudio->isExporting()) ||
-               (hasGui() && WindowDialogs::DialogExecution::activeFor(m_services));
-    };
     documentServices.applyLoopSettings = [status = m_appStatus](const LoopSettings &settings) {
         status->loopSettings.set(settings);
     };
     documentServices.pathOwnedByAnotherDocument = [this](const QString &path) {
-        if (auto *manager = DocumentWindowManager::instance()) {
-            auto *owner = manager->findPath(path);
-            return owner && owner->context != this;
-        }
+        if (auto *manager = DocumentWindowManager::instance())
+            return manager->findPath(path, this) != nullptr;
         return false;
     };
-    documentServices.saveProject = [this](const QString &path, AppModel *model, QString &error) {
+    documentServices.serializeProject = [this](const QString &path, const AppModel *model,
+                                               QByteArray &bytes, QString &error) {
         DspxProjectConverterUi converter(m_appStatus->loopSettings);
-        return converter.save(path, model, error);
+        return converter.serializeProject(path, model, bytes, error);
     };
     documentServices.resetDocumentScopedState = [this] { resetDocumentScopedState(); };
     documentServices.afterCommit = [this](const Automation::DocumentCommitInfo &info) {
@@ -182,11 +177,6 @@ AppContext::AppContext(std::unique_ptr<AppOptions> options, AppHostMode hostMode
         }
         if (auto *workflow = guiDocumentWorkflowController())
             workflow->handleDocumentCommitted(info, recentFilesChanged);
-        // The recovery baseline follows the file the document is committed to, so a load, a save
-        // and a restore each anchor their own file. Nothing else refreshes it: re-reading the file
-        // when a later edit returns to the save point would record changes another program made.
-        if (auto *scheduler = autoRecover())
-            scheduler->captureBaseline();
     };
     Automation::PlaybackRuntimeServices playbackServices;
     playbackServices.snapshot = [this] {
@@ -499,6 +489,18 @@ AppContext::AppContext(std::unique_ptr<AppOptions> options, AppHostMode hostMode
             m_audio->initialize();
     }
     m_projectAudio = std::make_unique<AudioContext>();
+    auto *runtime = m_coreRuntime.get();
+    if (m_hostMode == AppHostMode::Gui) {
+        auto &activity = WindowDialogs::DialogActivity::instance();
+        runtime->setModelUseDepth(Automation::DocumentModelUse::Dialog,
+                                  activity.depthFor(m_services));
+        QObject::connect(&activity, &WindowDialogs::DialogActivity::depthChanged, runtime,
+                         [runtime, owner = m_services](const auto &context, qsizetype depth) {
+                             if (context == owner)
+                                 runtime->setModelUseDepth(Automation::DocumentModelUse::Dialog,
+                                                           depth);
+                         });
+    }
 
     initializeCommonWiring();
 
@@ -520,15 +522,18 @@ AppContext::AppContext(std::unique_ptr<AppOptions> options, AppHostMode hostMode
         m_guiContext->documentWorkflowInstance =
             ObjectContext::create<DocumentWorkflowController>();
         m_guiContext->importInstance = ObjectContext::create<DocumentImportController>();
-        m_audioDecodingController->setGuiServices(
-            m_guiContext->documentWorkflowInstance,
+        m_audioDecodingController->setNotifier(
             [](const QString &message) { Toast::show(message); });
     }
 
     // Recovery snapshots belong to the editing host: the Headless host has no unsaved work to
     // protect, and its document is never edited interactively.
-    if (m_guiContext)
+    if (m_guiContext) {
         m_autoRecover = std::make_unique<AutoRecoverScheduler>(this);
+        QObject::connect(guiDocumentWorkflowController(),
+                         &DocumentWorkflowController::restoreCommitted, m_autoRecover.get(),
+                         &AutoRecoverScheduler::adoptBackup);
+    }
 }
 
 AppHostMode AppContext::hostMode() const {
@@ -647,7 +652,7 @@ AppContext::~AppContext() {
         shutdownMonitor.setStage(ShutdownMonitor::Stage::ContextTeardown);
     // Reverse order of construction. GUI services are absent in the QCore host.
     if (m_guiContext) {
-        m_audioDecodingController->setGuiServices(nullptr);
+        m_audioDecodingController->setNotifier({});
         SingletonRegistry::destroy(m_guiContext->importInstance);
         SingletonRegistry::destroy(m_guiContext->toast);
         SingletonRegistry::destroy(m_guiContext->documentWorkflowInstance);

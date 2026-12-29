@@ -7,6 +7,7 @@
 #include "Automation/DocumentAutomationFacade.h"
 #include "DocumentWorkflowRevisionGuard.h"
 #include "ProjectLoadTypes.h"
+#include "Modules/AutoRecover/AutoRecoverStore.h"
 #include <lite/Core/Singleton.h>
 
 #include <QObject>
@@ -45,15 +46,13 @@ public:
     void requestNew();
     void requestOpen(const QString &path);
     void requestImport(const QString &path);
-    // Loads a recovery backup into this document. The document takes the given identity instead of
-    // the backup file's path and starts off its save point, so the user keeps whatever the backup
-    // captured and the next save follows the normal workflow. The reference directory is the folder
-    // the backup encoded its audio paths against, which is the original project folder rather than
-    // the backup folder.
-    void requestRestore(const QString &backupPath, const QString &restorePath,
-                        const QString &projectName, const QString &referenceDirectory);
+    // Restored documents start dirty. The original file is checked again at commit time.
+    void requestRestore(const AutoRecover::RecoveryCandidate &candidate);
     void requestSave();
     void requestSaveAs();
+    // False means the user canceled. Close and termination must keep the document alive.
+    Automation::AutomationResult<bool>
+        saveWithConflictResolution(const Automation::CommandContext &context, QString path);
     TerminationRequestResult
         requestTermination(TerminationMode mode,
                            TerminationSavePolicy savePolicy = TerminationSavePolicy::Prompt);
@@ -83,9 +82,8 @@ public:
 signals:
     void busyChanged(bool busy);
     void documentIdentityChanged();
-    // Emitted after a recovery backup was applied to the document. The backup file itself is only
-    // released at this point, so a failed restore keeps its recoverable content.
-    void restoreCommitted(const QString &backupPath);
+    // The new document can assume responsibility for the existing durable snapshot.
+    void restoreCommitted(const QString &backupId);
     void recentProjectFilesChanged(const QStringList &filePaths);
     void terminationApproved(TerminationMode mode);
 
@@ -125,15 +123,12 @@ private:
         std::optional<DocumentOperation> operation;
         std::optional<TerminationMode> termination;
         QString filePath;
-        QString restorePath;
-        QString restoreProjectName;
-        QString restoreReferenceDirectory;
+        AutoRecover::RecoveryCandidate restore;
     };
 
     void initializeStateMachine();
     void begin(DocumentOperation operation, const QString &filePath = {},
-               const QString &restorePath = {}, const QString &restoreProjectName = {},
-               const QString &restoreReferenceDirectory = {});
+               const AutoRecover::RecoveryCandidate &restore = {});
     void validatePendingRequest();
     void askSaveDecision();
     void askSavePath();

@@ -28,6 +28,8 @@ class HistoryManager;
 namespace Automation {
 
     class CoreRuntime final : public QObject {
+        Q_OBJECT
+
     public:
         CoreRuntime(AppModel *model, HistoryManager *historyManager,
                     DocumentRuntimeServices documentServices = {},
@@ -47,6 +49,7 @@ namespace Automation {
 
         [[nodiscard]] DocumentVersion documentVersion() const;
         [[nodiscard]] const QString &documentPath() const;
+        [[nodiscard]] const FileSystem::FileVersion &documentFileVersion() const;
         [[nodiscard]] bool documentBusy(const DocumentId &documentId) const;
 
         // Commits the irreversible closing fence once the host has decided that the
@@ -89,6 +92,14 @@ namespace Automation {
         TimelineAutomationFacade &timeline();
 
         bool setDocumentBusy(const DocumentId &documentId, bool busy);
+        void setModelUseDepth(DocumentModelUse reason, qsizetype depth);
+        // A generation change drops deferred results. The receiver owns business logic only.
+        void whenDocumentIdle(const DocumentId &documentId, QObject *receiver,
+                              std::function<void()> apply);
+
+    signals:
+        // Observers of the host, such as startup recovery, survive document replacement.
+        void documentBecameIdle();
 
     private:
         std::atomic_bool m_shutdownCommitted = false;

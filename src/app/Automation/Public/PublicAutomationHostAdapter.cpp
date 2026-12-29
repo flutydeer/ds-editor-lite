@@ -6,6 +6,7 @@
 #include "Controller/DocumentWorkflow/DocumentWorkflowPathUtils.h"
 #include "Controller/Tasks/ComputeAudioHashTask.h"
 #include "Controller/Tasks/DecodeAudioTask.h"
+#include "Controller/Tasks/DocumentTaskCompletion.h"
 #include "Modules/Import/AudioFilePreparer.h"
 #include "Modules/ProjectFormats/IProjectFormatHandler.h"
 #include "Modules/ProjectFormats/ProjectFormatRegistry.h"
@@ -21,6 +22,8 @@
 #include <lite/AutomationWire/JsonSchema.h>
 #include <lite/AutomationWire/PublicToolContract.h>
 #include <lite/SynthrtEngine/SynthrtEngine.h>
+#include <lite/Support/VersionUtils.h>
+#include <lite/Support/FileTarget.h>
 #include <lite/History/HistoryManager.h>
 
 #include <QCoreApplication>
@@ -325,7 +328,8 @@ namespace Automation {
                         replace->sourceKind == ProjectSourceKind::Native
                             ? QFileInfo(m_path).fileName()
                             : QFileInfo(m_path).completeBaseName(),
-                        replace->sourceKind == ProjectSourceKind::Native, m_path);
+                        replace->sourceKind == ProjectSourceKind::Native, m_path,
+                        replace->sourceVersion);
                 } else if (auto *append = std::get_if<AppendProjectPayload>(&prepared)) {
                     auto draft = documentDraftDto(append->model);
                     if (m_mergeMode == QStringLiteral("replace")) {
@@ -769,10 +773,16 @@ namespace Automation {
                         QStringLiteral("No audio import items were supplied"));
                 }
 
+                const SingletonRegistry::Scope scope(ObjectContext::of(&m_runtime));
                 for (qsizetype index = 0; index < m_entries.size(); ++index) {
                     auto &entry = m_entries[index];
                     if (!entry.error.isEmpty())
                         continue;
+                    entry.source = FileSystem::FileTarget::resolve(entry.request.clip.audioPath);
+                    if (!entry.source.exists()) {
+                        entry.error = QStringLiteral("The source audio file is unavailable");
+                        continue;
+                    }
                     std::unique_ptr<DecodeAudioTask> probe(
                         AudioFilePreparer::createPrepareTask(entry.request.clip.audioPath));
                     if (!probe || !probe->io) {
@@ -785,7 +795,7 @@ namespace Automation {
                     if (m_command.validateOnly)
                         continue;
                     if (!m_snapshotDirectory)
-                        m_snapshotDirectory = std::make_unique<QTemporaryDir>();
+                        m_snapshotDirectory = std::make_shared<QTemporaryDir>();
                     if (!m_snapshotDirectory->isValid()) {
                         entry.error = QStringLiteral("Failed to create an audio snapshot");
                         continue;
@@ -794,9 +804,6 @@ namespace Automation {
                         QDir(m_snapshotDirectory->path())
                             .filePath(QStringLiteral("%1-%2").arg(index).arg(
                                 QFileInfo(entry.request.clip.audioPath).fileName()));
-                    entry.hashTask = new ComputeAudioHashTask;
-                    entry.hashTask->path = entry.request.clip.audioPath;
-                    entry.hashTask->snapshotPath = entry.snapshotPath;
                 }
 
                 if (m_command.validateOnly) {
@@ -854,24 +861,27 @@ namespace Automation {
 
                 m_remaining = 0;
                 for (auto &entry : m_entries) {
-                    if (entry.hashTask) {
-                        ++m_remaining;
-                        auto *hashTask = entry.hashTask;
-                        connect(
-                            hashTask, &Task::finished, this,
-                            [this, hashTask] { handleHashFinished(hashTask); },
-                            Qt::QueuedConnection);
-                        QThreadPool::globalInstance()->start(hashTask);
-                    }
+                    if (!entry.error.isEmpty())
+                        continue;
+                    ++m_remaining;
+                    entry.hashTask = new ComputeAudioHashTask;
+                    entry.hashTask->path = entry.request.clip.audioPath;
+                    entry.hashTask->snapshotPath = entry.snapshotPath;
                 }
+                // Register the full batch before publishing the first task to observers.
                 if (m_remaining == 0)
                     QTimer::singleShot(0, this, [this] { finishPreparation(); });
+                for (const auto &entry : std::as_const(m_entries)) {
+                    if (entry.hashTask)
+                        startWorker(entry.hashTask, &HeadlessAudioImportTask::handleHashFinished);
+                }
                 return accepted;
             }
 
         private:
             struct Entry {
                 ClipInsertDto request;
+                FileSystem::FileTarget source;
                 DecodeAudioTask *task = nullptr;
                 ComputeAudioHashTask *hashTask = nullptr;
                 std::optional<PreparedAudioItem> prepared;
@@ -893,7 +903,20 @@ namespace Automation {
                 return result;
             }
 
+            template <typename Worker>
+            void startWorker(Worker *worker, void (HeadlessAudioImportTask::*consume)(Worker *)) {
+                // Each worker retains the snapshot through destruction of its decoder, even if
+                // closing the document destroys the import coordinator before completion.
+                DocumentTaskCompletion::start(
+                    worker, this, [this, consume, directory = m_snapshotDirectory](Worker *done) {
+                        (this->*consume)(done);
+                    });
+            }
+
             void requestCancel() {
+                if (m_cancelRequested)
+                    return;
+                m_cancelRequested = true;
                 for (const auto &entry : std::as_const(m_entries)) {
                     if (entry.task)
                         entry.task->terminate();
@@ -909,7 +932,10 @@ namespace Automation {
                 if (found == m_entries.end())
                     return;
                 if (task->terminated()) {
+                    requestCancel();
                     found->error = QStringLiteral("Audio decoding was canceled");
+                } else if (!task->exceptionMessage().isEmpty()) {
+                    found->error = task->exceptionMessage();
                 } else if (!task->success) {
                     found->error = task->errorMessage.isEmpty()
                                        ? QStringLiteral("Audio decoding failed")
@@ -919,7 +945,6 @@ namespace Automation {
                     found->prepared->path = found->request.clip.audioPath;
                 }
                 found->task = nullptr;
-                task->deleteLater();
                 if (--m_remaining == 0)
                     finishPreparation();
             }
@@ -931,14 +956,18 @@ namespace Automation {
                 if (found == m_entries.end())
                     return;
                 if (task->terminated()) {
+                    requestCancel();
                     if (found->error.isEmpty())
                         found->error = QStringLiteral("Audio hashing was canceled");
+                } else if (!task->exceptionMessage().isEmpty()) {
+                    found->error = task->exceptionMessage();
                 } else if (!task->success || task->resultSha512.isEmpty()) {
                     if (found->error.isEmpty())
                         found->error = QStringLiteral("Failed to compute audio hash");
                 } else {
                     found->sha512 = task->resultSha512;
-                    if (!m_runtime.automationTasks().isCancellationRequested(m_taskId)) {
+                    if (!m_cancelRequested &&
+                        !m_runtime.automationTasks().isCancellationRequested(m_taskId)) {
                         found->task = AudioFilePreparer::createPrepareTask(
                             found->snapshotPath, nullptr, found->workspace);
                         if (!found->task || !found->task->io) {
@@ -947,17 +976,11 @@ namespace Automation {
                             found->error = QStringLiteral("Failed to open the audio snapshot");
                         } else {
                             ++m_remaining;
-                            auto *decodeTask = found->task;
-                            connect(
-                                decodeTask, &Task::finished, this,
-                                [this, decodeTask] { handleFinished(decodeTask); },
-                                Qt::QueuedConnection);
-                            QThreadPool::globalInstance()->start(decodeTask);
+                            startWorker(found->task, &HeadlessAudioImportTask::handleFinished);
                         }
                     }
                 }
                 found->hashTask = nullptr;
-                task->deleteLater();
                 if (--m_remaining == 0)
                     finishPreparation();
             }
@@ -1042,7 +1065,8 @@ namespace Automation {
             }
 
             void finishPreparation() {
-                if (m_runtime.automationTasks().isCancellationRequested(m_taskId)) {
+                if (m_cancelRequested ||
+                    m_runtime.automationTasks().isCancellationRequested(m_taskId)) {
                     m_runtime.automationTasks().cancel(m_taskId);
                     deleteLater();
                     return;
@@ -1071,6 +1095,11 @@ namespace Automation {
                     QString failure = entry.error;
                     if (failure.isEmpty() && !trackIds.contains(entry.request.trackId.value()))
                         failure = QStringLiteral("Target track does not exist");
+                    // Playback opens the original path, but the waveform and hash came from
+                    // the private snapshot. Never attach them to a different recording.
+                    if (failure.isEmpty() && FileSystem::FileTarget::resolve(
+                                                 entry.request.clip.audioPath) != entry.source)
+                        failure = QStringLiteral("The source audio file changed during import");
                     if (!failure.isEmpty()) {
                         if (m_failurePolicy == PublicBatchFailurePolicy::Atomic) {
                             m_runtime.automationTasks().fail(m_taskId, importError(failure, index));
@@ -1143,7 +1172,8 @@ namespace Automation {
             QString m_operationId;
             QByteArray m_requestFingerprint;
             QList<Entry> m_entries;
-            std::unique_ptr<QTemporaryDir> m_snapshotDirectory;
+            std::shared_ptr<QTemporaryDir> m_snapshotDirectory;
+            bool m_cancelRequested = false;
             TaskId m_taskId;
             qsizetype m_remaining = 0;
         };

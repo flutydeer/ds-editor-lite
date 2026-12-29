@@ -13,8 +13,8 @@
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
 #include "Automation/OperationIds.h"
-#include "Controller/DocumentWorkflow/DocumentWorkflowController.h"
 #include "Controller/DocumentWorkflow/DocumentWorkflowPathUtils.h"
+#include "Controller/Tasks/AudioTaskResult.h"
 #include "Controller/Tasks/DocumentTaskCompletion.h"
 #include <lite/ProjectModel/AppModel/AudioClip.h>
 #include "Modules/Audio/AudioContext.h"
@@ -31,15 +31,6 @@ namespace {
         auto *runtime = automationRuntime();
         return runtime && runtime->dispatcher().currentInvocationSource() ==
                               Automation::InvocationSource::TrustedGui;
-    }
-
-    Automation::CommandContext commandContext(const Automation::DocumentVersion &document,
-                                              const bool validateOnly = false) {
-        return {
-            .expected = document,
-            .validateOnly = validateOnly,
-            .source = Automation::InvocationSource::InternalAutomation,
-        };
     }
 
     bool isLoadableAudioPath(const QString &path) {
@@ -64,10 +55,12 @@ AudioDecodingController::~AudioDecodingController() = default;
 
 LITE_SINGLETON_IMPLEMENT_INSTANCE(AudioDecodingController)
 
-void AudioDecodingController::setGuiServices(DocumentWorkflowController *workflow,
-                                             std::function<void(const QString &)> notifier) {
-    m_documentWorkflow = workflow;
+void AudioDecodingController::setNotifier(std::function<void(const QString &)> notifier) {
     m_notifier = std::move(notifier);
+}
+
+bool AudioDecodingController::hasPendingLoad(const int clipId) const {
+    return m_inFlightByClip.contains(clipId);
 }
 
 AppGlobal::AudioClipLoadState AudioDecodingController::loadState(const AudioClip *clip) const {
@@ -78,41 +71,45 @@ AppGlobal::AudioClipLoadState AudioDecodingController::loadState(const AudioClip
     // placeholder back in.
     if (clip->pathStatus() == AudioClip::PathStatus::Missing)
         return AppGlobal::AudioClipLoadState::Missing;
-    if (m_inFlightByClip.contains(clip->id()))
+    if (hasPendingLoad(clip->id()))
         return AppGlobal::AudioClipLoadState::Loading;
     return AppGlobal::AudioClipLoadState::Loaded;
 }
 
 void AudioDecodingController::beginDecode(const int clipId, DecodeAudioTask *task) {
-    m_inFlightByClip[clipId].decode = task;
+    m_inFlightByClip[clipId].decode = task->automationTaskId;
     refreshLoadState(clipId);
+    emit loadActivityChanged(clipId);
 }
 
-void AudioDecodingController::endDecode(const int clipId, DecodeAudioTask *task) {
+void AudioDecodingController::endDecode(const int clipId, const Automation::TaskId &task) {
     const auto it = m_inFlightByClip.find(clipId);
     // A superseded task (relink or undo while its predecessor was in flight) finishes later and
     // must not clear the state its successor just raised.
     if (it == m_inFlightByClip.end() || it->decode != task)
         return;
-    it->decode = nullptr;
+    it->decode = {};
     if (!it->any())
         m_inFlightByClip.erase(it);
     refreshLoadState(clipId);
+    emit loadActivityChanged(clipId);
 }
 
 void AudioDecodingController::beginResolve(const int clipId, ResolveAudioPathTask *task) {
-    m_inFlightByClip[clipId].resolve = task;
+    m_inFlightByClip[clipId].resolve = task->automationTaskId;
     refreshLoadState(clipId);
+    emit loadActivityChanged(clipId);
 }
 
-void AudioDecodingController::endResolve(const int clipId, ResolveAudioPathTask *task) {
+void AudioDecodingController::endResolve(const int clipId, const Automation::TaskId &task) {
     const auto it = m_inFlightByClip.find(clipId);
     if (it == m_inFlightByClip.end() || it->resolve != task)
         return;
-    it->resolve = nullptr;
+    it->resolve = {};
     if (!it->any())
         m_inFlightByClip.erase(it);
     refreshLoadState(clipId);
+    emit loadActivityChanged(clipId);
 }
 
 void AudioDecodingController::refreshLoadState(const int clipId) {
@@ -194,10 +191,11 @@ void AudioDecodingController::onTrackChanged(const AppModel::TrackChangeType typ
     } else if (type == AppModel::Remove) {
         disconnect(track, nullptr, this, nullptr);
         for (auto *clip : track->clips()) {
-            if (clip->clipType() == Clip::Audio)
+            if (clip->clipType() == Clip::Audio) {
                 disconnect(static_cast<AudioClip *>(clip), nullptr, this, nullptr);
+                terminateTaskByClipId(clip->id());
+            }
         }
-        terminateTasksByTrackId(track->id());
     }
 }
 
@@ -274,18 +272,15 @@ void AudioDecodingController::createAndStartTask(AudioClip *clip, const bool int
     const auto automationTask = runtime->automationTasks().createTask(
         Automation::OperationIds::audio_clips::apply_decode_cache, decodeTask->documentVersion,
         Automation::ObjectRef{Automation::ObjectKind::Clip, decodeTask->clipId},
-        [decodeTask] { decodeTask->terminate(); });
+        DocumentTaskCompletion::cancellation(decodeTask));
     decodeTask->automationTaskId = automationTask.taskId;
     runtime->automationTasks().markRunning(automationTask.taskId);
 
     m_tasks.append(decodeTask);
     beginDecode(clip->id(), decodeTask);
-    connect(
-        decodeTask, &Task::finished, this,
-        [decodeTask, this, interactive] { handleTaskFinished(decodeTask, interactive); },
-        Qt::QueuedConnection);
-    taskManager->addTask(decodeTask);
-    taskManager->startTask(decodeTask);
+    DocumentTaskCompletion::start(decodeTask, this, [this, interactive](auto *done) {
+        handleTaskFinished(done, interactive);
+    });
 }
 
 void AudioDecodingController::createAndStartResolveTask(AudioClip *clip, const bool interactive) {
@@ -310,183 +305,96 @@ void AudioDecodingController::createAndStartResolveTask(AudioClip *clip, const b
     const auto automationTask = runtime->automationTasks().createTask(
         Automation::OperationIds::audio_clips::apply_resolved_path, resolveTask->documentVersion,
         Automation::ObjectRef{Automation::ObjectKind::Clip, resolveTask->clipId},
-        [resolveTask] { resolveTask->terminate(); });
+        DocumentTaskCompletion::cancellation(resolveTask));
     resolveTask->automationTaskId = automationTask.taskId;
     runtime->automationTasks().markRunning(automationTask.taskId);
 
     m_resolveTasks.append(resolveTask);
     beginResolve(clip->id(), resolveTask);
-    connect(
-        resolveTask, &Task::finished, this,
-        [resolveTask, this, interactive] { handleResolveTaskFinished(resolveTask, interactive); },
-        Qt::QueuedConnection);
-    taskManager->addTask(resolveTask);
-    taskManager->startTask(resolveTask);
+    DocumentTaskCompletion::start(resolveTask, this, [this, interactive](auto *done) {
+        handleResolveTaskFinished(done, interactive);
+    });
 }
 
 void AudioDecodingController::handleResolveTaskFinished(ResolveAudioPathTask *task,
                                                         const bool interactive) {
-    if (DocumentTaskCompletion::deferCompletionWhileDocumentBusy(
-            automationRuntime(), m_documentWorkflow.data(), task, this,
-            [this, interactive](ResolveAudioPathTask *deferredTask) {
-                handleResolveTaskFinished(deferredTask, interactive);
-            }))
-        return;
-
-    const auto terminated = task->terminated();
-    const bool cascade = task->mode == ResolveAudioPathTask::Mode::Cascade;
-    taskManager->removeTask(task);
     m_resolveTasks.removeOne(task);
-    // The resolution entry must outlive the writeback: a hit starts the decode synchronously inside
-    // the commit, so clearing the entry first would report Loaded for an instant. The guard matches
-    // on the pointer alone and never dereferences it, which matters because every path below
-    // deletes the task before returning.
-    const auto endResolution =
-        qScopeGuard([this, clipId = task->clipId, task] { endResolve(clipId, task); });
-
     auto *runtime = automationRuntime();
-    if (!runtime) {
-        delete task;
+    if (!runtime)
         return;
-    }
 
-    const bool currentGeneration =
-        runtime->documentVersion().documentId == task->documentVersion.documentId;
-    // Only the project-load / relink pass feeds the aggregated session notification, the cascade
-    // pass runs inside an already-finished session.
-    if (!cascade && currentGeneration && m_pendingResolveCount > 0)
-        m_pendingResolveCount--;
+    using Result = ResolveAudioPathTask::Result;
+    const AudioTaskResult job(*task);
+    runtime->whenDocumentIdle(
+        job.version.documentId, this,
+        [this, runtime, job, interactive, result = task->result, path = task->resolvedPath,
+         projectDir = task->projectDir,
+         cascade = task->mode == ResolveAudioPathTask::Mode::Cascade] {
+            if (!cascade && m_pendingResolveCount > 0)
+                --m_pendingResolveCount;
+            // A hit starts the decode inside the commit. Keep Loading until the handoff.
+            const auto finish = qScopeGuard([&] {
+                endResolve(job.clipId, job.id);
+                if (!cascade && runtime->documentVersion().documentId == job.version.documentId)
+                    finishResolveIfSessionDone();
+            });
+            auto &tasks = runtime->automationTasks();
+            const auto operation = Automation::OperationIds::audio_clips::apply_resolved_path;
+            if (!job.available(*runtime, operation))
+                return;
+            if (m_inFlightByClip.value(job.clipId).resolve != job.id) {
+                tasks.cancel(job.id);
+                return;
+            }
+            auto *target = qobject_cast<AudioClip *>(appModel->findClipById(job.clipId));
+            if (cascade && result != Result::HitSibling) {
+                tasks.fail(job.id, audioPathNotFound(operation));
+                return;
+            }
+            if (!cascade && target) {
+                const auto &currentPath = runtime->documentPath();
+                const auto currentDir =
+                    currentPath.isEmpty() ? QString{} : QFileInfo(currentPath).absolutePath();
+                const auto current = Automation::audioAssetSnapshotDto(*target);
+                if (!DocumentWorkflowPathUtils::projectPathsEqual(projectDir, currentDir) ||
+                    current.pathInfo.relativeDir != job.asset.pathInfo.relativeDir ||
+                    current.pathInfo.sha512 != job.asset.pathInfo.sha512) {
+                    tasks.cancel(job.id);
+                    if (current.sourceGeneration == job.asset.sourceGeneration &&
+                        current.path == job.asset.path)
+                        startDecodingOrResolving(target, true, interactive);
+                    return;
+                }
+            }
 
-    if (terminated) {
-        runtime->automationTasks().cancel(task->automationTaskId);
-        delete task;
-        if (!cascade && currentGeneration)
-            finishResolveIfSessionDone();
-        return;
-    }
-
-    AudioClip *targetClip = nullptr;
-    if (currentGeneration) {
-        if (auto *clip = appModel->findClipById(task->clipId);
-            clip && clip->clipType() == Clip::Audio)
-            targetClip = static_cast<AudioClip *>(clip);
-    }
-
-    if (cascade && task->result != ResolveAudioPathTask::Result::HitSibling) {
-        // Cascade only adopts a hash-verified sibling hit, anything else leaves the clip missing
-        runtime->automationTasks().fail(
-            task->automationTaskId,
-            audioPathNotFound(Automation::OperationIds::audio_clips::apply_resolved_path));
-        delete task;
-        return;
-    }
-    if (!cascade) {
-        // The project moved, or the clip's identity inputs changed while the task ran: the result
-        // no longer describes this clip, so restart from the current state instead of writing it.
-        const auto currentProjectPath = runtime->documentPath();
-        const auto currentProjectDir =
-            currentProjectPath.isEmpty() ? QString{} : QFileInfo(currentProjectPath).absolutePath();
-        const auto currentAsset =
-            targetClip ? std::optional(Automation::audioAssetSnapshotDto(*targetClip))
-                       : std::nullopt;
-        const bool projectDirectoryChanged =
-            currentGeneration &&
-            !DocumentWorkflowPathUtils::projectPathsEqual(task->projectDir, currentProjectDir);
-        const bool resolveInputsChanged =
-            currentAsset &&
-            (currentAsset->pathInfo.relativeDir != task->assetSnapshot.pathInfo.relativeDir ||
-             currentAsset->pathInfo.sha512 != task->assetSnapshot.pathInfo.sha512);
-        if (projectDirectoryChanged || resolveInputsChanged) {
-            runtime->automationTasks().cancel(task->automationTaskId);
-            if (currentAsset &&
-                currentAsset->sourceGeneration == task->assetSnapshot.sourceGeneration &&
-                currentAsset->path == task->assetSnapshot.path)
-                startDecodingOrResolving(targetClip, true, interactive);
-            delete task;
-            finishResolveIfSessionDone();
-            return;
-        }
-    }
-
-    // Both passes share the writeback, they differ only in which results they accept (handled
-    // above) and how they report. The context is taken by value because the validation pass and
-    // the commit pass differ only in validateOnly.
-    const auto applyResult = [runtime, task](Automation::CommandContext context)
-        -> Automation::AutomationResult<Automation::MutationResult> {
-        switch (task->result) {
-            case ResolveAudioPathTask::Result::HitRelative:
-            case ResolveAudioPathTask::Result::HitSibling:
-                return runtime->project().applyResolvedAudioPath(
-                    context, Automation::ClipId(task->clipId), task->assetSnapshot,
-                    task->resolvedPath, AudioClip::PathStatus::Normal);
-            case ResolveAudioPathTask::Result::HitUnconfirmed:
-                return runtime->project().applyResolvedAudioPath(
-                    context, Automation::ClipId(task->clipId), task->assetSnapshot,
-                    task->resolvedPath, AudioClip::PathStatus::Unconfirmed);
-            case ResolveAudioPathTask::Result::Miss:
-                return runtime->project().setAudioClipPathStatus(
-                    context, Automation::ClipId(task->clipId), task->assetSnapshot,
-                    AudioClip::PathStatus::Missing);
-        }
-        return Automation::AutomationResult<Automation::MutationResult>(Automation::AutomationError{
-            .code = Automation::AutomationErrorCode::InternalError,
-            .message = QStringLiteral("Audio path resolution did not produce a result"),
+            const auto apply = [&](const Automation::CommandContext &command) {
+                const auto clip = Automation::ClipId(job.clipId);
+                if (result == Result::Miss)
+                    return runtime->project().setAudioClipPathStatus(
+                        command, clip, job.asset, AudioClip::PathStatus::Missing);
+                const auto status = result == Result::HitUnconfirmed
+                                        ? AudioClip::PathStatus::Unconfirmed
+                                        : AudioClip::PathStatus::Normal;
+                return runtime->project().applyResolvedAudioPath(command, clip, job.asset, path,
+                                                                 status);
+            };
+            const QScopedValueRollback sourceChangeScope(m_sourceChangeContext,
+                                                         SourceChangeContext{target, interactive});
+            const auto failure =
+                result == Result::Miss ? std::optional(audioPathNotFound(operation)) : std::nullopt;
+            if (!job.commit(*runtime, apply, failure))
+                return;
+            if (cascade) {
+                emit clipRelocated(job.clipId, path);
+            } else if (interactive) {
+                if (result == Result::HitUnconfirmed)
+                    m_unconfirmedClipIds.append(job.clipId);
+                else if (result == Result::Miss)
+                    m_missingClipIds.append(job.clipId);
+                else
+                    ++m_autoRelocatedCount;
+            }
         });
-    };
-
-    auto contextResult = runtime->derivedWritebackContext(task->documentVersion, true);
-    if (!contextResult) {
-        runtime->automationTasks().fail(task->automationTaskId, contextResult.getError());
-        delete task;
-        if (!cascade && currentGeneration)
-            finishResolveIfSessionDone();
-        return;
-    }
-    auto context = contextResult.get();
-    const auto validation = applyResult(context);
-    if (!validation) {
-        runtime->automationTasks().fail(task->automationTaskId, validation.getError());
-        delete task;
-        if (!cascade && currentGeneration)
-            finishResolveIfSessionDone();
-        return;
-    }
-    const auto committing = runtime->automationTasks().beginCommitting(task->automationTaskId);
-    if (!committing || !committing.get()) {
-        if (committing)
-            runtime->automationTasks().cancel(task->automationTaskId);
-        delete task;
-        if (!cascade && currentGeneration)
-            finishResolveIfSessionDone();
-        return;
-    }
-    context.validateOnly = false;
-    const QScopedValueRollback sourceChangeScope(m_sourceChangeContext,
-                                                 SourceChangeContext{targetClip, interactive});
-    const auto result = applyResult(context);
-    if (result) {
-        if (task->result == ResolveAudioPathTask::Result::Miss)
-            runtime->automationTasks().fail(
-                task->automationTaskId,
-                audioPathNotFound(Automation::OperationIds::audio_clips::apply_resolved_path));
-        else
-            runtime->automationTasks().succeed(task->automationTaskId, result.get());
-        if (cascade) {
-            emit clipRelocated(task->clipId, task->resolvedPath);
-        } else if (currentGeneration && interactive) {
-            if (task->result == ResolveAudioPathTask::Result::HitUnconfirmed)
-                m_unconfirmedClipIds.append(task->clipId);
-            else if (task->result == ResolveAudioPathTask::Result::Miss)
-                m_missingClipIds.append(task->clipId);
-            else
-                m_autoRelocatedCount++;
-        }
-    } else {
-        runtime->automationTasks().fail(task->automationTaskId, result.getError());
-    }
-    delete task;
-    if (!cascade && currentGeneration)
-        finishResolveIfSessionDone();
 }
 
 void AudioDecodingController::finishResolveIfSessionDone() {
@@ -539,153 +447,79 @@ void AudioDecodingController::resolveMissingClipsNear(const QString &filePath) {
                 Automation::OperationIds::audio_clips::apply_resolved_path,
                 resolveTask->documentVersion,
                 Automation::ObjectRef{Automation::ObjectKind::Clip, resolveTask->clipId},
-                [resolveTask] { resolveTask->terminate(); });
+                DocumentTaskCompletion::cancellation(resolveTask));
             resolveTask->automationTaskId = automationTask.taskId;
             runtime->automationTasks().markRunning(automationTask.taskId);
 
             m_resolveTasks.append(resolveTask);
             beginResolve(audioClip->id(), resolveTask);
-            connect(
-                resolveTask, &Task::finished, this,
-                [resolveTask, this, interactive] {
-                    handleResolveTaskFinished(resolveTask, interactive);
-                },
-                Qt::QueuedConnection);
-            taskManager->addTask(resolveTask);
-            taskManager->startTask(resolveTask);
+            DocumentTaskCompletion::start(resolveTask, this, [this, interactive](auto *done) {
+                handleResolveTaskFinished(done, interactive);
+            });
         }
     }
 }
 
 void AudioDecodingController::handleTaskFinished(DecodeAudioTask *task, const bool interactive) {
-    if (DocumentTaskCompletion::deferCompletionWhileDocumentBusy(
-            automationRuntime(), m_documentWorkflow.data(), task, this,
-            [this, interactive](DecodeAudioTask *deferredTask) {
-                handleTaskFinished(deferredTask, interactive);
-            }))
-        return;
-
-    const auto terminate = task->terminated();
-    taskManager->removeTask(task);
     m_tasks.removeOne(task);
-    endDecode(task->clipId, task);
     auto *runtime = automationRuntime();
+    if (!runtime)
+        return;
 
-    if (terminate) {
-        if (runtime)
-            runtime->automationTasks().cancel(task->automationTaskId);
-        delete task;
-        return;
-    }
-    if (!runtime) {
-        delete task;
-        return;
-    }
-    if (!task->success) {
-        if (!QFileInfo(task->path).isFile()) {
-            auto contextResult = runtime->derivedWritebackContext(task->documentVersion, true);
-            if (!contextResult) {
-                runtime->automationTasks().fail(task->automationTaskId, contextResult.getError());
-                delete task;
+    const AudioTaskResult job(*task);
+    runtime->whenDocumentIdle(
+        job.version.documentId, this,
+        [this, runtime, job, interactive, success = task->success, error = task->errorMessage,
+         audio = task->result()] {
+            const auto finish = qScopeGuard([&] { endDecode(job.clipId, job.id); });
+            const auto operation = Automation::OperationIds::audio_clips::apply_decode_cache;
+            if (!job.available(*runtime, operation))
+                return;
+            if (m_inFlightByClip.value(job.clipId).decode != job.id) {
+                runtime->automationTasks().cancel(job.id);
                 return;
             }
-            auto context = contextResult.get();
-            const auto validation = runtime->project().setAudioClipPathStatus(
-                context, Automation::ClipId(task->clipId), task->assetSnapshot,
-                AudioClip::PathStatus::Missing);
-            if (!validation) {
-                runtime->automationTasks().fail(task->automationTaskId, validation.getError());
-                delete task;
-                return;
-            }
-            const auto committing =
-                runtime->automationTasks().beginCommitting(task->automationTaskId);
-            if (!committing || !committing.get()) {
-                if (committing)
-                    runtime->automationTasks().cancel(task->automationTaskId);
-                delete task;
-                return;
-            }
-            context.validateOnly = false;
-            const auto status = runtime->project().setAudioClipPathStatus(
-                context, Automation::ClipId(task->clipId), task->assetSnapshot,
-                AudioClip::PathStatus::Missing);
-            if (!status) {
-                runtime->automationTasks().fail(task->automationTaskId, status.getError());
-                delete task;
-                return;
-            }
-            runtime->automationTasks().fail(
-                task->automationTaskId,
-                Automation::AutomationError{
-                    .code = Automation::AutomationErrorCode::FileNotFound,
-                    .message = QStringLiteral("Audio file is missing"),
-                    .operationId = Automation::OperationIds::audio_clips::apply_decode_cache,
+            const auto clip = Automation::ClipId(job.clipId);
+            if (success) {
+                job.commit(*runtime, [&](const auto &command) {
+                    return runtime->project().applyAudioDecodeCache(command, clip, job.asset,
+                                                                    audio);
                 });
-            delete task;
-            return;
-        }
-        runtime->automationTasks().fail(
-            task->automationTaskId,
-            Automation::AutomationError{
-                .code = Automation::AutomationErrorCode::IoError,
-                .message = task->errorMessage,
-                .operationId = Automation::OperationIds::audio_clips::apply_decode_cache,
-            });
-        if (interactive && m_notifier)
-            m_notifier(tr("Failed to open audio file: %1").arg(task->path));
-
-        delete task;
-        return;
-    }
-
-    auto contextResult = runtime->derivedWritebackContext(task->documentVersion, true);
-    if (!contextResult) {
-        runtime->automationTasks().fail(task->automationTaskId, contextResult.getError());
-        delete task;
-        return;
-    }
-    auto context = contextResult.get();
-    const auto validation = runtime->project().applyAudioDecodeCache(
-        context, Automation::ClipId(task->clipId), task->assetSnapshot, task->result());
-    if (!validation) {
-        runtime->automationTasks().fail(task->automationTaskId, validation.getError());
-        delete task;
-        return;
-    }
-    const auto committing = runtime->automationTasks().beginCommitting(task->automationTaskId);
-    if (!committing || !committing.get()) {
-        if (committing)
-            runtime->automationTasks().cancel(task->automationTaskId);
-        delete task;
-        return;
-    }
-    context.validateOnly = false;
-    const auto result = runtime->project().applyAudioDecodeCache(
-        context, Automation::ClipId(task->clipId), task->assetSnapshot, task->result());
-    if (result)
-        runtime->automationTasks().succeed(task->automationTaskId, result.get());
-    else
-        runtime->automationTasks().fail(task->automationTaskId, result.getError());
-    delete task;
+            } else if (!QFileInfo(job.asset.path).isFile()) {
+                job.commit(
+                    *runtime,
+                    [&](const auto &command) {
+                        return runtime->project().setAudioClipPathStatus(
+                            command, clip, job.asset, AudioClip::PathStatus::Missing);
+                    },
+                    Automation::AutomationError{.code =
+                                                    Automation::AutomationErrorCode::FileNotFound,
+                                                .message = QStringLiteral("Audio file is missing"),
+                                                .operationId = operation});
+            } else {
+                runtime->automationTasks().fail(job.id,
+                                                {.code = Automation::AutomationErrorCode::IoError,
+                                                 .message = error,
+                                                 .operationId = operation});
+                if (interactive && m_notifier)
+                    m_notifier(tr("Failed to open audio file: %1").arg(job.asset.path));
+            }
+        });
 }
 
 void AudioDecodingController::terminateTaskByClipId(const int clipId) {
+    // A prepared result can still be waiting for a modal operation after its worker exited.
+    if (auto *runtime = automationRuntime()) {
+        const auto current = m_inFlightByClip.value(clipId);
+        for (const auto &id : {current.decode, current.resolve}) {
+            if (!id.isNull())
+                runtime->automationTasks().requestCancel(runtime->documentVersion().documentId, id);
+        }
+    }
     for (const auto task : m_tasks)
         if (task->clipId == clipId)
             taskManager->terminateTask(task);
     for (const auto task : m_resolveTasks)
         if (task->clipId == clipId)
             taskManager->terminateTask(task);
-}
-
-void AudioDecodingController::terminateTasksByTrackId(const int trackId) {
-    for (auto task : m_tasks) {
-        if (task->trackId == trackId)
-            taskManager->terminateTask(task);
-    }
-    for (auto task : m_resolveTasks) {
-        if (task->trackId == trackId)
-            taskManager->terminateTask(task);
-    }
 }

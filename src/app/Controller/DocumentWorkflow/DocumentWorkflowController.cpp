@@ -141,11 +141,9 @@ void DocumentWorkflowController::requestOpen(const QString &path) {
     begin(DocumentOperation::Open, path);
 }
 
-void DocumentWorkflowController::requestRestore(const QString &backupPath,
-                                                const QString &restorePath,
-                                                const QString &projectName,
-                                                const QString &referenceDirectory) {
-    begin(DocumentOperation::Restore, backupPath, restorePath, projectName, referenceDirectory);
+void DocumentWorkflowController::requestRestore(const AutoRecover::RecoveryCandidate &candidate) {
+    begin(DocumentOperation::Restore, AutoRecover::contentPath(candidate.metadata.backupId),
+          candidate);
 }
 
 void DocumentWorkflowController::requestImport(const QString &path) {
@@ -427,14 +425,10 @@ void DocumentWorkflowController::initializeStateMachine() {
 }
 
 void DocumentWorkflowController::begin(const DocumentOperation operation, const QString &filePath,
-                                       const QString &restorePath,
-                                       const QString &restoreProjectName,
-                                       const QString &restoreReferenceDirectory) {
+                                       const AutoRecover::RecoveryCandidate &restore) {
     if (!m_machine->isRunning()) {
-        QTimer::singleShot(0, this, [this, operation, filePath, restorePath, restoreProjectName,
-                                     restoreReferenceDirectory] {
-            begin(operation, filePath, restorePath, restoreProjectName, restoreReferenceDirectory);
-        });
+        QTimer::singleShot(
+            0, this, [this, operation, filePath, restore] { begin(operation, filePath, restore); });
         return;
     }
     // Once the host has committed the exit, no new document decision may start: it
@@ -454,9 +448,7 @@ void DocumentWorkflowController::begin(const DocumentOperation operation, const 
     }
     m_pending.operation = operation;
     m_pending.filePath = filePath;
-    m_pending.restorePath = restorePath;
-    m_pending.restoreProjectName = restoreProjectName;
-    m_pending.restoreReferenceDirectory = restoreReferenceDirectory;
+    m_pending.restore = restore;
     m_busy = true;
     emit busyChanged(true);
     emit beginRequested();
@@ -594,14 +586,43 @@ void DocumentWorkflowController::askSavePath() {
     emit savePathSelectionCompleted();
 }
 
+Automation::AutomationResult<bool> DocumentWorkflowController::saveWithConflictResolution(
+    const Automation::CommandContext &context, QString path) {
+    auto &documents = automationRuntime()->documents();
+    std::optional<FileSystem::FileVersion> confirmed;
+    while (!path.isEmpty()) {
+        const auto result = documents.saveDocument(context, path, true, confirmed);
+        if (result)
+            return true;
+        const auto &error = result.getError();
+        if (!m_ui || error.code != Automation::AutomationErrorCode::OverwriteDenied ||
+            error.fieldPath != QStringLiteral("overwrite_policy"))
+            return error;
+        // Only the version visible when the prompt opened can be overwritten by this answer.
+        const auto version = FileSystem::FileVersion::read(path);
+        if (!version.known())
+            return error;
+        switch (m_ui->askDocumentFileConflict(path)) {
+            case FileConflictDecision::Cancel:
+                return false;
+            case FileConflictDecision::SaveAs:
+                path = m_ui->chooseDocumentSavePath(suggestedSavePath());
+                confirmed.reset();
+                break;
+            case FileConflictDecision::Overwrite:
+                confirmed = version;
+                break;
+        }
+    }
+    return false;
+}
+
 void DocumentWorkflowController::attemptSave() {
     auto *runtime = automationRuntime();
     const auto context = workflowCommitContext(runtime, m_pending.generationAnchor);
-    const auto result = context
-                            ? runtime->documents().saveDocument(context.get(), m_savePath)
-                            : Automation::AutomationResult<Automation::MutationResult>(
-                                  context.getError());
-    if (result) {
+    const auto result = context ? saveWithConflictResolution(context.get(), m_savePath)
+                                : Automation::AutomationResult<bool>(context.getError());
+    if (result && result.get()) {
         if (m_resumeAfterSave)
             m_pending.revisionGuard.approve(context.get().expected);
         if (m_resumeAfterSave) {
@@ -609,6 +630,9 @@ void DocumentWorkflowController::attemptSave() {
         } else {
             m_saveResult = SaveResult::SucceededAndFinish;
         }
+    } else if (result) {
+        m_error = {};
+        m_saveResult = m_resumeAfterSave ? SaveResult::FailedAndResume : SaveResult::Failed;
     } else {
         logWorkflowFailure(m_pending.requestId, Automation::OperationIds::documents::save,
                            result.getError());
@@ -711,8 +735,7 @@ void DocumentWorkflowController::commitPreparedProject() {
 }
 
 void DocumentWorkflowController::enterIdle() {
-    if (auto *runtime = automationRuntime())
-        runtime->setDocumentBusy(m_pending.generationAnchor.documentId, false);
+    const auto owner = m_pending.generationAnchor.documentId;
     closeProgressDialog();
     cleanSession();
     m_pending = {};
@@ -722,6 +745,8 @@ void DocumentWorkflowController::enterIdle() {
     m_terminationAfterCancellation.reset();
     m_skipSaveGuard = false;
     m_resumeAfterSave = false;
+    if (auto *runtime = automationRuntime())
+        runtime->setDocumentBusy(owner, false);
     if (m_busy) {
         m_busy = false;
         emit busyChanged(false);
@@ -748,9 +773,15 @@ void DocumentWorkflowController::ensureProgressDialog(const ProjectLoadProgress 
     if (!m_progressDialog) {
         m_progressDialog =
             new ProgressDialog(true, false, m_ui ? m_ui->documentWorkflowOwner() : nullptr);
+        if (!m_progressDialog->sceneReady()) {
+            m_progressDialog->showSceneError();
+            return;
+        }
         connect(m_progressDialog, &ProgressDialog::canceled, this,
                 &DocumentWorkflowController::cancelCurrentOperation);
     }
+    if (!m_progressDialog->sceneReady())
+        return;
     m_progressDialog->setHeading(progress.title);
     m_progressDialog->setDescription(progress.message);
     m_progressDialog->setProgress(progress.minimum, progress.maximum, progress.value,
@@ -817,20 +848,22 @@ bool DocumentWorkflowController::commitReplace(ReplaceProjectPayload &&payload,
                                    : Automation::OperationIds::documents::commit_open;
     // A restored document keeps its recorded identity instead of the backup file's path, and it
     // starts off its save point so the next save publishes the recovered content.
-    const auto restoredPath = m_pending.restorePath;
+    auto version = payload.sourceVersion;
     const bool native = payload.sourceKind == ProjectSourceKind::Native;
     const bool saved = !isRestore && (isNew || native);
-    const auto path = isRestore ? restoredPath : (native ? payload.sourcePath : QString());
-    const auto name = isRestore ? m_pending.restoreProjectName
-                                : (native ? QFileInfo(payload.sourcePath).fileName()
-                                          : payload.displayName);
-    const auto sourcePath = isRestore ? restoredPath : payload.sourcePath;
+    const auto path = isRestore ? AutoRecover::restorablePath(m_pending.restore, &version)
+                                : (native ? payload.sourcePath : QString());
+    const auto name =
+        isRestore ? m_pending.restore.metadata.projectName
+                  : (native ? QFileInfo(payload.sourcePath).fileName() : payload.displayName);
+    const auto sourcePath = isRestore ? path : payload.sourcePath;
     if (isRestore) {
         // The loader anchored audio references on the backup folder. The content was encoded
         // against the original project folder, so restore that anchor before the model is
         // committed, otherwise the next save rewrites every relative audio path from the wrong
         // directory.
-        const auto &referenceDirectory = m_pending.restoreReferenceDirectory;
+        const auto referenceDirectory =
+            QFileInfo(m_pending.restore.metadata.originalPath).absolutePath();
         for (const auto &track : payload.model.tracks) {
             for (auto *clip : track->clips()) {
                 if (auto *audio = qobject_cast<AudioClip *>(clip))
@@ -842,7 +875,12 @@ bool DocumentWorkflowController::commitReplace(ReplaceProjectPayload &&payload,
     Automation::AutomationResult<Automation::MutationResult> result =
         isNew ? runtime->documents().commitNewDocument(context, draft)
               : runtime->documents().commitOpenedDocument(context, draft, path, name, saved,
-                                                          sourcePath);
+                                                          sourcePath, version);
+    if (isRestore && !path.isEmpty() && !result &&
+        result.getError().code == Automation::AutomationErrorCode::OverwriteDenied) {
+        // A late claim or file replacement must not prevent recovery of the user's work.
+        result = runtime->documents().commitOpenedDocument(context, draft, {}, name, false);
+    }
     if (!result) {
         logWorkflowFailure(m_pending.requestId, operationId, result.getError());
         m_error = {tr("Failed to apply project"), result.getError().message};
@@ -850,7 +888,7 @@ bool DocumentWorkflowController::commitReplace(ReplaceProjectPayload &&payload,
     }
 
     if (isRestore)
-        emit restoreCommitted(m_pending.filePath);
+        emit restoreCommitted(m_pending.restore.metadata.backupId);
 
     return true;
 }

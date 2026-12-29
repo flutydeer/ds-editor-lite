@@ -27,17 +27,13 @@ public:
     void discardBackup();
     // Cancel an outstanding publication. The caller owns cleanup of confirmed snapshots.
     void stopTrackingBackup();
+    // A restored snapshot is the last durable copy until this document saves or replaces it.
+    void adoptBackup(const QString &backupId);
     [[nodiscard]] QString backupId() const;
 
     // Test seam for the snapshot delays and for the quiet period that keeps a snapshot out of the
     // middle of a burst of edits.
     void setTimings(int firstSnapshotDelayMs, int snapshotIntervalMs, int quietMs);
-
-    // Records the fingerprint of the file the document is based on; called after every document
-    // commit, so a load, a save and a restore all anchor their own file. Returning to the save
-    // point does not: the file may have been rewritten by another program in the meantime, and
-    // reading it there would present those changes as this document's own baseline.
-    void captureBaseline();
 
 signals:
     void backupWritten(const QString &backupId);
@@ -64,11 +60,6 @@ private:
     // it to tell a leftover of our own interrupted publication from another session's history.
     QString m_sessionId;
     AutoRecoverWriteTask *m_write = nullptr;
-
-    QString m_baselinePath;
-    bool m_hasBaseline = false;
-    qint64 m_baselineSize = -1;
-    qint64 m_baselineModifiedMs = -1;
 
     bool m_firstSnapshotPending = true;
     int m_backoffFactor = 1;

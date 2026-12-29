@@ -36,7 +36,7 @@ namespace {
 
 AutoRecoverScheduler::AutoRecoverScheduler(AppContext *context, QObject *parent)
     : QObject(parent), m_context(context) {
-    m_sessionId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    m_sessionId = AutoRecover::newSessionId();
     m_armTimer.setSingleShot(true);
     m_idleTimer.setSingleShot(true);
     connect(&m_armTimer, &QTimer::timeout, this, &AutoRecoverScheduler::onArmTimeout);
@@ -176,22 +176,8 @@ void AutoRecoverScheduler::onArmTimeout() {
     takeSnapshot();
 }
 
-void AutoRecoverScheduler::captureBaseline() {
-    m_baselinePath.clear();
-    m_hasBaseline = false;
-    const auto *runtime = m_context->m_coreRuntime.get();
-    if (runtime == nullptr)
-        return;
-    const auto &path = runtime->documentPath();
-    if (path.isEmpty())
-        return;
-    const QFileInfo file(path);
-    if (!file.isFile())
-        return;
-    m_baselinePath = path;
-    m_hasBaseline = true;
-    m_baselineSize = file.size();
-    m_baselineModifiedMs = file.lastModified().toMSecsSinceEpoch();
+void AutoRecoverScheduler::adoptBackup(const QString &backupId) {
+    m_backupId = backupId;
 }
 
 void AutoRecoverScheduler::takeSnapshot() {
@@ -222,11 +208,8 @@ void AutoRecoverScheduler::takeSnapshot() {
     metadata.writtenAt = QDateTime::currentDateTime();
     metadata.appVersion = QString::fromLatin1(LiteProductMetadata::Version);
     metadata.contentSize = content.size();
-    if (m_hasBaseline && m_baselinePath == path) {
-        metadata.hasBaseline = true;
-        metadata.baselineSize = m_baselineSize;
-        metadata.baselineModifiedMs = m_baselineModifiedMs;
-    }
+    // Never sample the disk here: an external edit is not this document's save point.
+    metadata.setBaseline(runtime->documentFileVersion());
     if (!errors.empty())
         metadata.validationError = QStringLiteral("%1 serialization error(s)").arg(errors.size());
     if (const auto document =
@@ -260,9 +243,10 @@ void AutoRecoverScheduler::onWriteFinished(AutoRecoverWriteTask *task) {
         qCWarning(lcAutoRecoverScheduler) << "failed to write recovery backup:" << task->error();
     } else {
         m_firstSnapshotPending = false;
-        AutoRecover::removeBackup(m_backupId);
+        const auto previous = m_backupId;
         m_backupId = m_pendingBackupId;
         m_pendingBackupId.clear();
+        AutoRecover::removeBackup(previous);
         emit backupWritten(task->backupId());
     }
 

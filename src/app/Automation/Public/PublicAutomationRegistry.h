@@ -183,6 +183,10 @@ namespace Automation {
             startInference;
         std::function<AutomationResult<MutationResult>(const PublicInferenceResetRequest &)>
             resetInferenceStage;
+
+        // A null task id means the open was rejected synchronously.
+        void trackCreatedDocument(CoreRuntime &target, const DocumentVersion &created,
+                                  const TaskId &taskId = {}) const;
     };
 
     class PublicAutomationRegistry final {

@@ -1,30 +1,35 @@
 #ifndef DOCUMENTTASKCOMPLETION_H
 #define DOCUMENTTASKCOMPLETION_H
 
-#include "Automation/CoreRuntime.h"
-#include "Controller/DocumentWorkflow/DocumentWorkflowController.h"
-
-#include <QObject>
+#include <lite/Tasking/Task.h>
+#include <lite/Tasking/TaskManager.h>
+#include <QPointer>
+#include <QScopeGuard>
 
 #include <utility>
 
 namespace DocumentTaskCompletion {
-    template <typename TaskType, typename Resume>
-    bool deferCompletionWhileDocumentBusy(Automation::CoreRuntime *runtime,
-                                          DocumentWorkflowController *workflow, TaskType *task,
-                                          QObject *receiver, Resume resume) {
-        if (!runtime || !workflow ||
-            runtime->documentVersion().documentId != task->documentVersion.documentId ||
-            (!runtime->documentBusy(task->documentVersion.documentId) && !workflow->busy()))
-            return false;
-        QObject::connect(
-            workflow, &DocumentWorkflowController::busyChanged, receiver,
-            [task, resume = std::move(resume)](const bool busy) mutable {
-                if (!busy)
-                    resume(task);
-            },
-            Qt::SingleShotConnection);
-        return true;
+    inline auto cancellation(Task *task) {
+        return [guard = QPointer(task)] {
+            if (guard)
+                guard->terminate();
+        };
+    }
+
+    // Task publishes finished on its owning thread in the originating document context.
+    // Keep cleanup bound to the worker itself, even when its business receiver disappears.
+    template <typename TaskType, typename Consume>
+    void start(TaskType *task, QObject *receiver, Consume consume) {
+        QObject::connect(task, &Task::finished, task,
+                         [task, guard = QPointer(receiver), consume = std::move(consume)] {
+                             const auto cleanup = qScopeGuard([task] {
+                                 taskManager->removeTask(task);
+                                 task->deleteLater();
+                             });
+                             if (guard)
+                                 consume(task);
+                         });
+        taskManager->addAndStartTask(task);
     }
 }
 

@@ -4,25 +4,11 @@
 #include <QHash>
 #include <QStringList>
 #include <QSet>
+#include <lite/Support/FileTarget.h>
 
 namespace Audio::Internal {
 
-    struct AudioFileTarget {
-        QString resolvedPath;
-        quint64 volume = 0;
-        quint64 fileId = 0;
-        qint64 size = -1;
-        quint64 modified = 0;
-
-        [[nodiscard]] static AudioFileTarget inspect(const QString &path);
-
-        [[nodiscard]] bool exists() const {
-            return size >= 0;
-        }
-
-        [[nodiscard]] bool stillSameFile() const;
-        friend bool operator==(const AudioFileTarget &, const AudioFileTarget &) = default;
-    };
+    using AudioFileTarget = FileSystem::FileTarget;
 
     struct AudioFilePlan {
         QStringList paths;

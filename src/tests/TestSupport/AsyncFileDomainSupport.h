@@ -387,9 +387,11 @@ namespace AutomationAsyncFileTests {
             if (!enabled)
                 return {};
             Automation::DocumentRuntimeServices services;
-            services.saveProject = [this](const QString &path, AppModel *, QString &errorMessage) {
+            services.serializeProject = [this](const QString &path, const AppModel *,
+                                               QByteArray &content, QString &errorMessage) {
                 ++saveCount;
                 lastSavePath = path;
+                content = QByteArrayLiteral("project");
                 if (!saveSucceeds)
                     errorMessage = QStringLiteral("controlled save failure");
                 return saveSucceeds;

@@ -56,6 +56,7 @@
 #include <lite/GUI/Utils/WindowFrameUtils.h>
 
 #include <QGuiApplication>
+#include <QDir>
 #include <QFileInfo>
 #include <QMouseEvent>
 #include <QMimeData>
@@ -431,6 +432,24 @@ SaveDecision MainWindow::askCloseDecision(const QString &progress, bool applicat
     dialog.addButton(tr("Cancel"), int(SaveDecision::Cancel), DialogCommand::RejectRole);
     const int result = dialog.exec();
     return result < 0 ? SaveDecision::Cancel : static_cast<SaveDecision>(result);
+}
+
+FileConflictDecision MainWindow::askDocumentFileConflict(const QString &path) {
+    const auto *manager = DocumentWindowManager::instance();
+    MessageDialog dialog(tr("File changed on disk"),
+                         tr("The file %1 has changed or was deleted. Overwriting it may discard "
+                            "changes made outside the editor.")
+                             .arg(QDir::toNativeSeparators(path)),
+                         documentWorkflowOwner());
+    if (!manager || !manager->terminating())
+        dialog.setProjectModal();
+    dialog.addAccentButton(tr("Save As..."), int(FileConflictDecision::SaveAs),
+                           DialogCommand::AcceptRole);
+    dialog.addButton(tr("Overwrite"), int(FileConflictDecision::Overwrite),
+                     DialogCommand::DestructiveRole);
+    dialog.addButton(tr("Cancel"), int(FileConflictDecision::Cancel), DialogCommand::RejectRole);
+    const int result = dialog.exec();
+    return result < 0 ? FileConflictDecision::Cancel : static_cast<FileConflictDecision>(result);
 }
 
 QString MainWindow::chooseDocumentSavePath(const QString &suggestedPath) {

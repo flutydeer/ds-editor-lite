@@ -29,6 +29,8 @@ private slots:
     void workflowBusyLeaseAcrossReplacement();
     void failureAndCancellationRollback();
     void saveAndSaveAs();
+    void projectConflictsPreserveBothVersions();
+    void saveRechecksTargetAndOwnershipAfterSerialization();
     void generationCleanup();
     void oldIdCollisionAndErrorPriority();
     void dspxAtomicWrite();
@@ -57,6 +59,7 @@ private slots:
     void unchangedBaselineKeepsRecordedPath();
     void changedFileDetachesRecoveredPath();
     void backupWithoutBaselineDetachesRecoveredPath();
+    void legacyRecoveryFingerprintCannotAuthorizeOverwrite();
     void restoringRechecksTheOriginalFileFingerprint();
     void hiddenBackupStillRequiresTheDeletionConfirmation();
     void pathOpenedElsewhereDetachesRecoveredPath();
@@ -70,5 +73,6 @@ private slots:
     void independentSessionsKeepBothBackupsForOneFile();
     void backupsWithoutSessionAreKeptForTheSameFile();
     void recoveryQuotaOnlyEvictsRecognizedBackups();
+    void startupCleanupExcludesLiveAndAdoptedSnapshots();
     void expiredBackupIsRemoved();
 };

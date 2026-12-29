@@ -119,9 +119,8 @@ void DocumentWindowManager::configureAutomation(
     };
     services.trackOpen = [this](CoreRuntime &runtime, const QString &path, const TaskId &task) {
         auto *entry = find(runtime.documentVersion().documentId);
-        if (!entry)
+        if (!entry || !reserveOpeningPath(*entry, path))
             return;
-        entry->openingPath = DocumentWorkflowPathUtils::normalizedProjectPath(path);
         entry->openingTask = task;
         runtime.automationTasks().addTerminalCallback(task, [owner = QPointer(this),
                                                              context = entry->context,
@@ -130,6 +129,7 @@ void DocumentWindowManager::configureAutomation(
             if (entry && entry->openingTask == task) {
                 entry->openingTask = {};
                 entry->openingPath.clear();
+                owner->tryOfferRecovery();
             }
         });
     };
@@ -141,9 +141,10 @@ void DocumentWindowManager::configureAutomation(
     services.createDocument = [this] {
         return m_terminating ? nullptr : createDocument().context->m_coreRuntime.get();
     };
-    services.discardCreatedDocument = [this](CoreRuntime &runtime) {
-        if (auto *entry = find(runtime.documentVersion().documentId))
-            retire(*entry);
+    services.discardCreatedDocument = [owner = QPointer(this)](CoreRuntime &runtime) {
+        auto *entry = owner ? owner->find(runtime.documentVersion().documentId) : nullptr;
+        if (entry && entry->openingTask.isNull() && entry->openingPath.isEmpty())
+            owner->retire(*entry);
     };
     services.closeDocument = [this](CoreRuntime &runtime,
                                     bool discard) -> AutomationResult<DocumentVersion> {
@@ -183,23 +184,12 @@ DocumentWindowManager::Document &DocumentWindowManager::createDocument() {
                 if (!busy && document.openingTask.isNull())
                     document.openingPath.clear();
             });
-    // The recovery offer waits for the startup load: a document that is still busy keeps the scan
-    // from starting, and the transition to idle retries it.
-    connect(documentWorkflowController, &DocumentWorkflowController::busyChanged, this,
-            [this](const bool busy) {
-                if (!busy)
-                    tryOfferRecovery();
-            });
-    // The backup is only released once the recovered content actually reached the document. The
-    // restored document is dirty from the start and never returns to its save point, so the
-    // fingerprint of the file it is now based on has to be recorded here.
-    connect(documentWorkflowController, &DocumentWorkflowController::restoreCommitted, this,
-            [this, &document](const QString &backupPath) {
-                AutoRecover::removeBackup(QFileInfo(backupPath).completeBaseName());
-                if (auto *scheduler = document.context->autoRecover())
-                    scheduler->captureBaseline();
-                Toast::show(tr("Restored from automatic backup"));
-            });
+    // Run after the workflow clears its opening path. A modal or export in another window
+    // may be the last operation to finish, even after the startup document was replaced.
+    connect(document.context->m_coreRuntime.get(), &Automation::CoreRuntime::documentBecameIdle,
+            this, &DocumentWindowManager::tryOfferRecovery, Qt::QueuedConnection);
+    connect(documentWorkflowController, &DocumentWorkflowController::restoreCommitted,
+            document.window.get(), [] { Toast::show(tr("Restored from automatic backup")); });
     activate(document);
     return document;
 }
@@ -219,20 +209,32 @@ DocumentWindowManager::Document *DocumentWindowManager::find(const AppContext *c
     return nullptr;
 }
 
-DocumentWindowManager::Document *DocumentWindowManager::findPath(const QString &path) const {
+DocumentWindowManager::Document *DocumentWindowManager::findPath(const QString &path,
+                                                                 const AppContext *except) const {
     using namespace DocumentWorkflowPathUtils;
     if (path.isEmpty())
         return nullptr;
     const auto normalized = normalizedProjectPath(path);
     for (const auto &entry : m_documents) {
-        if (entry->closing)
+        if (entry->closing || entry->context == except)
             continue;
-        const auto &saved = entry->context->m_coreRuntime->documentPath();
+        auto &runtime = *entry->context->m_coreRuntime;
+        const auto &saved = runtime.documentPath();
         if ((!saved.isEmpty() && projectPathsEqual(normalized, normalizedProjectPath(saved))) ||
-            projectPathsEqual(normalized, entry->openingPath))
+            projectPathsEqual(normalized, entry->openingPath) ||
+            projectPathsEqual(normalized, runtime.documents().committingPath()))
             return entry.get();
     }
     return nullptr;
+}
+
+bool DocumentWindowManager::reserveOpeningPath(Document &document, const QString &path) {
+    if (path.isEmpty() || findPath(path, document.context))
+        return false;
+    if (!document.openingPath.isEmpty())
+        return DocumentWorkflowPathUtils::projectPathsEqual(document.openingPath, path);
+    document.openingPath = DocumentWorkflowPathUtils::normalizedProjectPath(path);
+    return true;
 }
 
 DocumentWindowManager::Document *DocumentWindowManager::active() const {
@@ -299,9 +301,8 @@ void DocumentWindowManager::open(const QStringList &paths, Document *firstTarget
         auto &document = firstTarget ? *firstTarget : createDocument();
         firstTarget = nullptr;
         const SingletonRegistry::Scope scope(document.context->services());
-        if (documentWorkflowController->busy())
+        if (documentWorkflowController->busy() || !reserveOpeningPath(document, path))
             continue;
-        document.openingPath = DocumentWorkflowPathUtils::normalizedProjectPath(path);
         documentWorkflowController->requestOpen(document.openingPath);
     }
 }
@@ -323,13 +324,20 @@ void DocumentWindowManager::tryOfferRecovery() {
         if (entry->closing)
             continue;
         const auto &runtime = *entry->context->m_coreRuntime;
-        if (runtime.documentBusy(runtime.documentVersion().documentId))
+        if (!entry->openingPath.isEmpty() ||
+            runtime.documentBusy(runtime.documentVersion().documentId))
             return;
     }
     m_recoveryOffer = RecoveryOffer::Scanning;
 
     QSet<QString> openPaths;
+    QSet<QString> ownedBackupIds;
     for (const auto &entry : m_documents) {
+        if (const auto *scheduler = entry->context->autoRecover()) {
+            const auto id = scheduler->backupId();
+            if (!id.isEmpty())
+                ownedBackupIds.insert(id);
+        }
         if (entry->closing)
             continue;
         const auto &path = entry->context->m_coreRuntime->documentPath();
@@ -339,7 +347,7 @@ void DocumentWindowManager::tryOfferRecovery() {
 
     const auto retentionDays =
         m_process.m_appOptions->developer()->autoRecoveryRetentionDays;
-    auto *task = new AutoRecoverScanTask(openPaths, retentionDays);
+    auto *task = new AutoRecoverScanTask(openPaths, ownedBackupIds, retentionDays);
     connect(task, &Task::finished, this, [this, task] { onRecoveryScanFinished(task); });
     connect(task, &Task::finished, QCoreApplication::instance(), [task] {
         taskManager->removeTask(task);
@@ -414,8 +422,10 @@ void DocumentWindowManager::restoreDocuments(
     Document *reuse = nullptr;
     if (candidates.size() == 1 && m_active != nullptr && m_active->window != nullptr) {
         const auto &history = *m_active->context->m_historyManager;
-        if (m_active->context->m_coreRuntime->documentPath().isEmpty() && history.isOnSavePoint() &&
-            !history.canUndo())
+        const auto &runtime = *m_active->context->m_coreRuntime;
+        if (m_active->openingPath.isEmpty() &&
+            !runtime.documentBusy(runtime.documentVersion().documentId) &&
+            runtime.documentPath().isEmpty() && history.isOnSavePoint() && !history.canUndo())
             reuse = m_active;
     }
 
@@ -423,21 +433,11 @@ void DocumentWindowManager::restoreDocuments(
         auto &document = reuse != nullptr ? *reuse : createDocument();
         reuse = nullptr;
         const SingletonRegistry::Scope scope(document.context->services());
-        // The scan approved this path before the dialog opened. Ask again: the file may have been
-        // rewritten in the meantime, and attaching to it would let a save overwrite those changes.
-        const auto restorePath = AutoRecover::restorablePath(candidate);
-        if (!restorePath.isEmpty()) {
-            document.openingPath = DocumentWorkflowPathUtils::normalizedProjectPath(restorePath);
-        }
-        // The backup encoded audio paths relative to the original project folder, not to the
-        // backup folder the loader saw.
-        const auto &metadata = candidate.metadata;
-        const auto referenceDirectory =
-            QFileInfo(metadata.originalPath.isEmpty() ? restorePath : metadata.originalPath)
-                .absolutePath();
-        documentWorkflowController->requestRestore(AutoRecover::contentPath(metadata.backupId),
-                                                   restorePath, metadata.projectName,
-                                                   referenceDirectory);
+        // Another window may have claimed the original while the recovery dialog was open.
+        auto restore = candidate;
+        if (!reserveOpeningPath(document, restore.restorePath))
+            restore.restorePath.clear();
+        documentWorkflowController->requestRestore(restore);
     }
 }
 
@@ -485,12 +485,12 @@ bool DocumentWindowManager::confirmClose(Document &document, TerminationSavePoli
             documentWorkflowController->projectName()));
     if (path.isEmpty())
         return false;
-    const auto result = runtime.documents().saveDocument(
+    const auto result = workflow->saveWithConflictResolution(
         {.expected = version, .source = Automation::InvocationSource::TrustedGui}, path);
     if (!result)
         document.window->showDocumentWorkflowError(
             {tr("Failed to save project"), result.getError().message});
-    return bool(result);
+    return result && result.get();
 }
 
 void DocumentWindowManager::retire(Document &document) {
@@ -615,8 +615,9 @@ TerminationRequestResult DocumentWindowManager::terminate(TerminationMode mode,
 
 void DocumentWindowManager::saveWindowGeometry(const QByteArray &main, const QByteArray &detached) {
     auto *options = m_process.m_appOptions;
-    options->window()->setMainWindowGeometry(main);
-    if (!detached.isEmpty())
-        options->window()->setDetachedPanelGeometry(detached);
-    options->saveAndNotify(AppOptionsGlobal::Window);
+    options->updateAndNotify(AppOptionsGlobal::Window, [&] {
+        options->window()->setMainWindowGeometry(main);
+        if (!detached.isEmpty())
+            options->window()->setDetachedPanelGeometry(detached);
+    });
 }

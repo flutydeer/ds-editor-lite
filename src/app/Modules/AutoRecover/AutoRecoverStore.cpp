@@ -12,6 +12,7 @@
 #include <QJsonObject>
 #include <QLoggingCategory>
 #include <QSaveFile>
+#include <QUuid>
 
 #include <algorithm>
 
@@ -32,8 +33,17 @@ namespace {
     constexpr auto kBaselineKey = "baseline";
     constexpr auto kBaselineSizeKey = "size";
     constexpr auto kBaselineModifiedMsKey = "modifiedMs";
+    constexpr auto kBaselineFileIdKey = "fileId";
+    constexpr auto kBaselineSha256Key = "sha256";
     constexpr auto kValidationErrorKey = "validationError";
     constexpr auto kSkippedKey = "skipped";
+
+    // A scan can start late or sit in the task queue while more windows begin writing.
+    // The per-launch namespace also covers writers created after the scan was scheduled.
+    const QString &sessionPrefix() {
+        static const QString prefix = QUuid::createUuid().toString(QUuid::WithoutBraces) + u':';
+        return prefix;
+    }
 
     bool writeFileAtomically(const QString &path, const QByteArray &bytes, QString *error) {
         QSaveFile file(path);
@@ -91,6 +101,8 @@ namespace {
             QJsonObject baseline;
             baseline[kBaselineSizeKey] = metadata.baselineSize;
             baseline[kBaselineModifiedMsKey] = metadata.baselineModifiedMs;
+            baseline[kBaselineFileIdKey] = metadata.baselineFileId;
+            baseline[kBaselineSha256Key] = QString::fromLatin1(metadata.baselineSha256.toHex());
             object[kBaselineKey] = baseline;
         }
         return object;
@@ -122,17 +134,20 @@ namespace {
             metadata.hasBaseline = true;
             metadata.baselineSize = baseline[kBaselineSizeKey].toInteger(-1);
             metadata.baselineModifiedMs = baseline[kBaselineModifiedMsKey].toInteger(-1);
+            metadata.baselineFileId = baseline[kBaselineFileIdKey].toString();
+            metadata.baselineSha256 =
+                QByteArray::fromHex(baseline[kBaselineSha256Key].toString().toLatin1());
         }
         return metadata;
     }
 
-    // Fingerprint recorded at the last save point. A file whose size and modification time still
-    // match is the file the project was saved to, so a recovered document may link to it again.
-    bool baselineMatches(const AutoRecover::BackupMetadata &metadata, const QFileInfo &file) {
-        if (!metadata.hasBaseline)
-            return false;
-        return file.size() == metadata.baselineSize &&
-               file.lastModified().toMSecsSinceEpoch() == metadata.baselineModifiedMs;
+    bool baselineMatches(const AutoRecover::BackupMetadata &metadata,
+                         const FileSystem::FileVersion &version) {
+        // A legacy size and timestamp alone cannot establish that the original still matches.
+        return metadata.hasBaseline && version.known() && version.target.exists() &&
+               version.target.size == metadata.baselineSize &&
+               version.target.identity() == metadata.baselineFileId &&
+               version.sha256 == metadata.baselineSha256;
     }
 
     bool sameFilePath(const QString &lhs, const QString &rhs) {
@@ -163,8 +178,20 @@ namespace {
 
 namespace AutoRecover {
 
+    void BackupMetadata::setBaseline(const FileSystem::FileVersion &version) {
+        hasBaseline = version.known() && version.target.exists();
+        baselineSize = version.target.size;
+        baselineModifiedMs = hasBaseline ? version.target.modifiedMs() : -1;
+        baselineFileId = version.target.identity();
+        baselineSha256 = version.sha256;
+    }
+
     QString directoryPath() {
         return QDir(AppDataPaths::applicationData()).filePath(QStringLiteral("AutoRecover"));
+    }
+
+    QString newSessionId() {
+        return sessionPrefix() + QUuid::createUuid().toString(QUuid::WithoutBraces);
     }
 
     QString contentPath(const QString &backupId) {
@@ -271,7 +298,7 @@ namespace AutoRecover {
     }
 
     ScanReport scan(const QSet<QString> &openPaths, const int retentionDays,
-                    const qint64 quotaBytes) {
+                    const qint64 quotaBytes, const QSet<QString> &ownedBackupIds) {
         ScanReport report;
         const QDir dir(directoryPath());
         if (!dir.exists())
@@ -295,12 +322,16 @@ namespace AutoRecover {
         const auto metadataFiles =
             dir.entryInfoList({QStringLiteral("*") + QLatin1String(kMetadataSuffix)}, QDir::Files);
         for (const auto &metadataFile : metadataFiles) {
+            if (ownedBackupIds.contains(metadataFile.completeBaseName()))
+                continue;
             const auto backup = inspectBackup(metadataFile);
             if (!backup) {
                 // A newer schema, damaged metadata or a sharing failure cannot authorize deletion.
                 ++report.unreadable;
                 continue;
             }
+            if (backup->metadata.sessionId.startsWith(sessionPrefix()))
+                continue;
             const auto &id = backup->metadata.backupId;
             if (backup->content.size() == 0) {
                 recordRemoval(removeBackup(id), report.discarded);
@@ -368,18 +399,20 @@ namespace AutoRecover {
                 // Restoring into a path another document already owns would trip the path
                 // ownership check, so treat it as a conflict and restore without a file.
                 candidate.state = CandidateState::FileModified;
-            } else if (!original.isFile()) {
-                candidate.state = CandidateState::Recoverable;
-                candidate.restorePath = candidate.metadata.originalPath;
-            } else if (original.size() == content->size() &&
-                       readFile(original.absoluteFilePath()) == content) {
-                recordRemoval(removeBackup(candidate.metadata.backupId), report.unchanged);
-                continue;
-            } else if (baselineMatches(candidate.metadata, original)) {
-                candidate.state = CandidateState::Recoverable;
-                candidate.restorePath = candidate.metadata.originalPath;
             } else {
-                candidate.state = CandidateState::FileModified;
+                const auto version = FileSystem::FileVersion::read(original.absoluteFilePath());
+                if (version.known() && version.target.exists() &&
+                    version.matches(FileSystem::FileVersion::fromBytes(version.target, *content))) {
+                    recordRemoval(removeBackup(candidate.metadata.backupId), report.unchanged);
+                    continue;
+                }
+                if (version.known() &&
+                    (!version.target.exists() || baselineMatches(candidate.metadata, version))) {
+                    candidate.state = CandidateState::Recoverable;
+                    candidate.restorePath = candidate.metadata.originalPath;
+                } else {
+                    candidate.state = CandidateState::FileModified;
+                }
             }
             report.candidates.append(candidate);
         }
@@ -435,16 +468,15 @@ namespace AutoRecover {
         return report;
     }
 
-    QString restorablePath(const RecoveryCandidate &candidate) {
+    QString restorablePath(const RecoveryCandidate &candidate, FileSystem::FileVersion *version) {
         if (candidate.restorePath.isEmpty())
             return {};
-        const QFileInfo original(candidate.restorePath);
-        // A file that is gone can be written again in its place without losing anything.
-        if (!original.isFile())
-            return candidate.restorePath;
-        if (baselineMatches(candidate.metadata, original))
-            return candidate.restorePath;
-        return {};
+        const auto current = FileSystem::FileVersion::read(candidate.restorePath);
+        if (!current.known() ||
+            (current.target.exists() && !baselineMatches(candidate.metadata, current)))
+            return {};
+        if (version)
+            *version = current;
+        return candidate.restorePath;
     }
-
 }

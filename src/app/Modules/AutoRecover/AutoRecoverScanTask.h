@@ -8,10 +8,10 @@
 #include <QSet>
 
 // Classifies the recovery backups left on disk. It reads and parses whole projects, so it runs off
-// the application thread; the caller supplies the paths that are already open in this process.
+// the application thread. The caller supplies open paths and snapshots owned by live documents.
 class AutoRecoverScanTask final : public Task {
 public:
-    AutoRecoverScanTask(QSet<QString> openPaths, int retentionDays);
+    AutoRecoverScanTask(QSet<QString> openPaths, QSet<QString> ownedBackupIds, int retentionDays);
 
     [[nodiscard]] AutoRecover::ScanReport takeReport();
 
@@ -19,6 +19,7 @@ private:
     void runTask() override;
 
     QSet<QString> m_openPaths;
+    QSet<QString> m_ownedBackupIds;
     int m_retentionDays = AutoRecover::kDefaultRetentionDays;
     AutoRecover::ScanReport m_report;
 };
