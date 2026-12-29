@@ -35,8 +35,8 @@ Item {
         color: preview.borderColor
     }
     Row {
-        x: 9
-        y: 5
+        x: 6
+        y: 4.5
         spacing: 2
         Repeater {
             model: 3
@@ -51,7 +51,7 @@ Item {
     }
     Rectangle {
         x: 33
-        y: 6
+        y: 5.5
         width: 20
         height: 2
         radius: 2
@@ -67,21 +67,14 @@ Item {
         bottomLeftRadius: 7
         color: preview.panelColor
     }
-    Rectangle {
-        x: 40
-        y: 13
-        width: 1
-        height: 86
-        color: preview.borderColor
-    }
     Repeater {
         model: 4
         delegate: Item {
             id: nav
             required property int index
             x: 5
-            y: 21 + index * 16
-            width: 31
+            y: 17 + index * 16
+            width: 32
             height: 12
             Rectangle {
                 anchors.fill: parent
@@ -113,9 +106,9 @@ Item {
     }
 
     Rectangle {
-        x: 49
+        x: 45
         y: 17
-        width: 102
+        width: 110
         height: 40
         radius: 4
         color: preview.panelColor
@@ -141,7 +134,7 @@ Item {
         }
         Rectangle {
             x: 9
-            y: 23
+            y: 27
             width: 20
             height: 8
             radius: 2
@@ -149,9 +142,9 @@ Item {
         }
     }
     Rectangle {
-        x: 49
-        y: 65
-        width: 102
+        x: 45
+        y: 61
+        width: 110
         height: 28
         radius: 4
         color: preview.panelColor
@@ -176,7 +169,7 @@ Item {
             opacity: 0.55
         }
         Rectangle {
-            x: 77
+            x: 85
             y: 10
             width: 16
             height: 8
@@ -184,7 +177,7 @@ Item {
             color: preview.switchOnColor
         }
         Rectangle {
-            x: 87
+            x: 95
             y: 12
             width: 4
             height: 4
