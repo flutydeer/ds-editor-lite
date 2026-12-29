@@ -49,7 +49,10 @@ private slots:
     void projectBatchImportUsesRealLoaders_data();
 
     void projectBatchImportUsesRealLoaders();
+    void packageRefreshRecoversAfterFailedInitialization();
+    void packageRefreshReportsThrowingCommitGate();
     void packageRefreshPreservesCatalogAndReportsInvalidRoots();
+    void packageVersionsResolveConsistentlyAcrossCatalogAndDspx();
     void packageRefreshPreservesEditedPronunciationAndTiming();
     void failedPhonemeConversionKeepsTimingWithoutReusingGeneratedNames();
     void localizedPackageMetadataLoadsAndUpdatesWithTheVersion_data();

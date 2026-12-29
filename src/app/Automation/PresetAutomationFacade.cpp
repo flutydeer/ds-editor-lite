@@ -1,4 +1,5 @@
 #include "PresetAutomationFacade.h"
+#include <lite/Support/VersionUtils.h>
 #include "OperationIds.h"
 
 #include <lite/ProjectModel/AppModel/SpeakerMixData.h>
@@ -63,7 +64,8 @@ namespace Automation {
 
         bool sameSinger(const SpeakerMixPresetDto &lhs, const SpeakerMixPresetDto &rhs) {
             return lhs.singerId == rhs.singerId && lhs.packageId == rhs.packageId &&
-                   lhs.packageVersion == rhs.packageVersion;
+                   VersionUtils::normalized(lhs.packageVersion) ==
+                       VersionUtils::normalized(rhs.packageVersion);
         }
     }
 

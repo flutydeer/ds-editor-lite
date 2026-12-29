@@ -1,8 +1,11 @@
 #include "tst_application_services.h"
 #include "ApplicationHarness.h"
+#include <lite/Support/VersionUtils.h>
 
 #include <QtTest>
 #include <limits>
+#include <set>
+#include <unordered_set>
 
 using namespace ApplicationTest;
 
@@ -46,6 +49,59 @@ void ApplicationServicesTests::packageVersionAndPathProjection() {
          invalidVersion.getError().code == Automation::AutomationErrorCode::InvalidArgument &&
          invalidVersion.getError().fieldPath == QStringLiteral("version")),
         qPrintable(QStringLiteral("packages.describe must reject malformed explicit versions")));
+
+    const auto alias = runtime.packages().describePackage(QStringLiteral("voice.package"),
+                                                          QStringLiteral("1.0.0"), projection);
+    QVERIFY(alias);
+    QCOMPARE(alias.get(), describedVersion.get());
+    const auto overlong = runtime.packages().describePackage(
+        QStringLiteral("voice.package"), QStringLiteral("1.0.0.0.0"), projection);
+    QVERIFY(!overlong);
+    QCOMPARE(overlong.getError().code, Automation::AutomationErrorCode::InvalidArgument);
+    harness.packages.append({.id = QStringLiteral("voice.package"), .version = QVersionNumber(0)});
+    const auto zero = runtime.packages().describePackage(QStringLiteral("voice.package"),
+                                                         QStringLiteral("0.0.0"), projection);
+    QVERIFY(zero);
+    QCOMPARE(zero.get().version, QVersionNumber(0));
+    const auto latest =
+        runtime.packages().describePackage(QStringLiteral("voice.package"), projection);
+    QVERIFY(latest);
+    QCOMPARE(latest.get().version, QVersionNumber(2, 0));
+}
+
+void ApplicationServicesTests::singerIdentifiersKeepVersionKeysConsistent() {
+    const auto key = [](const QVersionNumber &version) {
+        return SingerIdentifier{QStringLiteral("voice"), QStringLiteral("package"), version};
+    };
+    const auto shortKey = key(QVersionNumber(1, 0));
+    const auto longKey = key(QVersionNumber(1, 0, 0));
+    const auto patch = key(QVersionNumber(1, 0, 1));
+    const auto missing = key({});
+    const auto zero = key(QVersionNumber(0, 0));
+    QVERIFY(shortKey == longKey);
+    QVERIFY(shortKey < patch);
+    QVERIFY(missing != zero);
+    const QSet<SingerIdentifier> keys{shortKey, patch, missing, zero};
+    QCOMPARE(keys.size(), 4);
+    QVERIFY(keys.contains(longKey));
+    const std::unordered_set<SingerIdentifier> hashed{shortKey, patch, missing, zero};
+    QVERIFY(hashed.contains(longKey));
+    const std::set<SingerIdentifier> ordered{shortKey, longKey, patch, missing, zero};
+    QCOMPARE(ordered.size(), size_t(4));
+    const ds::bank::SingerRef ref = longKey;
+    QCOMPARE(QString::fromStdString(ref.version), QStringLiteral("1.0"));
+    QVERIFY(static_cast<ds::bank::SingerRef>(missing).version.empty());
+    QVERIFY(!static_cast<ds::bank::SingerRef>(zero).version.empty());
+    QVERIFY(!VersionUtils::qt_to_stdc(missing.packageVersion));
+    QVERIFY(VersionUtils::qt_to_stdc(zero.packageVersion));
+    const auto tweak = QVersionNumber{1, 2, 0, 3};
+    const auto converted = VersionUtils::qt_to_stdc(tweak);
+    QVERIFY(converted);
+    QCOMPARE(VersionUtils::stdc_to_qt(*converted), tweak);
+    const auto unsupported = QVersionNumber{1, 2, 0, 3, 4};
+    QVERIFY(!VersionUtils::qt_to_stdc(unsupported));
+    QVERIFY(key(unsupported) != key(tweak));
+    QVERIFY(!VersionUtils::qt_to_stdc(QVersionNumber(-1, 0)));
 }
 
 void ApplicationServicesTests::packageRefreshPreviewAndResultProjection() {

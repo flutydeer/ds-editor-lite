@@ -1886,6 +1886,10 @@ namespace {
         }
 
         const auto exactVoice = voiceSelection(sameIdNewerSinger, sameIdNewerSpeaker);
+        auto aliasedVoice = exactVoice;
+        auto aliasedSinger = exactVoice.value(QStringLiteral("singer")).toObject();
+        aliasedSinger.insert(QStringLiteral("package_version"), QStringLiteral("2.0.0"));
+        aliasedVoice.insert(QStringLiteral("singer"), aliasedSinger);
         auto ambiguousVoice = exactVoice;
         ambiguousVoice.remove(QStringLiteral("speaker"));
         const auto beforeAmbiguous = runtime.documentVersion();
@@ -1905,12 +1909,11 @@ namespace {
         QCOMPARE(runtime.documentVersion(), beforeAmbiguous);
         QCOMPARE(TestSupport::projectSnapshot(testRuntime.model()), beforeAmbiguousModel);
         QCOMPARE(testRuntime.history()->nextUndoEntry(), beforeAmbiguousUndo);
-        const auto described = invokeSchemaValid(
-            registry, QStringLiteral("voices.describe"),
-            QJsonObject{
-                {QStringLiteral("singer"), exactVoice.value(QStringLiteral("singer")).toObject()}
+        const auto described = invokeSchemaValid(registry, QStringLiteral("voices.describe"),
+                                                 QJsonObject{
+                                                     {QStringLiteral("singer"), aliasedSinger}
         },
-            QStringLiteral("versioned voices.describe"));
+                                                 QStringLiteral("versioned voices.describe"));
         const auto describedSnapshot =
             described ? described->value(QStringLiteral("snapshot")).toObject() : QJsonObject{};
         expect(described &&
@@ -1991,10 +1994,11 @@ namespace {
             expect(englishReady && !chineseReady,
                    QStringLiteral("voices.describe must derive readiness from the route "
                                   "projection"));
-        }        invokeChangedOnce(registry, runtime, QStringLiteral("tracks.set_voice"),
+        }
+        invokeChangedOnce(registry, runtime, QStringLiteral("tracks.set_voice"),
                           QJsonObject{
                               {QStringLiteral("track_id"), fixture.trackId.value()},
-                              {QStringLiteral("voice"),    exactVoice             }
+                              {QStringLiteral("voice"),    aliasedVoice           }
         },
                           QStringLiteral("track-set-versioned-voice"),
                           QStringLiteral("tracks.set_voice with an exact package version"));

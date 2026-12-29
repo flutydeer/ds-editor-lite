@@ -11,6 +11,7 @@
 #include <lite/ProjectModel/AppModel/Track.h>
 
 #include <lite/Support/StringUtils.h>
+#include <lite/Support/VersionUtils.h>
 
 #include <QCoreApplication>
 #include <QMap>
@@ -118,7 +119,7 @@ namespace Automation {
         }
 
         QString packageKey(const PackageDto &package) {
-            return package.id + u'@' + package.version.toString();
+            return package.id + u'@' + VersionUtils::normalized(package.version).toString();
         }
 
         PackageRefreshResultDto buildRefreshResult(const QList<PackageDto> &before,
@@ -154,13 +155,13 @@ namespace Automation {
 
         AutomationError packageRefreshError(const GetInstalledPackagesError &error) {
             AutomationError result;
-            result.code = error.type == GetInstalledPackagesErrorType::MetadataBackendNotInitialized
-                              ? AutomationErrorCode::ModuleNotReady
-                              : AutomationErrorCode::IoError;
-            result.message =
-                error.type == GetInstalledPackagesErrorType::MetadataBackendNotInitialized
-                    ? QStringLiteral("Package metadata service is unavailable")
-                    : QStringLiteral("Package refresh failed");
+            const bool unavailable =
+                error.type == GetInstalledPackagesErrorType::MetadataBackendNotInitialized ||
+                error.type == GetInstalledPackagesErrorType::SessionTimeout;
+            result.code =
+                unavailable ? AutomationErrorCode::ModuleNotReady : AutomationErrorCode::IoError;
+            result.message = unavailable ? QStringLiteral("Package metadata service is unavailable")
+                                         : QStringLiteral("Package refresh failed");
             return result;
         }
 
@@ -238,19 +239,17 @@ namespace Automation {
                     return;
                 }
                 const auto before = convertPackages(manager->installedPackages());
-                bool commitGateReached = false;
-                bool commitAccepted = false;
+                bool commitRejected = false;
                 PackageManager::RefreshCommitGate managerCommitGate;
                 if (commitGate) {
                     managerCommitGate = [&] {
-                        commitGateReached = true;
-                        commitAccepted = commitGate();
-                        return commitAccepted;
+                        commitRejected = !commitGate();
+                        return !commitRejected;
                     };
                 }
                 const auto refreshed = manager->refreshInstalledPackages(
                     effectiveSearchPaths, std::move(managerCommitGate));
-                if (commitGateReached && !commitAccepted)
+                if (commitRejected)
                     return;
                 if (!refreshed) {
                     deliverRefreshResult(std::move(completion),

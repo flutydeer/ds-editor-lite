@@ -5,6 +5,7 @@
 #include <cstdint>
 #include <exception>
 #include <type_traits>
+#include <utility>
 
 #include <QObject>
 #include <QRunnable>
@@ -76,6 +77,12 @@ public:
         return m_status;
     }
 
+    // An exception is a failed run, independent of cooperative cancellation.
+    [[nodiscard]] QString exceptionMessage() const {
+        const QReadLocker lock(&m_statusLock);
+        return m_exceptionMessage;
+    }
+
     void setStatus(const TaskStatus &status) {
         {
             const QWriteLocker lock(&m_statusLock);
@@ -112,6 +119,23 @@ private:
         m_taskFlags.fetch_and(~flag, std::memory_order_release);
     }
 
+    void reportException(QString message) {
+        if (message.isEmpty())
+            message = tr("Unexpected error in background task");
+        TaskStatus failed;
+        {
+            const QWriteLocker lock(&m_statusLock);
+            m_exceptionMessage = std::move(message);
+            m_status.runningStatus = TaskGlobal::Error;
+            m_status.isIndetermine = false;
+            m_status.message = m_exceptionMessage;
+            failed = m_status;
+        }
+        qCritical("Unhandled exception in task '%s': %s", qPrintable(failed.title),
+                  qPrintable(failed.message));
+        emit statusUpdated(failed);
+    }
+
     void run() override {
         const SingletonRegistry::Scope scope(m_context);
         // CAS
@@ -129,10 +153,9 @@ private:
         try {
             runTask();
         } catch (const std::exception &error) {
-            qCritical("Unhandled exception in task '%s': %s", qPrintable(status().title),
-                      error.what());
+            reportException(QString::fromUtf8(error.what()));
         } catch (...) {
-            qCritical("Unhandled non-standard exception in task '%s'", qPrintable(status().title));
+            reportException({});
         }
         const auto publishCompletion = [this] {
             const SingletonRegistry::Scope scope(m_context);
@@ -148,6 +171,7 @@ private:
 
     SingletonRegistry::Context m_context = SingletonRegistry::current();
     TaskStatus m_status;
+    QString m_exceptionMessage;
     mutable QReadWriteLock m_statusLock;
     std::atomic<FlagType> m_taskFlags{0};
 };

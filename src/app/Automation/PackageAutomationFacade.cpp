@@ -2,6 +2,7 @@
 #include "CommandCommitter.h"
 #include "DocumentSession.h"
 #include "OperationIds.h"
+#include <lite/Support/VersionUtils.h>
 
 namespace Automation {
     namespace {
@@ -85,9 +86,8 @@ namespace Automation {
                     return AutomationResult<PackageDto>(unavailable());
                 QVersionNumber requestedVersion;
                 if (!version.isEmpty()) {
-                    qsizetype suffixIndex = 0;
-                    requestedVersion = QVersionNumber::fromString(version, &suffixIndex);
-                    if (requestedVersion.isNull() || suffixIndex != version.size()) {
+                    requestedVersion = VersionUtils::parse(version);
+                    if (!VersionUtils::qt_to_stdc(requestedVersion)) {
                         return AutomationResult<PackageDto>(AutomationError::invalidArgument(
                             QStringLiteral("version"),
                             QStringLiteral("Package version is invalid")));
@@ -96,11 +96,10 @@ namespace Automation {
                 const auto packages = m_services.installedPackages();
                 const PackageDto *selected = nullptr;
                 for (const auto &package : packages) {
-                    if (package.id != packageId ||
-                        (!version.isEmpty() && package.version != requestedVersion))
+                    const auto key = VersionUtils::normalized(package.version);
+                    if (package.id != packageId || (!version.isEmpty() && key != requestedVersion))
                         continue;
-                    if (!selected ||
-                        QVersionNumber::compare(package.version, selected->version) > 0)
+                    if (!selected || key > VersionUtils::normalized(selected->version))
                         selected = &package;
                 }
                 if (!selected)

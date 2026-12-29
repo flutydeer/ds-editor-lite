@@ -8,6 +8,8 @@
 
 enum class GetInstalledPackagesErrorType {
     MetadataBackendNotInitialized,
+    SessionTimeout,
+    Canceled,
     Unknown
 };
 

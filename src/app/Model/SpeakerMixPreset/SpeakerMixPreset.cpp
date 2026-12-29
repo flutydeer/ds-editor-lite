@@ -1,4 +1,5 @@
 #include "SpeakerMixPreset.h"
+#include <lite/Support/VersionUtils.h>
 
 #include <QJsonArray>
 
@@ -64,7 +65,7 @@ SpeakerMixPreset SpeakerMixPreset::fromJson(const QJsonObject &obj) {
     preset.name = obj["name"].toString();
     preset.packageId = obj["packageId"].toString();
     preset.singerId = obj["singerId"].toString();
-    preset.packageVersion = QVersionNumber::fromString(obj["packageVersion"].toString());
+    preset.packageVersion = VersionUtils::parse(obj["packageVersion"].toString());
     preset.fixedWeights = decodeWeights(obj["fixedWeights"].toArray());
     preset.createdAt = QDateTime::fromString(obj["createdAt"].toString(), Qt::ISODateWithMs);
     preset.updatedAt = QDateTime::fromString(obj["updatedAt"].toString(), Qt::ISODateWithMs);

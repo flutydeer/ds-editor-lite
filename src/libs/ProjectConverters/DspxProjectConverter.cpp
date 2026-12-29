@@ -1,4 +1,5 @@
 #include <lite/ProjectConverters/DspxProjectConverter.h>
+#include <lite/Support/VersionUtils.h>
 #include <lite/ProjectConverters/DspxProjectParser.h>
 #include <lite/ProjectConverters/DspxPhonemeCompat.h>
 
@@ -143,7 +144,7 @@ namespace {
         SingerIdentifier id;
         id.singerId = officialSingerId.isEmpty() ? obj["singerId"].toString() : officialSingerId;
         id.packageId = obj["packageId"].toString();
-        id.packageVersion = QVersionNumber::fromString(obj["packageVersion"].toString());
+        id.packageVersion = VersionUtils::parse(obj["packageVersion"].toString());
         return id;
     }
 
@@ -463,7 +464,7 @@ namespace {
         SingerIdentifier identifier;
         identifier.packageId = idText.left(atIndex);
         identifier.packageVersion =
-            QVersionNumber::fromString(idText.mid(atIndex + 1, leftBracketIndex - atIndex - 1));
+            VersionUtils::parse(idText.mid(atIndex + 1, leftBracketIndex - atIndex - 1));
         identifier.singerId =
             idText.mid(leftBracketIndex + 1, rightBracketIndex - leftBracketIndex - 1);
         if (identifier.packageId.isEmpty() || identifier.packageVersion.isNull() ||

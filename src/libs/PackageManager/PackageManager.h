@@ -6,15 +6,15 @@
 #include <condition_variable>
 #include <cstdint>
 #include <functional>
+#include <memory>
 #include <mutex>
+#include <optional>
 
 #include <lite/PackageManager/Models/GetInstalledPackagesResult.h>
 #include <lite/ADT/Expected.h>
 #include <lite/Core/Singleton.h>
 
 #include <QObject>
-#include <QMutex>
-#include <QReadWriteLock>
 #include <QStringList>
 
 namespace srt::core {
@@ -25,7 +25,7 @@ class PackageManager final : public QObject {
     Q_OBJECT
 
 private:
-    explicit PackageManager(QObject *parent = nullptr);
+    explicit PackageManager(QObject *parent = nullptr, std::function<bool()> waitForSession = {});
     ~PackageManager() override;
 
 public:
@@ -57,13 +57,15 @@ Q_SIGNALS:
 private:
     static QString srtErrorToString(const srt::core::Error &error);
 
-    std::once_flag m_initialized{};
+    struct RefreshRequest;
+    void publishStatus(ModuleStatus status);
+
+    const std::function<bool()> m_waitForSession;
     mutable std::mutex m_refreshMutex;
     std::condition_variable m_refreshCompleted;
-    bool m_refreshing = false;
-    bool m_lastRefreshCommitRejected = false;
-    Expected<GetInstalledPackagesResult, GetInstalledPackagesError> m_lastRefreshResult;
-    mutable QReadWriteLock m_resultRwLock;
+    std::shared_ptr<RefreshRequest> m_refresh;
+    bool m_initializing = false;
+    std::optional<ModuleStatus> m_status;
     GetInstalledPackagesResult m_result;
     uint64_t m_catalogGeneration = 0;
     QHash<SingerIdentifier, PackageInfo> m_packageLocator;

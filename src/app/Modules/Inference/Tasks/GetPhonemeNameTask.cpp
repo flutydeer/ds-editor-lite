@@ -6,7 +6,6 @@
 #include <lite/SynthrtEngine/SynthrtEngine.h>
 
 #include <lite/ProjectModel/AppModel/Note.h>
-#include <lite/Support/VersionUtils.h>
 
 #include <QDebug>
 #include <QLoggingCategory>
@@ -114,7 +113,7 @@ QList<PhonemeNameResult> GetPhonemeNameTask::getPhonemeNames() {
     auto &session = SynthrtEngine::instance().session();
     const auto identifier = m_clipSingerInfo.identifier();
     const auto packageId = identifier.packageId.toStdString();
-    const auto version = VersionUtils::qt_to_stdc(identifier.packageVersion);
+    auto version = SynthrtEngine::instance().inferencePackageVersion(identifier);
 
     QList<PhonemeNameResult> results;
     results.reserve(m_inputs.size());
@@ -144,7 +143,8 @@ QList<PhonemeNameResult> GetPhonemeNameTask::getPhonemeNames() {
             // Ensure the S2P language module is loaded (cached per language).
             if (!readyLanguages.contains(input.language)) {
                 const auto lang = input.language.toStdString();
-                auto readyExp = session.ensureLanguageReady(packageId, version, lang);
+                auto readyExp = version ? session.ensureLanguageReady(packageId, *version, lang)
+                                        : srt::core::Expected<void>(version.error());
                 if (!readyExp) {
                     failedS2pLanguages.insert(
                         input.language, tr("Failed to load the phoneme module for language %1")

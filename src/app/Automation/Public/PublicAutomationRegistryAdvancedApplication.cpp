@@ -1,4 +1,5 @@
 #include "PublicAutomationRegistry.h"
+#include <lite/Support/VersionUtils.h>
 #include "PublicAutomationCodecs.h"
 #include "PublicCollectionPagination.h"
 
@@ -783,7 +784,8 @@ namespace Automation {
             std::sort(values.begin(), values.end(), [](const auto &left, const auto &right) {
                 if (left.id != right.id)
                     return left.id < right.id;
-                return QVersionNumber::compare(left.version, right.version) < 0;
+                return VersionUtils::normalized(left.version) <
+                       VersionUtils::normalized(right.version);
             });
             QJsonArray encoded;
             for (const auto &package : values) {

@@ -1,4 +1,5 @@
 #include "AppOptionsAutomationAdapter.h"
+#include <lite/Support/VersionUtils.h>
 
 #include "Global/AppOptionsGlobal.h"
 #include "Model/AppOptions/AppOptions.h"
@@ -1018,7 +1019,7 @@ namespace Automation {
                     .name = object.value(QStringLiteral("name")).toString(),
                     .packageId = object.value(QStringLiteral("packageId")).toString(),
                     .singerId = object.value(QStringLiteral("singerId")).toString(),
-                    .packageVersion = QVersionNumber::fromString(
+                    .packageVersion = VersionUtils::parse(
                         object.value(QStringLiteral("packageVersion")).toString()),
                     .createdAt = QDateTime::fromString(
                         object.value(QStringLiteral("createdAt")).toString(), Qt::ISODateWithMs),

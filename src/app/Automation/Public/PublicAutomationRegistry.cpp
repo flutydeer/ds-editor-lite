@@ -1,5 +1,6 @@
 #include "PublicAutomationRegistry.h"
 #include <lite/Support/ObjectContext.h>
+#include <lite/Support/VersionUtils.h>
 #include "PublicAutomationCodecs.h"
 #include "PublicCollectionPagination.h"
 
@@ -1018,8 +1019,7 @@ namespace Automation {
             SingerIdentifier identifier{
                 object.value(QStringLiteral("singer_id")).toString(),
                 object.value(QStringLiteral("package_id")).toString(),
-                QVersionNumber::fromString(
-                    object.value(QStringLiteral("package_version")).toString()),
+                VersionUtils::parse(object.value(QStringLiteral("package_version")).toString()),
             };
             return SingerInfo(identifier);
         }
@@ -1027,9 +1027,8 @@ namespace Automation {
         AutomationResult<QVersionNumber> parsePackageVersion(const QJsonObject &object,
                                                              const QString &fieldPath) {
             const auto text = object.value(QStringLiteral("package_version")).toString().trimmed();
-            qsizetype suffixIndex = 0;
-            const auto version = QVersionNumber::fromString(text, &suffixIndex);
-            if (version.isNull() || suffixIndex != text.size()) {
+            const auto version = VersionUtils::parse(text);
+            if (!VersionUtils::qt_to_stdc(version)) {
                 return AutomationError::invalidArgument(
                     fieldPath, QStringLiteral("Package version is invalid"));
             }
@@ -1076,7 +1075,7 @@ namespace Automation {
             for (const auto &package : packages.get()) {
                 for (const auto &singer : package.singers) {
                     if (singer.packageId != packageId ||
-                        singer.packageVersion != packageVersion.get() ||
+                        VersionUtils::normalized(singer.packageVersion) != packageVersion.get() ||
                         singer.singerId != singerId) {
                         continue;
                     }
@@ -1122,7 +1121,7 @@ namespace Automation {
             for (const auto &package : packages.get()) {
                 for (const auto &singer : package.singers) {
                     if (singer.packageId != packageId ||
-                        singer.packageVersion != packageVersion.get() ||
+                        VersionUtils::normalized(singer.packageVersion) != packageVersion.get() ||
                         singer.singerId != singerId) {
                         continue;
                     }
@@ -2601,7 +2600,8 @@ namespace Automation {
                                 for (const auto &singer : package.singers) {
                                     if (singer.singerId == singerId &&
                                         singer.packageId == packageId &&
-                                        singer.packageVersion == packageVersion) {
+                                        VersionUtils::normalized(singer.packageVersion) ==
+                                            packageVersion) {
                                         const auto resolutionStates =
                                             AutomationWire::publicStringValueDomainValues(
                                                 AutomationWire::PublicValueDomain::
@@ -3195,7 +3195,8 @@ namespace Automation {
             QJsonArray presets;
             for (const auto &preset : result.get()) {
                 if ((!packageId.isEmpty() && preset.packageId != packageId) ||
-                    (packageVersion && preset.packageVersion != *packageVersion) ||
+                    (packageVersion &&
+                     VersionUtils::normalized(preset.packageVersion) != *packageVersion) ||
                     (!singerId.isEmpty() && preset.singerId != singerId)) {
                     continue;
                 }

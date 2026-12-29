@@ -12,6 +12,7 @@
 #include <fstream>
 #include <optional>
 #include <sstream>
+#include <thread>
 
 #include <stdcorelib/path.h>
 #include <stdcorelib/system.h>
@@ -22,9 +23,10 @@
 #include <diffsinger/Bank/SingerManifest.h>
 
 #include <QDebug>
+#include <QDir>
 #include <QElapsedTimer>
 #include <QLocale>
-#include <QMutexLocker>
+#include <QScopeGuard>
 #include <QSet>
 
 #if defined(Q_OS_MAC)
@@ -195,64 +197,128 @@ namespace {
     }
 }
 
-PackageManager::PackageManager(QObject *parent) : QObject(parent) {
+struct PackageManager::RefreshRequest {
+    QStringList paths;
+    std::thread::id owner = std::this_thread::get_id();
+    uint64_t generation = 0;
+    bool rejected = false;
+};
+
+PackageManager::PackageManager(QObject *parent, std::function<bool()> waitForSession)
+    : QObject(parent), m_waitForSession(std::move(waitForSession)) {
 }
 
 PackageManager::~PackageManager() = default;
 
 LITE_SINGLETON_IMPLEMENT_INSTANCE(PackageManager)
 
-void PackageManager::initialize(const QStringList &searchPaths) {
-    std::call_once(m_initialized, [this, searchPaths]() {
-        Q_EMIT moduleStatusChanged(ModuleStatus::Loading);
-        auto task = new GetInstalledPackagesTask(searchPaths);
-        connect(
-            task, &GetInstalledPackagesTask::finished, this,
-            [this, task]() {
-                taskManager->removeTask(task);
-                if (task->result) {
-                    Q_EMIT moduleStatusChanged(ModuleStatus::Ready);
-                } else {
-                    qCritical() << "Package scan failed:" << task->result.getError().message;
-                    Q_EMIT moduleStatusChanged(ModuleStatus::Error);
-                }
-                delete task;
-            },
-            Qt::QueuedConnection);
-        taskManager->addAndStartTask(task);
+void PackageManager::publishStatus(ModuleStatus status) {
+    {
+        const std::lock_guard lock(m_refreshMutex);
+        // A failed rescan leaves the last committed catalog available.
+        if (m_catalogGeneration != 0)
+            status = ModuleStatus::Ready;
+        if (m_status == status)
+            return;
+        m_status = status;
+    }
+    QMetaObject::invokeMethod(this, [this, status] {
+        {
+            const std::lock_guard lock(m_refreshMutex);
+            if (m_status != status)
+                return;
+        }
+        Q_EMIT moduleStatusChanged(status);
     });
+}
+
+void PackageManager::initialize(const QStringList &searchPaths) {
+    {
+        const std::lock_guard lock(m_refreshMutex);
+        if (m_initializing || m_catalogGeneration != 0)
+            return;
+        m_initializing = true;
+    }
+    publishStatus(ModuleStatus::Loading);
+    auto *task = new GetInstalledPackagesTask(searchPaths);
+    connect(
+        task, &GetInstalledPackagesTask::finished, this,
+        [this, task] {
+            {
+                const std::lock_guard lock(m_refreshMutex);
+                m_initializing = false;
+            }
+            taskManager->removeTask(task);
+            if (!task->result) {
+                if (!task->terminated())
+                    qWarning() << "Package scan failed:" << task->result.getError().message;
+                publishStatus(ModuleStatus::Error);
+            }
+            delete task;
+        },
+        Qt::QueuedConnection);
+    taskManager->addAndStartTask(task);
 }
 
 Expected<GetInstalledPackagesResult, GetInstalledPackagesError>
     PackageManager::refreshInstalledPackages(const QStringList &searchPathsQt,
-                                             RefreshCommitGate commitGate) {
+                                             RefreshCommitGate commitGate) try {
+    QStringList paths;
+    for (const auto &entry : searchPathsQt) {
+        const auto path = entry.isEmpty() ? entry : QDir(entry).absolutePath();
+        if (!paths.contains(path))
+            paths.append(path);
+    }
+    std::shared_ptr<RefreshRequest> request;
+    const auto finish = qScopeGuard([this, &request] {
+        if (!request)
+            return;
+        QList<PackageInfo> packages;
+        {
+            const std::lock_guard lock(m_refreshMutex);
+            if (request->generation)
+                packages = m_result.successfulPackages;
+            m_refresh.reset();
+        }
+        m_refreshCompleted.notify_all();
+        if (request->generation) {
+            publishStatus(ModuleStatus::Ready);
+            Q_EMIT packagesRefreshed(packages);
+        } else if (!request->rejected) {
+            publishStatus(ModuleStatus::Error);
+        }
+    });
     {
         std::unique_lock lock(m_refreshMutex);
-        if (m_refreshing) {
-            qDebug() << "Already refreshing, wait for completion";
-            m_refreshCompleted.wait(lock, [this] { return !m_refreshing; });
-            if (!m_lastRefreshCommitRejected) {
-                auto result = m_lastRefreshResult;
+        while (m_refresh) {
+            const auto active = m_refresh;
+            if (active->owner == std::this_thread::get_id()) {
+                return GetInstalledPackagesError{GetInstalledPackagesErrorType::Unknown,
+                                                 QStringLiteral("Recursive package refresh")};
+            }
+            m_refreshCompleted.wait(lock, [&] { return m_refresh != active; });
+            // A waiter may wake after another scan has already replaced the catalog.
+            if (active->generation && active->generation == m_catalogGeneration &&
+                active->paths == paths) {
+                const auto result = m_result;
                 lock.unlock();
-                if (result && commitGate)
-                    commitGate();
+                if (commitGate && !commitGate())
+                    return GetInstalledPackagesResult{};
                 return result;
             }
-            qDebug() << "Leading package refresh was not committed, retry scan";
         }
-        m_refreshing = true;
+        request = std::make_shared<RefreshRequest>();
+        request->paths = std::move(paths);
+        m_refresh = request;
     }
 
-    bool commitRejected = false;
-    auto completed =
-        [this, &searchPathsQt, &commitGate,
-         &commitRejected]() -> Expected<GetInstalledPackagesResult, GetInstalledPackagesError> {
+    {
         QElapsedTimer timer;
         timer.start();
         GetInstalledPackagesResult result;
 
         std::vector<fs::path> searchPaths;
-        for (const auto &pathQt : searchPathsQt) {
+        for (const auto &pathQt : std::as_const(request->paths)) {
             const auto path = StringUtils::qstr_to_path(pathQt);
             std::error_code error;
             const bool exists = fs::exists(path, error);
@@ -266,6 +332,11 @@ Expected<GetInstalledPackagesResult, GetInstalledPackagesError>
             }
             searchPaths.push_back(path);
         }
+        if (searchPaths.empty() && !result.failedPackages.isEmpty()) {
+            const auto &failure = result.failedPackages.constFirst();
+            return GetInstalledPackagesError{GetInstalledPackagesErrorType::Unknown,
+                                             failure.path + QStringLiteral(": ") + failure.reason};
+        }
 
         // SynthrtEngine::initialize is triggered asynchronously by InferEngine
         // on a separate task. VoicebankSession (Stage 1: voicebank scan +
@@ -274,28 +345,28 @@ Expected<GetInstalledPackagesResult, GetInstalledPackagesError>
         // PackageManager doesn't block on Stage 2 (ONNX model loading), which
         // is slow and not needed for package enumeration. Uses a condition
         // variable internally — no polling.
-        //
-        // If initialize() finishes (success or failure) without the session
-        // becoming ready, waitForSession returns true but refreshVoicebanks
-        // below will surface the actual error (e.g. "session not initialized"
-        // when Stage 1's refresh failed).
-        if (!SynthrtEngine::instance().sessionReady()) {
-            if (!SynthrtEngine::instance().waitForSession()) {
-                return GetInstalledPackagesError{
-                    GetInstalledPackagesErrorType::MetadataBackendNotInitialized,
-                    QStringLiteral("SynthrtEngine session initialization timed out"),
-                };
-            }
+        auto &engine = SynthrtEngine::instance();
+        if (!(m_waitForSession ? m_waitForSession() : engine.waitForSession())) {
+            return GetInstalledPackagesError{
+                GetInstalledPackagesErrorType::SessionTimeout,
+                QStringLiteral("SynthrtEngine session initialization timed out"),
+            };
+        }
+        if (!engine.sessionReady()) {
+            return GetInstalledPackagesError{
+                GetInstalledPackagesErrorType::MetadataBackendNotInitialized,
+                QStringLiteral("SynthrtEngine session is unavailable"),
+            };
         }
         // Session refresh publishes shared inference state, so admission must precede it.
         if (commitGate && !commitGate()) {
-            commitRejected = true;
+            request->rejected = true;
             return result;
         }
-        auto refreshed = SynthrtEngine::instance().refreshVoicebanks(searchPaths);
+        auto refreshed = engine.refreshVoicebanks(searchPaths);
         if (!refreshed) {
             return GetInstalledPackagesError{
-                GetInstalledPackagesErrorType::MetadataBackendNotInitialized,
+                GetInstalledPackagesErrorType::Unknown,
                 QString::fromUtf8(refreshed.error().message()),
             };
         }
@@ -466,13 +537,11 @@ Expected<GetInstalledPackagesResult, GetInstalledPackagesError>
                 // for this singer, so a declared language without a route is not
                 // offered as convertible. Without ready metadata the projection
                 // stays absent and consumers fall back to the declared list.
-                if (SynthrtEngine::instance().languageService().metadataReady()) {
+                if (engine.languageService().metadataReady()) {
                     QStringList conversionLanguages;
                     for (const auto &languageInfo : singerInfo.languages()) {
                         auto route =
-                            SynthrtEngine::instance().languageService().resolveLanguageRoute(
-                                status.packageId, status.version,
-                                singerSnapshot.ref.singerId, languageInfo.id().toStdString());
+                            engine.resolveLanguageRoute(singerInfo.identifier(), languageInfo.id());
                         if (route)
                             conversionLanguages.append(languageInfo.id());
                     }
@@ -498,52 +567,39 @@ Expected<GetInstalledPackagesResult, GetInstalledPackagesError>
         }
 
         qDebug() << "Package scan completed in" << timer.elapsed() << "ms";
-        {
-            QWriteLocker writeLocker(&m_resultRwLock);
-            m_result = result;
-            m_catalogGeneration = snapshot->generation;
-            m_packageLocator.clear();
-            m_singerLocator.clear();
-            for (const auto &packageInfo : std::as_const(m_result.successfulPackages)) {
-                for (const auto &singerInfo : packageInfo.singers()) {
-                    m_packageLocator.insert(singerInfo.identifier(), packageInfo);
-                    m_singerLocator.insert(singerInfo.identifier(), singerInfo);
-                }
+        QHash<SingerIdentifier, PackageInfo> packages;
+        QHash<SingerIdentifier, SingerInfo> singers;
+        for (const auto &packageInfo : std::as_const(result.successfulPackages)) {
+            for (const auto &singerInfo : packageInfo.singers()) {
+                packages.insert(singerInfo.identifier(), packageInfo);
+                singers.insert(singerInfo.identifier(), singerInfo);
             }
         }
-        return result;
-    }();
-
-    std::optional<GetInstalledPackagesResult> retainedResult;
-    if (commitRejected)
-        retainedResult = installedPackages();
-    QList<PackageInfo> refreshedPackages;
-    {
-        std::lock_guard lock(m_refreshMutex);
-        m_lastRefreshResult = retainedResult
-                                  ? Expected<GetInstalledPackagesResult, GetInstalledPackagesError>(
-                                        std::move(*retainedResult))
-                                  : completed;
-        m_lastRefreshCommitRejected = commitRejected;
-        m_refreshing = false;
-        if (completed && !commitRejected) {
-            refreshedPackages = completed.get().successfulPackages;
+        {
+            const std::lock_guard lock(m_refreshMutex);
+            m_result = result;
+            m_packageLocator.swap(packages);
+            m_singerLocator.swap(singers);
+            request->generation = ++m_catalogGeneration;
         }
+        return result;
     }
-    m_refreshCompleted.notify_all();
-    if (completed && !commitRejected) {
-        Q_EMIT packagesRefreshed(refreshedPackages);
-    }
-    return completed;
+} catch (const std::exception &error) {
+
+    return GetInstalledPackagesError{GetInstalledPackagesErrorType::Unknown,
+                                     QString::fromUtf8(error.what())};
+} catch (...) {
+    return GetInstalledPackagesError{GetInstalledPackagesErrorType::Unknown,
+                                     QStringLiteral("Package refresh failed")};
 }
 
 GetInstalledPackagesResult PackageManager::installedPackages() const {
-    QReadLocker readLocker(&m_resultRwLock);
+    const std::lock_guard lock(m_refreshMutex);
     return m_result;
 }
 
 PackageInfo PackageManager::findPackageByIdentifier(const SingerIdentifier &identifier) const {
-    QReadLocker readLocker(&m_resultRwLock);
+    const std::lock_guard lock(m_refreshMutex);
     const auto it = m_packageLocator.constFind(identifier);
     if (it == m_packageLocator.constEnd()) {
         return {};
@@ -552,7 +608,7 @@ PackageInfo PackageManager::findPackageByIdentifier(const SingerIdentifier &iden
 }
 
 SingerInfo PackageManager::findSingerByIdentifier(const SingerIdentifier &identifier) const {
-    QReadLocker readLocker(&m_resultRwLock);
+    const std::lock_guard lock(m_refreshMutex);
     const auto it = m_singerLocator.constFind(identifier);
     if (it == m_singerLocator.constEnd()) {
         return {};

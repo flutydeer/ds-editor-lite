@@ -1,4 +1,5 @@
 #include "GenericInferModel.h"
+#include <lite/Support/VersionUtils.h>
 
 #include <lite/Support/JsonUtils.h>
 
@@ -174,7 +175,7 @@ bool GenericInferModel::deserialize(const QJsonObject &obj) {
     JsonUtils::deserializeList(obj["parameters"].toArray(), params);
 
     identifier.packageId = obj["packageId"].toString();
-    identifier.packageVersion = QVersionNumber::fromString(obj["packageVersion"].toString());
+    identifier.packageVersion = VersionUtils::parse(obj["packageVersion"].toString());
     identifier.singerId = obj["singer"].toString();
     speaker = obj["speaker"].toString();
     speakerMix = deserializeSpeakerMix(obj["speakerMix"].toObject());
@@ -187,7 +188,7 @@ QString GenericInferModel::serializeToJson(const bool useMetadata) const {
     QJsonObject object = serialize();
     if (useMetadata) {
         object["packageId"] = identifier.packageId;
-        object["packageVersion"] = identifier.packageVersion.toString();
+        object["packageVersion"] = VersionUtils::normalized(identifier.packageVersion).toString();
         object["speaker"] = speaker;
     }
     return QJsonDocument{object}.toJson();

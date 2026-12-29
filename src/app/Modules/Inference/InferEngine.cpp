@@ -321,7 +321,13 @@ std::shared_ptr<ds::session::ModelSetHandle>
     }
     const std::lock_guard packageLock(voicebankPackageMutex);
     return m_singerSessions.acquire(identifier, [&identifier] {
-        auto &session = SynthrtEngine::instance().session();
+        auto &engine = SynthrtEngine::instance();
+        if (auto version = engine.inferencePackageVersion(identifier); !version) {
+            qWarning() << "Invalid singer package version:" << identifier
+                       << QString::fromUtf8(version.error().message());
+            return std::shared_ptr<ds::session::ModelSetHandle>{};
+        }
+        auto &session = engine.session();
         auto exp = session.ensureModelSet(identifier);
         if (!exp) {
             if (exp.error().code() != srt::core::ErrorCode::StaleModelSet) {
@@ -455,12 +461,12 @@ void InferEngine::releaseDeselectedSingerSessionsAsync(SingerSessionHandleList h
         // A superseded selection must not submit a fresh unload. Work already
         // started is not forcibly terminated; active handles still protect
         // their users, and a later maintenance pass re-acquires what is needed.
-        QHash<QString, QList<stdc::VersionNumber>> selectedVersions;
+        QHash<QString, QList<QVersionNumber>> selectedVersions;
         {
             std::lock_guard selectionLock(m_singerSessionSelectionMutex);
             for (const auto &identifier : std::as_const(m_latestSingerSelection))
                 selectedVersions[identifier.packageId].append(
-                    VersionUtils::qt_to_stdc(identifier.packageVersion));
+                    VersionUtils::normalized(identifier.packageVersion));
         }
         const std::lock_guard packageLock(voicebankPackageMutex);
         auto &session = SynthrtEngine::instance().session();
@@ -477,8 +483,9 @@ void InferEngine::releaseDeselectedSingerSessionsAsync(SingerSessionHandleList h
                 break;
             const auto selected = selectedVersions.value(group.key());
             const auto isSelected = [&selected](const ds::session::LoadedVoicebankInfo *loaded) {
+                const auto loadedVersion = VersionUtils::stdc_to_qt(loaded->version);
                 return std::any_of(selected.cbegin(), selected.cend(), [&](const auto &version) {
-                    return version.isEmpty() || version == loaded->version;
+                    return version.isNull() || version == loadedVersion;
                 });
             };
             if (std::all_of(group->cbegin(), group->cend(), isSelected))

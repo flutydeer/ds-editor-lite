@@ -1,4 +1,5 @@
 #include "ProjectAutomationDtos.h"
+#include <lite/Support/VersionUtils.h>
 
 #include <lite/ProjectModel/AppModel/DrawCurve.h>
 #include <lite/ProjectModel/AppModel/Note.h>
@@ -233,7 +234,7 @@ namespace Automation {
             const auto identifier = singer.identifier();
             addString(hash, identifier.singerId);
             addString(hash, identifier.packageId);
-            addString(hash, identifier.packageVersion.toString());
+            addString(hash, VersionUtils::normalized(identifier.packageVersion).toString());
             addString(hash, singer.name());
             addStringMap(hash, singer.localizedNames());
             const auto speakers = singer.speakers();
