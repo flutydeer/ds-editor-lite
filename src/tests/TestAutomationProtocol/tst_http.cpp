@@ -1149,12 +1149,12 @@ void AutomationProtocolTests::responseSurvivesShutdown() {
                                QJsonDocument(request).toJson(QJsonDocument::Compact));
     reply->setReadBufferSize(4096);
     if (!consumeResponse) {
-        const auto stopped = waitForStop(server, 5000);
-        const auto buffered = reply->bytesAvailable();
+        QVERIFY2(waitForStop(server, 5000),
+                 "An unread response must not prevent bounded server shutdown");
+        // The client can receive its queued socket notification after the server has stopped.
+        QTRY_VERIFY_WITH_TIMEOUT(reply->bytesAvailable() > 0, 2000);
         reply->abort();
         reply->deleteLater();
-        QVERIFY2(stopped, "An unread response must not prevent bounded server shutdown");
-        QVERIFY(buffered > 0);
         QVERIFY(!server.isListening() && !server.isStopping() && server.nativeEndpoint().isEmpty());
         return;
     }
