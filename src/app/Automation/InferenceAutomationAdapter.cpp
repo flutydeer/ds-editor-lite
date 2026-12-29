@@ -12,6 +12,7 @@
 #include <lite/ProjectModel/AppModel/SingingClip.h>
 #include <lite/ProjectModel/InferenceData/InferPiece.h>
 #include <lite/ProjectModel/InferenceData/InferSpeakerMix.h>
+#include <lite/ProjectModel/Voice/LanguageCompatibility.h>
 
 #include <algorithm>
 #include <cmath>
@@ -279,17 +280,17 @@ namespace Automation {
             }
             QList<NoteId> noteIds;
             QList<PhonemeNameResult> values;
-            QHash<int, QString> taskErrors;
             for (const auto &entry : request.phonemeNames) {
                 noteIds.append(entry.noteId);
                 values.append({entry.success, entry.errorMessage, entry.phonemeNames});
-                if (!entry.success && !entry.errorMessage.isEmpty())
-                    taskErrors.insert(entry.noteId.value(), entry.errorMessage);
             }
             auto notesResult = resolveNotes(clipResult.get(), noteIds);
             if (!notesResult)
                 return notesResult.getError();
             const auto notes = notesResult.get();
+            auto *clip = clipResult.get();
+            const auto support = LanguageCompatibility::conversionSupport(clip->singerInfo());
+            QHash<int, QString> taskErrors;
             bool persistedChanged = false;
             for (qsizetype i = 0; i < notes.count(); ++i) {
                 const auto *note = notes.at(i);
@@ -297,14 +298,29 @@ namespace Automation {
                     persistedChanged = persistedChanged || !phonemesEmpty(note->phonemes());
                     continue;
                 }
-                const auto &names = values.at(i).phonemeNames;
-                persistedChanged = persistedChanged || note->phonemeNameSeq().original != names;
-                if (note->phonemeNameSeq().result().count() != names.count())
-                    persistedChanged =
-                        persistedChanged || !note->phonemeOffsetSeq().original.isEmpty();
+                auto &value = values[i];
+                // An empty language may select a backend default even when this singer
+                // has no addressable route. Such tokens have no dictionary language.
+                if (support.isKnown() && support.languageIds.isEmpty() &&
+                    note->language().isEmpty() && note->canEditPhonemes()) {
+                    value.success = false;
+                    value.phonemeNames.clear();
+                }
+                if (!value.success)
+                    taskErrors.insert(note->id(), value.errorMessage);
+                const auto &timings = note->phonemeOffsetSeq();
+                const auto &storedNames = note->phonemeNameSeq();
+                // Keep the last names anchoring manual timing through a failed conversion.
+                // The slicer ignores these original names while the failure is pending.
+                if (!value.success && value.phonemeNames.isEmpty() && timings.isEdited() &&
+                    !storedNames.isEdited() && storedNames.original.size() == timings.edited.size())
+                    value.phonemeNames = storedNames.original;
+                const auto &names = value.phonemeNames;
+                persistedChanged = persistedChanged || storedNames.original != names;
+                if (storedNames.result().count() != names.count())
+                    persistedChanged = persistedChanged || !timings.original.isEmpty();
             }
-            const bool changed = persistedChanged || !clipResult.get()->singerInfo().isEmpty();
-            auto *clip = clipResult.get();
+            const bool changed = persistedChanged || !clip->singerInfo().isEmpty();
             return PreparedInferenceMutation{
                 .changed = changed,
                 .advancesRevision = persistedChanged,

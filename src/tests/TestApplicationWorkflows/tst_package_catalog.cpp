@@ -1,18 +1,28 @@
 #include "tst_application_workflows.h"
 
 #include "Model/AppOptions/AppOptions.h"
+#include "Model/AppModel/SingingClipPhonemeNormalizer.h"
 
 #include <lite/History/HistoryManager.h>
 #include <lite/PackageManager/PackageManager.h>
+#include <lite/ProjectConverters/DspxProjectConverter.h>
 #include <lite/ProjectModel/AppModel/AppModel.h>
+#include <lite/ProjectModel/AppModel/Note.h>
+#include <lite/ProjectModel/AppModel/SingingClip.h>
+#include <lite/ProjectModel/AppModel/Track.h>
+#include <lite/ProjectModel/InferenceData/InferPiece.h>
+#include <lite/ProjectModel/Voice/LanguageCompatibility.h>
 #include <lite/SynthrtEngine/SynthrtEngine.h>
 #include <lite/Tasking/TaskManager.h>
 
+#include <QCoreApplication>
 #include <QDir>
+#include <QEvent>
 #include <QFile>
 #include <QJsonArray>
 #include <QJsonDocument>
 #include <QJsonObject>
+#include <QPointer>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QSemaphore>
@@ -165,6 +175,178 @@ void ApplicationWorkflowTests::packageRefreshPreservesCatalogAndReportsInvalidRo
         QCOMPARE(historyManager->nextUndoEntry(), undoBefore);
         QTRY_VERIFY(taskManager->tasks().isEmpty());
     }
+}
+
+void ApplicationWorkflowTests::packageRefreshPreservesEditedPronunciationAndTiming() {
+    prepareVoicebankTarget();
+    if (QTest::currentTestFailed())
+        return;
+
+    QTemporaryDir files;
+    QVERIFY(files.isValid());
+    const auto path = files.filePath(QStringLiteral("timing.dspx"));
+    const auto clipId = Automation::ClipId(clip->id());
+    const auto noteId = Automation::NoteId(note->id());
+    const auto language = clip->fallbackLanguage();
+    QVERIFY(!language.isEmpty());
+    const auto pronunciation = note->pronunciation().original;
+    QVERIFY(!pronunciation.isEmpty());
+    const QPointer<InferPiece> initialPiece(piece);
+    Automation::NoteWordPatchDto word;
+    word.noteId = noteId;
+    word.language = QString{};
+    word.pronunciation = Pronunciation({}, pronunciation);
+    QVERIFY(runtime().notes().patchWordProperties(commandContext(), clipId, {word}));
+    QTRY_VERIFY_WITH_TIMEOUT(!initialPiece && inferenceSettled(clip), 15000);
+
+    // The user moved boundaries without overriding the generated phoneme names.
+    const auto names = note->phonemeNameSeq().original;
+    QVERIFY(!names.isEmpty());
+    QVERIFY(!note->phonemeNameSeq().isEdited());
+    QList<int> offsets;
+    for (qsizetype i = 0; i < names.size(); ++i)
+        offsets.append(static_cast<int>(i) * 20 - 20);
+    const QPointer<InferPiece> beforeTiming(clip->pieces().first());
+    QVERIFY(runtime().notes().setPhonemeOffsets(commandContext(), clipId, noteId, offsets));
+    QTRY_VERIFY_WITH_TIMEOUT(!beforeTiming && inferenceSettled(clip), 15000);
+    QVERIFY(runtime().documents().saveDocument(commandContext(), path));
+    const auto *savedEdit = historyManager->nextUndoEntry();
+    QVERIFY(savedEdit);
+
+    const auto verifyWord = [&](const Note &actual) {
+        QVERIFY(actual.language().isEmpty());
+        QCOMPARE(actual.pronunciation().edited, pronunciation);
+        QCOMPARE(actual.phonemeNameSeq().original, names);
+        QVERIFY(!actual.phonemeNameSeq().isEdited());
+        QCOMPARE(actual.phonemeOffsetSeq().edited, offsets);
+    };
+    const auto verifySavedWord = [&] {
+        QVERIFY(historyManager->isOnSavePoint());
+        QCOMPARE(historyManager->nextUndoEntry(), savedEdit);
+        verifyWord(*note);
+        QVERIFY(runtime().documents().saveDocument(commandContext(), path));
+        AppModel loaded;
+        DspxProjectConverter converter;
+        QString error;
+        QVERIFY2(converter.load(path, &loaded, error, ImportMode::NewProject), qPrintable(error));
+        SingingClipPhonemeNormalizer::normalizeEditedOffsets(loaded);
+        QVERIFY(!loaded.tracks().isEmpty());
+        const auto &clips = loaded.tracks().first()->clips();
+        QVERIFY(clips.count() > 0);
+        const auto *reopened = dynamic_cast<SingingClip *>(*clips.begin());
+        QVERIFY(reopened && reopened->notes().count() > 0);
+        verifyWord(**reopened->notes().begin());
+    };
+    {
+        QTemporaryDir unavailable;
+        QVERIFY(unavailable.isValid());
+        const auto roots = context->m_appOptions->general()->packageSearchPaths;
+        const auto restore = qScopeGuard([&] {
+            const auto restored = packageManager->refreshInstalledPackages(roots);
+            QVERIFY2(restored, qPrintable(restored ? QString{} : restored.getError().message));
+        });
+        const auto empty = packageManager->refreshInstalledPackages({unavailable.path()});
+        QVERIFY2(empty, qPrintable(empty ? QString{} : empty.getError().message));
+        QTRY_COMPARE(clip->singerInfo().resolutionState(), ResolutionState::Missing);
+        QVERIFY(!LanguageCompatibility::conversionSupport(clip->singerInfo()).isKnown());
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+        QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
+        QVERIFY(clip->pieces().isEmpty());
+        verifySavedWord();
+    }
+    if (QTest::currentTestFailed())
+        return;
+    QTRY_COMPARE(clip->singerInfo().resolutionState(), ResolutionState::Resolved);
+    QTRY_VERIFY_WITH_TIMEOUT(inferenceSettled(clip), 15000);
+    QCOMPARE(note->resolvedLanguage(), language);
+    verifySavedWord();
+
+    // A resolved singer with no conversion routes has a diagnostic of its own.
+    auto unroutable = clip->singerInfo();
+    unroutable.setConversionLanguages({});
+    clip->setOwnVoiceContext(unroutable, clip->speakerInfo(), clip->speakerMixData());
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+    QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
+    QVERIFY(clip->noteInferenceErrors().contains(note->id()));
+    QCOMPARE(clip->noteInferenceErrors().value(note->id()).reason,
+             NoteInferenceIssueReason::UnsupportedLanguage);
+    verifyWord(*note);
+    const auto restored = runtime().packages().resolveDocumentVoices(commandContext());
+    QVERIFY(restored && restored.get().changed);
+    QTRY_VERIFY_WITH_TIMEOUT(inferenceSettled(clip), 15000);
+    QVERIFY(!clip->noteInferenceErrors().contains(note->id()));
+    verifyWord(*note);
+
+    const QPointer<InferPiece> beforeLanguageChange(clip->pieces().first());
+    const auto otherLanguage =
+        language == QStringLiteral("eng") ? QStringLiteral("cmn") : QStringLiteral("eng");
+    QVERIFY(runtime().notes().setLanguages(commandContext(), clipId, {noteId}, otherLanguage));
+    QVERIFY(note->pronunciation().edited.isEmpty());
+    QVERIFY(!historyManager->isOnSavePoint());
+    QVERIFY(runtime().history().undo(commandContext()));
+    QVERIFY(historyManager->isOnSavePoint());
+    QTRY_VERIFY_WITH_TIMEOUT(!beforeLanguageChange && inferenceSettled(clip), 15000);
+    verifyWord(*note);
+}
+
+void ApplicationWorkflowTests::failedPhonemeConversionKeepsTimingWithoutReusingGeneratedNames() {
+    prepareVoicebankTarget();
+    if (QTest::currentTestFailed())
+        return;
+
+    // A saved phrase can have names and hand-timed boundaries from a route the
+    // installed singer no longer provides. A separate phrase has manual names too.
+    Automation::NoteDraftDto timed;
+    timed.localStart = 2400;
+    timed.length = note->length();
+    timed.keyIndex = note->keyIndex();
+    timed.lyric = note->lyric();
+    timed.language = QStringLiteral("und");
+    timed.pronunciation.edited = note->pronunciation().original;
+    timed.phonemes = note->phonemes();
+    const auto names = timed.phonemes.nameSeq.original;
+    QVERIFY(!names.isEmpty() && !timed.phonemes.nameSeq.isEdited());
+    for (qsizetype i = 0; i < names.size(); ++i)
+        timed.phonemes.offsetSeq.edited.append(static_cast<int>(i) * 20 - 20);
+    auto manual = timed;
+    manual.localStart = 4320;
+    manual.phonemes.nameSeq.edited = names;
+    const auto clipId = Automation::ClipId(clip->id());
+    QVERIFY(runtime().notes().insertNotes(commandContext(), clipId, {timed, manual}));
+    const auto notes = clip->notes().toList();
+    QCOMPARE(notes.size(), 3);
+    QCOMPARE(notes.at(1)->phonemeOffsetSeq().edited, timed.phonemes.offsetSeq.edited);
+    QCOMPARE(notes.at(2)->phonemeNameSeq().edited, names);
+    const auto failedId = notes.at(1)->id();
+    QTRY_VERIFY_WITH_TIMEOUT(!clip->noteInferenceErrors().value(failedId).detail.isEmpty(), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 15000);
+    const auto issue = clip->noteInferenceErrors().value(failedId);
+    QCOMPARE(issue.reason, NoteInferenceIssueReason::UnsupportedLanguage);
+    QVERIFY(issue.otherReasons.contains(NoteInferenceIssueReason::MissingPhonemes));
+    QVERIFY(!clip->findPiecesByNotes({note}).isEmpty());
+    QVERIFY(clip->findPiecesByNotes({notes.at(1)}).isEmpty());
+    QVERIFY(!clip->findPiecesByNotes({notes.at(2)}).isEmpty());
+
+    QTemporaryDir files;
+    QVERIFY(files.isValid());
+    const auto path = files.filePath(QStringLiteral("partially-routable.dspx"));
+    QVERIFY(runtime().documents().saveDocument(commandContext(), path));
+    AppModel loaded;
+    DspxProjectConverter converter;
+    QString error;
+    QVERIFY2(converter.load(path, &loaded, error, ImportMode::NewProject), qPrintable(error));
+    SingingClipPhonemeNormalizer::normalizeEditedOffsets(loaded);
+    QVERIFY(!loaded.tracks().isEmpty() && loaded.tracks().first()->clips().count() > 0);
+    auto *reopened = dynamic_cast<SingingClip *>(*loaded.tracks().first()->clips().begin());
+    QVERIFY(reopened);
+    const auto reloaded = reopened->notes().toList();
+    QCOMPARE(reloaded.size(), 3);
+    const auto *preserved = reloaded.at(1);
+    QCOMPARE(preserved->pronunciation().edited, timed.pronunciation.edited);
+    QCOMPARE(preserved->phonemeNameSeq().original, names);
+    QVERIFY(!preserved->phonemeNameSeq().isEdited());
+    QCOMPARE(preserved->phonemeOffsetSeq().edited, timed.phonemes.offsetSeq.edited);
+    QCOMPARE(reloaded.at(2)->phonemeNameSeq().edited, names);
 }
 
 void ApplicationWorkflowTests::localizedPackageMetadataLoadsAndUpdatesWithTheVersion_data() {

@@ -100,7 +100,8 @@ void SingingClip::removeAllPieces() {
 
 ReSegmentResult SingingClip::reSegment(const Timeline &timeline, const bool bumpRevision) {
     ReSegmentResult result;
-    const auto sliceResult = SingingClipSlicer::slice(timeline, m_notes.toList());
+    const auto sliceResult =
+        SingingClipSlicer::slice(timeline, m_notes.toList(), m_pendingNoteTaskErrors);
     const auto &segments = sliceResult.segments;
 
     // Check if existing piece and segment are the same

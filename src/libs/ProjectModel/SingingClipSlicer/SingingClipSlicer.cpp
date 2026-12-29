@@ -10,10 +10,18 @@
 #include <algorithm>
 
 namespace {
+    const QList<PhonemeName> &namesForSlicing(const Note &note,
+                                              const QHash<int, QString> &phonemeErrors) {
+        // A failed conversion can leave the previous names as timing anchors only.
+        const auto &names = note.phonemeNameSeq();
+        return phonemeErrors.contains(note.id()) ? names.edited : names.result();
+    }
+
     // Returns the syllabification notes that got zero phonemes assigned within
     // their word root groups, plus a syllabification note that would have to
     // root a word group itself
-    NoteList unassignedSyllabificationNotes(const NoteList &notes) {
+    NoteList unassignedSyllabificationNotes(const NoteList &notes,
+                                            const QHash<int, QString> &phonemeErrors) {
         NoteList result;
         int rootIndex = 0;
         while (rootIndex < notes.size()) {
@@ -35,8 +43,8 @@ namespace {
                 wordEndTick = std::max(wordEndTick, note->localStart() + note->length());
             }
 
-            const auto ranges =
-                Syllabification::phonemeRangesForNotes(lyrics, root->phonemeNameSeq().result());
+            const auto ranges = Syllabification::phonemeRangesForNotes(
+                lyrics, namesForSlicing(*root, phonemeErrors));
             for (int i = 1; i < lyrics.size(); ++i) {
                 if (Note::isSyllabificationLyric(lyrics.at(i)) && ranges.at(i).count == 0)
                     result.append(notes.at(rootIndex + i));
@@ -47,7 +55,8 @@ namespace {
     }
 }
 
-SliceResult SingingClipSlicer::slice(const Timeline &timeline, const NoteList &source) {
+SliceResult SingingClipSlicer::slice(const Timeline &timeline, const NoteList &source,
+                                     const QHash<int, QString> &phonemeErrors) {
     // Slice options
     auto headerLengthMax = SingingClipSlicerGlobal::headerAvailableLengthMax;
     auto padBaseLength = SingingClipSlicerGlobal::padBaseLength;
@@ -81,13 +90,12 @@ SliceResult SingingClipSlicer::slice(const Timeline &timeline, const NoteList &s
     // Minimum = 0
     //
     // TODO: Update the method to get header phoneme count when refactoring phonemes
-    auto getHeaderMinLength = [=](const Note &note) -> double {
+    auto getHeaderMinLength = [=, &phonemeErrors](const Note &note) -> double {
         if (isRestNote(note))
             return 0.0;
 
         qsizetype headerPhonemeCount = 0;
-        for (int i = 0; i < note.phonemes().nameSeq.result().count(); i++) {
-            auto phonemeName = note.phonemes().nameSeq.result().at(i);
+        for (const auto &phonemeName : namesForSlicing(note, phonemeErrors)) {
             if (phonemeName.isOnset)
                 break;
             headerPhonemeCount++;
@@ -197,13 +205,13 @@ SliceResult SingingClipSlicer::slice(const Timeline &timeline, const NoteList &s
             for (const auto &note : buffer) {
                 auto isCommonNote =
                     !isRestNote(*note) && !note->isSlur() && !note->isSyllabification();
-                if (isCommonNote && note->phonemes().nameSeq.result().isEmpty()) {
+                if (isCommonNote && namesForSlicing(*note, phonemeErrors).isEmpty()) {
                     hasMissingPhonemeInfo = true;
                     missingPhonemeNotes.append(note);
                 }
             }
 
-            const auto unassignedSylNotes = unassignedSyllabificationNotes(buffer);
+            const auto unassignedSylNotes = unassignedSyllabificationNotes(buffer, phonemeErrors);
 
             // Skip phrases with missing phonemes or unassigned continuation notes.
             if (hasMissingPhonemeInfo || firstNoteIsInvalid || !unassignedSylNotes.isEmpty()) {
