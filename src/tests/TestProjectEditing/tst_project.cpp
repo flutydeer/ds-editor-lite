@@ -2551,6 +2551,43 @@ void ProjectEditingTests::setWordProperties() {
              qPrintable(QStringLiteral("identical word properties must be a no-op")));
 }
 
+void ProjectEditingTests::undoWordEditRestoresOffsetsAfterNormalization() {
+    NoteFixture fixture;
+    auto &runtime = fixture.testRuntime.runtime();
+    const auto first = noteSnapshot(runtime, fixture.clipId, fixture.firstNoteId);
+    QVERIFY(first);
+    Phonemes phonemes;
+    phonemes.nameSeq = first->data.phonemes.nameSeq;
+    phonemes.offsetSeq.edited = {-20, 0};
+    QVERIFY(runtime.notes().setPhonemes(commandContext(runtime), fixture.clipId,
+                                        fixture.secondNoteId, phonemes));
+    const auto target = [&] { return noteSnapshot(runtime, fixture.clipId, fixture.secondNoteId); };
+    const auto before = target();
+    QVERIFY(before);
+    QCOMPARE(before->data.phonemes.offsetSeq.edited, phonemes.offsetSeq.edited);
+    fixture.testRuntime.history()->setSavePoint();
+
+    // The replacement onset extends into the preceding note and must be reset.
+    Automation::NoteWordEditDto edit{.noteId = fixture.secondNoteId,
+                                     .lyric = before->data.lyric,
+                                     .language = before->data.language,
+                                     .phonemes = phonemes};
+    edit.phonemes.offsetSeq.edited = {-400, 0};
+    QVERIFY(runtime.notes().setWordProperties(commandContext(runtime), fixture.clipId, {edit}));
+    for (int cycle = 0; cycle < 2; ++cycle) {
+        if (cycle)
+            QVERIFY(runtime.history().redo(commandContext(runtime)));
+        const auto edited = target();
+        QVERIFY(edited && edited->data.phonemes.offsetSeq.edited.isEmpty());
+        QVERIFY(!fixture.testRuntime.history()->isOnSavePoint());
+        QVERIFY(runtime.history().undo(commandContext(runtime)));
+        const auto restored = target();
+        QVERIFY(restored);
+        QCOMPARE(restored->data.phonemes.offsetSeq.edited, phonemes.offsetSeq.edited);
+        QVERIFY(fixture.testRuntime.history()->isOnSavePoint());
+    }
+}
+
 void ProjectEditingTests::removeNotes() {
     NoteFixture fixture;
     QVERIFY(fixture.firstNoteId.isValid() && fixture.secondNoteId.isValid());

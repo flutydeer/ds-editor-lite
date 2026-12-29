@@ -74,6 +74,8 @@ void EditNoteWordPropertiesAction::execute() {
 }
 
 void EditNoteWordPropertiesAction::undo() {
+    // Normalization recorded post-edit offsets, including those of directly edited notes.
+    SingingClipPhonemeNormalizer::restoreEditedOffsets(m_resetRecords);
     for (auto i = m_notes.count() - 1; i >= 0; i--) {
         const auto &[lyric, language, pronunciation, pronCandidates, phonemes] =
             m_oldArgs.at(i);
@@ -84,7 +86,6 @@ void EditNoteWordPropertiesAction::undo() {
         note->setPronunciation(Note::Edited, pronunciation.edited);
         note->setPronCandidates(pronCandidates);
     }
-    SingingClipPhonemeNormalizer::restoreEditedOffsets(m_resetRecords);
     m_clip->notifyNoteChanged(m_pronunciationOnly ? SingingClip::EditedPronunciationOnly
                                                   : SingingClip::EditedWordPropertyChange,
                               m_notes);

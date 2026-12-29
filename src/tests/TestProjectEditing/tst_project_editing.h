@@ -44,6 +44,7 @@ private slots:
     void patchingTheLanguageKeepsManualPhonemes();
     void movingAClipFromAnUnresolvedRouteKeepsTheWordData();
     void setWordProperties();
+    void undoWordEditRestoresOffsetsAfterNormalization();
     void removeNotes();
     void curveTransforms_data();
     void curveTransforms();
