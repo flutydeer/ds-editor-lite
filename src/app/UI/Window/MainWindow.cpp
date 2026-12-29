@@ -230,7 +230,9 @@ MainWindow::~MainWindow() {
     m_detachedPlacement.reset();
     m_detachedWindow.reset();
 #ifdef Q_OS_WIN
-    ShutdownBlockReasonDestroy(reinterpret_cast<HWND>(this->winId()));
+    // winId() would create a new native window after close() destroyed the old one.
+    if (handle())
+        ShutdownBlockReasonDestroy(reinterpret_cast<HWND>(winId()));
 #endif
 }
 

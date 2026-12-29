@@ -55,6 +55,7 @@
 #include <TalcsDspx/DspxTrackContext.h>
 
 #include <QPointer>
+#include <QPlatformSurfaceEvent>
 #include <QQuickItem>
 #include <QWindow>
 #include <QScopeGuard>
@@ -201,6 +202,15 @@ void NativeDesktopTests::closingMainWindowWaitsForBackgroundTasks() {
     QVERIFY2(fixture.initialize(), qPrintable(fixture.error));
     appOptions->appearance()->useNativeFrame = true;
     appOptions->developer()->enablePanelDetach = true;
+    struct ClosedWindowObserver final : QObject {
+        bool eventFilter(QObject *, QEvent *event) override {
+            if (event->type() == QEvent::PlatformSurface &&
+                static_cast<QPlatformSurfaceEvent *>(event)->surfaceEventType() ==
+                    QPlatformSurfaceEvent::SurfaceCreated)
+                QTest::qFail("Teardown recreated the closed main window", __FILE__, __LINE__);
+            return false;
+        }
+    } observer;
     MainWindow window;
     TestSupport::placeWindowOnScreen(window, {1100, 800});
     window.show();
@@ -283,6 +293,7 @@ void NativeDesktopTests::closingMainWindowWaitsForBackgroundTasks() {
     QTRY_VERIFY(!window.isVisible() && (!progress || !progress->isVisible()));
     QCOMPARE(Restarter::restartRequested(), restart);
     QVERIFY(taskManager->tasks().isEmpty());
+    window.installEventFilter(&observer);
 }
 
 void NativeDesktopTests::closingLastProjectWindowFollowsPlatformBehavior_data() {
