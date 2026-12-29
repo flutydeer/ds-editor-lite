@@ -24,7 +24,7 @@ Item {
     Flow {
         id: flow
         width: root.width
-        spacing: 16
+        spacing: 8
         Repeater {
             model: root.previews
             delegate: Item {

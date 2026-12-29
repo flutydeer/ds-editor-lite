@@ -9,7 +9,6 @@ Item {
     readonly property color panelColor: colors.panel ?? Theme.surfacePanel
     readonly property color primaryColor: colors.primary ?? Theme.textPrimary
     readonly property color secondaryColor: colors.secondary ?? Theme.textSecondary
-    readonly property color accentColor: colors.accent ?? Theme.accentDefault
     readonly property color listSelectionColor: colors.listSelection ?? Theme.listSelectionFill
     readonly property color listForegroundColor:
         colors.listForeground ?? Theme.listSelectionForeground
@@ -148,22 +147,6 @@ Item {
             radius: 2
             color: preview.primaryFillColor
         }
-        Rectangle {
-            x: 77
-            y: 23
-            width: 16
-            height: 8
-            radius: 4
-            color: preview.switchOnColor
-        }
-        Rectangle {
-            x: 87
-            y: 25
-            width: 4
-            height: 4
-            radius: 2
-            color: preview.switchThumbColor
-        }
     }
     Rectangle {
         x: 49
@@ -193,12 +176,20 @@ Item {
             opacity: 0.55
         }
         Rectangle {
-            x: 85
+            x: 77
             y: 10
-            width: 8
+            width: 16
             height: 8
+            radius: 4
+            color: preview.switchOnColor
+        }
+        Rectangle {
+            x: 87
+            y: 12
+            width: 4
+            height: 4
             radius: 2
-            color: preview.accentColor
+            color: preview.switchThumbColor
         }
     }
 }

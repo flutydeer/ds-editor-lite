@@ -79,7 +79,6 @@ QVariantList GeneralPage::themePreviews() const {
         preview.insert(QStringLiteral("panel"), color("surface.panel"));
         preview.insert(QStringLiteral("primary"), color("text.primary"));
         preview.insert(QStringLiteral("secondary"), color("text.secondary"));
-        preview.insert(QStringLiteral("accent"), color("accent.default"));
         preview.insert(QStringLiteral("listSelection"), color("list.selection.fill"));
         preview.insert(QStringLiteral("listForeground"), color("list.selection.foreground"));
         preview.insert(QStringLiteral("switchOn"), color("switch.trackOn"));
