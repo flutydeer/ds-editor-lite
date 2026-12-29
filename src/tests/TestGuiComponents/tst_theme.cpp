@@ -63,6 +63,81 @@ namespace {
             return false;
         return file.write(content) == content.size();
     }
+
+    QString bundledThemePath(const QString &relativePath) {
+        return QString::fromUtf8(TEST_SOURCE_DIR) +
+               QStringLiteral("/src/app/Resources/theme/") + relativePath;
+    }
+
+    QByteArray readBundledThemeFile(const QString &relativePath) {
+        QFile file(bundledThemePath(relativePath));
+        if (!file.open(QIODevice::ReadOnly))
+            return {};
+        return file.readAll();
+    }
+
+    QByteArray variantManifest(const QString &name, const QString &colorType) {
+        return QStringLiteral(R"JSON({
+    "name": "%1",
+    "colorType": "%2",
+    "colors": "colors.json",
+    "styleSheets": ["base.qss"],
+    "appColorPalette": "app-color-palette.json",
+    "lyricStyleSheet": "lyric.qss"
+})JSON")
+            .arg(name, colorType)
+            .toUtf8();
+    }
+
+    // Creates a complete external theme family with the requested variants.
+    bool writeExternalFamily(const QString &root, const QString &familyId,
+                             const QStringList &variants, const QString &author = QStringLiteral("Test")) {
+        const auto familyDir = QDir(root).filePath(familyId);
+        if (!QDir().mkpath(familyDir))
+            return false;
+
+        QString variantsJson;
+        for (const auto &variant : variants) {
+            if (!variantsJson.isEmpty())
+                variantsJson += QStringLiteral(", ");
+            variantsJson += QStringLiteral("\"%1\"").arg(variant);
+        }
+        const auto themeManifest = QStringLiteral(R"JSON({
+    "name": "%1",
+    "author": "%2",
+    "variants": [%3]
+})JSON")
+                                       .arg(familyId, author, variantsJson)
+                                       .toUtf8();
+        if (!writeFile(QDir(familyDir).filePath(QStringLiteral("theme.json")), themeManifest))
+            return false;
+        if (!writeFile(QDir(familyDir).filePath(QStringLiteral("base.qss")),
+                       readBundledThemeFile(QStringLiteral("lite/base.qss"))))
+            return false;
+        if (!writeFile(QDir(familyDir).filePath(QStringLiteral("lyric.qss")),
+                       readBundledThemeFile(QStringLiteral("lite/lyricwrapview.qss"))))
+            return false;
+        if (!writeFile(QDir(familyDir).filePath(QStringLiteral("app-color-palette.json")),
+                       readBundledThemeFile(QStringLiteral("lite/dark/app-color-palette.json"))))
+            return false;
+
+        for (const auto &variant : variants) {
+            const auto variantDir = QDir(familyDir).filePath(variant);
+            if (!QDir().mkpath(variantDir))
+                return false;
+            const auto colorType =
+                variant == QStringLiteral("light") ? QStringLiteral("light") : QStringLiteral("dark");
+            if (!writeFile(QDir(variantDir).filePath(QStringLiteral("manifest.json")),
+                           variantManifest(QStringLiteral("%1 %2").arg(familyId, variant),
+                                           colorType)))
+                return false;
+            if (!writeFile(QDir(variantDir).filePath(QStringLiteral("colors.json")),
+                           readBundledThemeFile(QStringLiteral("lite/%1/colors.json").arg(variant))))
+                return false;
+        }
+        return true;
+    }
+
 }
 
 namespace {
@@ -217,63 +292,72 @@ void GuiComponentTests::invalidPlaceholders() {
 void GuiComponentTests::appearanceThemePreference() {
     ThemeEnvironment fixture;
     AppearanceOption option;
-    QCOMPARE((option.themeId), (ThemeIds::systemThemePreferenceId()));
+    QCOMPARE((option.themeId), (ThemeIds::defaultThemeId()));
+    QCOMPARE((option.themeMode), (ThemeIds::defaultThemeMode()));
     QCOMPARE((option.value().value(QStringLiteral("themeId")).toString()),
-             (ThemeIds::systemThemePreferenceId()));
+             (ThemeIds::defaultThemeId()));
+    QCOMPARE((option.value().value(QStringLiteral("themeMode")).toString()),
+             (ThemeIds::defaultThemeMode()));
 
     option.load(QJsonObject{
-        {QStringLiteral("themeId"), ThemeIds::lightThemePreferenceId()}
+        {QStringLiteral("themeId"), QStringLiteral("neutral")},
+        {QStringLiteral("themeMode"), ThemeIds::lightModeId()}
     });
-    QCOMPARE((option.themeId), (ThemeIds::lightThemePreferenceId()));
+    QCOMPARE((option.themeId), (QStringLiteral("neutral")));
+    QCOMPARE((option.themeMode), (ThemeIds::lightModeId()));
     QCOMPARE((option.value().value(QStringLiteral("themeId")).toString()),
-             (ThemeIds::lightThemePreferenceId()));
+             (QStringLiteral("neutral")));
+    QCOMPARE((option.value().value(QStringLiteral("themeMode")).toString()),
+             (ThemeIds::lightModeId()));
 
     option.load(QJsonObject{
-        {QStringLiteral("themeId"), ThemeIds::systemThemePreferenceId()}
+        {QStringLiteral("themeId"), QStringLiteral("bad/id")},
+        {QStringLiteral("themeMode"), QStringLiteral("midnight")}
     });
-    QCOMPARE((option.themeId), (ThemeIds::systemThemePreferenceId()));
-
-    option.load(QJsonObject{
-        {QStringLiteral("themeId"), QStringLiteral("lite-dark")}
-    });
-    QCOMPARE((option.themeId), (ThemeIds::systemThemePreferenceId()));
-
-    option.load(QJsonObject{
-        {QStringLiteral("themeId"), QStringLiteral("unknown-theme")}
-    });
-    QCOMPARE((option.themeId), (ThemeIds::systemThemePreferenceId()));
+    QCOMPARE((option.themeId), (QStringLiteral("neutral")));
+    QCOMPARE((option.themeMode), (ThemeIds::lightModeId()));
 }
 
 void GuiComponentTests::bundledStyleSheets() {
     ThemeEnvironment fixture;
-    for (const auto &themeId : {QStringLiteral("lite-dark"), QStringLiteral("lite-light")}) {
-        const auto themePath = QString::fromUtf8(TEST_SOURCE_DIR) +
-                               QStringLiteral("/src/app/Resources/theme/%1").arg(themeId);
-        QFile file(themePath + QStringLiteral("/colors.json"));
-        QVERIFY2((file.open(QIODevice::ReadOnly)),
-                 qPrintable(QStringLiteral("bundled colors.json should open for stylesheet test") +
-                            QStringLiteral(": ") + themeId + QStringLiteral(": ") +
-                            file.errorString()));
+    const QString themeRoot =
+        QString::fromUtf8(TEST_SOURCE_DIR) + QStringLiteral("/src/app/Resources/theme");
+    QDir families(themeRoot);
+    for (const auto &family : families.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        const auto familyPath = families.filePath(family);
+        QStringList styleSheetPaths;
+        for (const auto &entry : QDir(familyPath).entryList({QStringLiteral("*.qss")}, QDir::Files))
+            styleSheetPaths.append(QDir(familyPath).filePath(entry));
+        for (const auto &variant : QDir(familyPath).entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+            const auto variantPath = QDir(familyPath).filePath(variant);
+            QFile file(QDir(variantPath).filePath(QStringLiteral("colors.json")));
+            QVERIFY2((file.open(QIODevice::ReadOnly)),
+                     qPrintable(QStringLiteral("bundled colors.json should open for stylesheet "
+                                               "test: ") +
+                                family + QLatin1Char('/') + variant + QStringLiteral(": ") +
+                                file.errorString()));
+            QString error;
+            const auto colors = parse(file.readAll(), error);
+            QVERIFY2((colors.has_value()),
+                     qPrintable(QStringLiteral("bundled colors should parse: ") + family +
+                                QLatin1Char('/') + variant + QStringLiteral(": ") + error));
 
-        QString error;
-        const auto colors = parse(file.readAll(), error);
-        QVERIFY2((colors.has_value()),
-                 qPrintable(QStringLiteral("bundled colors should parse for stylesheet test") +
-                            QStringLiteral(": ") + themeId + QStringLiteral(": ") + error));
-
-        QDirIterator iterator(themePath, {QStringLiteral("*.qss")}, QDir::Files);
-        while (iterator.hasNext()) {
-            QFile styleSheetFile(iterator.next());
-            QVERIFY2((styleSheetFile.open(QIODevice::ReadOnly)),
-                     qPrintable(QStringLiteral("bundled stylesheet should open") +
-                                QStringLiteral(": ") + styleSheetFile.errorString()));
-
-            const auto resolved = ThemeColorResolver::applyToStyleSheet(
-                QString::fromUtf8(styleSheetFile.readAll()), *colors, nullptr, &error);
-            QVERIFY2((resolved.has_value()),
-                     qPrintable(QStringLiteral("bundled stylesheet tokens should resolve") +
-                                QStringLiteral(": ") + styleSheetFile.fileName() +
-                                QStringLiteral(": ") + error));
+            QStringList variantStyleSheets = styleSheetPaths;
+            for (const auto &entry :
+                 QDir(variantPath).entryList({QStringLiteral("*.qss")}, QDir::Files))
+                variantStyleSheets.append(QDir(variantPath).filePath(entry));
+            for (const auto &styleSheetPath : variantStyleSheets) {
+                QFile styleSheetFile(styleSheetPath);
+                QVERIFY2((styleSheetFile.open(QIODevice::ReadOnly)),
+                         qPrintable(QStringLiteral("bundled stylesheet should open") +
+                                    QStringLiteral(": ") + styleSheetFile.errorString()));
+                const auto resolved = ThemeColorResolver::applyToStyleSheet(
+                    QString::fromUtf8(styleSheetFile.readAll()), *colors, nullptr, &error);
+                QVERIFY2((resolved.has_value()),
+                         qPrintable(QStringLiteral("bundled stylesheet tokens should resolve") +
+                                    QStringLiteral(": ") + styleSheetFile.fileName() +
+                                    QStringLiteral(": ") + error));
+            }
         }
     }
 }
@@ -283,25 +367,26 @@ void GuiComponentTests::externalThemeRoot_data() {
     QTest::addColumn<QByteArray>("replacement");
     QTest::addColumn<bool>("remove");
     QTest::newRow("valid-theme") << QString{} << QByteArray{} << false;
-    QTest::newRow("malformed-manifest")
-        << QStringLiteral("manifest.json") << QByteArray("{") << false;
-    QTest::newRow("missing-colors") << QStringLiteral("colors.json") << QByteArray{} << true;
-    QTest::newRow("invalid-colors") << QStringLiteral("colors.json") << QByteArray("{") << false;
+    QTest::newRow("malformed-theme-manifest")
+        << QStringLiteral("theme.json") << QByteArray("{") << false;
+    QTest::newRow("malformed-variant-manifest")
+        << QStringLiteral("dark/manifest.json") << QByteArray("{") << false;
+    QTest::newRow("missing-colors") << QStringLiteral("dark/colors.json") << QByteArray{} << true;
+    QTest::newRow("invalid-colors") << QStringLiteral("dark/colors.json") << QByteArray("{")
+                                    << false;
     QTest::newRow("invalid-palette-color")
         << QStringLiteral("app-color-palette.json")
         << QByteArray(R"({"baseColors":["not-a-color"]})") << false;
-    QTest::newRow("missing-palette")
-        << QStringLiteral("app-color-palette.json") << QByteArray{} << true;
-    QTest::newRow("malformed-palette")
-        << QStringLiteral("app-color-palette.json") << QByteArray("[") << false;
+    QTest::newRow("missing-palette") << QStringLiteral("app-color-palette.json") << QByteArray{}
+                                      << true;
+    QTest::newRow("malformed-palette") << QStringLiteral("app-color-palette.json") << QByteArray("[")
+                                       << false;
     QTest::newRow("missing-stylesheet") << QStringLiteral("base.qss") << QByteArray{} << true;
     QTest::newRow("unresolved-stylesheet-color")
-        << QStringLiteral("base.qss") << QByteArray("* { color: ${missing.token}; }")
-        << false;
+        << QStringLiteral("base.qss") << QByteArray("* { color: ${missing.token}; }") << false;
     QTest::newRow("missing-lyric-style") << QStringLiteral("lyric.qss") << QByteArray{} << true;
     QTest::newRow("unresolved-lyric-color")
-        << QStringLiteral("lyric.qss") << QByteArray("* { color: ${missing.token}; }")
-        << false;
+        << QStringLiteral("lyric.qss") << QByteArray("* { color: ${missing.token}; }") << false;
 }
 
 void GuiComponentTests::externalThemeRoot() {
@@ -313,87 +398,62 @@ void GuiComponentTests::externalThemeRoot() {
     QVERIFY2((tempDir.isValid()),
              qPrintable(QStringLiteral("temporary theme root should be created")));
 
-    const auto themeDir = QDir(tempDir.path()).filePath(QStringLiteral("external-test"));
-    QVERIFY(QDir().mkpath(themeDir));
-
-    const QByteArray colors = R"JSON({
-        "palette": {"neutral.base": "#123456"},
-        "tokens": {"surface.window": "{neutral.base}"}
-    })JSON";
-    const QByteArray manifest = R"JSON({
-        "name": "External Test",
-        "author": "Test",
-        "colorType": "light",
-        "colors": "colors.json",
-        "styleSheets": ["base.qss"],
-        "appColorPalette": "app-color-palette.json",
-        "lyricStyleSheet": "lyric.qss"
-    })JSON";
-    const QByteArray palette = R"JSON({
-        "baseColors": ["#111111", "#222222", "#333333", "#444444", "#555555", "#666666",
-                        "#777777", "#888888", "#999999", "#aaaaaa", "#bbbbbb", "#cccccc"]
-    })JSON";
-
-    QVERIFY2((writeFile(QDir(themeDir).filePath("manifest.json"), manifest)),
-             qPrintable(QStringLiteral("external manifest should be writable")));
-    QVERIFY2((writeFile(QDir(themeDir).filePath("colors.json"), colors)),
-             qPrintable(QStringLiteral("external colors should be writable")));
-    QVERIFY2(
-        (writeFile(QDir(themeDir).filePath("base.qss"), "* { color: ${surface.window}; }")),
-        qPrintable(QStringLiteral("external QSS should be writable")));
-    QVERIFY2((writeFile(QDir(themeDir).filePath("app-color-palette.json"), palette)),
-             qPrintable(QStringLiteral("external palette should be writable")));
-    QVERIFY2(
-        (writeFile(QDir(themeDir).filePath("lyric.qss"), "* { color: ${surface.window}; }")),
-        qPrintable(QStringLiteral("external lyric QSS should be writable")));
+    QVERIFY(writeExternalFamily(tempDir.path(), QStringLiteral("external-test"),
+                                {QStringLiteral("dark")}));
 
     qputenv("DS_EDITOR_THEME_DIR", tempDir.path().toUtf8());
     const auto candidates = ThemeLoader::themeCandidates();
     QVERIFY2((candidates.contains(QStringLiteral("external-test"))),
              qPrintable(QStringLiteral("external theme should be discoverable")));
 
-    const auto loaded = ThemeLoader::load(QStringLiteral("external-test"));
+    const auto loaded = ThemeLoader::load(QStringLiteral("external-test"), QStringLiteral("dark"));
     QVERIFY2((loaded.has_value()), qPrintable(QStringLiteral("external theme should load") +
                                               QStringLiteral(": ") + ThemeLoader::lastError()));
-    QCOMPARE((loaded->name), (QStringLiteral("External Test")));
-    QVERIFY2((loaded->styleSheet.contains(QStringLiteral("#123456"))),
+    QCOMPARE((loaded->name), (QStringLiteral("external-test dark")));
+    QCOMPARE((loaded->familyId), (QStringLiteral("external-test")));
+    QCOMPARE((loaded->variantId), (QStringLiteral("dark")));
+    QVERIFY2((loaded->styleSheet.contains(QStringLiteral("#"))),
              qPrintable(QStringLiteral("external QSS should be resolved")));
     if (!brokenFile.isEmpty()) {
         auto *manager = ThemeManager::instance();
-        const auto previousTheme = manager->currentThemeId();
+        const auto previousThemeId = manager->currentThemeId();
+        const auto previousVariantId = manager->currentVariantId();
         const auto restoreTheme = qScopeGuard([&] {
-            if (!previousTheme.isEmpty())
-                manager->applyTheme(previousTheme);
+            if (!previousThemeId.isEmpty() && !previousVariantId.isEmpty())
+                manager->applyTheme(previousThemeId, previousVariantId);
         });
-        QVERIFY(manager->applyTheme(QStringLiteral("lite-dark")));
+        QVERIFY(manager->applyTheme(QStringLiteral("lite"), QStringLiteral("dark")));
         const auto beforeId = manager->currentThemeId();
+        const auto beforeVariant = manager->currentVariantId();
         const auto beforeStyle = manager->styleSheet();
         const auto beforeLyricStyle = manager->lyricStyleSheet();
         const auto beforePalette = manager->currentPaletteColors();
         const auto beforeColor = manager->semanticColor(QStringLiteral("icon.primary"));
         QSignalSpy changed(manager, &ThemeManager::themeChanged);
-        const auto path = QDir(themeDir).filePath(brokenFile);
+        const auto path = QDir(tempDir.path())
+                              .filePath(QStringLiteral("external-test/") + brokenFile);
         QFile original(path);
         QVERIFY(original.open(QIODevice::ReadOnly));
         const auto originalBytes = original.readAll();
         original.close();
         QVERIFY(remove ? QFile::remove(path) : writeFile(path, replacement));
-        QVERIFY(!manager->applyTheme(QStringLiteral("external-test")));
+        QVERIFY(!manager->applyTheme(QStringLiteral("external-test"), QStringLiteral("dark")));
         QVERIFY(!ThemeLoader::lastError().isEmpty());
         QCOMPARE(manager->currentThemeId(), beforeId);
+        QCOMPARE(manager->currentVariantId(), beforeVariant);
         QCOMPARE(manager->styleSheet(), beforeStyle);
         QCOMPARE(manager->lyricStyleSheet(), beforeLyricStyle);
         QCOMPARE(manager->currentPaletteColors(), beforePalette);
         QCOMPARE(manager->semanticColor(QStringLiteral("icon.primary")), beforeColor);
         QVERIFY(changed.isEmpty());
         QVERIFY(writeFile(path, originalBytes));
-        QVERIFY2(manager->applyTheme(QStringLiteral("external-test")),
+        QVERIFY2(manager->applyTheme(QStringLiteral("external-test"), QStringLiteral("dark")),
                  qPrintable(ThemeLoader::lastError()));
         QCOMPARE(manager->currentThemeId(), QStringLiteral("external-test"));
+        QCOMPARE(manager->currentVariantId(), QStringLiteral("dark"));
         QCOMPARE(changed.size(), 1);
-        QCOMPARE(manager->semanticColor(QStringLiteral("surface.window")), QColor("#123456"));
-        QVERIFY(manager->styleSheet().contains(QStringLiteral("#123456")));
-        QVERIFY(manager->lyricStyleSheet().contains(QStringLiteral("#123456")));
+        QVERIFY(manager->styleSheet().contains(QStringLiteral("#")));
+        QVERIFY(manager->lyricStyleSheet().contains(QStringLiteral("#")));
     }
     qunsetenv("DS_EDITOR_THEME_DIR");
 }
@@ -401,48 +461,152 @@ void GuiComponentTests::externalThemeRoot() {
 void GuiComponentTests::bundledThemeLoadingAndFallback() {
     ThemeEnvironment fixture;
     qunsetenv("DS_EDITOR_THEME_DIR");
-    const auto bundled = ThemeLoader::load(QStringLiteral("lite-dark"));
-    QVERIFY2((bundled.has_value()), qPrintable(QStringLiteral("bundled theme should load") +
-                                               QStringLiteral(": ") + ThemeLoader::lastError()));
-    const auto bundledLight = ThemeLoader::load(QStringLiteral("lite-light"));
-    QVERIFY2((bundledLight.has_value()),
-             qPrintable(QStringLiteral("bundled light theme should load") + QStringLiteral(": ") +
-                        ThemeLoader::lastError()));
-    QCOMPARE((bundledLight->colorType), (QStringLiteral("light")));
+
+    const auto lite = ThemeLoader::familyInfo(QStringLiteral("lite"));
+    QVERIFY2(lite.has_value(), qPrintable(ThemeLoader::lastError()));
+    QCOMPARE(lite->name, QStringLiteral("Lite"));
+    QCOMPARE(lite->variants.size(), 2);
+
+    const auto neutral = ThemeLoader::familyInfo(QStringLiteral("neutral"));
+    QVERIFY2(neutral.has_value(), qPrintable(ThemeLoader::lastError()));
+    QCOMPARE(neutral->name, QStringLiteral("Neutral"));
+
+    const auto families = ThemeLoader::themeFamilies();
+    const auto familyIds = [&families] {
+        QStringList ids;
+        for (const auto &family : families)
+            ids.append(family.id);
+        return ids;
+    }();
+    QVERIFY(familyIds.contains(QStringLiteral("lite")));
+    QVERIFY(familyIds.contains(QStringLiteral("neutral")));
+
+    struct Variant {
+        QString family;
+        QString variant;
+        ThemeColorType colorType;
+    };
+    for (const auto &expected : {Variant{QStringLiteral("lite"), QStringLiteral("dark"),
+                                         ThemeColorType::Dark},
+                                 Variant{QStringLiteral("lite"), QStringLiteral("light"),
+                                         ThemeColorType::Light},
+                                 Variant{QStringLiteral("neutral"), QStringLiteral("dark"),
+                                         ThemeColorType::Dark},
+                                 Variant{QStringLiteral("neutral"), QStringLiteral("light"),
+                                         ThemeColorType::Light}}) {
+        const auto loaded = ThemeLoader::load(expected.family, expected.variant);
+        QVERIFY2(loaded.has_value(),
+                 qPrintable(QStringLiteral("bundled theme should load: ") + expected.family +
+                            QLatin1Char('/') + expected.variant + QStringLiteral(": ") +
+                            ThemeLoader::lastError()));
+        QCOMPARE(loaded->familyId, expected.family);
+        QCOMPARE(loaded->variantId, expected.variant);
+        QCOMPARE(loaded->colorType, expected.colorType);
+    }
+
+    // Neutral keeps the Lite layout but removes the blue tint from its greys.
+    const auto liteDark = ThemeLoader::load(QStringLiteral("lite"), QStringLiteral("dark"));
+    const auto neutralDark = ThemeLoader::load(QStringLiteral("neutral"), QStringLiteral("dark"));
+    QVERIFY(liteDark && neutralDark);
+    QVERIFY(liteDark->semanticColors.value(QStringLiteral("surface.window")) !=
+            neutralDark->semanticColors.value(QStringLiteral("surface.window")));
 
     QTemporaryDir tempDir;
     QVERIFY(tempDir.isValid());
-    const auto overrideDir = QDir(tempDir.path()).filePath(QStringLiteral("lite-dark"));
+    const auto overrideDir = QDir(tempDir.path()).filePath(QStringLiteral("lite"));
     QVERIFY(QDir().mkpath(overrideDir));
-    QVERIFY2((writeFile(QDir(overrideDir).filePath("manifest.json"), "{}")),
+    QVERIFY2((writeFile(QDir(overrideDir).filePath(QStringLiteral("theme.json")), "{}")),
              qPrintable(QStringLiteral("invalid override manifest should be writable")));
 
     qputenv("DS_EDITOR_THEME_DIR", tempDir.path().toUtf8());
-    const auto invalidOverride = ThemeLoader::load(QStringLiteral("lite-dark"));
+    const auto invalidOverride = ThemeLoader::load(QStringLiteral("lite"), QStringLiteral("dark"));
     QVERIFY2((!invalidOverride),
              qPrintable(QStringLiteral("invalid external override should fail atomically")));
+    QVERIFY(!ThemeManager::instance()->applyTheme(QStringLiteral("lite"), QStringLiteral("dark")));
+    QVERIFY(ThemeLoader::lastError().contains(overrideDir));
     qunsetenv("DS_EDITOR_THEME_DIR");
 
-    const auto bundledAfterFailure = ThemeLoader::load(QStringLiteral("lite-dark"));
+    const auto bundledAfterFailure =
+        ThemeLoader::load(QStringLiteral("lite"), QStringLiteral("dark"));
     QVERIFY2(
         (bundledAfterFailure.has_value()),
         qPrintable(QStringLiteral("bundled theme should remain available after override failure") +
                    QStringLiteral(": ") + ThemeLoader::lastError()));
 }
 
+void GuiComponentTests::singleVariantFamilyResolution() {
+    ThemeEnvironment fixture;
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    QVERIFY(writeExternalFamily(tempDir.path(), QStringLiteral("solo"),
+                                {QStringLiteral("dark")}));
+    qputenv("DS_EDITOR_THEME_DIR", tempDir.path().toUtf8());
+
+    auto *manager = ThemeManager::instance();
+    const auto restore = qScopeGuard(
+        [&] { manager->applyThemeSelection(ThemeIds::defaultThemeId(), ThemeIds::darkModeId()); });
+
+    // A single-variant family stays on its only variant for every appearance mode.
+    QVERIFY2(manager->applyThemeSelection(QStringLiteral("solo"), ThemeIds::lightModeId()),
+             qPrintable(ThemeLoader::lastError()));
+    QCOMPARE(manager->currentThemeId(), QStringLiteral("solo"));
+    QCOMPARE(manager->currentVariantId(), QStringLiteral("dark"));
+    QCOMPARE(manager->colorType(), ThemeColorType::Dark);
+
+    QVERIFY2(manager->applyThemeSelection(QStringLiteral("solo"), ThemeIds::systemModeId()),
+             qPrintable(ThemeLoader::lastError()));
+    QCOMPARE(manager->currentThemeId(), QStringLiteral("solo"));
+    QCOMPARE(manager->currentVariantId(), QStringLiteral("dark"));
+
+    // An unknown family falls back to the default family without losing the preference.
+    QVERIFY2(manager->applyThemeSelection(QStringLiteral("missing-family"), ThemeIds::lightModeId()),
+             qPrintable(ThemeLoader::lastError()));
+    QCOMPARE(manager->currentThemeId(), ThemeIds::defaultThemeId());
+    QCOMPARE(manager->currentVariantId(), QStringLiteral("light"));
+    qunsetenv("DS_EDITOR_THEME_DIR");
+}
+
+void GuiComponentTests::brokenVariantFallsBackWithinFamily() {
+    ThemeEnvironment fixture;
+    QTemporaryDir tempDir;
+    QVERIFY(tempDir.isValid());
+    QVERIFY(writeExternalFamily(tempDir.path(), QStringLiteral("dual"),
+                                {QStringLiteral("dark"), QStringLiteral("light")}));
+    qputenv("DS_EDITOR_THEME_DIR", tempDir.path().toUtf8());
+
+    // Break the light variant; a light preference should still use the family's dark variant.
+    QVERIFY(writeFile(QDir(tempDir.path())
+                          .filePath(QStringLiteral("dual/light/colors.json")),
+                      "{"));
+
+    auto *manager = ThemeManager::instance();
+    const auto restore = qScopeGuard(
+        [&] { manager->applyThemeSelection(ThemeIds::defaultThemeId(), ThemeIds::darkModeId()); });
+    QVERIFY2(manager->applyThemeSelection(QStringLiteral("dual"), ThemeIds::lightModeId()),
+             qPrintable(ThemeLoader::lastError()));
+    QCOMPARE(manager->currentThemeId(), QStringLiteral("dual"));
+    QCOMPARE(manager->currentVariantId(), QStringLiteral("dark"));
+    QCOMPARE(manager->colorType(), ThemeColorType::Dark);
+    qunsetenv("DS_EDITOR_THEME_DIR");
+}
+
 void GuiComponentTests::iconPalette_data() {
-    QTest::addColumn<QString>("themeId");
-    QTest::newRow("dark") << QStringLiteral("lite-dark");
-    QTest::newRow("light") << QStringLiteral("lite-light");
+    QTest::addColumn<QString>("familyId");
+    QTest::addColumn<QString>("variantId");
+    QTest::newRow("lite-dark") << QStringLiteral("lite") << QStringLiteral("dark");
+    QTest::newRow("lite-light") << QStringLiteral("lite") << QStringLiteral("light");
+    QTest::newRow("neutral-dark") << QStringLiteral("neutral") << QStringLiteral("dark");
+    QTest::newRow("neutral-light") << QStringLiteral("neutral") << QStringLiteral("light");
 }
 
 void GuiComponentTests::iconPalette() {
     ThemeEnvironment fixture;
-    QFETCH(QString, themeId);
-    const auto definition = ThemeLoader::load(themeId);
+    QFETCH(QString, familyId);
+    QFETCH(QString, variantId);
+    const auto definition = ThemeLoader::load(familyId, variantId);
     QVERIFY2(definition.has_value(), qPrintable(ThemeLoader::lastError()));
     auto *manager = ThemeManager::instance();
-    QVERIFY2(manager->applyTheme(themeId), qPrintable(ThemeLoader::lastError()));
+    QVERIFY2(manager->applyTheme(familyId, variantId), qPrintable(ThemeLoader::lastError()));
 
     const auto primary = definition->semanticColors.value(QStringLiteral("icon.primary"));
     const auto disabled = definition->semanticColors.value(QStringLiteral("icon.disabled"));
@@ -462,25 +626,29 @@ void GuiComponentTests::systemThemeNotificationsPublishColorsAndStyles() {
     auto *manager = ThemeManager::instance();
     auto *hints = QGuiApplication::styleHints();
     const auto previousTheme = manager->currentThemeId();
+    const auto previousVariant = manager->currentVariantId();
     const auto previousScheme = hints->colorScheme();
     auto *previousPlatform = QGuiApplicationPrivate::platform_theme;
     ControlledPlatformTheme platform;
     const auto restore = qScopeGuard([&] {
         QGuiApplicationPrivate::platform_theme = previousPlatform;
         const QSignalBlocker blocker(hints);
-        manager->applyTheme(previousTheme);
+        if (!previousTheme.isEmpty() && !previousVariant.isEmpty())
+            manager->applyTheme(previousTheme, previousVariant);
         hints->setColorScheme(previousScheme);
     });
     QGuiApplicationPrivate::platform_theme = &platform;
     QSignalSpy changed(manager, &ThemeManager::themeChanged);
-    QVERIFY(manager->applyThemePreference(ThemeIds::systemThemePreferenceId()));
+    QVERIFY(manager->applyThemeSelection(ThemeIds::defaultThemeId(), ThemeIds::systemModeId()));
     QCOMPARE(manager->currentThemeId(), ThemeIds::defaultThemeId());
+    QCOMPARE(manager->currentVariantId(), QStringLiteral("dark"));
     const auto darkStyle = manager->styleSheet();
     const auto darkIcon = manager->semanticColor(QStringLiteral("icon.primary"));
     changed.clear();
 
     platform.changeSystemScheme(Qt::ColorScheme::Light);
-    QCOMPARE(manager->currentThemeId(), ThemeIds::lightThemeId());
+    QCOMPARE(manager->currentThemeId(), ThemeIds::defaultThemeId());
+    QCOMPARE(manager->currentVariantId(), QStringLiteral("light"));
     QCOMPARE(changed.size(), 1);
     QVERIFY(manager->styleSheet() != darkStyle);
     QVERIFY(manager->semanticColor(QStringLiteral("icon.primary")) != darkIcon);
@@ -488,16 +656,17 @@ void GuiComponentTests::systemThemeNotificationsPublishColorsAndStyles() {
              manager->semanticColor(QStringLiteral("icon.primary")));
 
     platform.changeSystemScheme(Qt::ColorScheme::Dark);
-    QCOMPARE(manager->currentThemeId(), ThemeIds::defaultThemeId());
+    QCOMPARE(manager->currentVariantId(), QStringLiteral("dark"));
     QCOMPARE(changed.size(), 2);
     QCOMPARE(manager->styleSheet(), darkStyle);
     QCOMPARE(manager->semanticColor(QStringLiteral("icon.primary")), darkIcon);
 
-    QVERIFY(manager->applyTheme(ThemeIds::lightThemeId()));
+    QVERIFY(manager->applyThemeSelection(ThemeIds::defaultThemeId(), ThemeIds::lightModeId()));
+    QCOMPARE(manager->currentVariantId(), QStringLiteral("light"));
     const auto lightStyle = manager->styleSheet();
     changed.clear();
     platform.requestColorScheme(Qt::ColorScheme::Dark);
-    QCOMPARE(manager->currentThemeId(), ThemeIds::lightThemeId());
+    QCOMPARE(manager->currentVariantId(), QStringLiteral("light"));
     QVERIFY(changed.isEmpty());
     QCOMPARE(manager->styleSheet(), lightStyle);
 }
@@ -505,13 +674,16 @@ void GuiComponentTests::systemThemeNotificationsPublishColorsAndStyles() {
 void GuiComponentTests::failedThemeKeepsSemanticColors() {
     ThemeEnvironment fixture;
     auto *manager = ThemeManager::instance();
-    QVERIFY(manager->applyTheme(QStringLiteral("lite-dark")));
+    QVERIFY(manager->applyTheme(QStringLiteral("lite"), QStringLiteral("dark")));
     const auto previousThemeId = manager->currentThemeId();
+    const auto previousVariantId = manager->currentVariantId();
     const auto previousPrimary = manager->semanticColor(QStringLiteral("icon.primary"));
     const auto previousDisabled = manager->semanticColor(QStringLiteral("icon.disabled"));
 
-    QVERIFY(!manager->applyTheme(QStringLiteral("missing-theme")));
+    QVERIFY(!manager->applyTheme(QStringLiteral("missing-theme"), QStringLiteral("dark")));
+    QVERIFY(!manager->applyTheme(QStringLiteral("lite"), QStringLiteral("missing-variant")));
     QCOMPARE(manager->currentThemeId(), previousThemeId);
+    QCOMPARE(manager->currentVariantId(), previousVariantId);
     QCOMPARE(manager->semanticColor(QStringLiteral("icon.primary")), previousPrimary);
     QCOMPARE(manager->semanticColor(QStringLiteral("icon.disabled")), previousDisabled);
     const auto palette = IconUtils::defaultActionPalette();

@@ -85,9 +85,10 @@ void ApplicationGuiTests::speakerMixSelectionAndDrag() {
     SpeakerMixDialog dialog(singer, {});
     auto *theme = ThemeManager::instance();
     const auto originalTheme = theme->currentThemeId();
+    const auto originalVariant = theme->currentVariantId();
     const auto restoreTheme = qScopeGuard([&] {
         if (accept)
-            QVERIFY(theme->applyTheme(originalTheme));
+            QVERIFY(theme->applyTheme(originalTheme, originalVariant));
     });
     auto *list = dialog.sources();
     auto *air = SpeakerMixInput::item(dialog, QStringLiteral("mixTag-air"));
@@ -124,8 +125,8 @@ void ApplicationGuiTests::speakerMixSelectionAndDrag() {
         const auto labels = list->getLabels();
         const auto weights = bar->getDoubleValues();
         const auto notifications = valuesChanged.size();
-        for (const auto &id : {QStringLiteral("lite-light"), QStringLiteral("lite-dark")}) {
-            QVERIFY(theme->applyTheme(id));
+        for (const auto &variant : {QStringLiteral("light"), QStringLiteral("dark")}) {
+            QVERIFY(theme->applyTheme(QStringLiteral("lite"), variant));
             const auto dividerBand = TestSupport::grabQuickRect(
                 dialog, bar->mapRectToScene({destination.x() - 3.0, bar->height() / 4, 6,
                                               bar->height() / 2}));

@@ -390,20 +390,24 @@ void ApplicationGuiTests::audioViewTakesTouchGestures() {
 
 void ApplicationGuiTests::audioCanvasFollowsTheWindowTheme_data() {
     QTest::addColumn<QString>("themeId");
-    QTest::newRow("dark") << QStringLiteral("lite-dark");
-    QTest::newRow("light") << QStringLiteral("lite-light");
+    QTest::newRow("dark") << QStringLiteral("dark");
+    QTest::newRow("light") << QStringLiteral("light");
 }
 
 void ApplicationGuiTests::audioCanvasFollowsTheWindowTheme() {
     QFETCH(QString, themeId);
     auto *themes = ThemeManager::instance();
     const auto previous = themes->currentThemeId();
-    const auto restore = qScopeGuard([&] { themes->applyTheme(previous); });
+    const auto previousVariant = themes->currentVariantId();
+    const auto restore = qScopeGuard([&] {
+        if (!previous.isEmpty() && !previousVariant.isEmpty())
+            themes->applyTheme(previous, previousVariant);
+    });
     QQuickWindow window;
     window.resize(200, 120);
     AudioCanvasItem canvas(window.contentItem());
     canvas.setSize(window.size());
-    QVERIFY2(themes->applyTheme(themeId), qPrintable(ThemeLoader::lastError()));
+    QVERIFY2(themes->applyTheme(QStringLiteral("lite"), themeId), qPrintable(ThemeLoader::lastError()));
     window.create();
     const auto background = themes->semanticColor(ThemeToken::EditorCanvasAlternate);
     const auto frame = window.grabWindow();

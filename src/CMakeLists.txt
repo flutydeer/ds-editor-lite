@@ -14,8 +14,10 @@ configure_file(
 
 include("${LITE_SOURCE_DIR}/cmake/ThemeTokens.cmake")
 lite_generate_theme_tokens(
-    "${CMAKE_CURRENT_SOURCE_DIR}/app/Resources/theme/lite-dark/colors.json"
-    "${CMAKE_CURRENT_SOURCE_DIR}/app/Resources/theme/lite-light/colors.json"
+    "${CMAKE_CURRENT_SOURCE_DIR}/app/Resources/theme/lite/dark/colors.json"
+    "${CMAKE_CURRENT_SOURCE_DIR}/app/Resources/theme/lite/light/colors.json"
+    "${CMAKE_CURRENT_SOURCE_DIR}/app/Resources/theme/neutral/dark/colors.json"
+    "${CMAKE_CURRENT_SOURCE_DIR}/app/Resources/theme/neutral/light/colors.json"
 )
 
 add_subdirectory(3rdparty)

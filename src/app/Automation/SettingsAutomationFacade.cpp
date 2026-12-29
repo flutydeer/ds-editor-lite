@@ -4,6 +4,7 @@
 #include "Modules/FillLyric/Utils/TaggerRuleOrder.h"
 
 #include <lite/AutomationWire/PublicConstants.h>
+#include <lite/GUI/Theme/ThemeIds.h>
 
 #include <QDir>
 #include <QSet>
@@ -96,6 +97,10 @@ namespace Automation {
                 return AutomationError::invalidArgument(QStringLiteral("theme_id"),
                                                         QStringLiteral("Theme ID is empty"));
             }
+            if (!ThemeIds::isThemeModeId(settings.themeMode)) {
+                return AutomationError::invalidArgument(QStringLiteral("theme_mode"),
+                                                        QStringLiteral("Theme mode is invalid"));
+            }
             if (settings.timecodeFormat != TimecodeFormat::BarBeatTick &&
                 settings.timecodeFormat != TimecodeFormat::Time &&
                 settings.timecodeFormat != TimecodeFormat::Both) {
@@ -155,6 +160,10 @@ namespace Automation {
             if (settings.themeId.trimmed().isEmpty()) {
                 return AutomationError::invalidArgument(QStringLiteral("theme_id"),
                                                         QStringLiteral("Theme ID is empty"));
+            }
+            if (!ThemeIds::isThemeModeId(settings.themeMode)) {
+                return AutomationError::invalidArgument(QStringLiteral("theme_mode"),
+                                                        QStringLiteral("Theme mode is invalid"));
             }
             return AutomationUnit{};
         }
@@ -497,11 +506,12 @@ namespace Automation {
                 .languageCandidates = languageCandidates,
             };
             result.theme = ThemePublicSettingsDto{
-                .configured = settings.appearance.themeId,
-                .effective = settings.appearance.themeId,
-                .candidates = {stringCandidate(QStringLiteral("system")),
-                               stringCandidate(QStringLiteral("light")),
-                               stringCandidate(QStringLiteral("dark"))},
+                .configuredThemeId = settings.appearance.themeId,
+                .configuredThemeMode = settings.appearance.themeMode,
+                .effectiveThemeId = settings.appearance.themeId,
+                .effectiveVariantId = {},
+                .effectiveColorType = {},
+                .candidates = {stringCandidate(settings.appearance.themeId)},
             };
             result.audioDevice = AudioDevicePublicSettingsDto{
                 .configured = publicAudioValue(settings.audio),
@@ -893,6 +903,8 @@ namespace Automation {
             [patch](SettingsSnapshotDto &target) -> AutomationResult<AutomationUnit> {
                 if (patch.themeId)
                     target.appearance.themeId = patch.themeId->trimmed();
+                if (patch.themeMode)
+                    target.appearance.themeMode = patch.themeMode->trimmed();
                 return AutomationUnit{};
             },
             [this](const SettingsSnapshotDto &target) -> AutomationResult<AutomationUnit> {

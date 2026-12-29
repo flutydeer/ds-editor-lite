@@ -141,7 +141,11 @@ def capture(build, output, qt, *, profile_editors=False):
             directory = root / theme
             diagnostics = directory / "diagnostics"
             diagnostics.mkdir(parents=True, exist_ok=True)
-            env = base_env | {"LITE_CAPTURE_THEME": theme, "DS_EDITOR_THEME": f"lite-{theme}"}
+            env = base_env | {
+                "LITE_CAPTURE_THEME": theme,
+                "DS_EDITOR_THEME": "lite",
+                "DS_EDITOR_THEME_MODE": theme,
+            }
             try:
                 with ExitStack() as stack:
                     if system == "Linux":

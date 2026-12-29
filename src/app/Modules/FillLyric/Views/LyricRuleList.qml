@@ -153,7 +153,7 @@ ColumnLayout {
                 required property bool enabledRule
                 readonly property bool selected: index === panel.editor.currentRow
                 readonly property color surface: rowHover.hovered ? Theme.controlFillHover
-                    : selected ? Theme.selectionFill : Theme.surfaceSunken
+                    : selected ? Theme.listSelectionFill : Theme.surfaceSunken
                 objectName: "lyricRuleRow" + index
                 width: list.width
                 height: 32

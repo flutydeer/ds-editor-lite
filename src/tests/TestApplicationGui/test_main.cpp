@@ -72,7 +72,8 @@ void ApplicationGuiTests::initTestCase() {
     const auto captureTheme = qEnvironmentVariable("LITE_CAPTURE_THEME");
     if (!qEnvironmentVariableIsEmpty("LITE_UI_GALLERY")) {
         QVERIFY(captureTheme == QStringLiteral("light") || captureTheme == QStringLiteral("dark"));
-        options->appearance()->themeId = captureTheme;
+        options->appearance()->themeId = ThemeIds::defaultThemeId();
+        options->appearance()->themeMode = captureTheme;
     }
     context = std::make_unique<AppContext>(std::move(options), AppHostMode::Gui);
     context->initializeAudioSystem();
@@ -84,10 +85,10 @@ void ApplicationGuiTests::initTestCase() {
         QVERIFY(!device->isStarted());
     }
     QVERIFY(!QGuiApplication::modalWindow());
-    const auto initialTheme = qEnvironmentVariableIsEmpty("LITE_UI_GALLERY")
-                                  ? ThemeIds::defaultThemeId()
-                                  : ThemeIds::themeIdForPreference(captureTheme);
-    QVERIFY2(ThemeManager::instance()->initialize(initialTheme),
+    const auto initialThemeMode = qEnvironmentVariableIsEmpty("LITE_UI_GALLERY")
+                                      ? ThemeIds::defaultThemeMode()
+                                      : captureTheme;
+    QVERIFY2(ThemeManager::instance()->initialize(ThemeIds::defaultThemeId(), initialThemeMode),
              qPrintable(ThemeLoader::lastError()));
     packageManager->initialize(context->m_appOptions->general()->packageSearchPaths);
     QTRY_COMPARE_WITH_TIMEOUT(appStatus->packageModuleStatus.get(), AppStatus::ModuleStatus::Ready,

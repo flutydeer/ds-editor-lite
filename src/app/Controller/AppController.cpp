@@ -11,16 +11,22 @@ AppController::AppController(bool initializeAppearance) {
         return;
     // Read appearance settings and push them into the theme system, which no
     // longer depends on AppOptions.
-    const auto pushAppearance = [] {
+    QString lastThemeId;
+    QString lastThemeMode;
+    auto pushAppearance = [lastThemeId, lastThemeMode]() mutable {
         const auto appearance = appOptions->appearance();
         auto *theme = ThemeManager::instance();
         theme->setAnimationSettings(appearance->animationEnabled, appearance->animationTimeScale);
-        theme->updateThemePreference(appearance->themeId);
+        if (appearance->themeId != lastThemeId || appearance->themeMode != lastThemeMode) {
+            theme->updateThemeSelection(appearance->themeId, appearance->themeMode);
+            lastThemeId = appearance->themeId;
+            lastThemeMode = appearance->themeMode;
+        }
         FontManager::instance().applyInterfaceFont(appearance->uiFontFamily);
     };
     pushAppearance();
     connect(appOptions, &AppOptions::optionsChanged, ThemeManager::instance(),
-            [pushAppearance](AppOptionsGlobal::Option option) {
+            [pushAppearance](AppOptionsGlobal::Option option) mutable {
                 if (option == AppOptionsGlobal::All || option == AppOptionsGlobal::Appearance)
                     pushAppearance();
             });

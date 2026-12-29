@@ -83,7 +83,8 @@ public:
                 device->close();
             }
         }
-        if (!ThemeManager::instance()->initialize(ThemeIds::defaultThemeId())) {
+        if (!ThemeManager::instance()->initialize(ThemeIds::defaultThemeId(),
+                                                  ThemeIds::defaultThemeMode())) {
             error = ThemeLoader::lastError();
             return false;
         }

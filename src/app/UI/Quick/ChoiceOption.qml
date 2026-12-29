@@ -11,10 +11,10 @@ Basic.ItemDelegate {
     required property var modelData
     readonly property bool selected: index === selector.displayedIndex
     property bool pointerOver: hovered
-    readonly property color fill: selected ? Theme.selectionFill
+    readonly property color fill: selected ? Theme.listSelectionFill
                                   : enabled && pointerOver ? Theme.controlFillHover : "transparent"
     readonly property color foreground: !enabled ? Theme.controlForegroundDisabled
-                                        : selected ? Theme.accentDefault : Theme.textPrimary
+                                        : selected ? Theme.listSelectionForeground : Theme.textPrimary
     width: selector.popup.availableWidth
     text: selector.textRole ? modelData[selector.textRole] : modelData
     enabled: index !== selector.excludedIndex && (!selector.enabledRole || modelData[selector.enabledRole])

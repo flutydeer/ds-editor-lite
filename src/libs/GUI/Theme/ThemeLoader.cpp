@@ -1,7 +1,7 @@
 #include <lite/GUI/Theme/ThemeLoader.h>
 
 #include <lite/GUI/Theme/ThemeColorResolver.h>
-
+#include "ThemeColors.h"
 
 #include <QDir>
 #include <QFile>
@@ -10,28 +10,128 @@
 #include <QJsonDocument>
 #include <QJsonObject>
 #include <QRegularExpression>
+#include <QSet>
+
+#include <algorithm>
 
 static QString s_lastError;
 
 namespace {
 
-    QString bundledThemeRoot(const QString &folderName) {
-        return QStringLiteral(":/theme/%1").arg(folderName);
+    struct LocatedFamily {
+        bool external = false;
+        QString root;
+    };
+
+    QString bundledFamilyRoot(const QString &familyId) {
+        return QStringLiteral(":/theme/%1").arg(familyId);
     }
 
-    QString externalThemeRootPath(const QString &folderName) {
+    QString externalFamilyRoot(const QString &familyId) {
         const auto root = ThemeLoader::externalThemeRoot();
         if (root.isEmpty())
             return {};
-        return QDir(root).filePath(folderName);
+        return QDir(root).filePath(familyId);
     }
 
-    bool isSafeFolderName(const QString &folderName) {
-        if (folderName.isEmpty() || QDir::isAbsolutePath(folderName))
+    std::optional<LocatedFamily> locateFamily(const QString &familyId) {
+        const auto externalRoot = externalFamilyRoot(familyId);
+        if (!externalRoot.isEmpty() &&
+            QFileInfo::exists(QDir(externalRoot).filePath(QStringLiteral("theme.json")))) {
+            return LocatedFamily{.external = true, .root = externalRoot};
+        }
+        const auto bundledRoot = bundledFamilyRoot(familyId);
+        if (QFileInfo::exists(QStringLiteral(":/theme/%1/theme.json").arg(familyId))) {
+            return LocatedFamily{.external = false, .root = bundledRoot};
+        }
+        return std::nullopt;
+    }
+
+    bool isSafeId(const QString &id) {
+        if (id.isEmpty() || QDir::isAbsolutePath(id))
             return false;
-        const auto parts = folderName.split(QRegularExpression(QStringLiteral("[/\\\\]")));
+        const auto parts = id.split(QRegularExpression(QStringLiteral("[/\\\\]")));
         return parts.size() == 1 && parts.first() != QStringLiteral(".") &&
                parts.first() != QStringLiteral("..");
+    }
+
+    bool isSafeResourceName(const QString &fileName) {
+        if (fileName.isEmpty() || QDir::isAbsolutePath(fileName))
+            return false;
+        const auto parts = fileName.split(QRegularExpression(QStringLiteral("[/\\\\]")));
+        for (const auto &part : parts) {
+            if (part.isEmpty() || part == QStringLiteral(".") || part == QStringLiteral(".."))
+                return false;
+        }
+        return true;
+    }
+
+    bool readJsonObject(const QString &path, QJsonObject *object, QString *error) {
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly)) {
+            *error = QStringLiteral("Cannot open '%1'").arg(path);
+            return false;
+        }
+        QJsonParseError parseError;
+        const auto document = QJsonDocument::fromJson(file.readAll(), &parseError);
+        if (parseError.error != QJsonParseError::NoError || !document.isObject()) {
+            *error = QStringLiteral("Invalid JSON object '%1': %2")
+                         .arg(path, parseError.errorString());
+            return false;
+        }
+        *object = document.object();
+        return true;
+    }
+
+    std::optional<ThemeColorType> parseColorType(const QString &value) {
+        if (value == QStringLiteral("light"))
+            return ThemeColorType::Light;
+        if (value == QStringLiteral("dark"))
+            return ThemeColorType::Dark;
+        if (value == QStringLiteral("highContrast"))
+            return ThemeColorType::HighContrast;
+        return std::nullopt;
+    }
+
+    bool readVariantManifest(const QString &familyRoot, const QString &variantId,
+                             ThemeVariantInfo *variant, QString *error) {
+        const auto manifestPath =
+            QDir(familyRoot).filePath(variantId + QStringLiteral("/manifest.json"));
+        QJsonObject manifest;
+        if (!readJsonObject(manifestPath, &manifest, error))
+            return false;
+
+        const auto name = manifest.value(QStringLiteral("name")).toString();
+        const auto colorTypeValue = manifest.value(QStringLiteral("colorType")).toString();
+        if (name.isEmpty() || colorTypeValue.isEmpty()) {
+            *error = QStringLiteral("Manifest missing required fields (name, colorType): %1")
+                         .arg(manifestPath);
+            return false;
+        }
+        const auto colorType = parseColorType(colorTypeValue);
+        if (!colorType) {
+            *error = QStringLiteral("Invalid colorType '%1' in manifest: %2")
+                         .arg(colorTypeValue, manifestPath);
+            return false;
+        }
+        variant->id = variantId;
+        variant->name = name;
+        variant->colorType = *colorType;
+        return true;
+    }
+
+    // Variant files live in the variant directory, but a family may keep shared
+    // assets (for example stylesheets) in its root. The variant directory wins.
+    QString resolveFamilyFile(const LocatedFamily &family, const QString &variantId,
+                              const QString &fileName) {
+        const auto variantPath = QDir(family.root)
+                                     .filePath(variantId + QStringLiteral("/") + fileName);
+        if (QFileInfo::exists(variantPath))
+            return variantPath;
+        const auto sharedPath = QDir(family.root).filePath(fileName);
+        if (QFileInfo::exists(sharedPath))
+            return sharedPath;
+        return variantPath;
     }
 
 }
@@ -58,90 +158,161 @@ QStringList ThemeLoader::themeCandidates() {
     if (!externalRoot.isEmpty()) {
         const QDir externalThemeDir(externalRoot);
         for (const auto &subdir : externalThemeDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
-            if (QFileInfo::exists(externalThemeDir.filePath(subdir + QStringLiteral("/manifest.json"))) &&
+            if (QFileInfo::exists(
+                    externalThemeDir.filePath(subdir + QStringLiteral("/theme.json"))) &&
                 !result.contains(subdir))
                 result.append(subdir);
         }
     }
 
-    QDir themeDir(":/theme");
-    const auto entries = themeDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot);
-    for (const auto &subdir : entries) {
-        if (QFileInfo::exists(manifestPath(subdir)) && !result.contains(subdir))
+    QDir themeDir(QStringLiteral(":/theme"));
+    for (const auto &subdir : themeDir.entryList(QDir::Dirs | QDir::NoDotAndDotDot)) {
+        if (QFileInfo::exists(
+                QStringLiteral(":/theme/%1/theme.json").arg(subdir)) &&
+            !result.contains(subdir))
             result.append(subdir);
     }
     return result;
 }
 
-std::optional<ThemeDefinition> ThemeLoader::load(const QString &folderName) {
+std::optional<ThemeFamilyInfo> ThemeLoader::familyInfo(const QString &familyId) {
     s_lastError.clear();
 
-    if (!isSafeFolderName(folderName)) {
-        s_lastError = QStringLiteral("Invalid theme folder name: %1").arg(folderName);
+    if (!isSafeId(familyId)) {
+        s_lastError = QStringLiteral("Invalid theme family id: %1").arg(familyId);
         return std::nullopt;
     }
 
-    const auto externalRoot = externalThemeRootPath(folderName);
-    const auto externalManifest = externalRoot.isEmpty()
-                                      ? QString{}
-                                      : QDir(externalRoot).filePath(QStringLiteral("manifest.json"));
-    const bool useExternal = !externalManifest.isEmpty() && QFileInfo::exists(externalManifest);
-    const auto themeRoot = useExternal ? externalRoot : bundledThemeRoot(folderName);
-    const auto manifestFilePath = useExternal ? externalManifest : manifestPath(folderName);
+    const auto located = locateFamily(familyId);
+    if (!located) {
+        s_lastError = QStringLiteral("Theme family '%1' was not found").arg(familyId);
+        return std::nullopt;
+    }
+
+    const auto manifestPath = QDir(located->root).filePath(QStringLiteral("theme.json"));
+    QJsonObject root;
+    if (!readJsonObject(manifestPath, &root, &s_lastError))
+        return std::nullopt;
+
+    const auto name = root.value(QStringLiteral("name")).toString();
+    if (name.isEmpty()) {
+        s_lastError = QStringLiteral("Theme manifest missing required field 'name': %1")
+                          .arg(manifestPath);
+        return std::nullopt;
+    }
+
+    const auto variantsValue = root.value(QStringLiteral("variants"));
+    if (!variantsValue.isArray() || variantsValue.toArray().isEmpty()) {
+        s_lastError = QStringLiteral("Theme manifest requires a non-empty 'variants' array: %1")
+                          .arg(manifestPath);
+        return std::nullopt;
+    }
+
+    ThemeFamilyInfo family;
+    family.id = familyId;
+    family.name = name;
+    family.author = root.value(QStringLiteral("author")).toString();
+
+    QSet<QString> variantIds;
+    QSet<int> colorTypes;
+    for (const auto &value : variantsValue.toArray()) {
+        const auto variantId = value.toString();
+        if (!isSafeId(variantId)) {
+            s_lastError = QStringLiteral("Invalid variant id '%1' in manifest: %2")
+                              .arg(variantId, manifestPath);
+            return std::nullopt;
+        }
+        if (variantIds.contains(variantId)) {
+            s_lastError = QStringLiteral("Duplicate variant id '%1' in manifest: %2")
+                              .arg(variantId, manifestPath);
+            return std::nullopt;
+        }
+        variantIds.insert(variantId);
+
+        ThemeVariantInfo variant;
+        if (!readVariantManifest(located->root, variantId, &variant, &s_lastError))
+            return std::nullopt;
+
+        const int colorType = static_cast<int>(variant.colorType);
+        if (colorTypes.contains(colorType)) {
+            s_lastError = QStringLiteral("Duplicate colorType '%1' in theme family '%2'")
+                              .arg(themeColorTypeId(variant.colorType), familyId);
+            return std::nullopt;
+        }
+        colorTypes.insert(colorType);
+        family.variants.append(variant);
+    }
+    return family;
+}
+
+QList<ThemeFamilyInfo> ThemeLoader::themeFamilies() {
+    QList<ThemeFamilyInfo> result;
+    for (const auto &familyId : themeCandidates()) {
+        auto family = familyInfo(familyId);
+        if (family) {
+            result.append(*family);
+        } else {
+            qWarning().noquote() << "Skipping invalid theme family" << familyId << ":"
+                                 << s_lastError;
+        }
+    }
+    return result;
+}
+
+std::optional<ThemeDefinition> ThemeLoader::load(const QString &familyId,
+                                                  const QString &variantId) {
+    s_lastError.clear();
+
+    if (!isSafeId(familyId)) {
+        s_lastError = QStringLiteral("Invalid theme family id: %1").arg(familyId);
+        return std::nullopt;
+    }
+    if (!isSafeId(variantId)) {
+        s_lastError = QStringLiteral("Invalid theme variant id: %1").arg(variantId);
+        return std::nullopt;
+    }
+
+    const auto family = familyInfo(familyId);
+    if (!family)
+        return std::nullopt;
+
+    const auto variantIt =
+        std::find_if(family->variants.cbegin(), family->variants.cend(),
+                     [&](const ThemeVariantInfo &variant) { return variant.id == variantId; });
+    if (variantIt == family->variants.cend()) {
+        s_lastError = QStringLiteral("Theme family '%1' has no variant '%2'")
+                          .arg(familyId, variantId);
+        return std::nullopt;
+    }
+
+    const auto located = locateFamily(familyId);
+    if (!located) {
+        s_lastError = QStringLiteral("Theme family '%1' was not found").arg(familyId);
+        return std::nullopt;
+    }
+
+    const auto variantRoot = QDir(located->root).filePath(variantId);
+    const auto manifestPath = QDir(variantRoot).filePath(QStringLiteral("manifest.json"));
+    QJsonObject root;
+    if (!readJsonObject(manifestPath, &root, &s_lastError))
+        return std::nullopt;
 
     auto filePath = [&](const QString &fileName) {
-        return useExternal ? QDir(themeRoot).filePath(fileName)
-                           : resourcePath(folderName, fileName);
+        return resolveFamilyFile(*located, variantId, fileName);
     };
 
-    // --- 1. Read & parse manifest ---
-    QFile manifestFile(manifestFilePath);
-    if (!manifestFile.open(QIODevice::ReadOnly)) {
-        s_lastError = QStringLiteral("Cannot open manifest: %1").arg(manifestFilePath);
-        return std::nullopt;
-    }
-
-    const auto manifestDoc = QJsonDocument::fromJson(manifestFile.readAll());
-    manifestFile.close();
-    if (!manifestDoc.isObject()) {
-        s_lastError =
-            QStringLiteral("Manifest is not a valid JSON object: %1").arg(manifestFilePath);
-        return std::nullopt;
-    }
-
-    const auto root = manifestDoc.object();
-
-    // --- 2. Read manifest fields ---
-    const auto name = root.value("name").toString();
-    const auto author = root.value("author").toString();
-    const auto colorType = root.value("colorType").toString();
-
-    if (name.isEmpty() || colorType.isEmpty()) {
-        s_lastError = QStringLiteral("Manifest missing required fields (name, colorType): %1")
-                          .arg(manifestFilePath);
-        return std::nullopt;
-    }
-
-    // All-or-nothing: colorType must be one of the defined values
-    if (colorType != QStringLiteral("light") && colorType != QStringLiteral("dark") &&
-        colorType != QStringLiteral("highContrast")) {
-        s_lastError = QStringLiteral("Invalid colorType '%1' in manifest: %2")
-                          .arg(colorType, manifestFilePath);
-        return std::nullopt;
-    }
-
-    // --- 3. Load semantic color tokens ---
-    const auto colorsFileName = root.value("colors").toString();
+    // --- Load semantic color tokens ---
+    const auto colorsFileName = root.value(QStringLiteral("colors")).toString();
     if (!isSafeResourceName(colorsFileName)) {
         s_lastError = QStringLiteral("Manifest missing required field 'colors': %1")
-                          .arg(manifestFilePath);
+                          .arg(manifestPath);
         return std::nullopt;
     }
 
     QFile colorsFile(filePath(colorsFileName));
     if (!colorsFile.open(QIODevice::ReadOnly)) {
-        s_lastError = QStringLiteral("Cannot open colors file '%1' for theme: %2")
-                          .arg(colorsFileName, folderName);
+        s_lastError = QStringLiteral("Cannot open colors file '%1' for theme: %2/%3")
+                          .arg(colorsFileName, familyId, variantId);
         return std::nullopt;
     }
 
@@ -149,32 +320,42 @@ std::optional<ThemeDefinition> ThemeLoader::load(const QString &folderName) {
     const auto themeColors = ThemeColorResolver::parse(colorsFile.readAll(), &colorsError);
     colorsFile.close();
     if (!themeColors) {
-        s_lastError = QStringLiteral("Invalid colors file '%1' for theme '%2': %3")
-                          .arg(colorsFileName, folderName, colorsError);
+        s_lastError = QStringLiteral("Invalid colors file '%1' for theme '%2/%3': %4")
+                          .arg(colorsFileName, familyId, variantId, colorsError);
         return std::nullopt;
     }
 
-    // --- 4. Load style sheets ---
-    const auto styleSheets = root.value("styleSheets").toArray();
+    QStringList missingTokens;
+    for (const char *tokenName : themeTokenNames) {
+        if (!themeColors->tokens.contains(QString::fromLatin1(tokenName)))
+            missingTokens.append(QString::fromLatin1(tokenName));
+    }
+    if (!missingTokens.isEmpty()) {
+        s_lastError = QStringLiteral("Theme '%1/%2' is missing required tokens: %3")
+                          .arg(familyId, variantId, missingTokens.join(QStringLiteral(", ")));
+        return std::nullopt;
+    }
+
+    // --- Load style sheets ---
+    const auto styleSheets = root.value(QStringLiteral("styleSheets")).toArray();
     QString combinedStyleSheet;
     for (const auto &val : styleSheets) {
         const auto fileName = val.toString();
         if (fileName.isEmpty()) {
-            s_lastError =
-                QStringLiteral("Empty file name in styleSheets list for theme: %1").arg(folderName);
+            s_lastError = QStringLiteral("Empty file name in styleSheets list for theme: %1/%2")
+                              .arg(familyId, variantId);
             return std::nullopt;
         }
-
         if (!isSafeResourceName(fileName)) {
-            s_lastError = QStringLiteral("Invalid QSS file name '%1' for theme: %2")
-                              .arg(fileName, folderName);
+            s_lastError = QStringLiteral("Invalid QSS file name '%1' for theme: %2/%3")
+                              .arg(fileName, familyId, variantId);
             return std::nullopt;
         }
 
         QFile file(filePath(fileName));
         if (!file.open(QIODevice::ReadOnly)) {
-            s_lastError =
-                QStringLiteral("Cannot open QSS file '%1' for theme: %2").arg(fileName, folderName);
+            s_lastError = QStringLiteral("Cannot open QSS file '%1' for theme: %2/%3")
+                              .arg(fileName, familyId, variantId);
             return std::nullopt;
         }
 
@@ -186,34 +367,34 @@ std::optional<ThemeDefinition> ThemeLoader::load(const QString &folderName) {
             rawStyleSheet, *themeColors, nullptr, &substitutionError);
         if (!resolvedStyleSheet) {
             s_lastError =
-                QStringLiteral("Invalid color placeholder in QSS file '%1' for theme '%2': %3")
-                    .arg(fileName, folderName, substitutionError);
+                QStringLiteral("Invalid color placeholder in QSS file '%1' for theme '%2/%3': %4")
+                    .arg(fileName, familyId, variantId, substitutionError);
             return std::nullopt;
         }
-        combinedStyleSheet += *resolvedStyleSheet + "\n";
+        combinedStyleSheet += *resolvedStyleSheet + QLatin1Char('\n');
     }
 
-    // --- 5. Load appColorPalette ---
-    // All-or-nothing: empty QSS list is invalid
     if (combinedStyleSheet.isEmpty()) {
         s_lastError =
-            QStringLiteral("No style sheets loaded or all empty for theme: %1").arg(folderName);
+            QStringLiteral("No style sheets loaded or all empty for theme: %1/%2")
+                .arg(familyId, variantId);
         return std::nullopt;
     }
 
-    const auto paletteFileName = root.value("appColorPalette").toString();
+    // --- Load appColorPalette ---
+    const auto paletteFileName = root.value(QStringLiteral("appColorPalette")).toString();
     QList<QColor> paletteColors;
     if (!paletteFileName.isEmpty()) {
         if (!isSafeResourceName(paletteFileName)) {
-            s_lastError = QStringLiteral("Invalid palette file name '%1' for theme: %2")
-                              .arg(paletteFileName, folderName);
+            s_lastError = QStringLiteral("Invalid palette file name '%1' for theme: %2/%3")
+                              .arg(paletteFileName, familyId, variantId);
             return std::nullopt;
         }
 
         QFile paletteFile(filePath(paletteFileName));
         if (!paletteFile.open(QIODevice::ReadOnly)) {
-            s_lastError = QStringLiteral("Cannot open palette file '%1' for theme: %2")
-                              .arg(paletteFileName, folderName);
+            s_lastError = QStringLiteral("Cannot open palette file '%1' for theme: %2/%3")
+                              .arg(paletteFileName, familyId, variantId);
             return std::nullopt;
         }
 
@@ -225,42 +406,41 @@ std::optional<ThemeDefinition> ThemeLoader::load(const QString &folderName) {
             return std::nullopt;
         }
 
-        // Load whatever palette the theme declares; the app-owned AppColorPalette
-        // validates the count when the colors are handed to it.
-        const auto arr = paletteDoc.object().value("baseColors").toArray();
-
+        const auto arr = paletteDoc.object().value(QStringLiteral("baseColors")).toArray();
         for (const auto &val : arr) {
             QColor c(val.toString());
             if (!c.isValid()) {
-                s_lastError = QStringLiteral("Invalid color value '%1' in palette for theme: %2")
-                                  .arg(val.toString(), folderName);
+                s_lastError =
+                    QStringLiteral("Invalid color value '%1' in palette for theme: %2/%3")
+                        .arg(val.toString(), familyId, variantId);
                 return std::nullopt;
             }
             paletteColors.append(c);
         }
     }
 
-    // --- 6. Load lyricStyleSheet ---
-    // All-or-nothing: palette must be present and complete
     if (paletteColors.isEmpty()) {
-        s_lastError =
-            QStringLiteral("Missing or incomplete appColorPalette in theme: %1").arg(folderName);
+        s_lastError = QStringLiteral("Missing or incomplete appColorPalette in theme: %1/%2")
+                          .arg(familyId, variantId);
         return std::nullopt;
     }
 
-    const auto lyricFileName = root.value("lyricStyleSheet").toString();
+    // --- Load lyricStyleSheet ---
+    const auto lyricFileName = root.value(QStringLiteral("lyricStyleSheet")).toString();
     QString lyricStyleSheet;
     if (!lyricFileName.isEmpty()) {
         if (!isSafeResourceName(lyricFileName)) {
-            s_lastError = QStringLiteral("Invalid lyric style sheet name '%1' for theme: %2")
-                              .arg(lyricFileName, folderName);
+            s_lastError =
+                QStringLiteral("Invalid lyric style sheet name '%1' for theme: %2/%3")
+                    .arg(lyricFileName, familyId, variantId);
             return std::nullopt;
         }
 
         QFile lyricFile(filePath(lyricFileName));
         if (!lyricFile.open(QIODevice::ReadOnly)) {
-            s_lastError = QStringLiteral("Cannot open lyric style sheet '%1' for theme: %2")
-                              .arg(lyricFileName, folderName);
+            s_lastError =
+                QStringLiteral("Cannot open lyric style sheet '%1' for theme: %2/%3")
+                    .arg(lyricFileName, familyId, variantId);
             return std::nullopt;
         }
 
@@ -272,26 +452,27 @@ std::optional<ThemeDefinition> ThemeLoader::load(const QString &folderName) {
             rawLyricStyleSheet, *themeColors, nullptr, &substitutionError);
         if (!resolvedLyricStyleSheet) {
             s_lastError = QStringLiteral(
-                              "Invalid color placeholder in lyric QSS file '%1' for theme '%2': %3")
-                              .arg(lyricFileName, folderName, substitutionError);
+                              "Invalid color placeholder in lyric QSS file '%1' for theme "
+                              "'%2/%3': %4")
+                              .arg(lyricFileName, familyId, variantId, substitutionError);
             return std::nullopt;
         }
         lyricStyleSheet = *resolvedLyricStyleSheet;
     }
 
-    // --- 7. All-or-nothing: construct result ---
-    // All-or-nothing: lyric style sheet is required
     if (lyricStyleSheet.isEmpty()) {
-        s_lastError =
-            QStringLiteral("Missing or empty lyricStyleSheet in theme: %1").arg(folderName);
+        s_lastError = QStringLiteral("Missing or empty lyricStyleSheet in theme: %1/%2")
+                          .arg(familyId, variantId);
         return std::nullopt;
     }
 
+    // --- All-or-nothing: construct result ---
     ThemeDefinition def;
-    def.folderName = folderName;
-    def.name = name;
-    def.author = author;
-    def.colorType = colorType;
+    def.familyId = familyId;
+    def.variantId = variantId;
+    def.name = variantIt->name;
+    def.author = family->author;
+    def.colorType = variantIt->colorType;
     def.styleSheet = combinedStyleSheet;
     def.paletteColors = paletteColors;
     def.lyricStyleSheet = lyricStyleSheet;
@@ -299,22 +480,10 @@ std::optional<ThemeDefinition> ThemeLoader::load(const QString &folderName) {
     return def;
 }
 
-QString ThemeLoader::manifestPath(const QString &folderName) {
-    return QStringLiteral(":/theme/%1/manifest.json").arg(folderName);
-}
-
 bool ThemeLoader::isSafeResourceName(const QString &fileName) {
-    if (fileName.isEmpty() || QDir::isAbsolutePath(fileName))
-        return false;
-
-    const auto parts = fileName.split(QRegularExpression(QStringLiteral("[/\\\\]")));
-    for (const auto &part : parts) {
-        if (part.isEmpty() || part == QStringLiteral(".") || part == QStringLiteral(".."))
-            return false;
-    }
-    return true;
+    return ::isSafeResourceName(fileName);
 }
 
-QString ThemeLoader::resourcePath(const QString &folderName, const QString &fileName) {
-    return QStringLiteral(":/theme/%1/%2").arg(folderName, fileName);
+bool ThemeLoader::isSafeId(const QString &id) {
+    return ::isSafeId(id);
 }

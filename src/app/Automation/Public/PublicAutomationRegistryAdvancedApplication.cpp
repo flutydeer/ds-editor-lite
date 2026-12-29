@@ -172,10 +172,21 @@ namespace Automation {
             }
             if (settings.theme) {
                 const auto &value = *settings.theme;
-                domains.insert(QStringLiteral("theme"),
-                               settingsDomainState(value.configured, value.effective, false,
-                                                   value.unavailableReason,
-                                                   availableCandidateIds(value.candidates)));
+                domains.insert(
+                    QStringLiteral("theme"),
+                    settingsDomainState(
+                        QJsonObject{
+                            {QStringLiteral("theme_id"),   value.configuredThemeId  },
+                            {QStringLiteral("theme_mode"), value.configuredThemeMode},
+                        },
+                        QJsonObject{
+                            {QStringLiteral("theme_id"),   value.effectiveThemeId   },
+                            {QStringLiteral("theme_mode"), value.configuredThemeMode},
+                            {QStringLiteral("variant"),    value.effectiveVariantId },
+                            {QStringLiteral("color_type"), value.effectiveColorType },
+                        },
+                        false, value.unavailableReason,
+                        availableCandidateIds(value.candidates)));
             }
             if (settings.audioDevice) {
                 const auto &value = *settings.audioDevice;
@@ -645,6 +656,8 @@ namespace Automation {
                        ThemeSettingsPatchDto patch;
                        if (arguments.contains(QStringLiteral("theme_id")))
                            patch.themeId = arguments.value(QStringLiteral("theme_id")).toString();
+                       if (arguments.contains(QStringLiteral("theme_mode")))
+                           patch.themeMode = arguments.value(QStringLiteral("theme_mode")).toString();
                        return updateSetting(m_runtime, m_fileGuard, arguments, invocation,
                                             QStringLiteral("theme"), std::move(patch),
                                             [](SettingsAutomationFacade &settings,

@@ -8,8 +8,14 @@ OptionsForm {
     sections: catalog.bind(0, [
         {rows: {
             generalUiLanguage: {key: Setting.UiLanguage, kind: OptionsForm.Choice},
-            appearanceFont: {key: Setting.Font, kind: OptionsForm.Choice},
-            appearanceTheme: {key: Setting.Theme, kind: OptionsForm.Choice}
+            appearanceFont: {key: Setting.Font, kind: OptionsForm.Choice}
+        }},
+        {rows: {
+            appearanceTheme: {
+                key: Setting.Theme, kind: OptionsForm.Choice, fullWidth: true,
+                component: themeSelector
+            },
+            appearanceThemeMode: {key: Setting.ThemeMode, kind: OptionsForm.Choice}
         }},
         {rows: {
             projectWindowMode: {key: Setting.ProjectWindow, kind: OptionsForm.Choice},
@@ -25,4 +31,12 @@ OptionsForm {
             appearanceAnimationTimeScale: {key: Setting.Duration, kind: OptionsForm.Number}
         }}
     ])
+    Component {
+        id: themeSelector
+        ThemeSelector {
+            form: form
+            setting: ({name: "appearanceTheme", key: Setting.Theme,
+                       label: form.catalog.row("appearanceTheme").label})
+        }
+    }
 }

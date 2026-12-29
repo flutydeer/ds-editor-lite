@@ -1,7 +1,6 @@
 {
-    "name": "Lite Light",
-    "author": "FlutyDeer",
-    "colorType": "light",
+    "name": "Neutral Dark",
+    "colorType": "dark",
     "colors": "colors.json",
     "styleSheets": [
         "base.qss",

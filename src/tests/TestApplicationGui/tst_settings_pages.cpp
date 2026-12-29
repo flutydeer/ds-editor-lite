@@ -33,6 +33,7 @@
 #include <QGuiApplication>
 #include <QClipboard>
 #include <QColor>
+#include <tuple>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
@@ -597,9 +598,11 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
     const auto savedAppearance = snapshot.get().appearance;
     const auto restore = qScopeGuard([&] {
         QVERIFY(runtime.settings().updateAppearance({}, savedAppearance));
-        QVERIFY(ThemeManager::instance()->applyThemePreference(savedAppearance.themeId));
+        QVERIFY(ThemeManager::instance()->applyThemeSelection(savedAppearance.themeId,
+                                                              savedAppearance.themeMode));
     });
-    QVERIFY(runtime.settings().updateTheme({}, {.themeId = ThemeIds::darkThemePreferenceId()}));
+    QVERIFY(runtime.settings().updateTheme(
+        {}, {.themeId = ThemeIds::defaultThemeId(), .themeMode = ThemeIds::darkModeId()}));
     const auto explicitThemeSettings = runtime.settings().getSettings();
     QVERIFY(explicitThemeSettings);
     const auto original = explicitThemeSettings.get().appearance;
@@ -607,8 +610,9 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
     const double scale = original.animationTimeScale == 1.75 ? 0.75 : 1.75;
     QString fontFamily;
     const auto controls = [](AppOptionsDialog &panel) {
-        return qMakePair(
+        return std::make_tuple(
             TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("appearanceTheme")),
+            TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("appearanceThemeMode")),
             TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("appearanceFont")));
     };
     {
@@ -617,19 +621,33 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
         openOptionsPage(panel, AppOptionsGlobal::General);
         if (QTest::currentTestFailed())
             return;
-        const auto [theme, font] = controls(panel);
+        const auto [theme, themeMode, font] = controls(panel);
         QVERIFY(theme);
+        QVERIFY(themeMode);
         QVERIFY(font);
+        auto *neutralPreview =
+            TestSupport::settingsItem(panel.bodyItem(),
+                                      QStringLiteral("appearanceThemePreview_neutral"));
+        QVERIFY(neutralPreview);
+        const auto darkNeutralWindow =
+            neutralPreview->property("colors").toMap().value(QStringLiteral("window")).value<QColor>();
+        QVERIFY(darkNeutralWindow.isValid());
+        auto *neutralOption = TestSupport::settingsItem(
+            panel.bodyItem(), QStringLiteral("appearanceThemeOption_neutral"));
+        QVERIFY(neutralOption);
+        QCOMPARE(neutralPreview->mapRectToItem(neutralOption, neutralPreview->boundingRect()),
+                 QRectF(4, 4, 160, 100));
         const auto configPath = appOptions->configPath();
         TestSupport::FileWriteBlocker writeFailure(configPath);
         QVERIFY(writeFailure.block());
         const auto retainedTheme = ThemeManager::instance()->currentThemeId();
+        const auto retainedVariant = ThemeManager::instance()->currentVariantId();
         const auto retainedStyle = window.color();
         const auto rejectedTheme =
-            retainedTheme == ThemeIds::themeIdForPreference(ThemeIds::lightThemePreferenceId())
-                ? ThemeIds::darkThemePreferenceId()
-                : ThemeIds::lightThemePreferenceId();
-        TestSupport::chooseSetting(panel, theme, TestSupport::settingIndex(theme, rejectedTheme));
+            original.themeMode == ThemeIds::lightModeId() ? ThemeIds::darkModeId()
+                                                          : ThemeIds::lightModeId();
+        TestSupport::chooseSetting(panel, themeMode,
+                                   TestSupport::settingIndex(themeMode, rejectedTheme));
         if (QTest::currentTestFailed())
             return;
         QPointer<MessageDialog> errorPrompt;
@@ -642,7 +660,9 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
         QVERIFY(afterFailure);
         QCOMPARE(afterFailure.get().appearance, original);
         QCOMPARE(theme->property("selectedValue").toString(), original.themeId);
+        QCOMPARE(themeMode->property("selectedValue").toString(), original.themeMode);
         QCOMPARE(ThemeManager::instance()->currentThemeId(), retainedTheme);
+        QCOMPARE(ThemeManager::instance()->currentVariantId(), retainedVariant);
         QCOMPARE(window.color(), retainedStyle);
         QCOMPARE(runtime.documentVersion(), before);
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
@@ -650,20 +670,59 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
         QCOMPARE(appStatus->activeClipId.get(), activeClip);
         QVERIFY(writeFailure.restore());
         QColor darkWindowColor;
-        for (const auto &preference :
-             {ThemeIds::darkThemePreferenceId(), ThemeIds::lightThemePreferenceId()}) {
-            TestSupport::chooseSetting(panel, theme, TestSupport::settingIndex(theme, preference));
+        QColor lightWindowColor;
+        for (const auto &mode : {ThemeIds::darkModeId(), ThemeIds::lightModeId()}) {
+            TestSupport::chooseSetting(panel, themeMode, TestSupport::settingIndex(themeMode, mode));
             if (QTest::currentTestFailed())
                 return;
-            QCOMPARE(ThemeManager::instance()->currentThemeId(),
-                     ThemeIds::themeIdForPreference(preference));
+            QCOMPARE(ThemeManager::instance()->currentThemeId(), ThemeIds::defaultThemeId());
+            QCOMPARE(ThemeManager::instance()->currentVariantId(), mode);
             QCOMPARE(window.color(), ThemeManager::instance()->semanticColor(QStringLiteral("surface.window")));
             QVERIFY(window.color().isValid());
-            if (preference == ThemeIds::darkThemePreferenceId())
+            if (mode == ThemeIds::darkModeId())
                 darkWindowColor = window.color();
-            else
-                QVERIFY(window.color() != darkWindowColor);
+            else {
+                lightWindowColor = window.color();
+                QVERIFY(lightWindowColor != darkWindowColor);
+            }
         }
+        neutralPreview =
+            TestSupport::settingsItem(panel.bodyItem(),
+                                      QStringLiteral("appearanceThemePreview_neutral"));
+        QVERIFY(neutralPreview);
+        const auto lightNeutralWindow =
+            neutralPreview->property("colors").toMap().value(QStringLiteral("window")).value<QColor>();
+        QVERIFY(lightNeutralWindow.isValid());
+        QVERIFY(lightNeutralWindow != darkNeutralWindow);
+        auto *neutralName = TestSupport::settingsItem(
+            panel.bodyItem(), QStringLiteral("appearanceThemeName_neutral"));
+        QVERIFY(neutralName);
+        TestSupport::clickSetting(panel, neutralName);
+        QCOMPARE(ThemeManager::instance()->currentThemeId(), ThemeIds::defaultThemeId());
+        QCOMPARE(theme->property("selectedValue").toString(), ThemeIds::defaultThemeId());
+        neutralOption = TestSupport::settingsItem(
+            panel.bodyItem(), QStringLiteral("appearanceThemeOption_neutral"));
+        QVERIFY(neutralOption);
+        TestSupport::clickSetting(panel, neutralOption);
+        if (QTest::currentTestFailed())
+            return;
+        QCOMPARE(ThemeManager::instance()->currentThemeId(), QStringLiteral("neutral"));
+        QCOMPARE(ThemeManager::instance()->currentVariantId(), ThemeIds::lightModeId());
+        QVERIFY(window.color() != lightWindowColor);
+        QTRY_COMPARE(theme->property("selectedValue").toString(), QStringLiteral("neutral"));
+        auto *selectedNeutral = TestSupport::settingsItem(
+            panel.bodyItem(), QStringLiteral("appearanceThemeOption_neutral"));
+        QVERIFY(selectedNeutral);
+        QTRY_VERIFY(selectedNeutral->property("checked").toBool());
+        auto *liteOption = TestSupport::settingsItem(
+            panel.bodyItem(), QStringLiteral("appearanceThemeOption_lite"));
+        QVERIFY(liteOption);
+        TestSupport::clickSetting(panel, liteOption);
+        if (QTest::currentTestFailed())
+            return;
+        QTRY_COMPARE(ThemeManager::instance()->currentThemeId(), ThemeIds::defaultThemeId());
+        QCOMPARE(ThemeManager::instance()->currentVariantId(), ThemeIds::lightModeId());
+        QTRY_COMPARE(theme->property("selectedValue").toString(), ThemeIds::defaultThemeId());
         int fontIndex = -1;
         for (int index = 1; index < font->property("count").toInt(); ++index) {
             if (!TestSupport::settingValueAt(font, index).toString().isEmpty() &&
@@ -756,7 +815,8 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
         QVERIFY(changed);
         QCOMPARE(changed.get().appearance.animationEnabled, enabled);
         QCOMPARE(changed.get().appearance.animationTimeScale, scale);
-        QCOMPARE(changed.get().appearance.themeId, ThemeIds::lightThemePreferenceId());
+        QCOMPARE(changed.get().appearance.themeId, ThemeIds::defaultThemeId());
+        QCOMPARE(changed.get().appearance.themeMode, ThemeIds::lightModeId());
         QCOMPARE(changed.get().appearance.uiFontFamily, fontFamily);
         QFile config(appOptions->configPath());
         QVERIFY(config.open(QIODevice::ReadOnly));
@@ -767,7 +827,9 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
         QCOMPARE(appearance.value(QStringLiteral("animationEnabled")).toBool(), enabled);
         QCOMPARE(appearance.value(QStringLiteral("animationTimeScale")).toDouble(), scale);
         QCOMPARE(appearance.value(QStringLiteral("themeId")).toString(),
-                 ThemeIds::lightThemePreferenceId());
+                 ThemeIds::defaultThemeId());
+        QCOMPARE(appearance.value(QStringLiteral("themeMode")).toString(),
+                 ThemeIds::lightModeId());
         QCOMPARE(appearance.value(QStringLiteral("uiFontFamily")).toString(), fontFamily);
         QCOMPARE(appearance.value(QStringLiteral("graphicsBackend")).toString(),
                  QStringLiteral("software"));
@@ -798,10 +860,12 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
     openOptionsPage(reopened, AppOptionsGlobal::General);
     if (QTest::currentTestFailed())
         return;
-    const auto [theme, font] = controls(reopened);
+    const auto [theme, themeMode, font] = controls(reopened);
     QVERIFY(theme);
+    QVERIFY(themeMode);
     QVERIFY(font);
-    QCOMPARE(theme->property("selectedValue").toString(), ThemeIds::lightThemePreferenceId());
+    QCOMPARE(theme->property("selectedValue").toString(), ThemeIds::defaultThemeId());
+    QCOMPARE(themeMode->property("selectedValue").toString(), ThemeIds::lightModeId());
     QCOMPARE(font->property("selectedValue").toString(), fontFamily);
     auto *backend =
         TestSupport::settingsItem(reopened.bodyItem(), QStringLiteral("appearanceGraphicsBackend"));

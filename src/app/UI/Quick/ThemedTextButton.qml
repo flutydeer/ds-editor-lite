@@ -15,8 +15,8 @@ Basic.Button {
         if (flat && (!enabled || (!down && !hovered)))
             return "transparent"
         if (accented)
-            return !enabled ? Theme.controlFillCheckedDisabled : down ? Theme.accentPressed
-                : hovered ? Theme.accentHover : Theme.accentDefault
+            return !enabled ? Theme.buttonPrimaryFillDisabled : down ? Theme.buttonPrimaryFillPressed
+                : hovered ? Theme.buttonPrimaryFillHover : Theme.buttonPrimaryFill
         return !enabled ? Theme.controlFillDisabled : down ? Theme.controlFillPressed
             : hovered ? (flat ? Theme.accentSubtle : Theme.controlFillHover) : Theme.controlFillDefault
     }
@@ -31,8 +31,9 @@ Basic.Button {
         clip: button.clipLabel
         elide: button.clipLabel ? Qt.ElideNone : Qt.ElideRight
         color: button.accented
-            ? (!button.enabled ? Theme.controlForegroundCheckedDisabled
-                            : button.down ? Theme.controlForegroundCheckedPressed : Theme.textOnAccent)
+            ? (!button.enabled ? Theme.buttonPrimaryForegroundDisabled
+                            : button.down ? Theme.buttonPrimaryForegroundPressed
+                                          : Theme.buttonPrimaryForeground)
             : (!button.enabled ? Theme.controlForegroundDisabled
                             : button.down ? Theme.controlForegroundPressed : Theme.controlForegroundDefault)
     }

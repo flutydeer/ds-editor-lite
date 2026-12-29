@@ -14,14 +14,18 @@ void AppearanceOption::load(const QJsonObject &object) {
         animationTimeScale = object.value(animationTimeScaleKey).toDouble();
     if (object.contains(themeIdKey)) {
         const auto saved = object.value(themeIdKey).toString().trimmed();
-        // Accept only this setting's own valid preference ids; legacy concrete
-        // theme ids ("lite-dark") or unknown values fall back to the default.
-        // These preference strings are the setting's own vocabulary — the theme
-        // system's ThemeIds carries the same names independently, so there is no
-        // cross-layer (Model -> theme system) dependency.
-        if (saved == QStringLiteral("system") || saved == QStringLiteral("light") ||
-            saved == QStringLiteral("dark"))
+        // Family availability belongs to the theme system; this layer only
+        // rejects values that could not be a safe family identifier.
+        if (!saved.isEmpty() && !saved.contains(QLatin1Char('/')) &&
+            !saved.contains(QLatin1Char('\\')) && saved != QStringLiteral(".") &&
+            saved != QStringLiteral(".."))
             themeId = saved;
+    }
+    if (object.contains(themeModeKey)) {
+        const auto savedMode = object.value(themeModeKey).toString().trimmed();
+        if (savedMode == QStringLiteral("system") || savedMode == QStringLiteral("light") ||
+            savedMode == QStringLiteral("dark"))
+            themeMode = savedMode;
     }
     if (object.contains(uiFontFamilyKey))
         uiFontFamily = object.value(uiFontFamilyKey).toString().trimmed();
@@ -51,6 +55,7 @@ void AppearanceOption::save(QJsonObject &object) {
     object.insert(animationEnabledKey, animationEnabled);
     object.insert(animationTimeScaleKey, animationTimeScale);
     object.insert(themeIdKey, themeId);
+    object.insert(themeModeKey, themeMode);
     object.insert(uiFontFamilyKey, uiFontFamily);
     object.insert(showGhostNotesKey, showGhostNotes);
     object.insert(autoPageTurnAnimationKey, autoPageTurnAnimationId(autoPageTurnAnimation));

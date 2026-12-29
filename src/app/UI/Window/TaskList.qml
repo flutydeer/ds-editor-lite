@@ -65,7 +65,7 @@ ScreenRoot {
             required property int taskProgress
             required property bool taskBusy
             required property int runningStatus
-            readonly property color rowTint: highlighted ? Theme.selectionFill
+            readonly property color rowTint: highlighted ? Theme.listSelectionFill
                                              : hovered ? Theme.controlFillHover
                                                        : "transparent"
             objectName: "taskRow"

@@ -40,7 +40,7 @@ class GalleryVerificationTests(unittest.TestCase):
                              "headingRect": [64, top, 320, 52], "images": images})
             top = y + 64
         report = {"complete": True, "layout": "flow", "size": [448, top],
-                  "theme": "light", "themeId": "lite-light", "sections": sections}
+                  "theme": "light", "themeId": "lite", "sections": sections}
         png(root / "ui-review.png", *report["size"])
         (root / "ui-review.json").write_text(json.dumps(report), encoding="utf-8")
 
