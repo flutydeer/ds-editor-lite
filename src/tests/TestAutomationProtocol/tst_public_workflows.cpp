@@ -24,6 +24,7 @@
 
 #include <filesystem>
 #include <optional>
+#include <utility>
 
 using namespace Automation;
 
@@ -1539,6 +1540,134 @@ void AutomationProtocolTests::parameterQueryBoundsSamplesAndPreservesAnchors() {
     QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(fixture.runtimeFixture.model()), beforeModel);
     QCOMPARE(fixture.runtimeFixture.history()->nextUndoEntry(), beforeUndo);
+}
+
+void AutomationProtocolTests::publicTraceRejectsIncompatibleSamplePhases() {
+    RegistryFixture fixture;
+    auto &runtime = fixture.runtime;
+    auto track = lyricTrack();
+    CurveDraftDto first;
+    first.localStart = 100;
+    first.values = {5800, 5820};
+    auto second = first;
+    second.localStart = 130;
+    second.values = {5800, 5820, 5840, 5860};
+    CurveDraftDto edited;
+    edited.localStart = 123;
+    edited.values = {6010, 6020, 6030, 6040, 6050, 6060, 6070, 6080};
+    track.clips.first().params.append({
+        ParamInfo::Pitch, Param::Original, {first, second}
+    });
+    track.clips.first().params.append({ParamInfo::Pitch, Param::Edited, {edited}});
+    QVERIFY(runtime.project().insertTrack(commandContext(runtime), 0, track));
+    const auto project = runtime.project().getProject(runtime.documentVersion().documentId);
+    QVERIFY(project);
+    const auto clip = project.get().tracks.first().clips.first().id;
+    PublicAutomationRegistry registry(runtime, fixture.access, fixture.fileGuard,
+                                      fixture.admission);
+    const auto trace = [&](int start, int end) {
+        auto arguments = commandArguments(runtime.documentVersion());
+        arguments.insert(QStringLiteral("clip_id"), clip.value());
+        arguments.insert(QStringLiteral("name"), QStringLiteral("pitch"));
+        arguments.insert(QStringLiteral("local_start"), start);
+        arguments.insert(QStringLiteral("local_end"), end);
+        return registry.invoke(QStringLiteral("parameters.trace"), arguments);
+    };
+    const auto before = runtime.documentVersion();
+    const auto beforeModel = TestSupport::projectSnapshot(fixture.runtimeFixture.model());
+    const auto *undo = fixture.runtimeFixture.history()->nextUndoEntry();
+    for (const auto &[start, end] : {
+             std::pair{135, 145},
+             std::pair{100, 145},
+             std::pair{133, 144}
+    }) {
+        const auto rejected = trace(start, end);
+        QVERIFY(!rejected);
+        QCOMPARE(rejected.getError().code, AutomationErrorCode::InvalidArgument);
+        QCOMPARE(rejected.getError().fieldPath, QStringLiteral("local_end"));
+        QCOMPARE(runtime.documentVersion(), before);
+        QCOMPARE(TestSupport::projectSnapshot(fixture.runtimeFixture.model()), beforeModel);
+        QCOMPARE(fixture.runtimeFixture.history()->nextUndoEntry(), undo);
+    }
+    const auto applied = trace(100, 110);
+    QVERIFY2(applied, qPrintable(errorMessage(applied)));
+    const auto after =
+        runtime.parameters().getParameter(before.documentId, clip, ParamInfo::Pitch, Param::Edited);
+    QVERIFY(after);
+    QCOMPARE(after.get().curves.size(), 2);
+    QCOMPARE(after.get().curves.first().values, first.values);
+    QCOMPARE(after.get().curves.last().localStart, edited.localStart);
+    QCOMPARE(after.get().curves.last().step, edited.step);
+    QCOMPARE(after.get().curves.last().values, edited.values);
+    const auto aligned = trace(133, 143);
+    QVERIFY2(aligned, qPrintable(errorMessage(aligned)));
+    const auto updated =
+        runtime.parameters().getParameter(before.documentId, clip, ParamInfo::Pitch, Param::Edited);
+    QVERIFY(updated);
+    QCOMPARE(updated.get().curves.size(), 2);
+    QCOMPARE(updated.get().curves.last().localStart, 123);
+    QCOMPARE(updated.get().curves.last().step, 5);
+    QCOMPARE(updated.get().curves.last().values,
+             (QList<int>{6010, 6020, 5812, 5832, 6050, 6060, 6070, 6080}));
+}
+
+void AutomationProtocolTests::publicTracePreservesWholeCurveOriginsAndAnchors() {
+    RegistryFixture fixture;
+    auto &runtime = fixture.runtime;
+    auto track = lyricTrack();
+    CurveDraftDto preroll;
+    preroll.localStart = -3;
+    preroll.values = {5700, 5800, 5900, 6000};
+    CurveDraftDto shifted;
+    shifted.localStart = 123;
+    shifted.values = {6010, 6020, 6030, 6040, 6050, 6060, 6070, 6080};
+    CurveDraftDto anchor;
+    anchor.type = CurveDraftDto::Type::Anchor;
+    anchor.nodes = {
+        {131, 6100, AnchorNode::Linear },
+        {157, 6200, AnchorNode::Hermite}
+    };
+    track.clips.first().params.append({
+        ParamInfo::Pitch, Param::Original, {preroll, shifted}
+    });
+    track.clips.first().params.append({ParamInfo::Pitch, Param::Edited, {anchor}});
+    QVERIFY(runtime.project().insertTrack(commandContext(runtime), 0, track));
+    const auto before = runtime.documentVersion();
+    const auto project = runtime.project().getProject(before.documentId);
+    QVERIFY(project);
+    const auto clip = project.get().tracks.first().clips.first().id;
+    const auto initial =
+        runtime.parameters().getParameter(before.documentId, clip, ParamInfo::Pitch, Param::Edited);
+    QVERIFY(initial);
+    QCOMPARE(initial.get().curves.size(), 1);
+    const auto &existing = initial.get().curves.first();
+    PublicAutomationRegistry registry(runtime, fixture.access, fixture.fileGuard,
+                                      fixture.admission);
+    auto arguments = commandArguments(before);
+    arguments.insert(QStringLiteral("clip_id"), clip.value());
+    arguments.insert(QStringLiteral("name"), QStringLiteral("pitch"));
+    const auto applied = registry.invoke(QStringLiteral("parameters.trace"), arguments);
+    QVERIFY2(applied, qPrintable(errorMessage(applied)));
+    QCOMPARE(runtime.documentVersion().revision, before.revision + 1);
+    const auto after =
+        runtime.parameters().getParameter(before.documentId, clip, ParamInfo::Pitch, Param::Edited);
+    QVERIFY(after);
+    const auto &curves = after.get().curves;
+    QCOMPARE(curves.size(), 3);
+    QCOMPARE(curves.first().localStart, 2);
+    QCOMPARE(curves.first().values, (QList<int>{5800, 5900, 6000}));
+    QCOMPARE(curves.at(1).localStart, shifted.localStart);
+    QCOMPARE(curves.at(1).step, shifted.step);
+    QCOMPARE(curves.at(1).values, shifted.values);
+    const auto &retained = curves.last();
+    QCOMPARE(retained.id, existing.id);
+    QCOMPARE(retained.nodes.size(), anchor.nodes.size());
+    for (qsizetype i = 0; i < anchor.nodes.size(); ++i) {
+        QCOMPARE(retained.nodes.at(i).id, existing.nodes.at(i).id);
+        QCOMPARE(retained.nodes.at(i).position, anchor.nodes.at(i).position);
+        QCOMPARE(retained.nodes.at(i).value, anchor.nodes.at(i).value);
+        QCOMPARE(retained.nodes.at(i).interpolation, anchor.nodes.at(i).interpolation);
+    }
 }
 
 void AutomationProtocolTests::publicParameterEditsPreserveCurvesAndUndo() {

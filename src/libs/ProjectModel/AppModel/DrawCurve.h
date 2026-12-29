@@ -5,6 +5,14 @@
 
 #include <lite/ProjectModel/AppModel/Curve.h>
 
+// Only newly expanded grids consume this budget. Existing samples can be reused as-is.
+struct DrawCurveSampleBudget {
+    qsizetype remaining = 1 << 20;
+    int requiredStep = 0;
+
+    bool reserve(int step, qint64 count);
+};
+
 class DrawCurve final : public Curve {
 public:
     DrawCurve() = default;
@@ -18,8 +26,10 @@ public:
         return Draw;
     }
 
-    int step = 5;
-    void setLocalStart(int start) override;
+    // Samples are relative to localStart(), which may be any integer tick.
+    static constexpr int DefaultStep = 5;
+    int step = DefaultStep;
+    bool hasValidRange() const;
     const QList<int> &values() const;
     bool isEmpty() const;
     QList<int> mid(int tick) const;
@@ -31,10 +41,10 @@ public:
     void clearValues();
     void appendValue(int value);
     void replaceValue(int index, int value);
-    void mergeWithCurrentPriority(const DrawCurve &other);
-    void mergeWithOtherPriority(const DrawCurve &other);
+    bool mergeWithCurrentPriority(const DrawCurve &other, DrawCurveSampleBudget *budget = nullptr);
+    bool mergeWithOtherPriority(const DrawCurve &other);
     void erase(int otherStart, int otherEnd);
-    void eraseTail(int length);
+    void eraseTail(qint64 length);
     void eraseTailFrom(int tick);
 
     int localEndTick() const override;

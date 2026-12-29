@@ -13,6 +13,7 @@
 #include <lite/ProjectModel/Voice/SingerInfo.h>
 
 class Clip;
+class Timeline;
 
 class Track final : public QObject, public ITrack, public ISerializable {
     Q_OBJECT
@@ -36,6 +37,7 @@ public:
     void insertClip(Clip *clip);
     void insertClips(const QList<Clip *> &clips);
     void removeClip(Clip *clip);
+    void updateAudioClipTickCaches(const Timeline &timeline);
 
     SingerInfo singerInfo() const;
     SingerIdentifier singerIdentifier() const;

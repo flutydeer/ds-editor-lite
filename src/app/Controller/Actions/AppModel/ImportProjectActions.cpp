@@ -4,6 +4,7 @@
 #include "Controller/Actions/AppModel/TimeSignature/EditTimeSignaturesAction.h"
 #include "Controller/Actions/AppModel/Track/InsertTrackAction.h"
 #include <lite/ProjectModel/AppModel/AppModel.h>
+#include <lite/ProjectModel/AppModel/Track.h>
 
 #include <QCoreApplication>
 
@@ -13,7 +14,8 @@ ImportProjectActions::ImportProjectActions(ProjectModelData &&data, const bool i
                         QT_TRANSLATE_NOOP("ImportProjectActions", "Import MIDI"));
 
     const auto &currentTimeline = model->timeline();
-    if (importTempo && currentTimeline.tempos() != data.timeline.tempos()) {
+    const bool differentTempos = currentTimeline.tempos() != data.timeline.tempos();
+    if (importTempo && differentTempos) {
         // Audio clips are re-anchored inside AppModel::setTimeline; a full
         // sequence replacement covers the single-point case as well
         addAction(EditTemposAction::build(currentTimeline.tempos(), data.timeline.tempos(), model));
@@ -24,6 +26,11 @@ ImportProjectActions::ImportProjectActions(ProjectModelData &&data, const bool i
     }
 
     auto index = model->tracks().count();
-    for (auto &track : data.tracks)
+    for (auto &track : data.tracks) {
+        // The source map established trim and playback durations. Keep the
+        // visible start tick when placing these windows on a different map.
+        if (!importTempo && differentTempos)
+            track->updateAudioClipTickCaches(currentTimeline);
         addAction(InsertTrackAction::build(track.release(), index++, model));
+    }
 }

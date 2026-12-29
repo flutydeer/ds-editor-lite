@@ -1,7 +1,8 @@
 #ifndef HISTORYMANAGERPRIVATE_H
 #define HISTORYMANAGERPRIVATE_H
 
-#include <QStack>
+#include <memory>
+#include <vector>
 
 class ActionSequence;
 class HistoryManager;
@@ -10,8 +11,8 @@ class HistoryManagerPrivate {
     Q_DECLARE_PUBLIC(HistoryManager);
 
 public:
-    QStack<ActionSequence *> m_undoStack;
-    QStack<ActionSequence *> m_redoStack;
+    std::vector<std::unique_ptr<ActionSequence>> m_undoStack;
+    std::vector<std::unique_ptr<ActionSequence>> m_redoStack;
     ActionSequence *m_savePoint = nullptr;
     bool m_isSavePointSet = false;
     bool m_unsavedBaseline = false;

@@ -559,6 +559,10 @@ namespace Automation {
                 const auto importTimeSignatures =
                     options.value(QStringLiteral("import_time_signatures")).toBool(true) &&
                     append->importTimeSignature;
+                // A batch selects one tempo map for all tracks. Capture each source's audio
+                // durations before its tracks are separated from that source timeline.
+                for (const auto &track : append->model.tracks)
+                    track->updateAudioClipTickCaches(append->model.timeline);
                 m_loadedItems.append({requestIndex, documentDraftDto(append->model), importTempo,
                                       importTimeSignatures});
                 advance();

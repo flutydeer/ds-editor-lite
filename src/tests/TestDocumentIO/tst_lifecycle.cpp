@@ -10,6 +10,8 @@
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/Clip.h>
 #include <lite/ProjectModel/AppModel/Track.h>
+#include <lite/ProjectModel/AppModel/AudioClip.h>
+#include <lite/ProjectConverters/DspxProjectConverter.h>
 
 #include <QCoreApplication>
 #include <QtTest>
@@ -405,6 +407,86 @@ void DocumentIOTests::newOpenAndImport() {
               staleSnapshot.getError().code == Automation::AutomationErrorCode::DocumentChanged),
              "commit-open must preserve legacy clip geometry, publish its savepoint, and "
              "reject the old generation");
+}
+
+void DocumentIOTests::importedAudioKeepsItsWindowOnTheEffectiveTimeline_data() {
+    QTest::addColumn<bool>("importTempo");
+    QTest::addColumn<bool>("tempoChange");
+    QTest::addColumn<int>("expectedLength");
+    QTest::newRow("keep-slower-tempo") << false << false << 240;
+    QTest::newRow("cross-tempo-change") << false << true << 360;
+    QTest::newRow("adopt-source-tempo") << true << true << 480;
+}
+
+void DocumentIOTests::importedAudioKeepsItsWindowOnTheEffectiveTimeline() {
+    QFETCH(bool, importTempo);
+    QFETCH(bool, tempoChange);
+    QFETCH(int, expectedLength);
+    AutomationTestSupport::TestRuntime fixture;
+    auto &runtime = fixture.runtime();
+    auto &model = fixture.model();
+    Timeline destination({
+        {0, 60.0}
+    });
+    if (tempoChange)
+        destination.addTempo({600, 120.0});
+    model.setTimeline(destination);
+    const auto before = TestSupport::projectSnapshot(model);
+
+    Automation::DocumentDraftDto source;
+    source.timeline.setTempos({
+        {0, 120.0}
+    });
+    Automation::ClipDraftDto audio;
+    audio.type = Automation::ClipDraftDto::Type::Audio;
+    audio.audioPath = QStringLiteral("fixture.wav");
+    audio.properties.start = 240;
+    audio.properties.clipStart = 240;
+    audio.properties.clipLen = 480;
+    audio.properties.length = 1200;
+    Automation::ClipDraftDto singing;
+    singing.properties.start = 1920;
+    singing.properties.length = 960;
+    singing.properties.clipLen = 960;
+    Automation::TrackDraftDto track;
+    track.name = QStringLiteral("Imported");
+    track.clips = {audio, singing};
+    source.tracks = {track};
+    QVERIFY(runtime.documents().commitImportedDocument(commandContext(runtime), source, importTempo,
+                                                       false));
+
+    const auto verify = [&] {
+        QVERIFY(!model.tracks().isEmpty());
+        const auto clips = model.tracks().last()->clips().toList();
+        QCOMPARE(clips.size(), 2);
+        const auto *clip = dynamic_cast<const AudioClip *>(clips.first());
+        QVERIFY(clip);
+        QCOMPARE(clip->start() + clip->clipStart(), 480);
+        QCOMPARE(clip->clipLen(), expectedLength);
+        QCOMPARE(clip->trimStartMs(), 250.0);
+        QCOMPARE(clip->playLengthMs(), 500.0);
+        QCOMPARE(clip->materialLengthMs(), 1250.0);
+        QCOMPARE(clips.last()->start(), 1920);
+        QCOMPARE(clips.last()->clipLen(), 960);
+    };
+    verify();
+    QVERIFY(runtime.history().undo(commandContext(runtime)));
+    QCOMPARE(TestSupport::projectSnapshot(model), before);
+    QVERIFY(runtime.history().redo(commandContext(runtime)));
+    verify();
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("imported.dspx"));
+    DspxProjectConverter converter;
+    QString error;
+    QVERIFY2(converter.save(path, &model, error), qPrintable(error));
+    AppModel reopened;
+    QVERIFY2(converter.load(path, &reopened, error, ImportMode::NewProject), qPrintable(error));
+    const auto draft = Automation::documentDraftDto(reopened.takeProjectData());
+    QVERIFY(runtime.documents().commitOpenedDocument(commandContext(runtime), draft, path,
+                                                     QStringLiteral("imported.dspx"), true));
+    verify();
 }
 
 void DocumentIOTests::commitObservers() {

@@ -5,6 +5,7 @@
 #include <lite/Support/MathUtils.h>
 
 #include <algorithm>
+#include <limits>
 
 namespace {
     struct LineRun {
@@ -12,57 +13,53 @@ namespace {
         QList<int> values;
     };
 
-    int alignedTickAtOrBefore(const int tick, const int origin, const int step) {
-        auto remainder = (tick - origin) % step;
-        if (remainder < 0)
-            remainder += step;
-        return tick - remainder;
-    }
-
     bool canMerge(const DrawCurve *curve, const LineRun &line, const int step) {
         if (!curve || curve->isEmpty() || line.values.isEmpty())
             return false;
-        if (curve->step != step || (line.startTick - curve->localStart()) % step != 0)
+        if (curve->step != step || (qint64(line.startTick) - curve->localStart()) % step != 0)
             return false;
         const auto lineEnd = line.startTick + line.values.size() * step;
         return lineEnd >= curve->localStart() && curve->localEndTick() >= line.startTick;
     }
 
-    bool hasStandardGrid(const DrawCurve &curve) {
-        const auto step = DrawCurve().step;
-        return curve.step == step && curve.localStart() % step == 0;
-    }
+    bool prepareOverlappingCurve(DrawCurve &curve, const LineRun &run,
+                                 DrawCurveSampleBudget &budget) {
+        if (!curve.hasValidRange())
+            return false;
+        constexpr auto step = DrawCurve::DefaultStep;
+        const auto runEnd = run.startTick + run.values.size() * step;
+        const auto start = curve.localStart();
+        const auto end = curve.localEndTick();
+        if (run.startTick <= start && runEnd >= end)
+            return true;
 
-    DrawCurve *curveOnStandardGrid(const DrawCurve &source) {
-        if (source.isEmpty() || source.step <= 0)
-            return nullptr;
+        // Preserve the original extent and phase on both sides of a partial edit.
+        if ((qint64(start) - run.startTick) % step || (qint64(end) - run.startTick) % step)
+            return false;
+        if (curve.step == step)
+            return true;
 
-        const auto step = DrawCurve().step;
-        auto *result = new DrawCurve(source);
-        result->step = step;
-        const auto startTick = alignedTickAtOrBefore(source.localStart(), 0, step);
-        result->setLocalStart(startTick);
-
+        const auto count = (qint64(end) - start) / step;
+        if (!budget.reserve(step, count))
+            return false;
         QList<int> values;
-        for (auto tick = startTick; tick < source.localEndTick(); tick += step) {
-            values.append(tick < source.localStart() ? source.values().first()
-                                                     : AppModelUtils::curveValueAt(source, tick));
+        values.reserve(count);
+        for (auto tick = start; tick < end; tick += step)
+            values.append(AppModelUtils::curveValueAt(curve, tick));
+        if (curve.step % step != 0) {
+            DrawCurve projected(curve);
+            projected.step = step;
+            projected.setValues(values);
+            for (auto tick = start; tick < end; tick += curve.step) {
+                if ((tick < run.startTick || tick >= runEnd) &&
+                    AppModelUtils::curveValueAt(projected, tick) !=
+                        AppModelUtils::curveValueAt(curve, tick))
+                    return false;
+            }
         }
-        result->setValues(values);
-        return result;
-    }
-
-    DrawCurve *ensureStandardGrid(QList<DrawCurve *> &curves, DrawCurve *curve) {
-        if (!curve || hasStandardGrid(*curve))
-            return curve;
-        auto *normalized = curveOnStandardGrid(*curve);
-        if (!normalized)
-            return curve;
-
-        curves.removeOne(curve);
-        MathUtils::binaryInsert(curves, normalized);
-        delete curve;
-        return normalized;
+        curve.step = step;
+        curve.setValues(values);
+        return true;
     }
 }
 
@@ -98,16 +95,22 @@ DrawCurveEditUtils::StrokeState DrawCurveEditUtils::beginStroke(const QList<Draw
     return state;
 }
 
-bool DrawCurveEditUtils::updateStroke(QList<DrawCurve *> &curves, StrokeState &state,
-                                      const QPoint &previousPosition, const QPoint &currentPosition,
-                                      const ValueProvider &valueAtTick) {
+std::optional<bool> DrawCurveEditUtils::updateStroke(QList<DrawCurve *> &curves, StrokeState &state,
+                                                     const QPoint &previousPosition,
+                                                     const QPoint &currentPosition,
+                                                     const ValueProvider &valueAtTick) {
     if (previousPosition.x() == currentPosition.x())
         return false;
 
     const auto [startTick, endTick] = strokeTickRange(previousPosition.x(), currentPosition.x());
-    const auto step = DrawCurve().step;
+    constexpr auto step = DrawCurve::DefaultStep;
 
     const auto sampleStart = startTick;
+    DrawCurveSampleBudget budget{.requiredStep = step};
+    const auto sampleCount = (qint64(endTick) - sampleStart + step - 1) / step;
+    if (qint64(sampleStart) + (sampleCount + 1) * step > std::numeric_limits<int>::max() ||
+        !budget.reserve(step, sampleCount))
+        return std::nullopt;
     QList<LineRun> runs;
     for (auto tick = sampleStart; tick < endTick; tick += step) {
         const auto value = valueAtTick(tick);
@@ -120,13 +123,15 @@ bool DrawCurveEditUtils::updateStroke(QList<DrawCurve *> &curves, StrokeState &s
     if (runs.isEmpty())
         return false;
 
-    state.editingCurve = ensureStandardGrid(curves, state.editingCurve);
     const auto forward = previousPosition.x() < currentPosition.x();
-    bool changed = false;
     for (qsizetype i = 0; i < runs.size(); ++i) {
         const auto &run = forward ? runs.at(i) : runs.at(runs.size() - i - 1);
         const auto runEnd = run.startTick + run.values.size() * step;
         const auto overlapped = AppModelUtils::curvesIn(curves, run.startTick, runEnd);
+        for (auto *curve : overlapped) {
+            if (!prepareOverlappingCurve(*curve, run, budget))
+                return std::nullopt;
+        }
         auto *editingCurve = canMerge(state.editingCurve, run, step) ? state.editingCurve : nullptr;
         if (!editingCurve) {
             for (auto *curve : overlapped) {
@@ -148,7 +153,12 @@ bool DrawCurveEditUtils::updateStroke(QList<DrawCurve *> &curves, StrokeState &s
                     seedValue = mouseDownValue;
                 }
             }
-            if (!seedValue) {
+            // A backward stroke may include the mouse-down sample just past the run.
+            // Do not let that extra cell overlap an untouched neighbouring curve.
+            const bool extraCell = seedTick < run.startTick || seedTick >= runEnd;
+            if (!seedValue ||
+                (extraCell &&
+                 !AppModelUtils::curvesIn(curves, seedTick, seedTick + step).isEmpty())) {
                 seedTick = run.startTick + (run.values.size() - 1) * step;
                 seedValue = run.values.last();
             }
@@ -165,22 +175,20 @@ bool DrawCurveEditUtils::updateStroke(QList<DrawCurve *> &curves, StrokeState &s
         line.step = step;
         line.setLocalStart(run.startTick);
         line.setValues(run.values);
-        editingCurve->mergeWithOtherPriority(line);
+        if (!editingCurve->mergeWithOtherPriority(line))
+            return std::nullopt;
 
         for (auto *curve : overlapped) {
             if (curve == editingCurve)
                 continue;
-            auto *mergeCurve = ensureStandardGrid(curves, curve);
-            if (!mergeCurve->isOverlappedWith(editingCurve))
-                continue;
-            editingCurve->mergeWithCurrentPriority(*mergeCurve);
-            curves.removeOne(mergeCurve);
-            delete mergeCurve;
+            if (!editingCurve->mergeWithCurrentPriority(*curve, &budget))
+                return std::nullopt;
+            curves.removeOne(curve);
+            delete curve;
         }
         state.editingCurve = editingCurve;
-        changed = true;
     }
-    return changed;
+    return true;
 }
 
 std::optional<int> DrawCurveEditUtils::generatedValueAt(const QList<DrawCurve *> &curves,

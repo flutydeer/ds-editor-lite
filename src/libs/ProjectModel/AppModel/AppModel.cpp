@@ -46,8 +46,8 @@ void AppModel::setTimeline(Timeline timeline) {
                                            : QList<TempoChangeRange>{};
     d->m_timeline = std::move(timeline);
     if (!tempoRanges.isEmpty()) {
-        // Audio clips are anchored in real time; their tick caches follow the map
-        d->updateAudioClipTickCaches();
+        for (auto *track : d->m_tracks)
+            track->updateAudioClipTickCaches(d->m_timeline);
         for (const auto track : d->m_tracks) {
             for (const auto clip : track->clips()) {
                 if (clip->clipType() == IClip::Singing && intersectsTempoChange(tempoRanges, *clip))
@@ -368,30 +368,6 @@ void AppModelPrivate::reset() {
     // A shared QList retains its spare capacity on clear. Start each document
     // with fresh storage so repeated front insertions cannot compound that capacity.
     m_previousTracks = std::exchange(m_tracks, {});
-}
-
-void AppModelPrivate::updateAudioClipTickCaches() const {
-    for (const auto track : m_tracks) {
-        // Reindexing removes and reinserts clips while traversing this track.
-        for (const auto clip : track->clips().toList()) {
-            if (clip->clipType() != IClip::Audio)
-                continue;
-            const auto audioClip = static_cast<AudioClip *>(clip);
-            if (!audioClip->hasRealTimeAnchor()) {
-                // Clips inserted through paths that predate the realtime
-                // anchor: adopt the current ticks as truth
-                audioClip->syncTruthFromTicks(m_timeline);
-                continue;
-            }
-            // Reindex around the mutation: the overlap list keys on the
-            // interval captured at insertion time
-            track->removeClip(audioClip);
-            const bool changed = audioClip->updateTicksFromTruth(m_timeline);
-            track->insertClip(audioClip);
-            if (changed)
-                audioClip->notifyPropertyChanged();
-        }
-    }
 }
 
 void AppModelPrivate::dispose() {

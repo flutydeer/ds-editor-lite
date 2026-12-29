@@ -8,14 +8,15 @@
 #include <lite/ProjectModel/AppModel/Note.h>
 
 #include <algorithm>
+#include <memory>
 #include <numeric>
 
 namespace {
-    int alignedTickAtOrAfter(const int tick, const int origin, const int step) {
-        auto remainder = (tick - origin) % step;
+    qint64 alignedTickAtOrAfter(const int tick, const int origin, const int step) {
+        auto remainder = (qint64(tick) - origin) % step;
         if (remainder < 0)
             remainder += step;
-        return remainder == 0 ? tick : tick + step - remainder;
+        return remainder == 0 ? tick : qint64(tick) + step - remainder;
     }
 
     DrawCurve *resampleCurve(const DrawCurve &curve, const int startTick, const int endTick,
@@ -26,12 +27,12 @@ namespace {
 
         auto *result = new DrawCurve(curve);
         result->step = step;
-        result->Curve::setLocalStart(startTick);
+        result->setLocalStart(startTick);
 
         QList<int> values;
-        values.reserve((endTick - startTick) / step);
-        for (int tick = startTick; tick < endTick; tick += step)
-            values.append(AppModelUtils::curveValueAt(curve, tick));
+        values.reserve((qint64(endTick) - startTick + step - 1) / step);
+        for (qint64 tick = startTick; tick < endTick; tick += step)
+            values.append(AppModelUtils::curveValueAt(curve, static_cast<int>(tick)));
         result->setValues(values);
         return result;
     }
@@ -44,7 +45,7 @@ namespace {
 
 int AppModelUtils::curveValueAt(const DrawCurve &curve, const int tick) {
     Q_ASSERT(curve.step > 0 && tick >= curve.localStart() && tick < curve.localEndTick());
-    const auto offset = tick - curve.localStart();
+    const auto offset = qint64(tick) - curve.localStart();
     const auto index = offset / curve.step;
     const auto &values = curve.values();
     const auto remainder = offset % curve.step;
@@ -52,7 +53,7 @@ int AppModelUtils::curveValueAt(const DrawCurve &curve, const int tick) {
         return values.at(index);
     const auto left = values.at(index);
     const auto right = values.at(index + 1);
-    return qRound(left + (right - left) * static_cast<double>(remainder) / curve.step);
+    return qRound(left + (static_cast<double>(right) - left) * remainder / curve.step);
 }
 
 void AppModelUtils::copyNotes(const NoteList &source, NoteList &target) {
@@ -98,7 +99,7 @@ DrawCurveList AppModelUtils::curvesIn(const DrawCurveList &container, const int 
     DrawCurveList result;
     ProbeLine line(startTick, endTick);
     for (const auto &curve : container) {
-        if (curve->isOverlappedWith(&line))
+        if (!curve->isEmpty() && curve->isOverlappedWith(&line))
             result.append(curve);
     }
     return result;
@@ -106,47 +107,78 @@ DrawCurveList AppModelUtils::curvesIn(const DrawCurveList &container, const int 
 
 DrawCurveList AppModelUtils::mergeCurves(const DrawCurveList &original,
                                          const DrawCurveList &edited) {
+    auto merged = tryMergeCurves(original, edited, {});
+    if (merged)
+        return std::move(*merged);
+    DrawCurveList unchanged;
+    copyCurves(original, unchanged);
+    return unchanged;
+}
+
+std::optional<DrawCurveList> AppModelUtils::tryMergeCurves(const DrawCurveList &original,
+                                                           const DrawCurveList &edited,
+                                                           DrawCurveSampleBudget budget) {
     DrawCurveList result;
-    for (const auto &curve : original)
-        result.append(new DrawCurve(*curve));
+    copyCurves(original, result);
 
     for (const auto &editedCurve : edited) {
-        const auto newCurve = new DrawCurve(*editedCurve);
-        auto overlappedOriCurves =
-            curvesIn(result, editedCurve->localStart(), editedCurve->localEndTick());
-        if (!overlappedOriCurves.isEmpty()) {
-            for (auto oriCurve : overlappedOriCurves) {
-                // 如果 oriCurve 被已编辑曲线完全覆盖，直接移除
-                if (!(oriCurve->localStart() >= newCurve->localStart() &&
-                      oriCurve->localEndTick() <= newCurve->localEndTick()))
-                    newCurve->mergeWithCurrentPriority(*oriCurve);
-                result.removeOne(oriCurve);
-                delete oriCurve;
-            }
+        if (editedCurve->isEmpty())
+            continue;
+        if (!editedCurve->hasValidRange()) {
+            qDeleteAll(result);
+            return std::nullopt;
         }
-        MathUtils::binaryInsert(result, newCurve);
+        auto newCurve = std::make_unique<DrawCurve>(*editedCurve);
+        const auto overlapped =
+            curvesIn(result, editedCurve->localStart(), editedCurve->localEndTick());
+        for (auto *curve : overlapped) {
+            if (!newCurve->mergeWithCurrentPriority(*curve, &budget)) {
+                qDeleteAll(result);
+                return std::nullopt;
+            }
+            result.removeOne(curve);
+            delete curve;
+        }
+        MathUtils::binaryInsert(result, newCurve.release());
     }
     return result;
 }
 
-bool AppModelUtils::eraseDrawCurveRange(DrawCurveList &target, int startTick, int endTick) {
+std::optional<bool> AppModelUtils::eraseDrawCurveRange(DrawCurveList &target, int startTick,
+                                                       int endTick) {
+    return tryEraseDrawCurveRange(target, startTick, endTick,
+                                  {.requiredStep = DrawCurve::DefaultStep});
+}
+
+std::optional<bool> AppModelUtils::tryEraseDrawCurveRange(DrawCurveList &target, int startTick,
+                                                          int endTick,
+                                                          DrawCurveSampleBudget budget) {
     if (startTick > endTick)
         std::swap(startTick, endTick);
     if (startTick == endTick)
         return false;
 
     const auto overlapped = curvesIn(target, startTick, endTick);
-    for (auto *curve : overlapped) {
-        if (!curve || curve->isEmpty() || curve->step <= 0)
-            continue;
-
+    QList<int> steps;
+    steps.reserve(overlapped.size());
+    for (const auto *curve : overlapped) {
+        if (!curve->hasValidRange())
+            return std::nullopt;
         const auto curveStart = curve->localStart();
         const auto curveEnd = curve->localEndTick();
         auto commonStep = curve->step;
         if (startTick > curveStart && startTick < curveEnd)
-            commonStep = std::gcd(commonStep, startTick - curveStart);
+            commonStep = std::gcd(commonStep, qint64(startTick) - curveStart);
         if (endTick > curveStart && endTick < curveEnd)
-            commonStep = std::gcd(commonStep, endTick - curveStart);
+            commonStep = std::gcd(commonStep, qint64(endTick) - curveStart);
+        if (commonStep != curve->step &&
+            !budget.reserve(commonStep, (qint64(curveEnd) - curveStart) / commonStep))
+            return std::nullopt;
+        steps.append(commonStep);
+    }
+    for (qsizetype index = 0; index < overlapped.size(); ++index) {
+        auto *curve = overlapped.at(index);
+        const auto commonStep = steps.at(index);
         if (commonStep != curve->step) {
             auto *normalized = resampleCurve(*curve, commonStep);
             target[target.indexOf(curve)] = normalized;
@@ -187,7 +219,8 @@ DrawCurve AppModelUtils::getResultCurve(const DrawCurve &original, const DrawCur
         const auto alignedStart =
             alignedTickAtOrAfter(clippedStart, original.localStart(), original.step);
         if (alignedStart < clippedEnd)
-            curvesToMerge.append(resampleCurve(*curve, alignedStart, clippedEnd, original.step));
+            curvesToMerge.append(
+                resampleCurve(*curve, static_cast<int>(alignedStart), clippedEnd, original.step));
     }
     for (const auto &curve : curvesToMerge) {
         result.mergeWithOtherPriority(*curve);

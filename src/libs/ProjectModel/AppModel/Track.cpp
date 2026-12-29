@@ -3,6 +3,7 @@
 #include <lite/ProjectModel/AppModel/Track.h>
 #include <lite/ProjectModel/AppModel/Clip.h>
 #include <lite/ProjectModel/AppModel/SingingClip.h>
+#include <lite/ProjectModel/AppModel/AudioClip.h>
 
 #include <QJsonArray>
 
@@ -69,6 +70,25 @@ void Track::insertClips(const QList<Clip *> &clips) {
 void Track::removeClip(Clip *clip) {
     disconnect(this, &Track::voiceContextChanged, clip, nullptr);
     m_clips.remove(clip);
+}
+
+void Track::updateAudioClipTickCaches(const Timeline &timeline) {
+    // The overlap list indexes the interval captured on insertion. Traverse a
+    // snapshot and reindex each anchored clip around the geometry change.
+    for (auto *clip : m_clips.toList()) {
+        if (clip->clipType() != IClip::Audio)
+            continue;
+        auto *audio = static_cast<AudioClip *>(clip);
+        if (!audio->hasRealTimeAnchor()) {
+            audio->syncTruthFromTicks(timeline);
+            continue;
+        }
+        removeClip(audio);
+        const bool changed = audio->updateTicksFromTruth(timeline);
+        insertClip(audio);
+        if (changed)
+            audio->notifyPropertyChanged();
+    }
 }
 
 int Track::colorIndex() const {

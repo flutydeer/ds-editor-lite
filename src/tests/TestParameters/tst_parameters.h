@@ -27,6 +27,9 @@ private slots:
     void curveTraceExistingCurveOverwrite();
     void curveTraceImportedCurveGridAlignment_data();
     void curveTraceImportedCurveGridAlignment();
+    void curveOverlayPreservesDifferentSamplePhases();
+    void oversizedCurveGridLeavesStrokeUnchanged();
+    void erasingKeepsSurvivingSingleSamples();
     void curveTraceEraserRangeRegression_data();
     void curveTraceEraserRangeRegression();
     void curveTraceGeneratedGapsStaySeparate();

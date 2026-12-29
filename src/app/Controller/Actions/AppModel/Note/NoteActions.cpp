@@ -14,13 +14,12 @@
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/SingingClip.h>
 #include <lite/ProjectModel/AppModel/Track.h>
-#include <lite/ProjectModel/Utils/ClipResizeUtils.h>
 #include <lite/ProjectModel/Utils/SingingClipRangeUtils.h>
 
 #include <QCoreApplication>
-#include <QHash>
 #include <QSet>
 
+#include <algorithm>
 #include <limits>
 
 #include <utility>
@@ -71,28 +70,34 @@ namespace {
         return focus;
     }
 
-    template <typename EndPosition>
-    int projectedContentEnd(const SingingClip *clip, EndPosition endPosition) {
-        return ClipResizeUtils::furthestContentEnd(clip->notes().begin(), clip->notes().end(), 0,
-                                                   std::move(endPosition));
+    bool visibleInClip(const Note &note, const SingingClip &clip) {
+        return note.localStart() < clip.clipStart() + clip.clipLen() &&
+               note.localStart() + note.length() > clip.clipStart();
     }
 
-    QSet<const Note *> noteSet(const QList<Note *> &notes) {
-        QSet<const Note *> result;
-        for (const auto note : notes) {
-            if (note)
-                result.insert(note);
+    int extendedNoteEnd(const QList<Note *> &notes, const SingingClip &clip, int delta) {
+        if (delta <= 0)
+            return 0;
+        int end = 0;
+        for (const auto *note : notes) {
+            if (note && visibleInClip(*note, clip))
+                end = std::max(end, note->localStart() + note->length() + delta);
         }
-        return result;
+        return end;
     }
 
 } // namespace
 
 void NoteActions::addClipExtensionToFit(const int contentEnd, SingingClip *clip, Track *track) {
-    if (!clip || !track)
+    if (!clip || !track || contentEnd <= 0)
         return;
 
     const auto oldProperties = Clip::ClipCommonProperties(*clip);
+    // A split retains the complete material on both sides. Leave the cut in
+    // place when the edited content stays inside a trimmed right edge.
+    const int right = oldProperties.clipStart + oldProperties.clipLen;
+    if (right < oldProperties.length && contentEnd < right)
+        return;
     auto newProperties = oldProperties;
     if (!SingingClipRangeUtils::extendRightToFit(newProperties, contentEnd))
         return;
@@ -100,18 +105,19 @@ void NoteActions::addClipExtensionToFit(const int contentEnd, SingingClip *clip,
     addAction(EditSingingClipPropertiesAction::build(oldProperties, newProperties, clip, track));
 }
 
-void NoteActions::insertNotes(const QList<Note *> &notes, SingingClip *clip, Track *track,
-                              const QSet<Note *> &suppliedTimings) {
+void NoteActions::insertNotes(std::vector<std::unique_ptr<Note>> notes, SingingClip *clip,
+                              Track *track, const QSet<Note *> &suppliedTimings) {
     setTranslatableName("NoteActions", QT_TRANSLATE_NOOP("NoteActions", "Insert note(s)"));
-    auto contentEnd = projectedContentEnd(
-        clip, [](const Note *note) { return note->localStart() + note->length(); });
-    for (const auto note : notes) {
-        if (note)
-            contentEnd = std::max(contentEnd, note->localStart() + note->length());
+    int contentEnd = 0;
+    QList<Note *> inserted;
+    inserted.reserve(static_cast<qsizetype>(notes.size()));
+    for (const auto &note : notes) {
+        inserted.append(note.get());
+        contentEnd = std::max(contentEnd, note->localStart() + note->length());
     }
     addClipExtensionToFit(contentEnd, clip, track);
-    addAction(new InsertNoteAction(notes, clip, suppliedTimings));
-    const auto focus = insertionOrRemovalFocus(notes, clip);
+    addAction(new InsertNoteAction(std::move(notes), clip, suppliedTimings));
+    const auto focus = insertionOrRemovalFocus(inserted, clip);
     setFocusTransition({focus, focus});
 }
 
@@ -123,13 +129,9 @@ void NoteActions::removeNotes(const QList<Note *> &notes, SingingClip *clip) {
 }
 
 void NoteActions::editNotesStartAndLength(const QList<Note *> &notes, const int delta,
-                                          SingingClip *clip, Track *track) {
+                                          SingingClip *clip) {
     setTranslatableName("NoteActions",
                         QT_TRANSLATE_NOOP("NoteActions", "Edit note start and length"));
-    addClipExtensionToFit(
-        projectedContentEnd(clip,
-                            [](const Note *note) { return note->localStart() + note->length(); }),
-        clip, track);
     addAction(new EditNoteStartAndLengthAction(notes, delta, clip));
     setFocusTransition({noteFocus(notes, clip), noteFocus(notes, clip, delta, 0, 0, true)});
 }
@@ -137,13 +139,7 @@ void NoteActions::editNotesStartAndLength(const QList<Note *> &notes, const int 
 void NoteActions::editNotesLength(const QList<Note *> &notes, const int delta, SingingClip *clip,
                                   Track *track) {
     setTranslatableName("NoteActions", QT_TRANSLATE_NOOP("NoteActions", "Edit note length"));
-    const auto edited = noteSet(notes);
-    addClipExtensionToFit(projectedContentEnd(clip,
-                                              [&](const Note *note) {
-                                                  return note->localStart() + note->length() +
-                                                         (edited.contains(note) ? delta : 0);
-                                              }),
-                          clip, track);
+    addClipExtensionToFit(extendedNoteEnd(notes, *clip, delta), clip, track);
     addAction(new EditNotesLengthAction(notes, delta, clip));
     setFocusTransition({noteFocus(notes, clip), noteFocus(notes, clip, 0, 0, delta)});
 }
@@ -151,13 +147,7 @@ void NoteActions::editNotesLength(const QList<Note *> &notes, const int delta, S
 void NoteActions::editNotePosition(const QList<Note *> &notes, const int deltaTick,
                                    const int deltaKey, SingingClip *clip, Track *track) {
     setTranslatableName("NoteActions", QT_TRANSLATE_NOOP("NoteActions", "Edit note position"));
-    const auto edited = noteSet(notes);
-    addClipExtensionToFit(projectedContentEnd(clip,
-                                              [&](const Note *note) {
-                                                  return note->localStart() + note->length() +
-                                                         (edited.contains(note) ? deltaTick : 0);
-                                              }),
-                          clip, track);
+    addClipExtensionToFit(extendedNoteEnd(notes, *clip, deltaTick), clip, track);
     addAction(new EditNotePositionAction(notes, deltaTick, deltaKey, clip));
     setFocusTransition({noteFocus(notes, clip), noteFocus(notes, clip, deltaTick, deltaKey)});
 }
@@ -188,13 +178,14 @@ void NoteActions::resetPhonemeOffsets(const QList<Note *> &notes, SingingClip *c
     setFocusTransition({focus, focus});
 }
 
-void NoteActions::splitNote(Note *originalNote, Note *newNote, int newLength, SingingClip *clip) {
+void NoteActions::splitNote(Note *originalNote, std::unique_ptr<Note> newNote, int newLength,
+                            SingingClip *clip) {
     setTranslatableName("NoteActions", QT_TRANSLATE_NOOP("NoteActions", "Split note"));
-    addAction(new SplitNoteAction(originalNote, newNote, newLength, clip));
     const auto before = noteFocus({originalNote}, clip);
     auto after = noteFocus({originalNote}, clip);
     after.tickEnd = after.tickStart + newLength;
-    const auto newNoteFocus = noteFocus({newNote}, clip);
+    const auto newNoteFocus = noteFocus({newNote.get()}, clip);
+    addAction(new SplitNoteAction(originalNote, std::move(newNote), newLength, clip));
     after.objectIds.append(newNoteFocus.objectIds);
     after.tickStart = qMin(after.tickStart, newNoteFocus.tickStart);
     after.tickEnd = qMax(after.tickEnd, newNoteFocus.tickEnd);
@@ -222,6 +213,7 @@ void NoteActions::addGeometryChanges(const QList<Note *> &notes,
                                      SingingClip *clip, Track *track) {
     QList<QuantizeNotesAction::Change> changes;
     changes.reserve(notes.size());
+    int contentEnd = 0;
     for (int i = 0; i < notes.size(); ++i) {
         const auto note = notes.at(i);
         if (!note)
@@ -233,20 +225,11 @@ void NoteActions::addGeometryChanges(const QList<Note *> &notes,
         change.newStart = newStartLengths.at(i).first;
         change.newLength = newStartLengths.at(i).second;
         changes.append(change);
+        const int newEnd = change.newStart + change.newLength;
+        if (newEnd > change.oldStart + change.oldLength && visibleInClip(*note, *clip))
+            contentEnd = std::max(contentEnd, newEnd);
     }
-    QHash<const Note *, QPair<int, int>> projectedGeometry;
-    for (const auto &change : changes)
-        projectedGeometry.insert(change.note, {change.newStart, change.newLength});
-    addClipExtensionToFit(projectedContentEnd(clip,
-                                              [&](const Note *note) {
-                                                  const auto geometry =
-                                                      projectedGeometry.constFind(note);
-                                                  return geometry == projectedGeometry.cend()
-                                                             ? note->localStart() + note->length()
-                                                             : geometry->first + geometry->second;
-                                              }),
-                          clip, track);
-    addAction(new QuantizeNotesAction(std::move(changes), clip));
+    addClipExtensionToFit(contentEnd, clip, track);
 
     const auto before = noteFocus(notes, clip);
     auto after = before;
@@ -259,5 +242,6 @@ void NoteActions::addGeometryChanges(const QList<Note *> &notes,
     }
     if (changes.isEmpty())
         after.tickStart = after.tickEnd = 0;
+    addAction(new QuantizeNotesAction(std::move(changes), clip));
     setFocusTransition({before, after});
 }

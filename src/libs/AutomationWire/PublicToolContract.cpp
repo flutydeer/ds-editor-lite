@@ -4049,12 +4049,27 @@ namespace AutomationWire {
             if (category == QStringLiteral("parameters")) {
                 if (operationId == PublicToolNames::parameters_trace) {
                     return QStringLiteral(
-                        "Trace original sampled curves into Edited, optionally within a clip-local "
-                        "half-open tick range. As in the GUI, overlapping Edited curves on a "
-                        "nonstandard sample grid are resampled as whole curves to the 5-tick grid, "
-                        "including portions outside the stroke range. Original-data gaps retain "
-                        "existing edited values on that grid. Preserve anchor curves. Without "
-                        "original sampled data this is a no-op. Commits one History step.");
+                        "Trace Original samples into Edited. Supply both clip-local bounds for "
+                        "[local_start, local_end) or omit both to trace all nonnegative samples. "
+                        "Each intersecting run starts its own 5-tick grid and must span whole "
+                        "cells. A single isolated sample does not create a new curve. "
+                        "Preserve complete anchors and samples outside the traced runs, "
+                        "including gaps. Incompatible grids or excessive resampling return "
+                        "invalid_argument without committing any run. No Original samples means "
+                        "no change. A change commits one History step.");
+                }
+                if (operationId == PublicToolNames::parameters_draw) {
+                    return QStringLiteral(
+                        "Draw into Edited at local_start + i * step. The first sample can start "
+                        "at any nonnegative integer tick. Use step 5 for DSPX v1. A partial edit "
+                        "that requires an incompatible grid or exceeds the resampling limit "
+                        "returns invalid_argument without changing the document.");
+                }
+                if (operationId == PublicToolNames::parameters_erase) {
+                    return QStringLiteral(
+                        "Erase Edited samples in the clip-local range [local_start, local_end). "
+                        "Preserve anchors and the remaining samples. An incompatible grid or "
+                        "excessive resampling returns invalid_argument without changes.");
                 }
                 if (isCurveTransformOperation(operationId)) {
                     QString description;

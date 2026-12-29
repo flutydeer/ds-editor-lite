@@ -23,6 +23,8 @@ private slots:
     void dirtyRevisionMustBeApprovedAgain();
     void initialUntitledSession();
     void newOpenAndImport();
+    void importedAudioKeepsItsWindowOnTheEffectiveTimeline_data();
+    void importedAudioKeepsItsWindowOnTheEffectiveTimeline();
     void commitObservers();
     void workflowBusyLeaseAcrossReplacement();
     void failureAndCancellationRollback();

@@ -91,6 +91,7 @@ private slots:
     void trackAppendRowDoubleClickCreatesTrack();
     void parameterStrokeCommitsOnceAndUndoRestoresView_data();
     void parameterStrokeCommitsOnceAndUndoRestoresView();
+    void incompatibleParameterStrokeDiscardsTheWholePreview();
     void nativeClipEditorKeepsParameterEditsAcrossWindows();
     void parameterAnchorEditingPreviewsAndUsesTheContextMenu();
     void switchingToSpeakerMixCancelsTheCurveStroke();

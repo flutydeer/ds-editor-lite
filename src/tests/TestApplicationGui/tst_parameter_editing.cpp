@@ -214,6 +214,60 @@ void ApplicationGuiTests::parameterStrokeCommitsOnceAndUndoRestoresView() {
     QCOMPARE(runtime.documentVersion().revision, before.revision + 3);
 }
 
+void ApplicationGuiTests::incompatibleParameterStrokeDiscardsTheWholePreview() {
+    auto *clip = defaultSingingClip(*context->m_appModel);
+    QVERIFY(clip);
+    auto &runtime = *context->m_coreRuntime;
+    const auto id = Automation::ClipId(clip->id());
+    Automation::CurveDraftDto original;
+    original.values = QList<int>(240, 800);
+    Automation::CurveDraftDto prefix;
+    prefix.values = QList<int>(136, 100);
+    Automation::CurveDraftDto shifted;
+    shifted.localStart = 723;
+    shifted.values = QList<int>(80, 300);
+    shifted.values[0] = 200;
+    QVERIFY(runtime.parameters().replaceParameter(commandContext(), id, ParamInfo::MouthOpening,
+                                                  Param::Original, {original}));
+    QVERIFY(runtime.parameters().replaceParameter(commandContext(), id, ParamInfo::MouthOpening,
+                                                  Param::Edited, {prefix, shifted}));
+    clipController->setClip(clip);
+    appStatus->activeClipId = clip->id();
+    ParameterEditorFixture editor(clip);
+    QVERIFY(editor.foreground);
+    QVERIFY(editor.view.setViewportScale(1.0, 1.0));
+    editor.view.setViewportStartTick(0);
+    historyManager->reset();
+    const auto before = runtime.documentVersion();
+    const auto beforeModel = TestSupport::projectSnapshot(*context->m_appModel);
+    const auto start = editor.pointFor(480, 500);
+    const auto middle = editor.pointFor(600, 500);
+    const auto finish = editor.pointFor(960, 500);
+    for (const auto mode : {ParamEditorEditMode::Draw, ParamEditorEditMode::Trace}) {
+        editor.view.setEditMode(mode);
+        QSignalSpy discarded(editor.foreground, &ParamCurveModel::editDiscarded);
+        QSignalSpy committed(editor.foreground, &ParamCurveModel::editCommitted);
+        QTest::mousePress(&editor.window, Qt::LeftButton, Qt::NoModifier, start);
+        editor.moveWithButton(middle);
+        const auto previewValue = valueAt(editor.foreground->editedCurves(), 540);
+        if (mode == ParamEditorEditMode::Trace)
+            editor.moveWithButton(finish);
+        QTest::mouseRelease(&editor.window, Qt::LeftButton, Qt::NoModifier, finish);
+        QVERIFY(previewValue > 100);
+        QVERIFY(!discarded.isEmpty());
+        QVERIFY(committed.isEmpty());
+        QVERIFY(!editSessionManager->hasActiveTransaction());
+        QVERIFY(!historyManager->canUndo());
+        QCOMPARE(runtime.documentVersion(), before);
+        QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
+        const auto &curves = editor.foreground->editedCurves();
+        QCOMPARE(curves.size(), 2);
+        QCOMPARE(curves.first()->values(), prefix.values);
+        QCOMPARE(curves.last()->localStart(), shifted.localStart);
+        QCOMPARE(curves.last()->values(), shifted.values);
+    }
+}
+
 void ApplicationGuiTests::parameterStrokeInterruptionPreservesDocumentAndAllowsRetry_data() {
     QTest::addColumn<bool>("eraseStroke");
     QTest::addColumn<bool>("penEraser");

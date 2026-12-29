@@ -15,6 +15,7 @@
 #include <lite/ProjectModel/Voice/SpeakerInfo.h>
 #include <lite/ProjectModel/AppModel/SingingClip.h>
 #include <lite/ProjectModel/AppModel/Track.h>
+#include <lite/ProjectModel/InferenceData/InferPiece.h>
 
 #include <QCoreApplication>
 #include <QtTest>
@@ -22,6 +23,7 @@
 #include <QTextStream>
 #include <QVersionNumber>
 #include <QVector>
+#include <QPointer>
 
 #include <algorithm>
 #include <cmath>
@@ -1403,6 +1405,157 @@ void ProjectEditingTests::batchTrackOrderAndClipTrimming() {
     QCOMPARE(right.start + right.clipStart + right.clipLen, 2400);
     QVERIFY(runtime.history().undo(commandContext(runtime)));
     QVERIFY(sameClipTiming(clipSnapshot(runtime, clip)->data.properties, timing));
+}
+
+void ProjectEditingTests::editingNotesInASplitClipPreservesTheCut() {
+    TestRuntime fixture;
+    auto &runtime = fixture.runtime();
+    const auto track = insertedTrack(runtime, QStringLiteral("Voice"));
+    const auto clip = insertedSingingClip(runtime, track, QStringLiteral("Phrase"));
+    const auto notes = insertedNotes(
+        runtime, clip, {noteDraft(120, 120, 60, "la"), noteDraft(1440, 240, 62, "mi")});
+    QCOMPARE(notes.size(), 2);
+    QVERIFY(runtime.project().splitClip(commandContext(runtime), clip, 960));
+    const auto timing = [&] { return clipSnapshot(runtime, clip)->data.properties; };
+    const auto cut = timing();
+    QCOMPARE(cut.clipLen, 960);
+    QVERIFY(runtime.notes().moveNotes(commandContext(runtime), clip, {notes.first()}, 0, 1));
+    QCOMPARE(noteSnapshot(runtime, clip, notes.first())->data.keyIndex, 61);
+    QVERIFY(sameClipTiming(timing(), cut));
+    QVERIFY(runtime.history().undo(commandContext(runtime)));
+    QVERIFY(sameClipTiming(timing(), cut));
+    QVERIFY(runtime.history().redo(commandContext(runtime)));
+    QVERIFY(sameClipTiming(timing(), cut));
+
+    QVERIFY(runtime.notes().resizeNotesLeft(commandContext(runtime), clip, {notes.first()}, 20, 1));
+    QVERIFY(sameClipTiming(timing(), cut));
+    QVERIFY(
+        runtime.notes().resizeNotesRight(commandContext(runtime), clip, {notes.first()}, -20, 1));
+    QVERIFY(sameClipTiming(timing(), cut));
+    const auto inserted = insertedNotes(runtime, clip, {noteDraft(800, 120, 60, "la")});
+    QCOMPARE(inserted.size(), 1);
+    QVERIFY(sameClipTiming(timing(), cut));
+    QVERIFY(runtime.notes().moveNotes(commandContext(runtime), clip, {inserted.first()}, 100, 0));
+    QCOMPARE(timing().clipLen, 1140);
+    QVERIFY(runtime.history().undo(commandContext(runtime)));
+    QVERIFY(sameClipTiming(timing(), cut));
+
+    // The split left the hidden tail intact for an intentional manual expansion.
+    QVERIFY(runtime.project().resizeClipRight(commandContext(runtime), clip, 1800));
+    QCOMPARE(timing().clipLen, 1800);
+    QCOMPARE(noteSnapshot(runtime, clip, notes.last())->data.localStart, 1440);
+}
+
+void ProjectEditingTests::discardedRedoBranchReleasesInsertedClipsAndNotes() {
+    NoteFixture fixture;
+    auto &runtime = fixture.testRuntime.runtime();
+    auto &model = fixture.testRuntime.model();
+    auto *clip = dynamic_cast<SingingClip *>(model.findClipById(fixture.clipId.value()));
+    QVERIFY(clip);
+    QPointer<Note> first = clip->findNoteById(fixture.firstNoteId.value());
+    QVERIFY(first);
+    const auto split = runtime.project().splitClip(commandContext(runtime), fixture.clipId, 960);
+    QVERIFY(split && split.get().affectedObjects.size() == 2);
+    const auto rightId = split.get().affectedObjects.last().value;
+    QPointer<Clip> right = model.findClipById(rightId);
+    QVERIFY(right);
+    QVERIFY(runtime.history().undo(commandContext(runtime)));
+    QVERIFY(right && !model.findClipById(rightId));
+    QVERIFY(runtime.history().redo(commandContext(runtime)));
+    QCOMPARE(model.findClipById(rightId), right.data());
+    QVERIFY(runtime.history().undo(commandContext(runtime)));
+
+    const auto ids = insertedNotes(runtime, fixture.clipId, {noteDraft(1200, 120, 62, "do")});
+    QCOMPARE(ids.size(), 1);
+    QVERIFY(!fixture.testRuntime.history()->canRedo());
+    QVERIFY(right.isNull());
+    QPointer<Note> inserted = clip->findNoteById(ids.first().value());
+    QVERIFY(inserted);
+    QVERIFY(runtime.history().undo(commandContext(runtime)));
+    QVERIFY(inserted && !clip->findNoteById(ids.first().value()));
+    QVERIFY(runtime.history().redo(commandContext(runtime)));
+    QCOMPARE(clip->findNoteById(ids.first().value()), inserted.data());
+    QVERIFY(runtime.history().undo(commandContext(runtime)));
+
+    const auto splitNote = runtime.notes().splitNoteAt(commandContext(runtime), fixture.clipId,
+                                                       fixture.firstNoteId, 240);
+    QVERIFY(splitNote && splitNote.get().affectedObjects.size() == 2);
+    QVERIFY(inserted.isNull());
+    QPointer<Note> tail = clip->findNoteById(splitNote.get().affectedObjects.last().value);
+    QVERIFY(tail && tail != first);
+    QVERIFY(runtime.history().undo(commandContext(runtime)));
+    QVERIFY(tail);
+    fixture.testRuntime.history()->reset();
+    QVERIFY(tail.isNull());
+    QVERIFY(first && first->clip() == clip);
+}
+
+void ProjectEditingTests::closingDocumentReleasesDetachedEdits() {
+    QPointer<Note> removed;
+    QPointer<Clip> undone;
+    {
+        NoteFixture fixture;
+        auto &runtime = fixture.testRuntime.runtime();
+        auto &model = fixture.testRuntime.model();
+        auto *clip = dynamic_cast<SingingClip *>(model.findClipById(fixture.clipId.value()));
+        QVERIFY(clip);
+        removed = clip->findNoteById(fixture.firstNoteId.value());
+        QVERIFY(runtime.notes().removeNotes(commandContext(runtime), fixture.clipId,
+                                            {fixture.firstNoteId}));
+        const auto split =
+            runtime.project().splitClip(commandContext(runtime), fixture.clipId, 960);
+        QVERIFY(split && split.get().affectedObjects.size() == 2);
+        undone = model.findClipById(split.get().affectedObjects.last().value);
+        QVERIFY(runtime.history().undo(commandContext(runtime)));
+        QVERIFY(removed && undone);
+    }
+    QVERIFY(removed.isNull());
+    QVERIFY(undone.isNull());
+}
+
+void ProjectEditingTests::removedNotesRetireTheirPiecesBeforeHistoryReleasesThem() {
+    TestRuntime fixture;
+    auto &runtime = fixture.runtime();
+    const auto track = insertedTrack(runtime, QStringLiteral("Voice"));
+    const auto id = insertedSingingClip(runtime, track, QStringLiteral("Phrase"));
+    QPointer<SingingClip> clip =
+        dynamic_cast<SingingClip *>(fixture.model().findClipById(id.value()));
+    QVERIFY(clip);
+    auto draft = noteDraft(240, 240, 60, "la");
+    PhonemeName vowel;
+    vowel.name = QStringLiteral("a");
+    vowel.language = QStringLiteral("en");
+    draft.phonemes.nameSeq.edited = {vowel};
+    auto later = draft;
+    later.localStart = 2400;
+    const auto ids = insertedNotes(runtime, id, {draft, later});
+    QCOMPARE(ids.size(), 2);
+    QPointer<Note> first = clip->findNoteById(ids.first().value());
+    QPointer<Note> second = clip->findNoteById(ids.last().value());
+    QVERIFY(first && second);
+    clip->reSegment(fixture.model().timeline());
+    const auto pieces = clip->pieces();
+    QCOMPARE(pieces.size(), 2);
+    QPointer<InferPiece> retired = pieces.first();
+    QPointer<InferPiece> unaffected = pieces.last();
+    QVERIFY(runtime.notes().removeNotes(commandContext(runtime), id, {ids.first()}));
+    QVERIFY(retired.isNull());
+    QVERIFY(unaffected && clip->pieces().contains(unaffected.data()));
+    QVERIFY(first && !first->clip());
+    QVERIFY(runtime.history().undo(commandContext(runtime)));
+    QCOMPARE(clip->findNoteById(ids.first().value()), first.data());
+    QVERIFY(runtime.history().redo(commandContext(runtime)));
+    fixture.history()->reset();
+    QVERIFY(first.isNull());
+    QVERIFY(second && second->clip() == clip);
+
+    QVERIFY(runtime.project().removeClips(commandContext(runtime), {id}));
+    QVERIFY(clip && second);
+    QVERIFY(runtime.history().undo(commandContext(runtime)));
+    QCOMPARE(fixture.model().findClipById(id.value()), static_cast<Clip *>(clip.data()));
+    QVERIFY(runtime.history().redo(commandContext(runtime)));
+    fixture.history()->reset();
+    QVERIFY(clip.isNull() && second.isNull() && unaffected.isNull());
 }
 
 void ProjectEditingTests::noteSearch_data() {
@@ -2968,6 +3121,81 @@ void ProjectEditingTests::traceOriginalParameterPreservesGapsAndAnchors() {
                                                           ParamInfo::Pitch, 0, 30);
     QVERIFY2((noOp && !noOp.get().changed),
              qPrintable(QStringLiteral("repeating trace must not add an undo step")));
+}
+
+void ProjectEditingTests::drawParametersPreserveTheirSampleOrigin_data() {
+    QTest::addColumn<int>("sourceStep");
+    QTest::addColumn<QList<int>>("source");
+    QTest::addColumn<int>("editStep");
+    QTest::addColumn<QList<int>>("edit");
+    QTest::addColumn<QList<int>>("expected");
+    QTest::newRow("coarser-edit") << 5 << QList<int>{10, 20, 30, 40, 50, 60, 70, 80} << 10
+                                  << QList<int>{100, 120}
+                                  << QList<int>{10, 20, 100, 110, 120, 120, 70, 80};
+    QTest::newRow("finer-edit") << 10 << QList<int>{10, 30, 50, 70} << 5
+                                << QList<int>{100, 110, 120, 130}
+                                << QList<int>{10, 20, 100, 110, 120, 130, 70, 70};
+}
+
+void ProjectEditingTests::drawParametersPreserveTheirSampleOrigin() {
+    QFETCH(int, sourceStep);
+    QFETCH(QList<int>, source);
+    QFETCH(int, editStep);
+    QFETCH(QList<int>, edit);
+    QFETCH(QList<int>, expected);
+    TestRuntime fixture;
+    auto &runtime = fixture.runtime();
+    const auto clip = insertedSingingClip(runtime, insertedTrack(runtime, "Curves"), "Gender");
+    auto &parameters = runtime.parameters();
+    const auto check = [&](const int step, const QList<int> &values) {
+        const auto snapshot = parameters.getParameter(runtime.documentVersion().documentId, clip,
+                                                      ParamInfo::Gender, Param::Edited);
+        QVERIFY(snapshot);
+        QCOMPARE(snapshot.get().curves.size(), 1);
+        const auto &curve = snapshot.get().curves.first();
+        QCOMPARE(curve.localStart, 123);
+        QCOMPARE(curve.step, step);
+        QCOMPARE(curve.values, values);
+    };
+    QVERIFY(parameters.drawParameter(commandContext(runtime), clip, ParamInfo::Gender,
+                                     Param::Edited, 123, sourceStep, source, true));
+    check(sourceStep, source);
+    QVERIFY(parameters.drawParameter(commandContext(runtime), clip, ParamInfo::Gender,
+                                     Param::Edited, 133, editStep, edit, true));
+    check(5, expected);
+    QVERIFY(runtime.history().undo(commandContext(runtime)));
+    check(sourceStep, source);
+    QVERIFY(runtime.history().redo(commandContext(runtime)));
+    check(5, expected);
+}
+
+void ProjectEditingTests::unsupportedCurveEditsLeaveProjectUnchanged() {
+    TestRuntime fixture;
+    auto &runtime = fixture.runtime();
+    auto &parameters = runtime.parameters();
+    const auto clip = insertedSingingClip(runtime, insertedTrack(runtime, "Curves"), "Gender");
+    QVERIFY(parameters.drawParameter(commandContext(runtime), clip, ParamInfo::Gender,
+                                     Param::Edited, 123, 5, {10, 20, 30, 40}, true));
+    const auto before = TestSupport::projectSnapshot(fixture.model());
+    const auto version = runtime.documentVersion();
+    const auto *undo = fixture.history()->nextUndoEntry();
+    for (const bool preview : {true, false}) {
+        const auto context = commandContext(runtime, preview);
+        for (const bool overlay : {true, false}) {
+            const auto draw = parameters.drawParameter(context, clip, ParamInfo::Gender,
+                                                       Param::Edited, 127, 5, {40, 50}, overlay);
+            QVERIFY(isError(draw, AutomationErrorCode::InvalidArgument, QStringLiteral("values")));
+        }
+        const auto erase =
+            parameters.eraseParameter(context, clip, ParamInfo::Gender, Param::Edited, 127, 137);
+        QVERIFY(isError(erase, AutomationErrorCode::InvalidArgument, QStringLiteral("local_end")));
+        const auto oversized = parameters.drawParameter(
+            context, clip, ParamInfo::Gender, Param::Edited, 128, 500'000, {40, 50}, true);
+        QVERIFY(isError(oversized, AutomationErrorCode::InvalidArgument, QStringLiteral("values")));
+        QCOMPARE(TestSupport::projectSnapshot(fixture.model()), before);
+        QCOMPARE(runtime.documentVersion(), version);
+        QCOMPARE(fixture.history()->nextUndoEntry(), undo);
+    }
 }
 
 void ProjectEditingTests::drawAndErasePreserveOtherParameterCurves_data() {

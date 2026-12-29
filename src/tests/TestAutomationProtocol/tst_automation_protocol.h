@@ -42,6 +42,8 @@ private slots:
     void fillLyricsUnavailableLanguage();
     void parameterQueryBoundsSamplesAndPreservesAnchors();
     void publicParameterEditsPreserveCurvesAndUndo();
+    void publicTraceRejectsIncompatibleSamplePhases();
+    void publicTracePreservesWholeCurveOriginsAndAnchors();
     void publicClipCopyAndMovePreserveTheSourcePhrase();
     void publicNotePhraseEditsPreserveUnselectedNotesAndHistory();
     void publicTimelineEditsPreserveThePhraseAndUndo();

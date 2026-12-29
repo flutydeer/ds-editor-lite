@@ -16,7 +16,19 @@
 #include <QSet>
 #include <QTimer>
 
+#include <algorithm>
+#include <iterator>
+
 using namespace SpeakerMixModel;
+
+namespace {
+    auto referencesAnyNote(const QList<Note *> &notes) {
+        return [targets = QSet<Note *>(notes.cbegin(), notes.cend())](const InferPiece *piece) {
+            return std::any_of(piece->notes.cbegin(), piece->notes.cend(),
+                               [&](Note *note) { return targets.contains(note); });
+        };
+    }
+}
 
 SingingClip::SingingClip() : Clip(), params(this) {
 }
@@ -26,10 +38,9 @@ SingingClip::SingingClip(const QList<Note *> &notes) : Clip(), params(this) {
 }
 
 SingingClip::~SingingClip() {
-    auto notes = m_notes.toList();
-    for (int i = 0; i < notes.count(); i++) {
-        delete notes[i];
-    }
+    qDeleteAll(m_pieces);
+    m_pieces.clear();
+    qDeleteAll(m_notes.toList());
 }
 
 IClip::ClipType SingingClip::clipType() const {
@@ -67,11 +78,28 @@ void SingingClip::notifyNoteChanged(const NoteChangeType type, const QList<Note 
         case EditedWordPropertyChange:
         case EditedPronunciationOnly:
         case EditedPhonemeOffsetChange:
+            ++m_wordConversionRevision;
             bumpInferenceRevision();
             clearNoteInferenceErrors(notes);
             break;
         case OriginalWordPropertyChange:
             break;
+    }
+    if (type == Remove && !m_pieces.isEmpty()) {
+        // A history branch can release detached notes before the next asynchronous
+        // segmentation. Retire their pieces while the note references are still valid.
+        const auto affected = referencesAnyNote(notes);
+        PieceList discarded;
+        m_pieces.removeIf([&](InferPiece *piece) {
+            if (!affected(piece))
+                return false;
+            discarded.append(piece);
+            return true;
+        });
+        if (!discarded.isEmpty()) {
+            emit piecesChanged(m_pieces, {}, discarded);
+            qDeleteAll(discarded);
+        }
     }
     emit noteChanged(type, notes);
 }
@@ -190,16 +218,10 @@ InferPiece *SingingClip::findPieceById(const int id) const {
 }
 
 PieceList SingingClip::findPiecesByNotes(const QList<Note *> &notes) const {
-    QSet<InferPiece *> result;
-    for (const auto &note : notes) {
-        for (const auto &piece : m_pieces) {
-            if (std::find(piece->notes.begin(), piece->notes.end(), note) != piece->notes.end()) {
-                result.insert(piece);
-                break;
-            }
-        }
-    }
-    return {result.begin(), result.end()}; // 将 QSet 转换为 QList 返回
+    PieceList result;
+    std::copy_if(m_pieces.cbegin(), m_pieces.cend(), std::back_inserter(result),
+                 referencesAnyNote(notes));
+    return result;
 }
 
 quint64 SingingClip::inferenceRevision() const {
@@ -351,6 +373,8 @@ void SingingClip::notifyEffectiveVoiceContextChanged(const EffectiveVoiceContext
         return;
 
     if (!oldContext.hasSameInferenceInput(newContext)) {
+        if (oldContext.singer != newContext.singer || oldContext.speaker != newContext.speaker)
+            ++m_wordConversionRevision;
         bumpInferenceRevision();
         // Slice results and task failures describe the previous inference input,
         // so they must not outlive the voice change.

@@ -11,7 +11,7 @@ BatchImportActions *BatchImportActions::build(const QList<Tempo> &oldTempos,
                                               const QList<Tempo> &newTempos,
                                               const QList<TimeSignature> &oldSignatures,
                                               const QList<TimeSignature> &newSignatures,
-                                              const QList<Item> &items, AppModel *model) {
+                                              std::vector<Item> items, AppModel *model) {
     const auto a = new BatchImportActions;
     a->setTranslatableName("BatchImportActions",
                            QT_TRANSLATE_NOOP("BatchImportActions", "Import files"));
@@ -22,15 +22,15 @@ BatchImportActions *BatchImportActions::build(const QList<Tempo> &oldTempos,
         a->addAction(EditTimeSignaturesAction::build(oldSignatures, newSignatures, model));
 
     int newTrackOrdinal = 0;
-    for (const auto &item : items) {
+    for (auto &item : items) {
         if (item.newTrack) {
             // New tracks are appended at the end; the ordinal accounts for the
             // tracks this very batch inserts before it.
-            a->addAction(InsertTrackAction::build(item.newTrack,
+            a->addAction(InsertTrackAction::build(item.newTrack.release(),
                                                   model->tracks().size() + newTrackOrdinal, model));
             newTrackOrdinal++;
         } else if (item.existingTrack) {
-            a->addAction(InsertClipAction::build(item.clip, item.existingTrack));
+            a->addAction(InsertClipAction::build(std::move(item.clip), item.existingTrack));
         }
     }
     return a;

@@ -28,6 +28,16 @@
 
 namespace Automation {
     namespace {
+        // A partial edit must not introduce a finer grid than DSPX can persist.
+        constexpr DrawCurveSampleBudget editBudget{AutomationWire::MaximumCurveSampleItems,
+                                                   DrawCurve::DefaultStep};
+
+        AutomationError unsupportedCurveGrid(const QString &field) {
+            return AutomationError::invalidArgument(
+                field, QStringLiteral("The edit requires an incompatible sample grid or exceeds "
+                                      "the curve resampling limit"));
+        }
+
         void hashInteger(QCryptographicHash &hash, const qint64 value) {
             hash.addData(QByteArray::number(value));
             hash.addData(";", 1);
@@ -83,10 +93,11 @@ namespace Automation {
             return false;
         }
 
-        bool reserveDrawMaterialization(const QList<DrawCurve *> &curves, qint64 &reservedPoints) {
-            constexpr qint64 step = 5;
+        bool reserveDrawMaterialization(const QList<DrawCurve *> &curves, qint64 &reservedPoints,
+                                        const bool allowPreroll = false) {
+            constexpr qint64 step = DrawCurve::DefaultStep;
             for (const auto *curve : curves) {
-                if (curve->step <= 0 || curve->localStart() < 0)
+                if (curve->step <= 0 || (!allowPreroll && curve->localStart() < 0))
                     return false;
                 const auto span = qint64(curve->step) * curve->values().size();
                 const auto end = qint64(curve->localStart()) + span;
@@ -530,37 +541,38 @@ namespace Automation {
                 }
                 const auto localEnd = static_cast<int>(computedEnd);
                 QList<DrawCurve *> existing;
+                const auto cleanup = qScopeGuard([&] { qDeleteAll(existing); });
                 for (const auto &draft : curves) {
                     if (draft.type == CurveDraftDto::Type::Draw)
                         existing.append(static_cast<DrawCurve *>(buildCurve(draft).release()));
                 }
-                if (!overlay)
-                    AppModelUtils::eraseDrawCurveRange(existing, localStart, localEnd);
                 DrawCurve incoming;
                 incoming.setLocalStart(localStart);
                 incoming.step = step;
                 incoming.setValues(values);
-                QList<DrawCurve *> replacement;
                 if (overlay) {
-                    replacement = AppModelUtils::mergeCurves(existing, {&incoming});
+                    auto merged = AppModelUtils::tryMergeCurves(existing, {&incoming}, editBudget);
+                    if (!merged)
+                        return unsupportedCurveGrid(QStringLiteral("values"));
+                    qDeleteAll(existing);
+                    existing = std::move(*merged);
                 } else {
-                    replacement = existing;
-                    replacement.append(new DrawCurve(incoming));
-                    std::sort(replacement.begin(), replacement.end(),
+                    if (!AppModelUtils::tryEraseDrawCurveRange(existing, localStart, localEnd,
+                                                               editBudget))
+                        return unsupportedCurveGrid(QStringLiteral("values"));
+                    existing.append(new DrawCurve(incoming));
+                    std::sort(existing.begin(), existing.end(),
                               [](const auto *left, const auto *right) {
                                   return left->localStart() < right->localStart();
                               });
-                    existing.clear();
                 }
                 QList<CurveDraftDto> result;
                 for (const auto &draft : curves) {
                     if (draft.type == CurveDraftDto::Type::Anchor)
                         result.append(draft);
                 }
-                for (const auto *curve : replacement)
+                for (const auto *curve : existing)
                     result.append(curveDraftDto(*curve));
-                qDeleteAll(existing);
-                qDeleteAll(replacement);
                 curves = std::move(result);
                 QCryptographicHash afterHash(QCryptographicHash::Sha256);
                 hashCurveShapes(afterHash, curves);
@@ -580,13 +592,16 @@ namespace Automation {
                         QStringLiteral("Erase range must be non-empty and ordered"));
                 }
                 QList<DrawCurve *> draws;
+                const auto cleanup = qScopeGuard([&] { qDeleteAll(draws); });
                 for (const auto &draft : curves) {
                     if (draft.type == CurveDraftDto::Type::Draw)
                         draws.append(static_cast<DrawCurve *>(buildCurve(draft).release()));
                 }
-                const bool changed =
-                    AppModelUtils::eraseDrawCurveRange(draws, localStart, localEnd);
-                if (changed) {
+                const auto changed =
+                    AppModelUtils::tryEraseDrawCurveRange(draws, localStart, localEnd, editBudget);
+                if (!changed)
+                    return unsupportedCurveGrid(QStringLiteral("local_end"));
+                if (*changed) {
                     QList<CurveDraftDto> result;
                     for (const auto &draft : curves) {
                         if (draft.type == CurveDraftDto::Type::Anchor)
@@ -596,8 +611,7 @@ namespace Automation {
                         result.append(curveDraftDto(*curve));
                     curves = std::move(result);
                 }
-                qDeleteAll(draws);
-                return changed;
+                return *changed;
             });
     }
 
@@ -971,8 +985,10 @@ namespace Automation {
         const ParamInfo::Name name, DrawCurveMutation mutation) {
         return m_dispatcher.dispatchDocumentCommand(
             operationId, context,
-            [this, clipId, name, mutation = std::move(mutation)](
-                DocumentSession &session, const bool validateOnly) -> AutomationResult<MutationResult> {
+            [this, clipId, name, mutation = std::move(mutation),
+             tracing = operationId == OperationIds::parameters::trace](
+                DocumentSession &session,
+                const bool validateOnly) -> AutomationResult<MutationResult> {
                 auto resolved = m_objects.singingClip(session, clipId);
                 if (!resolved)
                     return resolved.getError();
@@ -985,7 +1001,7 @@ namespace Automation {
                 const auto original = AppModelUtils::getDrawCurves(param->curves(Param::Original));
                 const auto edited = AppModelUtils::getDrawCurves(param->curves(Param::Edited));
                 qint64 materializedPoints = 0;
-                if (!reserveDrawMaterialization(original, materializedPoints) ||
+                if (!reserveDrawMaterialization(original, materializedPoints, tracing) ||
                     !reserveDrawMaterialization(edited, materializedPoints)) {
                     return AutomationError::invalidArgument(
                         QStringLiteral("local_end"),
@@ -1043,19 +1059,26 @@ namespace Automation {
                 source.capture(original);
                 bool applied = false;
                 for (const auto *curve : original) {
-                    const auto first = std::max(curve->localStart(), localStart.value_or(0));
-                    if (first >= curve->localEndTick())
-                        continue;
-                    const auto start = (first + 4) / 5 * 5;
+                    auto start = std::max(curve->localStart(), localStart.value_or(0));
+                    if (!localStart && curve->localStart() < 0) {
+                        // Whole-curve tracing starts at the first sample after pre-roll.
+                        start = (curve->localStart() % curve->step + curve->step) % curve->step;
+                    }
                     const auto end = std::min(curve->localEndTick(),
                                               localEnd.value_or(curve->localEndTick()));
                     if (start >= end)
                         continue;
+                    // Keep generated gaps and the caller's half-open interval intact.
+                    if ((end - start) % DrawCurve::DefaultStep)
+                        return unsupportedCurveGrid(QStringLiteral("local_end"));
                     const QPoint from(start, 0);
                     auto stroke = DrawCurveEditUtils::beginStroke(edited, from);
-                    applied |= DrawCurveEditUtils::updateStroke(
+                    const auto changed = DrawCurveEditUtils::updateStroke(
                         edited, stroke, from, QPoint(end, 0),
                         [&source](const int tick) { return source.valueAt(tick); });
+                    if (!changed)
+                        return unsupportedCurveGrid(QStringLiteral("local_end"));
+                    applied |= *changed;
                 }
                 return applied;
             });
@@ -1142,9 +1165,11 @@ namespace Automation {
                 };
                 session.beginTransform();
                 session.setFactor(transform.factor);
-                auto preview = session.buildEditedPreview();
+                auto preview = session.tryBuildEditedPreview(editBudget);
+                if (!preview)
+                    return unsupportedCurveGrid(QStringLiteral("local_end"));
                 qDeleteAll(edited);
-                edited = std::move(preview);
+                edited = std::move(*preview);
                 return true;
             });
         if (result)

@@ -9,6 +9,9 @@
 
 #include <QList>
 
+#include <memory>
+#include <vector>
+
 class AppModel;
 
 // One undoable history item that commits a whole prepared import batch:
@@ -16,19 +19,18 @@ class AppModel;
 // into existing tracks or into tracks created on the fly.
 class BatchImportActions final : public ActionSequence {
 public:
-    // One committed unit: the clip to insert plus, when a new track was
-    // allocated, the track that carries the clip. Exactly one of
-    // `existingTrack` / `newTrack` is set.
+    // A new track already owns its clips. Only an insert into an existing
+    // track stages a separate clip here.
     struct Item {
-        Clip *clip = nullptr;
+        std::unique_ptr<Clip> clip;
         Track *existingTrack = nullptr;
-        Track *newTrack = nullptr;
+        std::unique_ptr<Track> newTrack;
     };
 
     static BatchImportActions *build(const QList<Tempo> &oldTempos, const QList<Tempo> &newTempos,
                                      const QList<TimeSignature> &oldSignatures,
                                      const QList<TimeSignature> &newSignatures,
-                                     const QList<Item> &items, AppModel *model);
+                                     std::vector<Item> items, AppModel *model);
 };
 
 #endif // BATCHIMPORTACTIONS_H

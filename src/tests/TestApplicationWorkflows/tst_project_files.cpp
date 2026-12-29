@@ -92,6 +92,8 @@ void ApplicationWorkflowTests::projectBatchImportUsesRealLoaders_data() {
     QTest::newRow("midi-and-dspx") << 0 << false << QString{} << QString{};
     QTest::newRow("independent-relocated-audio-origins")
         << 0 << false << QString{} << QStringLiteral("relocated-audio");
+    QTest::newRow("audio-from-different-tempos-keeps-document-tempo")
+        << 0 << false << QString{} << QStringLiteral("keep-document-tempo");
     QTest::newRow("best-effort-empty-project") << 0 << true << QString{} << QStringLiteral("empty");
     QTest::newRow("atomic-failure") << 1 << false << QString{} << QStringLiteral("content");
     QTest::newRow("best-effort") << 1 << true << QString{} << QStringLiteral("content");
@@ -120,7 +122,9 @@ void ApplicationWorkflowTests::projectBatchImportUsesRealLoaders() {
     QFETCH(QString, changeAfterAdmission);
     QFETCH(QString, sourceVariant);
     const bool cancelRunning = changeAfterAdmission == QStringLiteral("cancel-running");
-    const bool relativeAudio = sourceVariant == QStringLiteral("relocated-audio");
+    const bool keepDocumentTempo = sourceVariant == QStringLiteral("keep-document-tempo");
+    const bool relativeAudio = sourceVariant == QStringLiteral("relocated-audio") ||
+                               keepDocumentTempo;
     QTemporaryDir files;
     QVERIFY(files.isValid());
     const auto retainFailedInput = qScopeGuard([&] {
@@ -167,6 +171,7 @@ void ApplicationWorkflowTests::projectBatchImportUsesRealLoaders() {
     QStringList audioProjects;
     QStringList audioPaths;
     if (relativeAudio) {
+        context->m_appModel->setTimeline(Timeline({{0, 60.0}, {600, 120.0}}));
         for (int index = 0; index < 2; ++index) {
             const auto originalDirectory = files.filePath(QStringLiteral("original/%1").arg(index));
             const auto relocatedDirectory =
@@ -178,15 +183,17 @@ void ApplicationWorkflowTests::projectBatchImportUsesRealLoaders() {
             const auto relocatedAudio =
                 QDir(relocatedDirectory).filePath(QStringLiteral("media/reference.wav"));
             QVERIFY(
-                TestSupport::writeWave(originalAudio, QVector<float>(4800 * (index + 1), 0.125f)));
+                TestSupport::writeWave(originalAudio, QVector<float>(48000 * (index + 1), 0.125f)));
             AppModel source;
-            source.setTimeline(context->m_appModel->timeline());
+            source.setTimeline(Timeline({{0, index == 0 ? 120.0 : 60.0}}));
             auto *track = new Track;
             track->setName(QStringLiteral("Audio source %1").arg(index));
             auto *clip = new AudioClip;
             clip->setPath(originalAudio);
-            clip->setLength(120);
-            clip->setClipLen(120);
+            clip->setStart(240);
+            clip->setClipStart(240);
+            clip->setLength(960);
+            clip->setClipLen(480);
             track->insertClip(clip);
             QVERIFY(source.appendTrack(track));
             const auto originalProject =
@@ -220,6 +227,9 @@ void ApplicationWorkflowTests::projectBatchImportUsesRealLoaders() {
         QJsonObject item{
             {QStringLiteral("path"), paths[index]}
         };
+        if (keepDocumentTempo)
+            item.insert(QStringLiteral("options"),
+                        QJsonObject{{QStringLiteral("import_tempo"), false}});
         const bool valid = index == 0 ? invalidItems < 2 : invalidItems == 0;
         if (valid) {
             const auto plan =
@@ -383,7 +393,7 @@ void ApplicationWorkflowTests::projectBatchImportUsesRealLoaders() {
             sourceVariant == QStringLiteral("empty"))
             QCOMPARE(context->m_appModel->tracks().size(), initialTrackCount * 2);
         QCOMPARE(runtime().documentVersion().revision, before.revision + 1);
-        if (relativeAudio) {
+        const auto verifyImportedAudio = [&] {
             for (int index = 0; index < audioPaths.size(); ++index) {
                 QPointer<AudioClip> imported;
                 for (auto *track : context->m_appModel->tracks()) {
@@ -396,16 +406,30 @@ void ApplicationWorkflowTests::projectBatchImportUsesRealLoaders() {
                 }
                 QVERIFY(imported);
                 QTRY_VERIFY_WITH_TIMEOUT(
-                    imported && imported->audioInfo().frames == 4800 * (index + 1), 10000);
+                    imported && imported->audioInfo().frames == 48000 * (index + 1), 10000);
                 QCOMPARE(QFileInfo(imported->path()).canonicalFilePath(),
                          QFileInfo(audioPaths[index]).canonicalFilePath());
+                // With the document map the first 120 ticks consume 250 ms, then the tempo
+                // doubles. Otherwise the first source contributes a uniform 120 BPM map.
+                QCOMPARE(imported->start() + imported->clipStart(), 480);
+                QCOMPARE(imported->trimStartMs(), index == 0 ? 250.0 : 500.0);
+                QCOMPARE(imported->playLengthMs(), index == 0 ? 500.0 : 1000.0);
+                const int expectedTicks = keepDocumentTempo ? (index == 0 ? 360 : 840)
+                                                            : (index == 0 ? 480 : 960);
+                QCOMPARE(imported->clipLen(), expectedTicks);
             }
             QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
-        }
+        };
+        if (relativeAudio)
+            verifyImportedAudio();
         QVERIFY(runtime().history().undo(commandContext()));
         QCOMPARE(context->m_appModel->tracks().size(), initialTrackCount);
         QCOMPARE(context->m_appModel->tracks().first()->name(), QStringLiteral("Target"));
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
+        if (relativeAudio) {
+            QVERIFY(runtime().history().redo(commandContext()));
+            verifyImportedAudio();
+        }
     }
 }
 

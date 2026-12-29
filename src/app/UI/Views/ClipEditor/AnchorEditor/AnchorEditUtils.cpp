@@ -3,16 +3,23 @@
 #include <lite/ProjectModel/AppModel/AnchorCurve.h>
 #include <lite/ProjectModel/AppModel/Curve.h>
 #include <lite/ProjectModel/AppModel/DrawCurve.h>
+#include <lite/ProjectModel/Utils/AppModelUtils.h>
 #include <algorithm>
 
 namespace {
     bool isExistingSinglePointDrawCurve(const DrawCurve &replacement,
                                         const QList<Curve *> &existing) {
+        if (replacement.values().size() != 1 || !replacement.hasValidRange())
+            return false;
         for (const auto *curve : existing) {
             if (!curve || curve->type() != Curve::Draw)
                 continue;
             const auto *draw = static_cast<const DrawCurve *>(curve);
-            if (draw->values().size() == 1 && *draw == replacement)
+            // A range erase can leave a single cell at either end of a longer curve.
+            if (draw->hasValidRange() && draw->localStart() <= replacement.localStart() &&
+                draw->localEndTick() >= replacement.localEndTick() &&
+                AppModelUtils::curveValueAt(*draw, replacement.localStart()) ==
+                    replacement.values().first())
                 return true;
         }
         return false;
