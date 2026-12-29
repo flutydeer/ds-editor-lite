@@ -74,18 +74,20 @@ Connector 不比较 Schema 子集。泛化调用以 Editor 公布的实际 Schem
 | `documents.new` | L2 | C/S | 未保存策略、模板与原子文档换代 |
 | `documents.open` | L2 | C/A | 受控读路径、已验证输入快照、格式选项与异步换代 |
 | `documents.close` | L2 | C/S | 指定 `document_id` 和 `expected_revision`。有改动时须先保存或显式传 `discard_changes: true`。返回 `closed_document_id`，最后一个工程关闭后 `current` 给出新空白工程的版本 |
-| `documents.save` | L2 | C/S | 当前路径保存；显式覆盖策略优先，省略时使用默认覆盖行为并更新 savepoint |
-| `documents.save_as` | L2 | C/S | 受控写路径、扩展名与同目录排他发布 |
+| `documents.save` | L2 | C/S | 保存到当前路径。默认遇外部修改、替换或删除返回 `overwrite_denied`。`overwrite_policy=reject` 禁止覆盖现有文件，`overwrite` 接受本次调用看到的磁盘版本 |
+| `documents.save_as` | L2 | C/S | 指定获授权的路径和 `overwrite_policy`。保存与另存为均拒绝占用其他文档的路径，发布前检测到新变化时即使指定 `overwrite` 也返回 `overwrite_denied`。成功后更新路径和保存点 |
 | `documents.import` | L2 | C/A | 单文件导入计划、已验证输入快照、格式选项与任务写回 |
 | `documents.import_batch` | L2 | C/A | 逐项输入快照、失败策略与任务写回 |
 
 工具集 v2 的 `application.get_status` 列出所有打开的工程。GUI 还列出对应的主窗口，分离钢琴窗使用所属工程的窗口身份。在 macOS 界面中关闭最后一个工程窗后，`documents` 和 `windows` 都为空数组，Connector 仍可连接。Headless 始终返回 `windows: []`。
 
-`documents.new/open` 省略 `current_document_id` 或传 `null` 会新建独立工程，在 GUI 中会为它开窗。替换已有工程须传入它的 ID，可同时传入 `expected_revision`。打开已加载的路径会返回该工程。同步拒绝请求时会收回为该请求创建的工程及其窗口。
+`documents.new/open` 省略 `current_document_id` 或传 `null` 会新建独立工程，在 GUI 中会为它开窗。替换已有工程须传入它的 ID，可同时传入 `expected_revision`。已加载的路径会复用已有工程，正在加载的路径会复用打开任务。请求被拒绝、打开失败或取消时，编辑器会收回本次新建且仍为空闲、未改动的临时工程及其窗口。若用户已编辑该工程，则予以保留。
 
 目标工程正在等待填词、文件选择等交互完成时，关闭或替换该工程会返回 `busy`。关闭相应对话框后可重试，其他工程仍可独立操作。
 
-从新建结果或打开任务成功结果的 `current` 取得实际工程版本。新开窗口时 `previous` 为 `null`。严格校验输出的客户端应刷新 `tools/list` 或 Native OpenRPC 的 Schema。使用 v1 固定契约的 Connector 可通过 `editor.tools.describe` 和 `editor.tools.invoke` 使用编辑器公布的实际契约。原先省略目标来替换工程的脚本需先从状态列表取得工程 ID。
+收到 `documents.open` 的 `task_id` 后，保存它及同一响应中的 `document.document_id`。显式替换时若 `document` 为 `null`，使用请求中的 `current_document_id`。轮询 `tasks.get` 时设置 `scope` 为 `document`，始终传入保存的 `document_id` 和 `task_id`。任务快照的 `document` 在成功前可能为 `null`。成功后以 `result.current` 作为后续操作的工程版本，工程 ID 可能已变更。
+
+`documents.new` 直接返回 `current`。新开窗口时 `previous` 为 `null`。严格校验输出的客户端应刷新 `tools/list` 或 Native OpenRPC 的 Schema。使用 v1 固定契约的 Connector 可通过 `editor.tools.describe` 和 `editor.tools.invoke` 使用编辑器公布的实际契约。原先省略目标来替换工程的脚本需先从状态列表取得工程 ID。
 
 `documents.new` 和 `documents.open` 在 v2 中使用可选布尔参数 `discard_changes`，默认值为 `false`。替换有未保存改动的工程须显式传 `true`。新开窗口时会忽略该参数，已有工程的改动会保留。迁移 v1 脚本时，将 `unsaved_policy: "discard"` 改为 `discard_changes: true`，将 `unsaved_policy: "reject"` 改为 `discard_changes: false` 或省略该参数。
 
@@ -255,7 +257,7 @@ Connector 不比较 Schema 子集。泛化调用以 Editor 公布的实际 Schem
 | `parameters.replace` | L1 | C/S | Edited 层的完整曲线替换 |
 | `parameters.draw` | L1 | C/S | 局部采样绘制与 merge mode |
 | `parameters.erase` | L1 | C/S | 局部区间擦除 |
-| `parameters.trace` | L1 | C/S | 原始采样曲线描摹与可选区间；保留原始数据空洞中的编辑值及完整锚点曲线，无原始采样数据时不修改 |
+| `parameters.trace` | L1 | C/S | 按可选区间描摹原始采样曲线，保留原始数据空洞中的编辑值及完整锚点曲线。无原始采样数据时不修改 |
 | `parameters.modulate` | L1 | C/S | 固定处理 pitch，不接受 `name`；用已有音符音高与音素时序构建平滑基线并调节音高偏差，无法构建可用基线时返回 `operation_unavailable` |
 | `parameters.shape` | L1 | C/S | 相对于所选区间端点连线，在归一化值域中调节参数偏差 |
 | `parameters.scale` | L1 | C/S | 在归一化值域中缩放参数值 |
@@ -269,8 +271,20 @@ Connector 不比较 Schema 子集。泛化调用以 Editor 公布的实际 Schem
 参数曲线编辑工具统一只写入 `Edited`，不接受 `layer` 参数；MCP 与无头模式共用此约束。
 `parameters.get` 仍通过 `layer` 选择查询层，`parameters.get_capabilities` 的 `layers` 表示可查询层。
 
-描摹与 GUI 绘制共用笔画语义：接触非标准采样网格的 Edited 曲线时，会将整条相交曲线重采样为
-5 tick 网格，因此局部描摹也可能改变笔画区间外的采样表示及插值。原始数据空洞保留重采样后网格上的编辑值。
+`parameters.draw` 的第一个采样点位于 `local_start`，后续每隔 `step` tick 取一点。
+起点可以是任意非负整数 tick。DSPX v1 保存自由曲线要求 `step` 为 5。
+`parameters.erase` 只擦除剪辑内半开区间 `[local_start, local_end)` 中的采样。
+
+`parameters.trace` 只读取 Original 层的自由采样曲线。省略两个边界时，从每条曲线的首个非负采样点开始描摹。
+同时提供两个边界时，按每条曲线与剪辑内半开区间 `[local_start, local_end)` 的交集描摹。
+每段从交集起点开始，以 5 tick 为间隔，长度须为 5 tick 的整数倍。起点和终点本身无需是 5 的倍数。
+只有一个孤立采样点时，与 GUI 绘制一样不会新建曲线。
+已有采样点从 123 tick 开始、间隔为 5 tick 时，可以局部描摹 `[133, 143)`。
+若改用 `[135, 145)` 且需要保留两侧的采样点，网格无法对齐，命令返回 `invalid_argument`。
+
+绘制、擦除和描摹保留区间外的采样及完整锚点曲线。描摹还保留原始数据空洞中的编辑值。
+若局部编辑无法保留区间外的采样、描摹交集的末尾不足一个完整采样间隔或重采样超限，
+命令返回 `invalid_argument`，整次操作不改变文档和历史记录。GUI 中对应的笔画会整笔取消。
 
 调制、整形和缩放复用 GUI 的曲线变换会话，以原始与编辑采样曲线的合并结果为输入，保留锚点曲线。
 整形、缩放的 `name` 支持 `energy`、`breathiness`、`voicing`、`tension`、`mouth_opening`。
@@ -354,9 +368,11 @@ Connector 不比较 Schema 子集。泛化调用以 Editor 公布的实际 Schem
 
 | 工具 | 控制层级 | 类型 | 契约要点 |
 |---|---|---|---|
-| `tasks.list` | L2 | Q/S | 按 document/application scope 筛选分页；进度更新不使稳定成员游标失效 |
-| `tasks.get` | L2 | Q/S | 按 scope 返回状态、进度、结果、错误与创建者归因 |
+| `tasks.list` | L2 | Q/S | 按 document/application scope 筛选分页。进度更新不使稳定成员游标失效 |
+| `tasks.get` | L2 | Q/S | 按 scope 返回状态、进度、结果、错误与创建者归因。打开任务可按受理时的文档 ID 和任务 ID 查询终态 |
 | `tasks.cancel` | L2 | C/S | 按 scope 执行排队、运行、提交点与终态取消语义 |
+
+同一编辑器实例额外保留最近 128 个公开 `documents.open` 任务的终态。工程被替换或临时工程被回收后，仍可按受理时的两个 ID 调用 `tasks.get`。这项保留仅供查询，旧工程 ID 不能用于列举或取消任务。查询须有当前控制层级的授权，`created_by_client_id` 仅标识任务创建者。
 
 ### 3.19 工作区布局（2）
 

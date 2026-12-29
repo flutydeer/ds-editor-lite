@@ -43,6 +43,21 @@
 <context>
     <name>AppOptionsDialog</name>
     <message>
+        <location filename="../../UI/Dialogs/Options/OptionsForm.qml" line="129"/>
+        <source>Show settings file</source>
+        <translation>显示设置文件</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/AppOptionsDialog.cpp" line="141"/>
+        <source>These settings require a newer editor. To save changes, upgrade the editor or move the settings file aside and restart.</source>
+        <translation>此设置文件需要更高版本的编辑器。请升级编辑器，或移走设置文件后重启编辑器，之后即可保存更改。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/AppOptionsDialog.cpp" line="145"/>
+        <source>The settings file could not be read. To save changes, close the editor, repair or move the file, then restart.</source>
+        <translation>无法读取设置文件。请关闭编辑器，修复或移走该文件并重新启动编辑器，之后即可保存更改。</translation>
+    </message>
+    <message>
         <location filename="../../UI/Dialogs/Options/OptionsPanel.qml" line="328"/>
         <location filename="../../UI/Dialogs/Options/OptionsPanel.qml" line="329"/>
         <source>Find settings</source>
@@ -233,6 +248,37 @@
 </context>
 <context>
     <name>Audio::AudioExporter</name>
+    <message>
+        <location filename="../../Automation/AudioExportAutomationAdapter.cpp" line="260"/>
+        <location filename="../../Modules/Audio/AudioGraph.cpp" line="136"/>
+        <source>Cannot load audio for clip &quot;%1&quot;. Relink the file or mute the clip.</source>
+        <translation>无法加载片段“%1”的音频。请重新链接文件或将片段静音。</translation>
+    </message>
+    <message>
+        <location filename="../../Automation/AudioExportAutomationAdapter.cpp" line="278"/>
+        <source>Check the singer and lyrics in clip &quot;%1&quot; or mute the clip.</source>
+        <translation>请检查片段“%1”的歌手和歌词，或将片段静音。</translation>
+    </message>
+    <message>
+        <location filename="../../Automation/AudioExportAutomationAdapter.cpp" line="285"/>
+        <source>Inference failed for clip &quot;%1&quot;.</source>
+        <translation>片段“%1”推理失败。</translation>
+    </message>
+    <message>
+        <location filename="../../Automation/AudioExportAutomationAdapter.cpp" line="329"/>
+        <source>Audio export timed out waiting for the source clips.</source>
+        <translation>音频导出等待源片段就绪超时。</translation>
+    </message>
+    <message>
+        <location filename="../../Automation/AudioExportAutomationAdapter.cpp" line="390"/>
+        <source>Inference could not start for clip &quot;%1&quot;.</source>
+        <translation>无法启动片段“%1”的推理。</translation>
+    </message>
+    <message>
+        <location filename="../../Modules/Audio/AudioGraph.cpp" line="155"/>
+        <source>Cannot load the rendered audio for clip &quot;%1&quot;.</source>
+        <translation>无法加载片段“%1”合成的音频。</translation>
+    </message>
     <message>
         <location filename="../../Modules/Audio/AudioExporter.cpp" line="535"/>
         <source>WAV - Mixed</source>
@@ -1557,6 +1603,26 @@ Unpublished files:
 <context>
     <name>ClipController</name>
     <message>
+        <location filename="../../Controller/ClipController.cpp" line="714"/>
+        <source>Fill Lyrics</source>
+        <translation>填词</translation>
+    </message>
+    <message>
+        <location filename="../../Controller/ClipController.cpp" line="714"/>
+        <source>Lyric rules are unavailable</source>
+        <translation>歌词规则不可用</translation>
+    </message>
+    <message>
+        <location filename="../../Controller/ClipController.cpp" line="715"/>
+        <source>Close</source>
+        <translation>关闭</translation>
+    </message>
+    <message>
+        <location filename="../../Controller/ClipController.cpp" line="721"/>
+        <source>Could not open the lyric editor. Check the installation and try again.</source>
+        <translation>无法打开歌词编辑器。请检查安装文件后重试。</translation>
+    </message>
+    <message>
         <location filename="../../Controller/ClipController.cpp" line="422"/>
         <source>%1 (%2)</source>
         <translation>%1（%2）</translation>
@@ -2045,6 +2111,14 @@ Right drag: Erase</source>
         <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml" line="251"/>
         <source>Backup Folder</source>
         <translation>备份目录</translation>
+    </message>
+</context>
+<context>
+    <name>DialogPrompt</name>
+    <message>
+        <location filename="../../UI/Dialogs/Base/DialogPrompt.cpp" line="35"/>
+        <source>Could not open the prompt.</source>
+        <translation>无法打开提示框。</translation>
     </message>
 </context>
 <context>
@@ -4169,6 +4243,19 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
     </message>
 </context>
 <context>
+    <name>LyricRules</name>
+    <message>
+        <location filename="../../Modules/FillLyric/Utils/LyricRuleSettings.h" line="20"/>
+        <source>Could not load the saved lyric rules. Check the rules and dictionaries.</source>
+        <translation>无法加载已保存的歌词规则。请检查规则和词典。</translation>
+    </message>
+    <message>
+        <location filename="../../Modules/FillLyric/Utils/LyricRuleFiles.h" line="23"/>
+        <source>Cannot load lyric rules from %1. Restore the files and try again.</source>
+        <translation>无法从 %1 加载歌词规则。请恢复相关文件后重试。</translation>
+    </message>
+</context>
+<context>
     <name>MainMenuView</name>
     <message>
         <location filename="../../UI/Views/MainTitleBar/MainMenuCommands.cpp" line="902"/>
@@ -4506,6 +4593,31 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
 </context>
 <context>
     <name>MainWindow</name>
+    <message>
+        <location filename="../../UI/Window/MainWindow.cpp" line="257"/>
+        <source>Could not open the log viewer. Check the installation and try again.</source>
+        <translation>无法打开日志查看器。请检查安装文件后重试。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Window/MainWindow.cpp" line="439"/>
+        <source>File changed on disk</source>
+        <translation>磁盘上的文件已更改</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Window/MainWindow.cpp" line="440"/>
+        <source>The file %1 has changed or was deleted. Overwriting it may discard changes made outside the editor.</source>
+        <translation>文件 %1 已被修改或删除。覆盖可能导致在编辑器外所做的更改丢失。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Window/MainWindow.cpp" line="446"/>
+        <source>Save As...</source>
+        <translation>另存为...</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Window/MainWindow.cpp" line="448"/>
+        <source>Overwrite</source>
+        <translation>覆盖</translation>
+    </message>
     <message>
         <location filename="../../UI/Window/MainWindow.cpp" line="327"/>
         <source>New Project</source>
@@ -6074,6 +6186,16 @@ type: %L1</source>
 <context>
     <name>QObject</name>
     <message>
+        <location filename="../../Automation/DocumentAutomationFacade.cpp" line="34"/>
+        <source>The project file has changed on disk.</source>
+        <translation>磁盘上的工程文件已更改。</translation>
+    </message>
+    <message>
+        <location filename="../../Automation/DocumentAutomationFacade.cpp" line="252"/>
+        <source>Could not verify the destination file: %1</source>
+        <translation>无法验证目标文件：%1</translation>
+    </message>
+    <message>
         <location filename="../../Automation/DocumentAutomationFacade.cpp" line="207"/>
         <source>Another open project uses this file. Choose a different path.</source>
         <translation>另一个已打开的工程正在使用此文件。请选择其他保存位置。</translation>
@@ -6286,6 +6408,14 @@ Only continue if you have confirmed that no work needs to be saved.</source>
         <location filename="../../UI/Dialogs/Note/QuantizeForm.qml" line="19"/>
         <source>Grid:</source>
         <translation>网格：</translation>
+    </message>
+</context>
+<context>
+    <name>QuickDialogWindow</name>
+    <message>
+        <location filename="../../UI/Dialogs/Base/QuickDialogWindow.cpp" line="195"/>
+        <source>Could not open %1. Check the installation and try again.</source>
+        <translation>无法打开%1。请检查安装文件后重试。</translation>
     </message>
 </context>
 <context>
@@ -6845,7 +6975,20 @@ All current mix settings will be lost.</source>
     </message>
 </context>
 <context>
+    <name>Task</name>
+    <message>
+        <location filename="../../../libs/Tasking/Task.h" line="124"/>
+        <source>Unexpected error in background task</source>
+        <translation>后台任务发生意外错误</translation>
+    </message>
+</context>
+<context>
     <name>TaskWindow</name>
+    <message>
+        <location filename="../../UI/Window/TaskWindow.cpp" line="169"/>
+        <source>Could not open background tasks. Check the installation and try again.</source>
+        <translation>无法打开后台任务窗口。请检查安装文件后重试。</translation>
+    </message>
     <message>
         <location filename="../../UI/Window/TaskWindow.cpp" line="168"/>
         <source>Background Tasks - %1</source>
@@ -7029,6 +7172,31 @@ All current mix settings will be lost.</source>
 </context>
 <context>
     <name>TrackController</name>
+    <message>
+        <location filename="../../Controller/TrackController.cpp" line="597"/>
+        <source>The audio file changed during import. Please select it again.</source>
+        <translation>音频文件在导入期间发生了变化。请重新选择文件。</translation>
+    </message>
+    <message>
+        <location filename="../../Controller/TrackController.cpp" line="602"/>
+        <source>Import Audio</source>
+        <translation>导入音频</translation>
+    </message>
+    <message>
+        <location filename="../../Controller/TrackController.cpp" line="603"/>
+        <source>The target track was removed. Import %1 to a new track?</source>
+        <translation>目标轨道已被移除。是否将 %1 导入到新轨道？</translation>
+    </message>
+    <message>
+        <location filename="../../Controller/TrackController.cpp" line="608"/>
+        <source>Import to New Track</source>
+        <translation>导入到新轨道</translation>
+    </message>
+    <message>
+        <location filename="../../Controller/TrackController.cpp" line="628"/>
+        <source>The audio clip is outside the supported timeline.</source>
+        <translation>音频片段超出时间轴支持的范围。</translation>
+    </message>
     <message>
         <location filename="../../Automation/Public/PublicAutomationRegistry.cpp" line="2724"/>
         <location filename="../../Controller/TrackController.cpp" line="95"/>
