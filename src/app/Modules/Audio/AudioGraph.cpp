@@ -7,6 +7,7 @@
 
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/AudioClip.h>
+#include <lite/ProjectModel/AppModel/Note.h>
 #include <lite/ProjectModel/AppModel/SingingClip.h>
 #include <lite/ProjectModel/AppModel/Track.h>
 #include <lite/ProjectModel/InferenceData/InferPiece.h>
@@ -22,6 +23,8 @@
 #include <QDataStream>
 #include <QFileInfo>
 #include <QSet>
+#include <cmath>
+#include <utility>
 
 namespace Audio::Graph {
     qint64 samplePosition(const Timeline &timeline, const double tick, const double sampleRate) {
@@ -104,8 +107,55 @@ namespace Audio::Graph {
         target->setLength(end - start);
     }
 
+    std::optional<QList<InferPiece *>>
+        audiblePieces(const SingingClip &clip, const Timeline &timeline, const double sampleRate) {
+        if (clip.pieces().isEmpty() || !clip.skippedPhraseRanges().isEmpty())
+            return std::nullopt;
+        const bool trimmed = clip.clipStart() != 0 || clip.clipLen() < clip.length();
+        const auto visibleStart =
+            samplePosition(timeline, clip.start() + clip.clipStart(), sampleRate);
+        const auto visibleEnd = samplePosition(timeline, clip.endTick(), sampleRate);
+        if (visibleEnd <= visibleStart)
+            return std::nullopt;
+        auto next = clip.notes().cbegin();
+        QList<InferPiece *> selected;
+        for (auto *piece : clip.pieces()) {
+            // A new note may not belong to any old piece. Check the whole partition
+            // before trusting even an apparently hidden piece's boundaries.
+            if (piece->dirty || piece->clip != &clip || piece->notes.isEmpty())
+                return std::nullopt;
+            for (auto *note : std::as_const(piece->notes)) {
+                if (next == clip.notes().cend() || *next != note)
+                    return std::nullopt;
+                ++next;
+            }
+            if (!trimmed)
+                continue;
+            const auto head = piece->phonemeHeadLayout();
+            if (!head.hasValidBounds() || !std::isfinite(piece->paddingEndMs) ||
+                piece->paddingEndMs < 0)
+                return std::nullopt;
+            auto first = clip.start() + piece->localStartTick(timeline);
+            if (piece->acousticInferStatus != Success) {
+                // Duration inference can move the leading phonemes earlier.
+                first = qMin(first, head.earliestAllowedStartTick(
+                                        timeline, piece->notes.constFirst()->globalStart()));
+            }
+            const auto last = clip.start() + piece->localEndTick(timeline);
+            const auto start = samplePosition(timeline, first, sampleRate);
+            const auto end = samplePosition(timeline, last, sampleRate);
+            if (end <= start)
+                return std::nullopt;
+            if (start < visibleEnd && visibleStart < end)
+                selected.append(piece);
+        }
+        if (next != clip.notes().cend())
+            return std::nullopt;
+        return trimmed ? selected : clip.pieces();
+    }
+
     bool OfflineProject::load(const AppModel &model, const QList<Track *> &audibleTracks,
-                              const double sampleRate, QString &error) {
+                              const QSet<int> &pieceIds, const double sampleRate, QString &error) {
         m_lengthTicks = model.projectLengthInTicks();
         setTimeConverter([timeline = model.timeline(), sampleRate](int tick) {
             return samplePosition(timeline, tick, sampleRate);
@@ -149,6 +199,8 @@ namespace Audio::Graph {
                     auto *output = singing->addSingingClip(voice->id());
                     setSingingClip(output, *voice);
                     for (const auto *piece : voice->pieces()) {
+                        if (!pieceIds.contains(piece->id()))
+                            continue;
                         auto *source = output->addInferencePiece(piece->id());
                         positionPiece(source, *piece, model.timeline());
                         if (!source->determine(piece->audioPath)) {

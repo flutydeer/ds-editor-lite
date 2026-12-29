@@ -33,6 +33,8 @@ private slots:
     void exportWaitsForInitialWordConversion();
     void trimmedVoiceUsesClipRelativeSamples_data();
     void trimmedVoiceUsesClipRelativeSamples();
+    void trimmedVoiceRequiresOnlyAudiblePieces_data();
+    void trimmedVoiceRequiresOnlyAudiblePieces();
     void offlineExportDoesNotShareThePlaybackGraph();
     void playbackLoopOwnsTheProjectEnd_data();
     void playbackLoopOwnsTheProjectEnd();

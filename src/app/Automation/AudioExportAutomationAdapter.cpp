@@ -128,7 +128,8 @@ namespace Automation {
             });
             Audio::Graph::OfflineProject project;
             QString error;
-            if (!project.load(*m_model, inputs.audible, m_config.sampleRate, error))
+            if (!project.load(*m_model, inputs.audible, inputs.pieceIds, m_config.sampleRate,
+                              error))
                 return {.state = AudioExportBackendState::Failed, .errorMessage = error};
             m_audioContext->setExporting(true);
             if (m_cancellationRequested.load(std::memory_order_acquire))
@@ -207,6 +208,7 @@ namespace Automation {
     private:
         struct Inputs {
             QList<Track *> audible;
+            QSet<int> pieceIds;
             QList<QPointer<InferPiece>> waitingForAudio;
             QSet<int> loadingClips;
             QString failure;
@@ -275,22 +277,26 @@ namespace Automation {
                         ++inputs.pending;
                         continue;
                     }
-                    if (voice->pieces().isEmpty() || !voice->skippedPhraseRanges().isEmpty()) {
+                    const auto pieces = Audio::Graph::audiblePieces(*voice, m_model->timeline(),
+                                                                    m_config.sampleRate);
+                    if (!pieces) {
                         inputs.failure =
                             Audio::AudioExporter::tr(
                                 "Check the singer and lyrics in clip \"%1\" or mute the clip.")
                                 .arg(voice->name());
                         return inputs;
                     }
-                    for (auto *piece : voice->pieces()) {
+                    for (auto *piece : *pieces) {
                         ++inputs.total;
-                        if (piece->dirty || piece->acousticInferStatus == Failed) {
+                        if (piece->acousticInferStatus == Failed) {
                             inputs.failure =
                                 Audio::AudioExporter::tr("Inference failed for clip \"%1\".")
                                     .arg(voice->name());
                             return inputs;
                         }
-                        if (piece->acousticInferStatus != Success) {
+                        if (piece->acousticInferStatus == Success) {
+                            inputs.pieceIds.insert(piece->id());
+                        } else {
                             inputs.waitingForAudio.append(piece);
                             ++inputs.pending;
                         }
@@ -352,6 +358,7 @@ namespace Automation {
                 scheduleCheck();
             };
             connect(m_model, &AppModel::modelChanged, watch, changed);
+            connect(m_model, &AppModel::timelineChanged, watch, changed);
             connect(m_model, &AppModel::trackChanged, watch, changed);
             connect(m_model, &AppModel::trackMoved, watch, changed);
             connect(m_model, &AppModel::masterControlChanged, watch, changed);

@@ -1069,6 +1069,145 @@ void ApplicationWorkflowTests::trimmedVoiceUsesClipRelativeSamples() {
     QCOMPARE(std::distance(samples.cbegin(), marker), visibleStart + 64);
 }
 
+void ApplicationWorkflowTests::trimmedVoiceRequiresOnlyAudiblePieces_data() {
+    QTest::addColumn<int>("firstEnd");
+    QTest::addColumn<int>("lastStart");
+    QTest::addColumn<QString>("edgeState");
+    QTest::addColumn<bool>("succeeds");
+    QTest::newRow("hidden-failures") << 864 << 3120 << QStringLiteral("failed") << true;
+    QTest::newRow("hidden-missing-cache") << 864 << 3120 << QStringLiteral("missing") << true;
+    QTest::newRow("hidden-pending") << 864 << 3120 << QStringLiteral("pending") << true;
+    QTest::newRow("one-tick-tail") << 865 << 3120 << QStringLiteral("failed") << false;
+    QTest::newRow("leading-phoneme") << 864 << 2112 << QStringLiteral("missing") << false;
+    QTest::newRow("preserve-tail-and-lead") << 865 << 2112 << QStringLiteral("ready") << true;
+    QTest::newRow("dirty-hidden-piece") << 864 << 3120 << QStringLiteral("dirty") << false;
+    QTest::newRow("new-unsegmented-note") << 864 << 3120 << QStringLiteral("insert") << false;
+    QTest::newRow("untrimmed-unsegmented-note")
+        << 864 << 3120 << QStringLiteral("insert-full") << false;
+    QTest::newRow("trim-changed-at-ready") << 864 << 3120 << QStringLiteral("reveal") << false;
+}
+
+void ApplicationWorkflowTests::trimmedVoiceRequiresOnlyAudiblePieces() {
+    QFETCH(int, firstEnd);
+    QFETCH(int, lastStart);
+    QFETCH(QString, edgeState);
+    QFETCH(bool, succeeds);
+    QTemporaryDir files;
+    QVERIFY(files.isValid());
+    auto document = Automation::DocumentAutomationFacade::newDocumentDraft(false);
+    document.timeline.setTempos({
+        {0, 120.0}
+    });
+    auto track = Automation::trackDraftDto(*context->m_appModel->tracks().first());
+    auto &draft = track.clips.first();
+    draft.properties.length = 3840;
+    const bool fullClip = edgeState == QStringLiteral("insert-full");
+    draft.properties.clipStart = fullClip ? 0 : 960;
+    draft.properties.clipLen = fullClip ? draft.properties.length : 960;
+    // Trimmed clips expose [960, 1920). The first phrase extends 100 ms (96 ticks)
+    // past its note. The last phrase starts 300 ms (288 ticks) before its note.
+    Automation::NoteDraftDto middle;
+    middle.localStart = 1200;
+    middle.length = 240;
+    middle.keyIndex = 60;
+    middle.lyric = QStringLiteral("a");
+    middle.language = QStringLiteral("eng");
+    PhonemeName onset;
+    onset.name = middle.lyric;
+    onset.language = middle.language;
+    onset.isOnset = true;
+    middle.phonemes.nameSeq.original = {onset};
+    middle.phonemes.offsetSeq.original = {0};
+    auto first = middle;
+    first.localStart = 480;
+    first.length = firstEnd - first.localStart;
+    auto last = middle;
+    last.localStart = lastStart;
+    last.lyric = QStringLiteral("sa");
+    auto consonant = onset;
+    consonant.name = QStringLiteral("s");
+    consonant.isOnset = false;
+    last.phonemes.nameSeq.original = {consonant, onset};
+    last.phonemes.offsetSeq.original = {-300, 0};
+    draft.notes = {first, middle, last};
+    document.tracks = {track};
+    QVERIFY(runtime().documents().commitNewDocument(commandContext(), document));
+    const auto release = qScopeGuard([&] {
+        runtime().documents().commitNewDocument(
+            commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false));
+    });
+    auto *voice =
+        qobject_cast<SingingClip *>(*context->m_appModel->tracks().first()->clips().begin());
+    QVERIFY(voice);
+    voice->reSegment(document.timeline);
+    QCOMPARE(voice->pieces().size(), 3);
+    QCOMPARE(voice->pieces().first()->localEndTick(document.timeline), firstEnd + 96);
+    QCOMPARE(voice->pieces().last()->localStartTick(document.timeline), lastStart - 288);
+    const auto signal = files.filePath(QStringLiteral("signal.wav"));
+    QVERIFY(writeAudio(signal, QVector<float>(48000, 0.5f)));
+    auto *center = voice->pieces().at(1);
+    center->audioPath = signal;
+    center->acousticInferStatus = Success;
+    for (auto *edge : {voice->pieces().first(), voice->pieces().last()}) {
+        if (edgeState == QStringLiteral("pending"))
+            continue;
+        if (edgeState == QStringLiteral("failed") || edgeState == QStringLiteral("reveal")) {
+            edge->acousticInferStatus = Failed;
+            continue;
+        }
+        edge->audioPath = edgeState == QStringLiteral("missing")
+                              ? files.filePath(QStringLiteral("missing.wav"))
+                              : signal;
+        edge->acousticInferStatus = Success;
+        edge->dirty = edgeState == QStringLiteral("dirty");
+    }
+    const Automation::ClipId voiceId(voice->id());
+    if (fullClip || edgeState == QStringLiteral("insert")) {
+        auto added = middle;
+        added.localStart = 1680;
+        added.length = 96;
+        QVERIFY(runtime().notes().insertNotes(commandContext(), voiceId, {added}));
+    }
+    Automation::AudioExportObserver observer;
+    if (edgeState == QStringLiteral("reveal")) {
+        observer.inferenceProgress = [this, voiceId](double ratio) {
+            if (ratio == 1.0)
+                QVERIFY(runtime().project().resizeClipLeft(commandContext(), voiceId, 864));
+        };
+    }
+    Automation::AudioExportConfigDto config;
+    config.fileName = QStringLiteral("trim.wav");
+    config.fileDirectory = files.path();
+    config.sampleRate = 48000;
+    config.mono = true;
+    const auto accepted = runtime().audioExports().start(commandContext(), config, {}, observer);
+    QVERIFY(accepted);
+    const auto id = accepted.get().taskId;
+    const auto doc = accepted.get().document.documentId;
+    QTRY_VERIFY_WITH_TIMEOUT(exportFinished(runtime(), doc, id), 10000);
+    const auto task = runtime().tasks().getTask(doc, id);
+    QVERIFY(task);
+    const auto target = files.filePath(config.fileName);
+    if (!succeeds) {
+        if (edgeState == QStringLiteral("reveal"))
+            QCOMPARE(voice->clipStart(), 864);
+        QCOMPARE(task.get().state, Automation::AutomationTaskState::Failed);
+        QVERIFY(task.get().error && task.get().error->message.contains(voice->name()));
+        QVERIFY(!QFileInfo::exists(target));
+        return;
+    }
+    QVERIFY2(task.get().state == Automation::AutomationTaskState::Succeeded,
+             qPrintable(task.get().error ? task.get().error->message : QString{}));
+    const auto samples = readMonoWave(target);
+    QCOMPARE(samples.size(), 96000);
+    QVERIFY(samples.at(65000) > 0.1f);
+    if (edgeState == QStringLiteral("ready")) {
+        QVERIFY(std::abs(samples.at(47999)) < 1e-5f);
+        QVERIFY(samples.at(48025) > 0.1f);
+        QVERIFY(samples.at(94000) > 0.1f);
+    }
+}
+
 void ApplicationWorkflowTests::controlledPlaybackLoopsAndBuffers() {
     QTemporaryDir files;
     QVERIFY(files.isValid());
@@ -1443,8 +1582,10 @@ void ApplicationWorkflowTests::exportWaitsForInitialWordConversion() {
         return;
     auto document = Automation::DocumentAutomationFacade::newDocumentDraft(false);
     auto track = Automation::trackDraftDto(*context->m_appModel->tracks().first());
-    track.clips.first().notes.first().phonemes = {};
-    track.clips.first().notes.first().pronunciation = {};
+    auto &word = track.clips.first().notes.first();
+    word.phonemes = {};
+    word.pronunciation = {};
+    word.workspace.clear(); // A copied note also carries its saved phonemes.
     document.tracks = {track};
     QTemporaryDir files;
     QVERIFY(files.isValid());
@@ -1457,6 +1598,8 @@ void ApplicationWorkflowTests::exportWaitsForInitialWordConversion() {
     QVERIFY(voice);
     QTRY_VERIFY_WITH_TIMEOUT(!taskManager->tasks().isEmpty(), 5000);
     QVERIFY(voice->pieces().isEmpty());
+    QCOMPARE(voice->notes().count(), 1);
+    QVERIFY((*voice->notes().begin())->phonemeNameSeq().result().isEmpty());
     const auto waiting = std::make_shared<bool>(false);
     Automation::AudioExportObserver observer;
     observer.inferenceProgress = [waiting](double progress) { *waiting |= progress < 1.0; };
