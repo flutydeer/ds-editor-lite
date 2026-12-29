@@ -13,6 +13,7 @@ description: 需要在 ds-editor-lite 中构建 Editor、Connector 或执行完�
 - 不要使用 `execute_run_configuration` 代替 `cmake --build`。
 - 不要手写 Visual Studio 安装路径，也不要使用带 `*` 的 VS DevShell 示例路径。
 - 使用项目脚本初始化 VS DevShell、Qt 环境变量，并执行 CMake preset。
+- 复用 IDE 生成的 Ninja 目录前，确认配置和编译均使用 UTF-8 控制台及相同的 MSVC 语言。漏记头文件时按 [增量构建说明](../../../AGENTS.md#msvc-与-ninja-的增量构建) 处理。
 - 根据改动范围选择目标：Editor 改动构建 `DsEditorLite`，Connector 改动构建 `DsConnectorLite`，跨目标改动或交付前验证则不指定目标。
 - Windows 无法覆盖正在运行的可执行文件。构建 `DsConnectorLite` 前确认同一输出目录下没有正在使用的实例；若现有实例服务于其他会话，不要擅自终止，可先构建不受影响的目标并报告文件占用。
 
