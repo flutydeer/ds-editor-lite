@@ -75,6 +75,10 @@ jobs:
           submodules: recursive
       - name: Prepare diagnostics
         run: mkdir -p build/test-results build/ci/vcpkg-cache
+      - name: Check Windows packaging safeguards
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./packaging/windows/tests/Test-PackageStage.ps1
       - name: Linux dependencies
         if: runner.os == 'Linux'
         run: |

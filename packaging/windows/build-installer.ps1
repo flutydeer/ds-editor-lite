@@ -19,16 +19,6 @@ param(
 
 $ErrorActionPreference = "Stop"
 
-function Resolve-RepoPath {
-    param([Parameter(Mandatory = $true)][string]$Path)
-
-    if ([System.IO.Path]::IsPathRooted($Path)) {
-        return [System.IO.Path]::GetFullPath($Path)
-    }
-
-    return [System.IO.Path]::GetFullPath((Join-Path $RepoRoot $Path))
-}
-
 function Invoke-Step {
     param(
         [Parameter(Mandatory = $true)][string]$Title,
@@ -207,7 +197,7 @@ function Write-InnoScript {
         APP_EXE_NAME         = "$($ProductMetadata.executableBaseName).exe"
         APP_ID               = "{{$($ProductMetadata.windowsAppId)}"
         STAGE_DIR            = Convert-ToInnoPath $ResolvedStageDir
-        OUTPUT_DIR           = Convert-ToInnoPath $ResolvedOutputDir
+        OUTPUT_DIR           = Convert-ToInnoPath $WorkDir
         OUTPUT_BASE_FILENAME = "$($ProductMetadata.executableBaseName)-$($ProductMetadata.version)-win-x64-$(if ($EnableCuda) { 'cuda' } else { 'dml' })-internal"
         VC_REDIST_PATH       = Convert-ToInnoPath $ResolvedVcRedistPath
         SIGN_TOOL_NAME       = $Script:SignToolName
@@ -222,22 +212,7 @@ function Write-InnoScript {
 }
 
 function Assert-StagingLayout {
-    $requiredPaths = @(
-        "bin\$($ProductMetadata.executableBaseName).exe",
-        "bin\plugins",
-        "bin\plugins\platforms",
-        "bin\Resources",
-        "bin\configs",
-        "bin\plugins\srt-g2p\G2pPackages"
-    )
-
-    foreach ($path in $requiredPaths) {
-        $fullPath = Join-Path $ResolvedStageDir $path
-        if (-not (Test-Path -LiteralPath $fullPath)) {
-            throw "Installer staging is missing required path: $path"
-        }
-    }
-
+    Assert-PackageLayout -AppDir (Join-Path $ResolvedStageDir "bin") -Metadata $ProductMetadata -EnableCuda:$EnableCuda
     $buildRuntimeDir = Join-Path $BuildDir "out\bin"
     $stageRuntimeDir = Join-Path $ResolvedStageDir "bin"
     $buildDlls = Get-ChildItem -LiteralPath $buildRuntimeDir -File -Filter "*.dll" |
@@ -250,21 +225,6 @@ function Assert-StagingLayout {
     if ($missingDlls) {
         throw "Installer staging is missing runtime DLLs: $($missingDlls -join ', ')"
     }
-
-    # Flavor assertion: the staging tree must agree with -EnableCuda. The CMake
-    # runtime gate already enforces this at build/install time; this is the
-    # packaging-boundary net so a stale vcpkg tree can never slip through.
-    $cudaRuntimeDir = Join-Path $ResolvedStageDir "bin\plugins\srt-driver\inferencedrivers\srt-onnxdriver\runtimes\onnx\cuda"
-    $cudaPresent = Test-Path -LiteralPath $cudaRuntimeDir
-    if ($EnableCuda -and -not $cudaPresent) {
-        throw ("CUDA staging is missing the ONNX Runtime cuda/ runtimes. " +
-            "Run vcpkg install with --x-feature=cuda12, then rebuild.")
-    }
-    if (-not $EnableCuda -and $cudaPresent) {
-        throw ("DML staging contains the ONNX Runtime cuda/ runtimes (vcpkg tree built " +
-            "with --x-feature=cuda12?). " +
-            "Rerun vcpkg install without the feature, then rebuild.")
-    }
 }
 
 function Assert-InnoScript {
@@ -273,17 +233,6 @@ function Assert-InnoScript {
     $script = Get-Content -LiteralPath $Path -Raw
     if ($script -match '(?i)\bpostinstall\b') {
         throw "The installer must not launch the app from the elevated setup process: $Path"
-    }
-}
-
-function Assert-SafeStageDirectory {
-    $allowedRoot = [System.IO.Path]::GetFullPath((Join-Path $RepoRoot "dist\stage"))
-    $stage = [System.IO.Path]::GetFullPath($ResolvedStageDir)
-    $comparison = [System.StringComparison]::OrdinalIgnoreCase
-
-    if (-not ($stage.Equals($allowedRoot, $comparison) -or
-            $stage.StartsWith($allowedRoot + [System.IO.Path]::DirectorySeparatorChar, $comparison))) {
-        throw "Refusing to clean staging outside dist\stage: $stage"
     }
 }
 
@@ -325,13 +274,9 @@ Invoke-Step "Initialize Visual Studio and Qt environment" {
     Initialize-BuildEnvironment
 }
 
-$ResolvedStageDir = Resolve-RepoPath $StageDir
+. (Join-Path $ScriptDir "PackageStage.ps1")
+$StageParent = Resolve-RepoPath $StageDir
 $ResolvedOutputDir = Resolve-RepoPath $OutputDir
-$WorkDir = Join-Path $ResolvedOutputDir "work"
-New-Item -ItemType Directory -Force -Path $ResolvedOutputDir, $WorkDir | Out-Null
-
-$MetadataPath = Join-Path $WorkDir "product-metadata.json"
-$ProductMetadata = Get-ProductMetadata -DestinationPath $MetadataPath
 
 if (-not $VcRedistPath) {
     $VcRedistPath = $env:VC_REDIST_X64
@@ -349,7 +294,6 @@ Initialize-Signing
 $PresetName = "package-dml-release"
 $BuildDir = Join-Path $RepoRoot "build\PackageDmlRelease"
 $TemplatePath = Join-Path $ScriptDir "DsEditorLite.iss.in"
-$GeneratedScriptPath = Join-Path $WorkDir "DsEditorLite.iss"
 
 if ($CheckPrerequisites) {
     $vcpkg = Find-Vcpkg
@@ -392,37 +336,41 @@ if (-not $NoBuild) {
     Invoke-Step "Build $PresetName" {
         Invoke-Process "cmake" @("--build", "--preset", $PresetName)
     }
+}
 
+Invoke-PackageStage -Parent $StageParent -Body {
+    param($WorkDir)
+    $ProductMetadata = Get-ProductMetadata -DestinationPath (Join-Path $WorkDir "product-metadata.json")
+    $GeneratedScriptPath = Join-Path $WorkDir "DsEditorLite.iss"
+    $ResolvedStageDir = Join-Path $WorkDir "install"
     Invoke-Step "Install to staging" {
-        Assert-SafeStageDirectory
-        if (Test-Path -LiteralPath $ResolvedStageDir) {
-            Remove-Item -LiteralPath $ResolvedStageDir -Recurse -Force
-        }
         Invoke-Process "cmake" @("--install", $BuildDir, "--prefix", $ResolvedStageDir)
     }
-}
 
-Invoke-Step "Validate staging layout" {
-    Assert-StagingLayout
-}
-
-Invoke-Step "Generate Inno Setup script" {
-    Write-InnoScript -TemplatePath $TemplatePath -DestinationPath $GeneratedScriptPath
-    Assert-InnoScript -Path $GeneratedScriptPath
-    Write-Host "Generated $GeneratedScriptPath"
-}
-
-Invoke-Step "Build installer" {
-    $isccArgs = @()
-    if ($Script:SignToolCommand) {
-        $isccArgs += @("/S$Script:SignToolName=$Script:SignToolCommand")
+    Invoke-Step "Validate staging layout" {
+        Assert-StagingLayout
     }
-    $isccArgs += $GeneratedScriptPath
-    Invoke-Process $ResolvedInnoSetupPath $isccArgs
-}
 
-$InstallerPath = Join-Path $ResolvedOutputDir "$($ProductMetadata.executableBaseName)-$($ProductMetadata.version)-win-x64-$(if ($EnableCuda) { 'cuda' } else { 'dml' })-internal.exe"
-$InstallerHash = (Get-FileHash -LiteralPath $InstallerPath -Algorithm SHA256).Hash
-Write-Host ""
-Write-Host "Installer created: $InstallerPath" -ForegroundColor Green
-Write-Host "SHA-256: $InstallerHash"
+    Invoke-Step "Generate Inno Setup script" {
+        Write-InnoScript -TemplatePath $TemplatePath -DestinationPath $GeneratedScriptPath
+        Assert-InnoScript -Path $GeneratedScriptPath
+        Write-Host "Generated $GeneratedScriptPath"
+    }
+
+    Invoke-Step "Build installer" {
+        $isccArgs = @()
+        if ($Script:SignToolCommand) {
+            $isccArgs += @("/S$Script:SignToolName=$Script:SignToolCommand")
+        }
+        $isccArgs += $GeneratedScriptPath
+        Invoke-Process $ResolvedInnoSetupPath $isccArgs
+    }
+
+    $flavor = if ($EnableCuda) { "cuda" } else { "dml" }
+    $name = "$($ProductMetadata.executableBaseName)-$($ProductMetadata.version)-win-x64-$flavor-internal.exe"
+    $InstallerPath = Publish-PackageFile -Source (Join-Path $WorkDir $name) -OutputDirectory $ResolvedOutputDir
+    $InstallerHash = (Get-FileHash -LiteralPath $InstallerPath -Algorithm SHA256).Hash
+    Write-Host ""
+    Write-Host "Installer created: $InstallerPath" -ForegroundColor Green
+    Write-Host "SHA-256: $InstallerHash"
+}
