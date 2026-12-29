@@ -123,8 +123,7 @@ public:
     void clearPendingForClip(int clipId, const QString &reason);
 
     void refreshPlaybackWindow(double pos);
-    void suspendPendingAcousticPipelines(const QSet<Track *> &tracks = {});
-    Track *pipelineTrack(const InferPipeline *pipeline) const;
+    void suspendPendingAcousticPipelines(const QSet<int> &pieceIds = {});
 
     AppStatus::EditObjectType m_lastEditObjectType = AppStatus::EditObjectType::None;
 

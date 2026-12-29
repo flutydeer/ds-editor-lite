@@ -490,6 +490,10 @@ AppContext::AppContext(std::unique_ptr<AppOptions> options, AppHostMode hostMode
     }
     m_projectAudio = std::make_unique<AudioContext>();
     auto *runtime = m_coreRuntime.get();
+    QObject::connect(
+        m_projectAudio.get(), &AudioContext::exportingChanged, runtime, [runtime](bool exporting) {
+            runtime->setModelUseDepth(Automation::DocumentModelUse::AudioExport, exporting ? 1 : 0);
+        });
     if (m_hostMode == AppHostMode::Gui) {
         auto &activity = WindowDialogs::DialogActivity::instance();
         runtime->setModelUseDepth(Automation::DocumentModelUse::Dialog,

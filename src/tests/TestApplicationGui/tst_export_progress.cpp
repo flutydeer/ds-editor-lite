@@ -4,6 +4,7 @@
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
 #include "Automation/OperationIds.h"
+#include "Controller/AudioDecodingController.h"
 #include "UI/Dialogs/Audio/AudioExportDialog.h"
 #include "UI/Dialogs/Audio/AudioExportProgressDialog.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
@@ -32,6 +33,7 @@
 #include <sndfile.h>
 
 #include <array>
+#include <optional>
 #include <utility>
 
 using ExportInputs::AudioExporter;
@@ -44,6 +46,51 @@ using ExportInputs::resetExportPreferences;
 using ExportInputs::pasteText;
 using ExportInputs::chooseOption;
 using ExportInputs::inspectExportPlan;
+
+void ApplicationGuiTests::audioExportProgressAllowsPendingDecode() {
+    QTemporaryDir files;
+    QVERIFY(files.isValid());
+    const auto input = files.filePath(QStringLiteral("source.wav"));
+    const auto error = createWaveFixture(input);
+    QVERIFY2(error.isEmpty(), qPrintable(error));
+    auto &runtime = *context->m_coreRuntime;
+    const auto release = qScopeGuard([&] {
+        runtime.documents().commitNewDocument(
+            commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false));
+    });
+    auto draft = Automation::DocumentAutomationFacade::newDocumentDraft(false);
+    Automation::ClipDraftDto audio;
+    audio.type = Automation::ClipDraftDto::Type::Audio;
+    audio.properties.length = audio.properties.clipLen = 480;
+    audio.audioPath = input;
+    Automation::TrackDraftDto track;
+    track.clips = {audio};
+    draft.tracks = {track};
+    QVERIFY(runtime.documents().commitNewDocument(commandContext(), draft));
+    // The worker completes during confirmation. Its result is needed by preparation.
+    auto confirmation = std::make_unique<WindowDialogs::DialogExecution>(&runtime);
+    auto *source = qobject_cast<AudioClip *>(*appModel->tracks().first()->clips().begin());
+    QVERIFY(source);
+    QTRY_VERIFY_WITH_TIMEOUT(audioDecodingController->hasPendingLoad(source->id()), 5000);
+    QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
+    QVERIFY(source->audioInfo().peakCache.isEmpty());
+    AudioExporter exporter(nullptr);
+    AudioExporterConfig config;
+    config.setFileDirectory(files.path());
+    config.setFileName(QStringLiteral("delivery.wav"));
+    exporter.setConfig(config);
+    Audio::Internal::AudioExportProgressDialog progress(&exporter);
+    confirmation.reset();
+    progress.show();
+    QCOMPARE(progress.modality(), Qt::WindowModal);
+    const auto result = std::make_shared<std::optional<AudioExporter::Result>>();
+    exporter.start([result](AudioExporter::Result value) { *result = value; });
+    QTRY_VERIFY_WITH_TIMEOUT(result->has_value(), 10000);
+    QVERIFY2(**result == AudioExporter::R_Ok, qPrintable(exporter.errorString()));
+    QVERIFY(!source->audioInfo().peakCache.isEmpty());
+    QVERIFY(QFileInfo(files.filePath(config.fileName())).size() > 0);
+    progress.hide();
+}
 
 void ApplicationGuiTests::audioExportProgressFollowsTheTaskOutcome_data() {
     QTest::addColumn<bool>("clipping");

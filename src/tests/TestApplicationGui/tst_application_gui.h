@@ -123,6 +123,7 @@ private slots:
     void exportWarningCardShowsTheActiveWarnings();
     void canceledExportConfigurationDoesNotPersist();
     void exportPresetDialogsSaveOverwriteAndDeleteTheSelectedPreset();
+    void audioExportProgressAllowsPendingDecode();
     void audioExportProgressFollowsTheTaskOutcome_data();
     void audioExportProgressFollowsTheTaskOutcome();
     void appearanceInputsPersistAcrossReopening();

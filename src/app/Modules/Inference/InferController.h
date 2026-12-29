@@ -67,11 +67,9 @@ public:
     // ignore the trigger.
     void startPendingAcousticInference(const QList<Track *> &tracks = {});
 
-    // Suspends inference started on behalf of the given tracks (empty list = all
-    // tracks): the currently running acoustic task finishes naturally, the remaining
-    // Running/Pending pipelines return to the lazy probe-wait state. Mirrors what
-    // playback stop does, so canceling an export behaves like stopping playback.
-    void suspendPendingAcousticInference(const QList<Track *> &tracks = {});
+    // An empty set means playback stopped. A canceled export only releases pieces
+    // it requested. The acoustic task already running finishes naturally.
+    void suspendPendingAcousticInference(const QSet<int> &pieceIds = {});
 
 signals:
     void wordConversionChanged();

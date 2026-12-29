@@ -445,6 +445,40 @@ namespace Automation {
             removeJobRecord(taskId);
             return;
         }
+        const auto sourceContext = SingletonRegistry::current();
+        auto progress = [this, taskId, sourceContext,
+                         callback = std::move(observer.inferenceProgress)](double ratio) {
+            const SingletonRegistry::Scope scope(sourceContext);
+            m_tasks.updateProgress(taskId,
+                                   {.minimum = 0,
+                                    .maximum = 100,
+                                    .value = std::clamp(static_cast<int>(ratio * 100.0), 0, 100),
+                                    .indeterminate = true});
+            if (callback)
+                callback(ratio);
+        };
+        // The job record owns the preparation callback. It must not retain its own job.
+        job->prepare(std::move(progress),
+                     [this, taskId, baseDocument, sourceContext, observer = std::move(observer),
+                      reauthorize = std::move(reauthorize), allowOverwrite,
+                      weak = std::weak_ptr<PendingJobState>(state)](
+                         AudioExportBackendResult result) mutable {
+                         const SingletonRegistry::Scope scope(sourceContext);
+                         if (const auto current = weak.lock())
+                             renderTask(taskId, baseDocument, std::move(observer),
+                                        std::move(reauthorize), current, allowOverwrite, result);
+                     });
+    }
+
+    void AudioExportAutomationFacade::renderTask(
+        const TaskId &taskId, const DocumentVersion baseDocument, AudioExportObserver observer,
+        AudioExportAccessRevalidator reauthorize, const std::shared_ptr<PendingJobState> &state,
+        const bool allowOverwrite, const AudioExportBackendResult &readiness) {
+        const auto job = state->job;
+        const auto cleanup = [state] {
+            if (const auto current = state->claimCleanup())
+                current->cleanup();
+        };
         QStringList warnings;
         AudioExportObserver taskObserver;
         const auto sourceContext = SingletonRegistry::current();
@@ -459,18 +493,6 @@ namespace Automation {
                                     .indeterminate = false});
             if (callback)
                 callback(progress, sourceIndex);
-        };
-        taskObserver.inferenceProgress = [this, taskId, sourceContext,
-                                          callback = std::move(observer.inferenceProgress)](
-                                             const double progress) {
-            const SingletonRegistry::Scope scope(sourceContext);
-            m_tasks.updateProgress(taskId,
-                                   {.minimum = 0,
-                                    .maximum = 100,
-                                    .value = std::clamp(static_cast<int>(progress * 100.0), 0, 100),
-                                    .indeterminate = true});
-            if (callback)
-                callback(progress);
         };
         taskObserver.clipping = [&warnings, sourceContext, callback = std::move(observer.clipping)](
                                     const int trackIndex, const QString &trackName) {
@@ -490,7 +512,6 @@ namespace Automation {
                 callback(message, sourceIndex);
         };
 
-        const auto readiness = job->waitUntilReady(taskObserver);
         if (readiness.state == AudioExportBackendState::Canceled ||
             m_tasks.isCancellationRequested(taskId)) {
             m_tasks.cancel(taskId);

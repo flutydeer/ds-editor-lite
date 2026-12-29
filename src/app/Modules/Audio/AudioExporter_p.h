@@ -10,7 +10,6 @@
 
 namespace talcs {
     class DspxProjectAudioExporter;
-    class DspxProjectContext;
 }
 
 namespace Audio {
@@ -41,7 +40,6 @@ namespace Audio {
         Core::IProjectWindow *windowHandle;
         AppModel *model = nullptr;
         QString projectPath;
-        talcs::DspxProjectContext *context = nullptr;
         bool automationBackend = false;
         Automation::TaskId lastTaskId;
         Automation::DocumentId exportDocument;
@@ -49,9 +47,6 @@ namespace Audio {
         QString projectName() const;
         QString projectDirectory() const;
         QString trackName(int trackIndex) const;
-        talcs::DspxProjectContext *projectContext() const;
-        QPair<int, int> calculateRange() const;
-        QList<int> selectedSources() const;
 
         bool calculateTemplate(QString &templateString) const;
         bool calculateTemplate(QString &templateString, const QString &trackName,

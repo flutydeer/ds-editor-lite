@@ -3,28 +3,34 @@
 #include "AppContext.h"
 #include "Automation/AudioExportAutomationAdapter.h"
 #include "Automation/CoreRuntime.h"
-#include "AudioContext.h"
+#include "AudioGraph.h"
 #include "AudioFilePublisher.h"
 #include "AudioExporter_p.h"
 #include "Controller/AppController.h"
 #include "Controller/DocumentWorkflow/DocumentWorkflowController.h"
+#include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/Track.h>
 
 #include <QApplication>
 #include <QCoreApplication>
+#include <QDate>
 #include <QDir>
 #include <QEventLoop>
 #include <QFileInfo>
+#include <QPointer>
 #include <QVariant>
 #include <QRegularExpression>
 #include <QStandardPaths>
 #include <QHash>
+#include <QScopedValueRollback>
+#include <QScopeGuard>
 #include <QTemporaryFile>
 
 #include <algorithm>
 #include <cstdlib>
+#include <optional>
+#include <utility>
 
-#include <TalcsCore/TransportAudioSource.h>
 #include <TalcsCore/MixerAudioSource.h>
 #include <TalcsFormat/AudioFormatIO.h>
 #include <TalcsDspx/DspxProjectAudioExporter.h>
@@ -337,19 +343,6 @@ namespace Audio {
         return currentModel->tracks().at(trackIndex)->name();
     }
 
-    talcs::DspxProjectContext *AudioExporterPrivate::projectContext() const {
-        return context ? context : AudioContext::instance();
-    }
-
-    QPair<int, int> AudioExporterPrivate::calculateRange() const {
-        const auto currentModel = model ? model : appModel;
-        return {0, currentModel->projectLengthInTicks()}; // TODO
-    }
-
-    QList<int> AudioExporterPrivate::selectedSources() const {
-        return {}; // TODO
-    }
-
     bool AudioExporterPrivate::calculateTemplate(QString &templateString) const {
         return calculateTemplate(templateString, {}, -1);
     }
@@ -622,12 +615,10 @@ namespace Audio {
         d->fileList = preview.get().filePaths;
     }
 
-    void AudioExporter::configureAutomationBackend(AppModel *model, QString projectPath,
-                                                   talcs::DspxProjectContext *projectContext) {
+    void AudioExporter::configureAutomationBackend(AppModel *model, QString projectPath) {
         Q_D(AudioExporter);
         d->model = model;
         d->projectPath = std::move(projectPath);
-        d->context = projectContext;
         d->automationBackend = true;
     }
 
@@ -795,11 +786,11 @@ namespace Audio {
             });
     }
 
-    AudioExporter::Result AudioExporter::execInternal(const bool deferPublish) {
+    AudioExporter::Result AudioExporter::execInternal(Graph::OfflineProject &project,
+                                                      const bool deferPublish) {
         Q_D(AudioExporter);
 
         const auto config = this->config();
-        const auto projectContext = d->projectContext();
         clearErrorString();
         if (!d->outputPlan.valid() || planAudioFiles(d->fileList) != d->outputPlan) {
             setErrorString(tr("Audio export targets changed. Please check the export settings."));
@@ -862,18 +853,15 @@ namespace Audio {
             }
 
             // create and configure talcs::DspxProjectAudioExporter
-            talcs::DspxProjectAudioExporter exporter(projectContext);
-            auto cleanup = [=](void *) { d->currentExporter = nullptr; };
-            std::unique_ptr<void, decltype(cleanup)> _1(this, cleanup);
-            d->currentExporter = &exporter;
+            talcs::DspxProjectAudioExporter exporter(&project);
+            const QScopedValueRollback currentExporter(d->currentExporter, &exporter);
             exporter.setMonoChannel(config.formatMono());
             exporter.setThruMaster(config.mixingOption() ==
                                    AudioExporterConfig::MO_SeparatedThruMaster);
             exporter.setClippingCheckEnabled(AudioSettings::audioExporterClippingCheckEnabled());
             exporter.setMuteSoloEnabled(config.isMuteSoloEnabled());
-            const auto [fst, snd] = d->calculateRange();
-            exporter.setRange(fst, snd);
-            const auto projectTracks = projectContext->tracks();
+            exporter.setRange(0, project.lengthTicks());
+            const auto projectTracks = project.tracks();
             QList<talcs::DspxTrackContext *> tracks;
             switch (config.sourceOption()) {
                 case AudioExporterConfig::SO_All:
@@ -893,54 +881,33 @@ namespace Audio {
                     exporter.addSeparatedTask(tracks[i], &ioList[i]);
                 }
             }
-            QHash<talcs::DspxTrackContext *, int> sourceIndexMap;
-            for (int i = 0; i < projectTracks.size(); ++i)
-                sourceIndexMap.insert(projectTracks.at(i), i);
 
-            // deal with audio components
-            projectContext->transport()->pause();
-            const auto mixerWasOpen = projectContext->preMixer()->isOpen();
-            const auto currentBufferSize = projectContext->preMixer()->bufferSize();
-            const auto currentSampleRate = projectContext->preMixer()->sampleRate();
-            auto restoreMixer = [projectContext, mixerWasOpen, currentBufferSize, currentSampleRate,
-                                 this](void *) {
-                if (!mixerWasOpen) {
-                    projectContext->preMixer()->close();
-                    return;
-                }
-                if (!projectContext->preMixer()->open(currentBufferSize, currentSampleRate))
-                    addWarning(tr("Cannot reopen audio after exported"));
+            struct Source {
+                int index = -1;
+                QString name;
             };
-            std::unique_ptr<void, decltype(restoreMixer)> _2(this, restoreMixer);
-            if (!projectContext->preMixer()->open(
-                    1024,
-                    config.formatSampleRate())) { // TODO let user configure buffer size in settings
+
+            QHash<talcs::DspxTrackContext *, Source> sources;
+            for (int i = 0; i < projectTracks.size(); ++i) {
+                auto *track = projectTracks.at(i);
+                sources.insert(track, Source{i, track->data().toString()});
+            }
+
+            const auto closeMixer = qScopeGuard([&project] { project.preMixer()->close(); });
+            if (!project.preMixer()->open(1024, config.formatSampleRate())) {
                 setErrorString(tr("Cannot start audio exporting"));
                 return R_Fail;
             }
 
-            // call listeners
-            auto *listener = dynamic_cast<AudioExporterListener *>(projectContext);
-            auto callFinish = [&](void *) {
-                if (listener)
-                    listener->willFinishCallback(this);
-            };
-            std::unique_ptr<void, decltype(callFinish)> _3(this, callFinish);
-            // Restore the original mixer state before notifying listeners.
-            std::unique_ptr<void, decltype(restoreMixer)> _4 = std::move(_2);
-            if (listener && !listener->willStartCallback(this))
-                return R_Fail;
-
             // start exporting
-            connect(
-                &exporter, &talcs::DspxProjectAudioExporter::progressChanged, this,
-                [sourceIndexMap, this](const double progressRatio, talcs::DspxTrackContext *track) {
-                    emit progressChanged(progressRatio, sourceIndexMap.value(track, -1));
-                });
+            connect(&exporter, &talcs::DspxProjectAudioExporter::progressChanged, this,
+                    [sources, this](const double progressRatio, talcs::DspxTrackContext *track) {
+                        emit progressChanged(progressRatio, sources.value(track).index);
+                    });
             connect(&exporter, &talcs::DspxProjectAudioExporter::clippingDetected, this,
-                    [sourceIndexMap, this, d](talcs::DspxTrackContext *track) {
-                        const int index = sourceIndexMap.value(track, -1);
-                        emit clippingDetected(index, index < 0 ? QString{} : d->trackName(index));
+                    [sources, this](talcs::DspxTrackContext *track) {
+                        const auto source = sources.value(track);
+                        emit clippingDetected(source.index, source.name);
                     });
             const auto ret = exporter.exec();
             if (ret == talcs::DspxProjectAudioExporter::Fail) {

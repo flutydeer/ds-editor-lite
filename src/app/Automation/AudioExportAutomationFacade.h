@@ -64,8 +64,7 @@ namespace Automation {
         std::function<void(double progress, int sourceIndex)> progress;
         std::function<void(int trackIndex, const QString &trackName)> clipping;
         std::function<void(const QString &message, int sourceIndex)> warning;
-        // Emitted while the backend waits for pending pieces to render, before the
-        // actual audio export starts. progress in [0, 1] over renderable pieces.
+        // Preparation progress in [0, 1] over audible files and voice segments.
         std::function<void(double progress)> inferenceProgress;
     };
 
@@ -75,7 +74,10 @@ namespace Automation {
 
         [[nodiscard]] virtual AudioExportPreviewDto preview() const = 0;
 
-        virtual AudioExportBackendResult waitUntilReady(const AudioExportObserver &observer) = 0;
+        using PreparationFinished = std::function<void(AudioExportBackendResult)>;
+        // Complete once on the owning document thread, including cancellation.
+        virtual void prepare(std::function<void(double)> progress,
+                             PreparationFinished finished) = 0;
         virtual AudioExportBackendResult execute(const AudioExportObserver &observer,
                                                  bool deferPublish) = 0;
         virtual AudioExportBackendResult publish(const AudioExportObserver &observer,
@@ -132,6 +134,10 @@ namespace Automation {
         void executeTask(const TaskId &taskId, DocumentVersion baseDocument,
                          AudioExportObserver observer, AudioExportAccessRevalidator reauthorize,
                          const std::shared_ptr<PendingJobState> &state, bool allowOverwrite);
+        void renderTask(const TaskId &taskId, DocumentVersion baseDocument,
+                        AudioExportObserver observer, AudioExportAccessRevalidator reauthorize,
+                        const std::shared_ptr<PendingJobState> &state, bool allowOverwrite,
+                        const AudioExportBackendResult &readiness);
         void removeJobRecord(const TaskId &taskId);
 
         AutomationDispatcher &m_dispatcher;

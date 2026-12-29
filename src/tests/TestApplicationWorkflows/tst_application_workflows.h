@@ -25,6 +25,17 @@ private slots:
     void encodedAudioExportsProduceReadableFiles();
     void cancelingAudioExportPreservesExistingFilesAndMixer();
     void audioExportNeverOverwritesWithoutConfirmation();
+    void exportWaitsForResolvedAudio_data();
+    void exportWaitsForResolvedAudio();
+    void exportRejectsUnrenderableVoice_data();
+    void exportRejectsUnrenderableVoice();
+    void exportRecoversCanceledInferenceAndIgnoresUnselectedFailures();
+    void exportWaitsForInitialWordConversion();
+    void trimmedVoiceUsesClipRelativeSamples_data();
+    void trimmedVoiceUsesClipRelativeSamples();
+    void offlineExportDoesNotShareThePlaybackGraph();
+    void playbackLoopOwnsTheProjectEnd_data();
+    void playbackLoopOwnsTheProjectEnd();
     void controlledPlaybackLoopsAndBuffers();
     void audioClipRangeChangesWaitForActiveReads_data();
     void audioClipRangeChangesWaitForActiveReads();

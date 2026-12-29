@@ -1,7 +1,6 @@
 #ifndef TRACKINFERENCEHANDLER_H
 #define TRACKINFERENCEHANDLER_H
 
-#include "TrackInferenceHandler.h"
 #include <lite/ProjectModel/InferenceData/InferStatus.h>
 #include "dspx/DspxTrackInferenceContext.h"
 
@@ -25,9 +24,6 @@ public:
     void updateTimeRanges() const;
 
 private:
-    Track *m_track;
-    talcs::DspxTrackContext *m_trackContext;
-
     QHash<SingingClip *, talcs::DspxSingingClipInferenceContext *> m_singingClipModelDict;
     QHash<int, talcs::DspxInferencePieceContext *> m_inferPieceModelDict;
     QHash<SingingClip *, QList<InferPiece *>> m_singingClipInferPieces;
@@ -44,10 +40,6 @@ private:
     void handleInferPieceStatusChange(int clipId, int pieceId, InferStatus status) const;
     void syncInferPiecePosition(const InferPiece *inferPiece) const;
     void syncInferPiecePositions(SingingClip *clip) const;
-
 };
-
-
-
 
 #endif // TRACKINFERENCEHANDLER_H

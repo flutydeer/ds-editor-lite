@@ -377,10 +377,9 @@ void InferController::startPendingAcousticInference(const QList<Track *> &tracks
     }
 }
 
-void InferController::suspendPendingAcousticInference(const QList<Track *> &tracks) {
+void InferController::suspendPendingAcousticInference(const QSet<int> &pieceIds) {
     Q_D(InferController);
-    const QSet<Track *> trackSet(tracks.cbegin(), tracks.cend());
-    d->suspendPendingAcousticPipelines(trackSet);
+    d->suspendPendingAcousticPipelines(pieceIds);
 }
 
 void InferControllerPrivate::onModuleStatusChanged(const AppStatus::ModuleType module,
@@ -507,7 +506,7 @@ void InferControllerPrivate::refreshPlaybackWindow(const double pos) {
     }
 }
 
-void InferControllerPrivate::suspendPendingAcousticPipelines(const QSet<Track *> &tracks) {
+void InferControllerPrivate::suspendPendingAcousticPipelines(const QSet<int> &pieceIds) {
     // Keep the currently running acoustic task and let it finish naturally;
     // the other Running/Pending pipelines get playbackSuspended back to probe state.
     const auto currentPieceId =
@@ -515,21 +514,12 @@ void InferControllerPrivate::suspendPendingAcousticPipelines(const QSet<Track *>
     for (const auto pipeline : std::as_const(m_inferPipelines)) {
         if (pipeline->pieceId() == currentPieceId)
             continue; // let the current piece finish in TaskQueue
-        if (!tracks.isEmpty() && !tracks.contains(pipelineTrack(pipeline)))
+        if (!pieceIds.isEmpty() && !pieceIds.contains(pipeline->pieceId()))
             continue;
         const auto status = pipeline->piece().acousticInferStatus;
         if (status == Running || status == Pending)
             pipeline->notifyPlaybackSuspended();
     }
-}
-
-Track *InferControllerPrivate::pipelineTrack(const InferPipeline *pipeline) const {
-    Track *owningTrack = nullptr;
-    const auto clip =
-        dynamic_cast<SingingClip *>(appModel->findClipById(pipeline->clipId(), owningTrack));
-    if (!clip || !owningTrack)
-        return nullptr;
-    return owningTrack;
 }
 
 void InferControllerPrivate::handleStructureChanged(const Clip *changedClip) {

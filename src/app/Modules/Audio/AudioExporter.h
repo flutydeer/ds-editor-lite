@@ -3,6 +3,7 @@
 
 #include <QObject>
 #include <QSharedData>
+#include <functional>
 
 #include <TalcsCore/ErrorStringProvider.h>
 
@@ -12,8 +13,8 @@ namespace Core {
 
 class AppModel;
 
-namespace talcs {
-    class DspxProjectContext;
+namespace Audio::Graph {
+    class OfflineProject;
 }
 
 namespace Automation {
@@ -21,7 +22,6 @@ namespace Automation {
 }
 
 namespace Audio {
-
 
     namespace Internal {
         class AudioExportDialog;
@@ -130,12 +130,6 @@ namespace Audio {
         QSharedDataPointer<AudioExporterConfigData> d;
     };
 
-    class AudioExporterListener {
-    public:
-        virtual bool willStartCallback(AudioExporter *exporter) = 0;
-        virtual void willFinishCallback(AudioExporter *exporter) = 0;
-    };
-
     class AudioExporter : public QObject, public talcs::ErrorStringProvider {
         Q_OBJECT
         Q_DECLARE_PRIVATE(AudioExporter)
@@ -194,13 +188,12 @@ namespace Audio {
         [[nodiscard]] Internal::AudioFilePlan prepareExport();
         void startWithPlan(std::function<void(Result)> finished,
                            const Internal::AudioFilePlan *confirmed);
-        void configureAutomationBackend(AppModel *model, QString projectPath,
-                                        talcs::DspxProjectContext *projectContext);
+        void configureAutomationBackend(AppModel *model, QString projectPath);
         void setConfigInternal(const AudioExporterConfig &config);
         [[nodiscard]] Warning warningInternal() const;
         [[nodiscard]] QStringList dryRunInternal() const;
         [[nodiscard]] QString projectDirectoryInternal() const;
-        Result execInternal(bool deferPublish);
+        Result execInternal(Graph::OfflineProject &project, bool deferPublish);
         Result publishInternal(bool allowOverwrite);
         void cleanUpInternal();
         void cancelInternal(bool isFail, const QString &message);

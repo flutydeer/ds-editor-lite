@@ -13,6 +13,7 @@ namespace talcs {
         Q_DECLARE_PUBLIC(DspxTrackInferenceContext)
     public:
         DspxTrackInferenceContext *q_ptr;
+        DspxProjectContext *project = nullptr;
 
         std::unique_ptr<AudioSourceClipSeries> clipSeries;
 
