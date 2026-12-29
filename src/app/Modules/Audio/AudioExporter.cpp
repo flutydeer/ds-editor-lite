@@ -19,6 +19,7 @@
 #include <QRegularExpression>
 #include <QStandardPaths>
 #include <QHash>
+#include <QTemporaryFile>
 
 #include <algorithm>
 #include <cstdlib>
@@ -452,20 +453,17 @@ namespace Audio {
             config.fileType() == AudioExporterConfig::FT_OggVorbis)
             warning |= AudioExporter::W_LossyFormat;
         fileList.clear();
-        if (config.mixingOption() == AudioExporterConfig::MO_Mixed) {
+        if (config.source().isEmpty()) {
+            warning |= AudioExporter::W_NoFile;
+        } else if (config.mixingOption() == AudioExporterConfig::MO_Mixed) {
             auto calculatedFileName = config.fileName();
             if (!calculateTemplate(calculatedFileName))
                 warning |= AudioExporter::W_UnrecognizedTemplate;
             const auto fileInfo =
                 QFileInfo(QDir(QDir(projectDirectory()).absoluteFilePath(config.fileDirectory()))
                               .absoluteFilePath(calculatedFileName));
-            if (fileInfo.exists())
-                warning |= AudioExporter::W_WillOverwrite;
             fileList.append(fileInfo.absoluteFilePath());
         } else {
-            if (config.source().isEmpty())
-                warning |= AudioExporter::W_NoFile;
-            QSet<QString> fileSet;
             for (const auto index : config.source()) {
                 auto calculatedFileName = config.fileName();
                 if (!calculateTemplate(calculatedFileName, trackName(index), index))
@@ -473,14 +471,14 @@ namespace Audio {
                 auto fileInfo = QFileInfo(
                     QDir(QDir(projectDirectory()).absoluteFilePath(config.fileDirectory()))
                         .absoluteFilePath(calculatedFileName));
-                if (fileInfo.exists())
-                    warning |= AudioExporter::W_WillOverwrite;
-                if (fileSet.contains(fileInfo.absoluteFilePath()))
-                    warning |= AudioExporter::W_DuplicatedFile;
-                fileSet.insert(fileInfo.absoluteFilePath());
                 fileList.append(fileInfo.absoluteFilePath());
             }
         }
+        outputPlan = planAudioFiles(fileList);
+        if (!outputPlan.existing.isEmpty())
+            warning |= AudioExporter::W_WillOverwrite;
+        if (!outputPlan.duplicates.isEmpty())
+            warning |= AudioExporter::W_DuplicatedFile;
     }
 
     AudioExporter::AudioExporter(Core::IProjectWindow *window, QObject *parent)
@@ -610,10 +608,13 @@ namespace Audio {
         d->config = config;
         d->warning = {};
         d->fileList.clear();
+        d->outputPlan = {};
+        d->previewVersion = {};
         auto *runtime = AppContext::instance<Automation::CoreRuntime>();
         if (!runtime)
             return;
-        const auto preview = runtime->audioExports().preview(runtime->documentVersion().documentId,
+        d->previewVersion = runtime->documentVersion();
+        const auto preview = runtime->audioExports().preview(d->previewVersion.documentId,
                                                              Automation::toAutomationDto(config));
         if (!preview)
             return;
@@ -700,7 +701,21 @@ namespace Audio {
         return *result;
     }
 
+    AudioFilePlan AudioExporter::prepareExport() {
+        Q_D(AudioExporter);
+        setConfig(config());
+        d->outputPlan = planAudioFiles(d->fileList);
+        d->warning.setFlag(W_WillOverwrite, !d->outputPlan.existing.isEmpty());
+        d->warning.setFlag(W_DuplicatedFile, !d->outputPlan.duplicates.isEmpty());
+        return d->outputPlan;
+    }
+
     void AudioExporter::start(std::function<void(Result)> finished) {
+        startWithPlan(std::move(finished), nullptr);
+    }
+
+    void AudioExporter::startWithPlan(std::function<void(Result)> finished,
+                                      const AudioFilePlan *confirmed) {
         Q_D(AudioExporter);
         auto *runtime = AppContext::instance<Automation::CoreRuntime>();
         if (!runtime) {
@@ -709,6 +724,11 @@ namespace Audio {
             return;
         }
 
+        if (confirmed && (!confirmed->valid() || *confirmed != d->outputPlan)) {
+            setErrorString(tr("Audio export targets changed. Please check the export settings."));
+            finished(R_Fail);
+            return;
+        }
         Automation::AudioExportObserver observer;
         const QPointer<AudioExporter> self(this);
         observer.progress = [self](const double progress, const int sourceIndex) {
@@ -728,16 +748,30 @@ namespace Audio {
                 emit self->warningAdded(message, sourceIndex);
         };
         const Automation::AudioExportPolicyDto policy{
-            .allowNoFiles = true,
-            .allowDuplicatePaths = true,
-            .allowOverwrite = true,
+            .allowOverwrite = confirmed && !confirmed->existing.isEmpty(),
             .allowUnrecognizedTemplate = true,
             .allowLossyFormat = true,
         };
+        const auto recheck =
+            [plan = d->outputPlan]() -> Automation::AutomationResult<Automation::AutomationUnit> {
+            if (plan.valid() && planAudioFiles(plan.paths) != plan)
+                return Automation::AutomationError::invalidArgument(
+                    QStringLiteral("config.file_name"),
+                    tr("Audio export targets changed. Please check the export settings."));
+            return Automation::AutomationUnit{};
+        };
+        const auto authorize = [paths = d->fileList,
+                                recheck](const Automation::AudioExportPreviewDto &preview)
+            -> Automation::AutomationResult<Automation::AutomationUnit> {
+            if (preview.filePaths != paths)
+                return Automation::AutomationError::invalidArgument(
+                    QStringLiteral("config.file_name"),
+                    tr("Audio export targets changed. Please check the export settings."));
+            return recheck();
+        };
         const auto accepted = runtime->audioExports().start(
-            {.expected = runtime->documentVersion(),
-             .source = Automation::InvocationSource::TrustedGui},
-            Automation::toAutomationDto(config()), policy, std::move(observer), {}, {});
+            {.expected = d->previewVersion, .source = Automation::InvocationSource::TrustedGui},
+            Automation::toAutomationDto(config()), policy, std::move(observer), authorize, recheck);
         if (!accepted) {
             setErrorString(accepted.getError().message);
             finished(R_Fail);
@@ -767,31 +801,36 @@ namespace Audio {
         const auto config = this->config();
         const auto projectContext = d->projectContext();
         clearErrorString();
-        QHash<QString, QString> temporaryFiles;
-
-        d->temporaryFileList.clear();
-        d->pendingTemporaryFiles.clear();
+        if (!d->outputPlan.valid() || planAudioFiles(d->fileList) != d->outputPlan) {
+            setErrorString(tr("Audio export targets changed. Please check the export settings."));
+            return R_Fail;
+        }
+        cleanUpInternal();
 
         {
             // prepare AudioFormatIO for exporting
             QObject o;
             std::unique_ptr<talcs::AudioFormatIO[]> ioList(
                 new talcs::AudioFormatIO[d->fileList.size()]);
-            const auto uuid = QByteArray::fromHex(QUuid::createUuid().toByteArray(QUuid::Id128))
-                                  .toBase64(QByteArray::Base64UrlEncoding)
-                                  .mid(0, 8);
             for (int i = 0; i < d->fileList.size(); i++) {
-                QString filename = d->fileList.at(i);
-                auto temporaryFileName = QFileInfo(filename).dir().filePath(
-                    ".ds$" + uuid + QFileInfo(filename).fileName() + ".exporting");
-                temporaryFiles.insert(filename, temporaryFileName);
-                d->temporaryFileList.append(temporaryFileName);
-                filename = temporaryFileName;
-                const auto file = new QFile(filename, &o);
-                if (!file->open(QIODevice::WriteOnly)) {
+                const auto &filename = d->fileList.at(i);
+                const auto target = d->outputPlan.targets.value(filename);
+                const auto file =
+                    new QTemporaryFile(QFileInfo(target.resolvedPath)
+                                           .dir()
+                                           .filePath(QStringLiteral(".ds$XXXXXX.exporting")),
+                                       &o);
+                if (!file->open()) {
                     setErrorString(tr("Cannot open file for writing: %1").arg(filename));
                     return R_Fail;
                 }
+                const auto temporary = AudioFileTarget::inspect(file->fileName());
+                if (!temporary.exists()) {
+                    setErrorString(tr("Cannot open file for writing: %1").arg(filename));
+                    return R_Fail;
+                }
+                d->pendingTemporaryFiles.insert(filename, temporary);
+                file->setAutoRemove(false);
                 auto &io = ioList[i];
                 io.setStream(file);
                 io.setSampleRate(config.formatSampleRate());
@@ -913,23 +952,26 @@ namespace Audio {
                 return R_Abort;
         }
 
-        d->pendingTemporaryFiles = std::move(temporaryFiles);
         if (deferPublish)
             return R_Ok;
-        return publishInternal(true);
+        return publishInternal(false);
     }
 
     AudioExporter::Result AudioExporter::publishInternal(const bool allowOverwrite) {
         Q_D(AudioExporter);
-        const auto pendingTemporaryFiles = d->pendingTemporaryFiles;
-        d->pendingTemporaryFiles.clear();
-        d->temporaryFileList.clear();
-
-        const auto publication = publishAudioFiles(pendingTemporaryFiles, allowOverwrite);
-        d->temporaryFileList = publication.remainingTemporaryFiles;
+        const auto publication =
+            publishAudioFiles(d->pendingTemporaryFiles, d->outputPlan, allowOverwrite);
         if (!publication.succeeded()) {
-            setErrorString(
-                tr("Cannot publish temporary audio file: %1").arg(publication.failedTarget));
+            auto message =
+                tr("Cannot publish temporary audio file: %1").arg(publication.failedTarget);
+            if (!publication.publishedTargets.isEmpty()) {
+                auto pending = d->outputPlan.paths;
+                for (const auto &path : publication.publishedTargets)
+                    pending.removeOne(path);
+                message += tr("\nPublished files:\n%1\nUnpublished files:\n%2")
+                               .arg(publication.publishedTargets.join(u'\n'), pending.join(u'\n'));
+            }
+            setErrorString(message);
             return R_Fail;
         }
         for (const auto &path : publication.remainingTemporaryFiles)
@@ -952,10 +994,10 @@ namespace Audio {
 
     void AudioExporter::cleanUpInternal() {
         Q_D(AudioExporter);
-        for (const auto &filename : d->temporaryFileList) {
-            QFile::remove(filename);
+        for (const auto &temporary : std::as_const(d->pendingTemporaryFiles)) {
+            if (temporary.stillSameFile())
+                QFile::remove(temporary.resolvedPath);
         }
-        d->temporaryFileList.clear();
         d->pendingTemporaryFiles.clear();
     }
 

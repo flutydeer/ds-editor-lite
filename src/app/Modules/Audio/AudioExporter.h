@@ -25,6 +25,7 @@ namespace Audio {
 
     namespace Internal {
         class AudioExportDialog;
+        struct AudioFilePlan;
     }
 
     class AudioExporter;
@@ -190,6 +191,9 @@ namespace Audio {
         void warningAdded(const QString &message, int sourceIndex);
 
     private:
+        [[nodiscard]] Internal::AudioFilePlan prepareExport();
+        void startWithPlan(std::function<void(Result)> finished,
+                           const Internal::AudioFilePlan *confirmed);
         void configureAutomationBackend(AppModel *model, QString projectPath,
                                         talcs::DspxProjectContext *projectContext);
         void setConfigInternal(const AudioExporterConfig &config);

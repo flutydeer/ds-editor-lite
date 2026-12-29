@@ -43,6 +43,8 @@ private slots:
     void dspxStandardSingerSourcesLoadNestedMixes();
     void audioPublicationOverwrite();
     void audioPublicationNoClobber();
+    void audioPublicationRechecksEveryTargetBeforeReplacingAny();
+    void audioPublicationRejectsAliases();
     void batchPreparationFailures();
     void selectionAndGeometry();
     void facadeCommitUndoRedo();

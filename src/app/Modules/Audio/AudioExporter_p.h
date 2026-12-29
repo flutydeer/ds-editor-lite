@@ -3,6 +3,7 @@
 
 #include "AudioExporter.h"
 #include "Automation/AutomationTypes.h"
+#include "AudioFilePublisher.h"
 
 #include <QHash>
 #include <QSharedData>
@@ -60,10 +61,11 @@ namespace Audio {
 
         AudioExporter::Warning warning;
         QStringList fileList;
+        Automation::DocumentVersion previewVersion;
+        Internal::AudioFilePlan outputPlan;
         void updateFileListAndWarnings();
 
-        QStringList temporaryFileList;
-        QHash<QString, QString> pendingTemporaryFiles;
+        Internal::PendingAudioFiles pendingTemporaryFiles;
 
         talcs::DspxProjectAudioExporter *currentExporter = nullptr;
     };

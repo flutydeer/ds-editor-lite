@@ -1975,6 +1975,16 @@ namespace Automation {
                     auto authorized = guard.authorize(path, purpose);
                     if (!authorized)
                         return authorized.getError();
+                    if (contract.operationId == OperationIds::exports::audio::preview ||
+                        contract.operationId == OperationIds::exports::audio::start) {
+                        // Canonicalization would silently turn a link into an overwrite of its
+                        // referent.
+                        const QFileInfo requested(path);
+                        if (requested.isSymLink() || requested.isJunction())
+                            return AutomationError::invalidArgument(
+                                QStringLiteral("path"),
+                                QStringLiteral("Audio export target is a link"));
+                    }
                     result.insert(QStringLiteral("path"), authorized.get().canonicalPath);
                 }
             }

@@ -132,14 +132,14 @@ namespace Automation {
 
         AutomationResult<AutomationUnit> validatePreview(const AudioExportPreviewDto &preview,
                                                          const AudioExportPolicyDto &policy) {
-            if ((preview.warningFlags & AudioExportNoFile) && !policy.allowNoFiles) {
+            if (preview.filePaths.isEmpty() || (preview.warningFlags & AudioExportNoFile)) {
                 return AutomationError::invalidArgument(
-                    QStringLiteral("policy.allow_no_files"),
+                    QStringLiteral("config.sources"),
                     QStringLiteral("Audio export would not create any files"));
             }
-            if ((preview.warningFlags & AudioExportDuplicatedFile) && !policy.allowDuplicatePaths) {
+            if (preview.warningFlags & AudioExportDuplicatedFile) {
                 return AutomationError::invalidArgument(
-                    QStringLiteral("policy.allow_duplicate_paths"),
+                    QStringLiteral("config.file_name"),
                     QStringLiteral("Audio export contains duplicate target paths"));
             }
             if ((preview.warningFlags & AudioExportWillOverwrite) && !policy.allowOverwrite) {
@@ -173,6 +173,12 @@ namespace Automation {
                 error.message = QStringLiteral("Audio export target directory does not exist");
                 return error;
             }
+            const QDir resolvedDirectory(baseDirectory.canonicalPath());
+            const auto escapesDirectory = [](const QString &relativePath) {
+                return QDir::isAbsolutePath(relativePath) || relativePath == QStringLiteral("..") ||
+                       relativePath.startsWith(QStringLiteral("../")) ||
+                       relativePath.startsWith(QStringLiteral("..\\"));
+            };
             for (const auto &path : preview.filePaths) {
                 const QFileInfo fileInfo(path);
                 if (!fileInfo.isAbsolute()) {
@@ -180,23 +186,23 @@ namespace Automation {
                         QStringLiteral("config.file_directory"),
                         QStringLiteral("Audio export target paths must resolve to absolute paths"));
                 }
-                const auto relativePath =
-                    baseDirectory.relativeFilePath(fileInfo.absoluteFilePath());
-                if (QDir::isAbsolutePath(relativePath) || relativePath == QStringLiteral("..") ||
-                    relativePath.startsWith(QStringLiteral("../")) ||
-                    relativePath.startsWith(QStringLiteral("..\\"))) {
+                const auto parent = fileInfo.dir().canonicalPath();
+                if (escapesDirectory(baseDirectory.relativeFilePath(fileInfo.absoluteFilePath())) ||
+                    (!parent.isEmpty() &&
+                     escapesDirectory(resolvedDirectory.relativeFilePath(parent)))) {
                     return AutomationError::invalidArgument(
                         QStringLiteral("config.file_name"),
                         QStringLiteral("Audio export target escapes the configured directory"));
                 }
-                if (!fileInfo.dir().exists()) {
+                if (parent.isEmpty()) {
                     AutomationError error;
                     error.code = AutomationErrorCode::FileNotFound;
                     error.fieldPath = QStringLiteral("config.file_directory");
                     error.message = QStringLiteral("Audio export target directory does not exist");
                     return error;
                 }
-                if (fileInfo.exists() && !fileInfo.isFile()) {
+                if (fileInfo.isSymLink() || fileInfo.isJunction() ||
+                    (fileInfo.exists() && !fileInfo.isFile())) {
                     return AutomationError::invalidArgument(
                         QStringLiteral("config.file_directory"),
                         QStringLiteral("Audio export target is not a file"));

@@ -33,8 +33,6 @@ namespace Automation {
     };
 
     struct AudioExportPolicyDto {
-        bool allowNoFiles = false;
-        bool allowDuplicatePaths = false;
         bool allowOverwrite = false;
         bool allowUnrecognizedTemplate = false;
         bool allowLossyFormat = false;

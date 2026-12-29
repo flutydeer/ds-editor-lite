@@ -161,6 +161,7 @@ namespace Audio::Internal {
         const Variant m_variant;
         AudioExporter *m_audioExporter;
         QStringList m_trackNames;
+        QList<Automation::TrackId> m_trackIds;
         QString m_fileName;
         ExportEncoding m_encoding;
         ExportMix m_mix;
@@ -198,8 +199,8 @@ namespace Audio::Internal {
         void initializeStateMachine();
         void showConfiguration();
         void runExport();
-        void confirmExportWarnings(AudioExporter::Warning remaining);
-        void startExport();
+        void confirmExportWarnings(AudioExporter::Warning remaining, const AudioFilePlan &plan);
+        void startExport(const AudioFilePlan &plan);
         void handleProgressDismissed();
         void saveExporterSettings() const;
         void saveLastConfiguration() const;

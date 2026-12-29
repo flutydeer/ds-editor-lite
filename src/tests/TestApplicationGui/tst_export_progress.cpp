@@ -59,6 +59,8 @@ void ApplicationGuiTests::audioExportProgressFollowsTheTaskOutcome_data() {
         << false << QStringLiteral("cancel") << true << false;
     QTest::newRow("publication-blocked")
         << false << QStringLiteral("failure") << false << false;
+    QTest::newRow("changed-during-confirmation")
+        << false << QStringLiteral("changed") << false << false;
 }
 
 void ApplicationGuiTests::audioExportProgressFollowsTheTaskOutcome() {
@@ -160,15 +162,8 @@ void ApplicationGuiTests::audioExportProgressFollowsTheTaskOutcome() {
     QVERIFY(existing.open(QIODevice::WriteOnly));
     QCOMPARE(existing.write(existingContents), existingContents.size());
     existing.close();
-    // Reapply the configuration so the preview sees the file that now exists there.
-    dialog.setConfiguration(dialog.configuration());
-    QVERIFY(controls.exporter->warning() & AudioExporter::W_WillOverwrite);
+    QVERIFY(!controls.exporter->warning().testFlag(AudioExporter::W_WillOverwrite));
     const bool verifyOverwriteRejection = outcome == QStringLiteral("success") && !clipping;
-    if (verifyOverwriteRejection) {
-        inspectExportPlan(dialog, {outputPath}, AudioExporter::W_WillOverwrite);
-        if (QTest::currentTestFailed())
-            return;
-    }
     QCOMPARE(readExisting(), existingContents);
     QCOMPARE(runtime.documentVersion(), before);
 
@@ -177,10 +172,16 @@ void ApplicationGuiTests::audioExportProgressFollowsTheTaskOutcome() {
         MessageDialog *warning = nullptr;
         QTRY_VERIFY((warning = TestSupport::visibleDialogForWindow<MessageDialog>(dialog)));
         QVERIFY(warning->message().contains(AudioExportDialog::tr("Continue to export?")));
+        QVERIFY(warning->property("detailedText").toString().contains(outputPath));
         QCOMPARE(warning->modality(), Qt::WindowModal);
         QVERIFY(runtime.documentBusy(before.documentId));
         QVERIFY(started.isEmpty());
         QCOMPARE(readExisting(), existingContents);
+        if (outcome == QStringLiteral("changed")) {
+            QVERIFY(existing.open(QIODevice::WriteOnly));
+            QCOMPARE(existing.write("external update"), qint64{15});
+            existing.close();
+        }
         const auto choice = AudioExportDialog::tr(allow ? "Continue" : "Cancel");
         QVERIFY(TestSupport::clickDialogButton(*warning, choice));
     };
@@ -193,6 +194,9 @@ void ApplicationGuiTests::audioExportProgressFollowsTheTaskOutcome() {
         QVERIFY(dialog.isVisible());
         QCOMPARE(readExisting(), existingContents);
         QCOMPARE(runtime.documentVersion(), before);
+        inspectExportPlan(dialog, {outputPath}, AudioExporter::W_WillOverwrite);
+        if (QTest::currentTestFailed())
+            return;
     }
 
     QPointer<AudioExportProgressDialog> progress;
@@ -287,6 +291,15 @@ void ApplicationGuiTests::audioExportProgressFollowsTheTaskOutcome() {
     if (QTest::currentTestFailed())
         return;
     QTRY_COMPARE(started.size(), 1);
+    if (outcome == QStringLiteral("changed")) {
+        QTRY_COMPARE(failed.size(), 1);
+        QVERIFY(progress && progress->isTerminal());
+        QVERIFY(!observedRunningWindow);
+        QCOMPARE(readExisting(), QByteArrayLiteral("external update"));
+        QTest::keyClick(progress, Qt::Key_Escape);
+        QTRY_VERIFY(progress.isNull() && dialog.isVisible());
+        return;
+    }
     deadline.start(15000);
     QTRY_VERIFY_WITH_TIMEOUT(!progress || progress->isTerminal() || timedOut, 15000);
     deadline.stop();

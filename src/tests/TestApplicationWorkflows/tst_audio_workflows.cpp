@@ -679,9 +679,46 @@ void ApplicationWorkflowTests::separatedAudioExportRejectsCollisionsAndKeepsTrac
     const auto rejected = registry.invoke(QStringLiteral("exports.audio.start"), arguments);
     QVERIFY(!rejected);
     QCOMPARE(rejected.getError().code, Automation::AutomationErrorCode::InvalidArgument);
+    AudioExporter exporter(nullptr);
+    AudioExporterConfig config;
+    config.setFileDirectory(outputDirectory);
+    config.setFileName(QStringLiteral("${trackName}.wav"));
+    config.setMixingOption(AudioExporterConfig::MO_Separated);
+    exporter.setConfig(config);
+    QVERIFY(exporter.warning().testFlag(AudioExporter::W_DuplicatedFile));
+    QCOMPARE(exporter.exec(), AudioExporter::R_Fail);
+    config.setMixingOption(AudioExporterConfig::MO_Mixed);
+    config.setSourceOption(AudioExporterConfig::SO_Custom);
+    config.setFileName(QStringLiteral("empty.wav"));
+    exporter.setConfig(config);
+    QVERIFY(exporter.warning().testFlag(AudioExporter::W_NoFile));
+    QCOMPARE(exporter.exec(), AudioExporter::R_Fail);
     QVERIFY(QDir(outputDirectory).entryList(QDir::Files).isEmpty());
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), model);
     QCOMPARE(runtime().documentVersion(), version);
+
+#ifndef Q_OS_WIN
+    // QFile::link creates shortcuts on Windows, but symbolic links on Unix.
+    const auto alias = QDir(outputDirectory).filePath(QStringLiteral("alias.wav"));
+    QVERIFY(QFile::link(first, alias));
+    auto linked = arguments;
+    linked.insert(QStringLiteral("path"), alias);
+    const auto linkPreview = registry.invoke(QStringLiteral("exports.audio.preview"), linked);
+    QVERIFY(!linkPreview);
+    QCOMPARE(linkPreview.getError().code, Automation::AutomationErrorCode::InvalidArgument);
+    QVERIFY(QFile::remove(alias));
+
+    const auto nested = QDir(outputDirectory).filePath(QStringLiteral("nested"));
+    QVERIFY(QFile::link(files.path(), nested));
+    Automation::AudioExportConfigDto escaped;
+    escaped.fileDirectory = outputDirectory;
+    escaped.fileName = QStringLiteral("nested/${trackIndex}.wav");
+    escaped.mixingOption = AudioExporterConfig::MO_Separated;
+    const auto outside = runtime().audioExports().start(commandContext(), escaped, {});
+    QVERIFY(!outside);
+    QCOMPARE(outside.getError().code, Automation::AutomationErrorCode::InvalidArgument);
+    QVERIFY(QFile::remove(nested));
+#endif
 
     arguments.insert(
         QStringLiteral("path"),
@@ -1029,6 +1066,36 @@ void ApplicationWorkflowTests::controlledPlaybackLoopsAndBuffers() {
     QCOMPARE(HistoryManager::instance()->nextUndoEntry(), loopUndo);
 }
 
+void ApplicationWorkflowTests::audioExportNeverOverwritesWithoutConfirmation() {
+    QTemporaryDir files;
+    QVERIFY(files.isValid());
+    const auto sourcePath = files.filePath(QStringLiteral("source.wav"));
+    QVERIFY(writeAudio(sourcePath, QVector<float>(48000, 0.125f)));
+    auto document = Automation::DocumentAutomationFacade::newDocumentDraft(false);
+    document.tracks = {audioTrack(QStringLiteral("Voice"), sourcePath)};
+    QVERIFY(runtime().documents().commitNewDocument(commandContext(), document));
+    const auto release = qScopeGuard([&] {
+        runtime().documents().commitNewDocument(
+            commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false));
+    });
+    AudioExporter exporter(nullptr);
+    AudioExporterConfig config;
+    config.setFileDirectory(files.path());
+    config.setFileName(QStringLiteral("delivery.wav"));
+    exporter.setConfig(config);
+    QVERIFY(!exporter.warning().testFlag(AudioExporter::W_WillOverwrite));
+    QFile output(files.filePath(config.fileName()));
+    QVERIFY(output.open(QIODevice::WriteOnly));
+    QCOMPARE(output.write("keep"), qint64{4});
+    output.close();
+    QCOMPARE(exporter.exec(), AudioExporter::R_Fail);
+    exporter.setConfig(config);
+    QVERIFY(exporter.warning().testFlag(AudioExporter::W_WillOverwrite));
+    QCOMPARE(exporter.exec(), AudioExporter::R_Fail);
+    QVERIFY(output.open(QIODevice::ReadOnly));
+    QCOMPARE(output.readAll(), QByteArrayLiteral("keep"));
+}
+
 void ApplicationWorkflowTests::cancelingAudioExportPreservesExistingFilesAndMixer() {
     QTemporaryDir files;
     QVERIFY(files.isValid());
@@ -1051,17 +1118,16 @@ void ApplicationWorkflowTests::cancelingAudioExportPreservesExistingFilesAndMixe
     auto *mixer = AudioContext::instance()->preMixer();
     QVERIFY(mixer->open(512, 48000));
     const auto closeMixer = qScopeGuard([mixer] { mixer->close(); });
-    AudioExporter exporter(nullptr);
-    AudioExporterConfig config;
-    config.setFileDirectory(files.path());
-    config.setFileName(QStringLiteral("delivery.wav"));
-    config.setFormatSampleRate(44100);
-    config.setFormatMono(true);
-    exporter.setConfig(config);
-    QVERIFY(exporter.warning().testFlag(AudioExporter::W_WillOverwrite));
+    Automation::AudioExportConfigDto config;
+    config.fileDirectory = files.path();
+    config.fileName = QStringLiteral("delivery.wav");
+    config.sampleRate = 44100;
+    config.mono = true;
     bool cancelRequested = false;
     bool temporaryOutputObserved = false;
-    connect(&exporter, &AudioExporter::progressChanged, &exporter, [&](const double progress, int) {
+    Automation::TaskId taskId;
+    Automation::AudioExportObserver observer;
+    observer.progress = [&](const double progress, int) {
         if (cancelRequested || progress <= 0.0 || progress >= 1.0)
             return;
         temporaryOutputObserved =
@@ -1069,13 +1135,19 @@ void ApplicationWorkflowTests::cancelingAudioExportPreservesExistingFilesAndMixe
                  .entryList({QStringLiteral("*.exporting")}, QDir::Files | QDir::Hidden)
                  .isEmpty();
         cancelRequested = true;
-        exporter.cancel();
-    });
-    const auto cleanup = qScopeGuard([&] { exporter.cleanUp(); });
-    const auto result = exporter.exec();
+        runtime().automationTasks().requestCancel(before.documentId, taskId);
+    };
+    const auto accepted = runtime().audioExports().start(commandContext(), config,
+                                                         {.allowOverwrite = true}, observer);
+    QVERIFY2(accepted, qPrintable(accepted ? QString{} : accepted.getError().message));
+    taskId = accepted.get().taskId;
+    QTRY_VERIFY_WITH_TIMEOUT(exportFinished(runtime(), before.documentId, taskId), 10000);
+    const auto result = runtime().tasks().getTask(before.documentId, taskId);
+    QVERIFY(result);
+    QVERIFY(runtime().audioExports().cleanup(commandContext(), taskId));
     QVERIFY(cancelRequested);
     QVERIFY(temporaryOutputObserved);
-    QCOMPARE(result, AudioExporter::R_Abort);
+    QCOMPARE(result.get().state, Automation::AutomationTaskState::Canceled);
     QFile output(outputPath);
     QVERIFY(output.open(QIODevice::ReadOnly));
     QCOMPARE(output.readAll(), originalContents);

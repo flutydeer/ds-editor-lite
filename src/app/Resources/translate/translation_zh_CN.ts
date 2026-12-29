@@ -294,6 +294,11 @@
         <translation>音频导出运行时不可用</translation>
     </message>
     <message>
+        <location filename="../../Modules/Audio/AudioExporter.cpp" line="728"/>
+        <source>Audio export targets changed. Please check the export settings.</source>
+        <translation>音频导出目标已更改，请重新检查导出设置。</translation>
+    </message>
+    <message>
         <location filename="../../Modules/Audio/AudioExporter.cpp" line="792"/>
         <source>Cannot open file for writing: %1</source>
         <translation>无法打开文件写入：%1</translation>
@@ -322,6 +327,19 @@
         <location filename="../../Modules/Audio/AudioExporter.cpp" line="932"/>
         <source>Cannot publish temporary audio file: %1</source>
         <translation>无法发布临时音频文件：%1</translation>
+    </message>
+    <message>
+        <location filename="../../Modules/Audio/AudioExporter.cpp" line="967"/>
+        <source>
+Published files:
+%1
+Unpublished files:
+%2</source>
+        <translation>
+已导出的文件
+%1
+未导出的文件
+%2</translation>
     </message>
     <message>
         <location filename="../../Modules/Audio/AudioExporter.cpp" line="936"/>
@@ -650,6 +668,16 @@
         <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="75"/>
         <source>Export canceled</source>
         <translation>已取消导出</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="113"/>
+        <source>The tracks have changed. Reopen the export dialog.</source>
+        <translation>音轨已更改，请重新打开导出对话框。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="122"/>
+        <source>Please check the export file name and directory.</source>
+        <translation>请检查导出文件名和目录。</translation>
     </message>
     <message>
         <location filename="../../UI/Dialogs/Audio/AudioExportDialog.cpp" line="114"/>

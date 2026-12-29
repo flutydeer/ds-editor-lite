@@ -24,6 +24,7 @@ private slots:
     void encodedAudioExportsProduceReadableFiles_data();
     void encodedAudioExportsProduceReadableFiles();
     void cancelingAudioExportPreservesExistingFilesAndMixer();
+    void audioExportNeverOverwritesWithoutConfirmation();
     void controlledPlaybackLoopsAndBuffers();
     void audioClipRangeChangesWaitForActiveReads_data();
     void audioClipRangeChangesWaitForActiveReads();
