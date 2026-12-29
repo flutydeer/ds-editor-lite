@@ -67,7 +67,7 @@ namespace AnchorEditor {
     bool AnchorEditController::pressAt(const QPointF &scenePos, const Qt::MouseButton button) {
         if (!m_state.anchorEditActive || !mapperReady())
             return false;
-        if (button != Qt::LeftButton)
+        if (button != Qt::LeftButton || m_state.dragging)
             return true;
 
         auto *node = anchorNodeAt(scenePos);
@@ -138,26 +138,52 @@ namespace AnchorEditor {
 
         if (m_state.dragging) {
             m_state.dragging = false;
+            m_dragRanges.clear();
+            // Resolve the whole drop before deleting anything referenced by the gesture.
+            QHash<AnchorCurve *, QHash<int, AnchorNode *>> destinations;
+            for (const auto &info : std::as_const(m_state.dragNodeInfos)) {
+                auto &nodes = destinations[info.targetCurve ? info.targetCurve : info.sourceCurve];
+                if (nodes.contains(info.node->pos())) {
+                    cancel();
+                    return true;
+                }
+                nodes.insert(info.node->pos(), info.node);
+            }
             QSet<AnchorCurve *> sourcesToCleanup;
-            for (auto &info : m_state.dragNodeInfos) {
+            for (const auto &info : std::as_const(m_state.dragNodeInfos)) {
                 if (info.targetCurve && info.targetCurve != info.sourceCurve) {
                     info.sourceCurve->removeNode(info.node);
                     info.targetCurve->insertNode(info.node);
                     sourcesToCleanup.insert(info.sourceCurve);
                 }
             }
-            for (auto &info : m_state.dragNodeInfos) {
-                auto *finalCurve = info.targetCurve ? info.targetCurve : info.sourceCurve;
-                removeOverlappingNodes(finalCurve, info.node);
+            m_state.dragNodeInfos.clear();
+            for (auto it = destinations.cbegin(); it != destinations.cend(); ++it) {
+                auto *curve = it.key();
+                const auto nodes = curve->nodes().toList();
+                for (auto *node : nodes) {
+                    auto *keep = it.value().value(node->pos());
+                    if (keep && keep != node) {
+                        curve->removeNode(node);
+                        if (m_state.hoveredNode == node)
+                            m_state.hoveredNode = nullptr;
+                        delete node;
+                    }
+                }
+                // An incomplete destination would discard part of the selection on commit.
+                if (curve != m_provisionalCurve && !isCompleteAnchorCurve(curve)) {
+                    cancel();
+                    return true;
+                }
             }
-            for (auto *curve : sourcesToCleanup)
-                cleanupIncompleteCurve(curve);
             if (!m_state.selectedNodes.isEmpty())
                 m_state.currentCurve = findOwnerCurve(m_state.selectedNodes.first());
-            m_state.dragNodeInfos.clear();
+            for (auto *curve : sourcesToCleanup)
+                cleanupIncompleteCurve(curve);
+            updateMergeCandidate(scenePos);
             updatePreview(scenePos);
             commitMutationIfReady();
-            notifyChanged();
+            notifyCurvesChanged();
             return true;
         }
 
@@ -184,7 +210,7 @@ namespace AnchorEditor {
                                              const Qt::MouseButton button) {
         if (!m_state.anchorEditActive || button != Qt::LeftButton || !mapperReady())
             return;
-        if (anchorNodeAt(scenePos))
+        if (m_state.dragging || anchorNodeAt(scenePos))
             return;
         createAnchorAt(scenePos);
     }
@@ -274,6 +300,8 @@ namespace AnchorEditor {
 
     bool AnchorEditController::prepareMenu(const QPointF &scenePos, MenuInfo &info) {
         info = {};
+        if (m_state.dragging)
+            return false;
         auto *node = anchorNodeAt(scenePos);
         if (!node) {
             if (m_state.editing)
@@ -309,7 +337,7 @@ namespace AnchorEditor {
     }
 
     void AnchorEditController::setSelectedInterpolation(const AnchorNode::InterpMode mode) {
-        if (mode != AnchorNode::Linear && mode != AnchorNode::Hermite)
+        if (m_state.dragging || (mode != AnchorNode::Linear && mode != AnchorNode::Hermite))
             return;
         bool needsChange = false;
         for (auto *node : m_state.selectedNodes) {
@@ -333,6 +361,10 @@ namespace AnchorEditor {
     }
 
     void AnchorEditController::deleteSelectedNodes() {
+        if (m_state.dragging) {
+            cancel();
+            return;
+        }
         if (m_state.selectedNodes.isEmpty() || !beginMutation())
             return;
 
@@ -446,23 +478,6 @@ namespace AnchorEditor {
                 return node;
         }
         return nullptr;
-    }
-
-    void AnchorEditController::removeOverlappingNodes(AnchorCurve *curve, AnchorNode *keep) {
-        if (!curve || !keep)
-            return;
-        QList<AnchorNode *> remove;
-        for (auto *node : curve->nodes().toList()) {
-            if (node != keep && node->pos() == keep->pos())
-                remove.append(node);
-        }
-        for (auto *node : remove) {
-            curve->removeNode(node);
-            m_state.selectedNodes.removeOne(node);
-            if (m_state.hoveredNode == node)
-                m_state.hoveredNode = nullptr;
-            delete node;
-        }
     }
 
     void AnchorEditController::cleanupIncompleteCurve(AnchorCurve *curve) {
@@ -667,24 +682,51 @@ namespace AnchorEditor {
 
     void AnchorEditController::updateNodeDragAt(const QPointF &scenePos) {
         if (m_state.dragNodeInfos.isEmpty()) {
+            if (m_state.selectedNodes.isEmpty()) {
+                cancel();
+                return;
+            }
+            // Other selected endpoints may move too. Hit-test against the initial intervals.
+            m_dragRanges.clear();
+            for (auto *curve : m_curves) {
+                const auto nodes = curve->nodes().toList();
+                if (!nodes.isEmpty())
+                    m_dragRanges.append({curve, nodes.first()->pos(), nodes.last()->pos()});
+            }
             for (auto *node : m_state.selectedNodes) {
+                auto *owner = findOwnerCurve(node);
+                if (!owner) {
+                    cancel();
+                    return;
+                }
                 m_state.dragNodeInfos.append(
-                    {node, findOwnerCurve(node), nullptr, node->pos(), node->value()});
+                    {node, owner, nullptr, node->pos(), node->value()});
             }
         }
-        const auto deltaTick = m_mapper.sceneXToTick(scenePos.x()) -
-                               m_mapper.sceneXToTick(m_state.dragStartScenePos.x());
+        // Clamp the displacement once so the selection retains its spacing at either edge.
+        const auto [left, right] = std::minmax_element(
+            m_state.dragNodeInfos.cbegin(), m_state.dragNodeInfos.cend(),
+            [](const auto &a, const auto &b) { return a.startTick < b.startTick; });
+        const auto deltaTick =
+            std::clamp<qint64>(qint64(m_mapper.sceneXToTick(scenePos.x())) -
+                                   m_mapper.sceneXToTick(m_state.dragStartScenePos.x()),
+                               -qint64(left->startTick), qint64(INT_MAX) - right->startTick);
         const auto deltaValue = m_mapper.sceneYToValue(scenePos.y()) -
                                 m_mapper.sceneYToValue(m_state.dragStartScenePos.y());
         for (auto &info : m_state.dragNodeInfos) {
-            if (!info.sourceCurve)
-                continue;
             info.sourceCurve->removeNode(info.node);
-            info.node->setPos(std::max(0, info.startTick + deltaTick));
+            info.node->setPos(static_cast<int>(info.startTick + deltaTick));
             const auto candidateValue = info.startValue + deltaValue;
             info.node->setValue(m_mapper.sceneYToValue(m_mapper.valueToSceneY(candidateValue)));
             info.sourceCurve->insertNode(info.node);
-            info.targetCurve = anchorCurveAt(info.node->pos(), info.sourceCurve);
+            info.targetCurve = nullptr;
+            for (const auto &range : std::as_const(m_dragRanges)) {
+                if (range.curve != info.sourceCurve && info.node->pos() >= range.firstTick &&
+                    info.node->pos() <= range.lastTick) {
+                    info.targetCurve = range.curve;
+                    break;
+                }
+            }
         }
         notifyCurvesChanged();
     }
@@ -742,6 +784,7 @@ namespace AnchorEditor {
     void AnchorEditController::discardMutation() {
         if (!m_mutationActive)
             return;
+        clearInteractionState(true);
         qDeleteAll(m_curves);
         m_curves = m_backupCurves;
         m_backupCurves.clear();
@@ -761,6 +804,7 @@ namespace AnchorEditor {
 
     void AnchorEditController::clearInteractionState(const bool leaveEditing) {
         m_state.dragging = false;
+        m_dragRanges.clear();
         m_state.selecting = false;
         m_state.dragNodeInfos.clear();
         m_state.selectionSceneRect = {};

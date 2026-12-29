@@ -690,6 +690,145 @@ void ParametersTests::anchorEditControllerDragCancelRestoresSnapshot() {
     testDragCancelRestoresSnapshot();
 }
 
+void ParametersTests::anchorGroupDragKeepsSpacingAtLeftEdge() {
+    AnchorEditor::AnchorEditController controller;
+    controller.setCoordinateMapper(mapper());
+    std::unique_ptr<AnchorCurve> source(makeCurve({
+        {10, 20},
+        {20, 40},
+        {30, 60}
+    }));
+    controller.loadFromModel({source.get()});
+    controller.setEditActive(true);
+    QList<int> published;
+    controller.setHostCallbacks({
+        .publish =
+            [&](const QList<AnchorCurve *> &curves) {
+                for (const auto *curve : curves)
+                    for (const auto *node : curve->nodes().toList())
+                        published.append(node->pos());
+            },
+    });
+    QVERIFY(controller.pressAt({70, 840}, Qt::LeftButton));
+    QVERIFY(controller.moveAt({230, 560}, Qt::LeftButton));
+    QVERIFY(controller.releaseAt({230, 560}, Qt::LeftButton));
+    QCOMPARE(controller.state().selectedNodes.size(), 2);
+    QVERIFY(controller.pressAt({200, 600}, Qt::LeftButton));
+    QVERIFY(controller.moveAt({0, 600}, Qt::LeftButton));
+    QCOMPARE(controller.state().selectedNodes.first()->pos(), 0);
+    QCOMPARE(controller.state().selectedNodes.last()->pos(), 10);
+    QVERIFY(controller.releaseAt({0, 600}, Qt::LeftButton));
+    QCOMPARE(published, QList<int>({0, 10, 30}));
+
+    QVERIFY(controller.pressAt({100, 600}, Qt::LeftButton));
+    QVERIFY(controller.moveAt({150, 600}, Qt::LeftButton));
+    QCOMPARE(controller.state().selectedNodes.first()->pos(), 5);
+    controller.cancel();
+    QCOMPARE(controller.curves().first()->nodes().toList().first()->pos(), 0);
+    QCOMPARE(published, QList<int>({0, 10, 30}));
+}
+
+void ParametersTests::anchorGroupDragReplacesOnlyStationaryNodesAcrossCurves() {
+    AnchorEditor::AnchorEditController controller;
+    controller.setCoordinateMapper(mapper());
+    std::unique_ptr<AnchorCurve> source(makeCurve({
+        {10, 20},
+        {20, 40}
+    }));
+    std::unique_ptr<AnchorCurve> target(makeCurve({
+        {40, 60},
+        {70, 80}
+    }));
+    controller.loadFromModel({source.get(), target.get()});
+    controller.setEditActive(true);
+    QVERIFY(controller.pressAt({70, 840}, Qt::LeftButton));
+    QVERIFY(controller.moveAt({230, 560}, Qt::LeftButton));
+    QVERIFY(controller.releaseAt({230, 560}, Qt::LeftButton));
+    QVERIFY(controller.pressAt({200, 600}, Qt::LeftButton));
+    QVERIFY(controller.moveAt({500, 600}, Qt::LeftButton));
+    QVERIFY(controller.releaseAt({500, 600}, Qt::LeftButton));
+    QCOMPARE(controller.curves().size(), 1);
+    const auto nodes = controller.curves().first()->nodes().toList();
+    QCOMPARE(nodes.size(), 3);
+    QCOMPARE(nodes.at(0)->pos(), 40);
+    QCOMPARE(nodes.at(0)->value(), 20);
+    QCOMPARE(nodes.at(1)->pos(), 50);
+    QCOMPARE(nodes.at(2)->pos(), 70);
+    QCOMPARE(controller.state().selectedNodes, nodes.mid(0, 2));
+}
+
+void ParametersTests::anchorGroupDragUsesOriginalDestinationBounds() {
+    AnchorEditor::AnchorEditController controller;
+    controller.setCoordinateMapper(mapper());
+    std::unique_ptr<AnchorCurve> source(makeCurve({
+        {10, 20},
+        {20, 40}
+    }));
+    std::unique_ptr<AnchorCurve> target(makeCurve({
+        {40, 60},
+        {45, 80},
+        {80, 80}
+    }));
+    controller.loadFromModel({source.get(), target.get()});
+    controller.setEditActive(true);
+    QVERIFY(controller.pressAt({70, 840}, Qt::LeftButton));
+    QVERIFY(controller.moveAt({420, 360}, Qt::LeftButton));
+    QVERIFY(controller.releaseAt({420, 360}, Qt::LeftButton));
+    QCOMPARE(controller.state().selectedNodes.size(), 3);
+    QVERIFY(controller.pressAt({200, 600}, Qt::LeftButton));
+    QVERIFY(controller.moveAt({350, 600}, Qt::LeftButton));
+    QVERIFY(controller.moveAt({500, 600}, Qt::LeftButton));
+    QVERIFY(controller.releaseAt({500, 600}, Qt::LeftButton));
+    QCOMPARE(controller.curves().size(), 1);
+    QList<int> ticks;
+    for (const auto *node : controller.curves().first()->nodes().toList())
+        ticks.append(node->pos());
+    QCOMPARE(ticks, QList<int>({40, 45, 50, 70, 80}));
+    QCOMPARE(controller.state().selectedNodes.size(), 3);
+}
+
+void ParametersTests::anchorDragCannotEraseTheOnlyRemainingPoint() {
+    AnchorEditor::AnchorEditController controller;
+    controller.setCoordinateMapper(mapper());
+    std::unique_ptr<AnchorCurve> source(makeCurve({
+        {10, 20},
+        {20, 40}
+    }));
+    controller.loadFromModel({source.get()});
+    controller.setEditActive(true);
+    QVERIFY(controller.pressAt({200, 600}, Qt::LeftButton));
+    QVERIFY(controller.moveAt({100, 600}, Qt::LeftButton));
+    QVERIFY(controller.releaseAt({100, 600}, Qt::LeftButton));
+    QCOMPARE(controller.curves().size(), 1);
+    const auto nodes = controller.curves().first()->nodes().toList();
+    QCOMPARE(nodes.size(), 2);
+    QCOMPARE(nodes.first()->pos(), 10);
+    QCOMPARE(nodes.last()->pos(), 20);
+}
+
+void ParametersTests::anchorDeleteDuringDragCancelsWithoutPublishing() {
+    AnchorEditor::AnchorEditController controller;
+    controller.setCoordinateMapper(mapper());
+    std::unique_ptr<AnchorCurve> source(makeCurve({
+        {10, 20},
+        {20, 40}
+    }));
+    controller.loadFromModel({source.get()});
+    controller.setEditActive(true);
+    bool published = false;
+    controller.setHostCallbacks({.publish = [&](const auto &) { published = true; }});
+    controller.hoverMoveAt({100, 800});
+    QVERIFY(controller.pressAt({100, 800}, Qt::LeftButton));
+    QVERIFY(controller.moveAt({150, 600}, Qt::LeftButton));
+    QVERIFY(controller.handleKeyPress(Qt::Key_Delete));
+    QVERIFY(!controller.state().dragging);
+    QVERIFY(!controller.state().hoveredNode);
+    QVERIFY(controller.releaseAt({150, 600}, Qt::LeftButton));
+    QVERIFY(!published);
+    QCOMPARE(controller.curves().size(), 1);
+    QCOMPARE(controller.curves().first()->nodes().toList().first()->pos(), 10);
+}
+
 void ParametersTests::anchorEditControllerSelectionDeleteAndInterpolation() {
     testSelectionDeleteAndInterpolation();
 }

@@ -58,6 +58,11 @@ private slots:
     void anchorEditControllerProvisionalAnchorExitDiscardsWithoutPublishing();
     void anchorEditControllerCreateClearsOverlappingPreview();
     void anchorEditControllerDragCancelRestoresSnapshot();
+    void anchorGroupDragKeepsSpacingAtLeftEdge();
+    void anchorGroupDragReplacesOnlyStationaryNodesAcrossCurves();
+    void anchorGroupDragUsesOriginalDestinationBounds();
+    void anchorDragCannotEraseTheOnlyRemainingPoint();
+    void anchorDeleteDuringDragCancelsWithoutPublishing();
     void anchorEditControllerSelectionDeleteAndInterpolation();
     void anchorEditControllerSwitchingAwayFromProvisionalAllowsCommit();
     void anchorEditControllerDeleteToOneRemovesWholeCurve();

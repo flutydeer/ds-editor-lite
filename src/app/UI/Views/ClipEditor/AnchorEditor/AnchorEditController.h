@@ -120,7 +120,6 @@ namespace AnchorEditor {
         [[nodiscard]] AnchorCurve *findOwnerCurve(AnchorNode *node) const;
         [[nodiscard]] static AnchorNode *findNodeAtTick(AnchorCurve *curve, int tick,
                                                         AnchorNode *exclude = nullptr);
-        void removeOverlappingNodes(AnchorCurve *curve, AnchorNode *keep);
         void cleanupIncompleteCurve(AnchorCurve *curve);
         void discardProvisionalCurve();
 
@@ -149,6 +148,14 @@ namespace AnchorEditor {
         CoordinateMapper m_mapper;
         HostCallbacks m_callbacks;
         AnchorOverlayState m_state;
+
+        struct DragRange {
+            AnchorCurve *curve;
+            int firstTick;
+            int lastTick;
+        };
+
+        QList<DragRange> m_dragRanges;
         QList<AnchorCurve *> m_curves;
         QList<AnchorCurve *> m_backupCurves;
         AnchorCurve *m_provisionalCurve = nullptr;
