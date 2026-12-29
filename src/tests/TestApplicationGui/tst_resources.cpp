@@ -26,6 +26,7 @@
 
 #include <QApplication>
 #include <QClipboard>
+#include <QCryptographicHash>
 #include <QDir>
 #include <QFile>
 #include <QPointer>
@@ -325,6 +326,11 @@ void ApplicationGuiTests::audioResourceConfirmationKeepsTheDecodedSource() {
     const auto path = directory.filePath(QStringLiteral("located.wav"));
     const auto error = createWaveFixture(path);
     QVERIFY2(error.isEmpty(), qPrintable(error));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    const auto expectedHash = QString::fromLatin1(
+        QCryptographicHash::hash(file.readAll(), QCryptographicHash::Sha512).toHex());
+    file.close();
     auto &runtime = *context->m_coreRuntime;
     const auto releaseAudio = qScopeGuard([&] {
         QVERIFY(runtime.documents().commitNewDocument(
@@ -350,6 +356,7 @@ void ApplicationGuiTests::audioResourceConfirmationKeepsTheDecodedSource() {
     QTRY_VERIFY_WITH_TIMEOUT(audio->audioInfo().frames == 800 && taskManager->tasks().isEmpty(),
                              10000);
     const auto source = Automation::audioAssetSnapshotDto(*audio);
+    QVERIFY(source.pathInfo.sha512.isEmpty());
     QVERIFY(runtime.project().setAudioClipPathStatus(commandContext(),
                                                      Automation::ClipId(audio->id()), source,
                                                      AudioClip::PathStatus::Unconfirmed));
@@ -400,7 +407,11 @@ void ApplicationGuiTests::audioResourceConfirmationKeepsTheDecodedSource() {
     QCOMPARE(audioResourceCell(*page, 0, 3), AudioResourcePage::tr("Resolved"));
     QVERIFY(!page->hasPendingIssues());
     QVERIFY(!confirm->isEnabled() && !relink->isEnabled());
-    QCOMPARE(Automation::audioAssetSnapshotDto(*audio), source);
+    // Confirmation fills in the file hash asynchronously without replacing the decoded source.
+    QTRY_COMPARE(audio->pathInfo().sha512, expectedHash);
+    auto confirmed = source;
+    confirmed.pathInfo.sha512 = expectedHash;
+    QCOMPARE(Automation::audioAssetSnapshotDto(*audio), confirmed);
     QCOMPARE(audio->audioInfo().frames, 800);
     QVERIFY(!audio->audioInfo().peakCache.isEmpty());
     QCOMPARE(runtime.documentVersion().documentId, before.documentId);
