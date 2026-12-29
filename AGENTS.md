@@ -21,12 +21,22 @@ DS Editor Lite is a C++20 singing voice editor with a Qt Quick desktop interface
 
 Agent 做 CMake 配置/构建验证时，优先加载 `.agents/skills/cmake-configure` 与 `.agents/skills/cmake-build` skill，不要使用 CLion MCP run configuration 代替构建。
 
-本项目使用 CMake presets 作为标准构建入口。以下步骤在**同一个**命令行会话中执行：
+本项目使用 CMake presets 作为标准构建入口。推荐通过 [Windows 构建脚本](.agents/skills/scripts/run-cmake-preset.ps1) 配置和构建。手动执行以下步骤时，请使用同一个命令行会话。
+
+#### MSVC 与 Ninja 的增量构建
+
+CMake 生成规则时会记录 MSVC `/showIncludes` 的本地化前缀。Ninja 按字节匹配这个前缀来追踪头文件。**配置和编译要使用相同的控制台输出代码页和编译器语言**，否则编译可能成功，后续修改头文件却不会触发重编。`/utf-8` 和 IDE 的源文件编码设置不能保证控制台输出一致。
+
+- 构建脚本在每次调用时执行 `chcp 65001`。手动操作时，在每个启动 CMake 或 Ninja 的终端先设置 UTF-8。
+- CLion 等 IDE 可能分别启动配置和构建进程。只在 IDE 终端或一次性环境脚本中切换代码页，其他进程未必会继承。无法确认一致时，请给 IDE 和命令行指定不同的构建目录。
+- 本地不要求安装 ccache。自行启用其 depend 模式时，`CCACHE_MSVC_DEP_PREFIX` 必须与当前 MSVC 的 `/showIncludes` 前缀一致。若已用错误的前缀写入缓存，恢复构建时还要禁用缓存或换用空缓存目录。
+- 如果日志中出现大量未被 Ninja 过滤的头文件路径，或修改头文件后没有重编，用 `ninja -C build/Release -t deps` 检查相关对象是否记录了预期头文件。已漏记时，先统一环境，再重新配置并执行 `cmake --build --preset release --clean-first`，也可以换用全新构建目录。仅重新配置可能继续使用旧对象。目录和预设按实际配置替换。
 
 #### 1. 初始化 VS 2026 x64 开发者环境
 
 **PowerShell**：
 ```powershell
+chcp.com 65001 > $null
 Import-Module "C:\Program Files\Microsoft Visual Studio\18\*\Common7\Tools\Microsoft.VisualStudio.DevShell.dll"
 Enter-VsDevShell -VsInstallPath "C:\Program Files\Microsoft Visual Studio\18\*" -SkipAutomaticLocation -DevCmdArguments "-arch=x64 -host_arch=x64"
 ```
@@ -34,6 +44,7 @@ Enter-VsDevShell -VsInstallPath "C:\Program Files\Microsoft Visual Studio\18\*" 
 
 **cmd**：
 ```cmd
+chcp 65001 >nul
 call "C:\Program Files\Microsoft Visual Studio\18\*\VC\Auxiliary\Build\vcvarsall.bat" x64
 ```
 

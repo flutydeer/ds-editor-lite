@@ -11,6 +11,7 @@ description: 需要在 ds-editor-lite 中运行 CMake configure、刷新 CMake p
 
 - CMake configure（`cmake --preset debug`）比较轻量，用于验证 Qt/vcpkg 等依赖是否安装正确、检测新增/移除的源文件。
 - 如果只需要快速验证依赖，跑 configure 就够了。
+- 使用 MSVC 和 Ninja 时，配置与编译的控制台代码页和编译器语言要一致。构建脚本统一使用 UTF-8，详见 [增量构建说明](../../../AGENTS.md#msvc-与-ninja-的增量构建)。
 - 不要使用 CLion MCP run configuration 做 configure。run configuration 会启动 `DsEditorLite`，GUI 程序不退出时会持续阻塞 Agent。
 - 不要手写 Visual Studio 安装路径，也不要使用带 `*` 的 VS DevShell 示例路径。
 - 如需完整构建（包含 configure），使用 `cmake-build` skill。
