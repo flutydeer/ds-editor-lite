@@ -35,9 +35,10 @@ namespace TestSupport {
 
     class FixtureAudioDriver final : public talcs::AudioDriver {
     public:
-        explicit FixtureAudioDriver(bool defaultDeviceAvailable)
+        explicit FixtureAudioDriver(bool defaultDeviceAvailable,
+                                    const QString &name = QStringLiteral("fixture-output"))
             : defaultDeviceAvailable(defaultDeviceAvailable) {
-            setName(QStringLiteral("fixture-output"));
+            setName(name);
         }
 
         bool initialize() override {

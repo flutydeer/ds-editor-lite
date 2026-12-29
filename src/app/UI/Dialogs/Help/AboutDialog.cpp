@@ -67,6 +67,8 @@ AboutDialog::AboutDialog(WindowDialogs::Owner parent)
 }
 
 void AboutDialog::fitContent() {
+    if (!sceneReady())
+        return;
     const auto preferredWidth = qCeil(bodyItem()->implicitWidth());
     const int widthLimit = screen()->geometry().width() * 2 / 3;
     const int fittedWidth = qMax(minimumWidth(), qMin(preferredWidth, widthLimit));

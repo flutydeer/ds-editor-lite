@@ -22,6 +22,8 @@
 #include <lite/Support/ObjectContext.h>
 #include "UI/Dialogs/Base/MessageDialog.h"
 #include "UI/Dialogs/FillLyric/LyricDialog.h"
+#include "Modules/FillLyric/Utils/TextSplitter.h"
+#include "Modules/FillLyric/Utils/TextTagger.h"
 #include "UI/Dialogs/Note/NoteEditGuard.h"
 #include "UI/Dialogs/Search/SearchDialog.h"
 #include <lite/MusicBase/TimelineSnapUtils.h>
@@ -706,7 +708,19 @@ void ClipController::onFillLyric(WindowDialogs::Owner parent) {
     const auto singer = singerInfo.resolutionState() == ResolutionState::Resolved
                             ? singerInfo.identifier()
                             : SingerIdentifier{};
+    QString error;
+    if (!FillLyric::TextSplitter::ensureInitialized(&error) ||
+        !FillLyric::TextTagger::ensureInitialized(&error)) {
+        MessageDialog::showNotice(tr("Fill Lyrics"), tr("Lyric rules are unavailable"), error,
+                                  tr("Close"), parent);
+        return;
+    }
     auto *dialog = new LyricDialog(singingClip, selectedNotes, singer, std::move(languageContext), parent);
+    if (!dialog->isReady()) {
+        delete dialog;
+        Toast::show(tr("Could not open the lyric editor. Check the installation and try again."));
+        return;
+    }
     const auto documentId = runtime->documentVersion().documentId;
     rejectOnNoteEdit(dialog, singingClip, ids);
     connect(dialog, &QuickFormDialog::accepted, this,

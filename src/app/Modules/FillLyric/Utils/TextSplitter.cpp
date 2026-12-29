@@ -1,41 +1,31 @@
 #include "Modules/FillLyric/Utils/TextSplitter.h"
 
 #include "Model/AppOptions/Options/FillLyricOption.h"
+#include "LyricRuleFiles.h"
 
 #include <mutex>
-#include <stdcorelib/path.h>
+#include <memory>
 
-#include <QCoreApplication>
-#include <QFile>
 #include <QJsonArray>
-#include <QJsonDocument>
-#include <QJsonObject>
 
 #include <re2/re2.h>
 
 namespace FillLyric {
     struct SplitterConfig {
         std::string name;
-        std::vector<std::unique_ptr<RE2>> regexes;
+        std::vector<std::shared_ptr<const RE2>> regexes;
         QStringList regexPatterns; // keep original patterns for ruleInfoList()
         bool builtin = true;
         bool enabled = true;
     };
 
     static std::vector<SplitterConfig> g_splitters;
-    static bool g_splitterInitialized = false;
-    static std::once_flag g_splitterInitOnce; // R11/TD-7: guards lazy init thread safety
+    static std::recursive_mutex g_splitterMutex;
 
-    static void ensureSplitterInitialized() {
-        std::call_once(g_splitterInitOnce, [] {
-            if (g_splitterInitialized) // allow init() to be called directly (e.g. by tests) and
-                                       // skip re-initialization
-                return;
-            const auto basePath =
-                std::filesystem::path(QCoreApplication::applicationDirPath().toStdString()) /
-                "configs";
-            TextSplitter::init(basePath / "splitter");
-        });
+    bool TextSplitter::ensureInitialized(QString *error) {
+        const std::scoped_lock lock(g_splitterMutex);
+        return !g_splitters.empty() ||
+               init(RuleFiles::directory(QStringLiteral("splitter")), error);
     }
 
     static std::vector<std::string> splitWithPattern(const std::string &text, const RE2 &regex) {
@@ -71,59 +61,34 @@ namespace FillLyric {
         return result;
     }
 
-    bool TextSplitter::init(const std::filesystem::path &configDir) {
-        g_splitters.clear();
-        g_splitterInitialized = true;
-
+    bool TextSplitter::init(const std::filesystem::path &configDir, QString *error) {
+        std::vector<SplitterConfig> candidate;
         RE2::Options options;
         options.set_encoding(RE2::Options::EncodingUTF8);
         options.set_log_errors(false);
         options.set_max_mem(8 << 20);
 
-        std::vector<std::filesystem::path> entries;
-        for (const auto &entry : std::filesystem::directory_iterator(configDir)) {
-            if (entry.is_regular_file() && entry.path().extension() == ".json")
-                entries.push_back(entry.path());
-        }
-        std::sort(entries.begin(), entries.end());
-
-        for (const auto &path : entries) {
-            QFile file(QString::fromStdString(stdc::path::to_utf8(path)));
-            if (!file.open(QIODevice::ReadOnly))
-                continue;
-
-            QJsonParseError parseError;
-            const QJsonDocument doc = QJsonDocument::fromJson(file.readAll(), &parseError);
-            file.close();
-
-            if (doc.isNull() || !doc.isObject())
-                continue;
-
-            const QJsonObject obj = doc.object();
+        const auto parse = [&](const QString &name, const QJsonObject &obj) {
             SplitterConfig cfg;
-            cfg.name = stdc::path::to_utf8(path.stem());
-            cfg.builtin = true;
-            cfg.enabled = true;
-
-            if (obj.contains("regexes") && obj["regexes"].isArray()) {
-                const QJsonArray regexes = obj["regexes"].toArray();
-                for (const auto &item : regexes) {
-                    if (!item.isString())
-                        continue;
-                    const QString pattern = item.toString();
-                    auto re = std::make_unique<RE2>(pattern.toStdString(), options);
-                    if (re->ok()) {
-                        cfg.regexes.push_back(std::move(re));
-                        cfg.regexPatterns.append(pattern);
-                    }
-                }
+            cfg.name = name.toStdString();
+            const auto patterns = obj["regexes"].toArray();
+            if (patterns.isEmpty())
+                return false;
+            for (const auto &item : patterns) {
+                const auto pattern = item.toString();
+                auto re = std::make_shared<RE2>(pattern.toStdString(), options);
+                if (!re->ok() || re->NumberOfCapturingGroups() < 1)
+                    return false;
+                cfg.regexes.push_back(std::move(re));
+                cfg.regexPatterns.append(pattern);
             }
-
-            if (!cfg.regexes.empty()) {
-                g_splitters.push_back(std::move(cfg));
-            }
-        }
-
+            candidate.push_back(std::move(cfg));
+            return true;
+        };
+        if (!RuleFiles::load(configDir, error, parse))
+            return false;
+        const std::scoped_lock lock(g_splitterMutex);
+        g_splitters.swap(candidate);
         return true;
     }
 
@@ -137,7 +102,9 @@ namespace FillLyric {
         if (input.empty())
             return {};
 
-        ensureSplitterInitialized();
+        const std::scoped_lock lock(g_splitterMutex);
+        if (!ensureInitialized())
+            return input;
 
         std::vector<std::string> current = input;
 
@@ -163,7 +130,9 @@ namespace FillLyric {
     }
 
     void TextSplitter::setBuiltinEnabled(const QMap<QString, bool> &enabledMap) {
-        ensureSplitterInitialized();
+        const std::scoped_lock lock(g_splitterMutex);
+        if (!ensureInitialized())
+            return;
         for (auto &cfg : g_splitters) {
             if (!cfg.builtin)
                 continue;
@@ -174,12 +143,14 @@ namespace FillLyric {
     }
 
     void TextSplitter::setCustomRules(const QList<CustomSplitterRule> &rules) {
-        ensureSplitterInitialized();
+        if (const auto publish = prepareCustomRules(rules))
+            publish();
+    }
 
-        // Remove existing custom rules
-        g_splitters.erase(std::remove_if(g_splitters.begin(), g_splitters.end(),
-                                         [](const SplitterConfig &c) { return !c.builtin; }),
-                          g_splitters.end());
+    std::function<void()> TextSplitter::prepareCustomRules(const QList<CustomSplitterRule> &rules) {
+        const std::scoped_lock lock(g_splitterMutex);
+        if (!ensureInitialized())
+            return {};
 
         RE2::Options options;
         options.set_encoding(RE2::Options::EncodingUTF8);
@@ -197,15 +168,15 @@ namespace FillLyric {
             cfg.enabled = rule.enabled;
 
             for (const auto &pattern : rule.regexes) {
-                auto re = std::make_unique<RE2>(pattern.toStdString(), options);
-                if (re->ok()) {
-                    cfg.regexes.push_back(std::move(re));
-                    cfg.regexPatterns.append(pattern);
-                }
+                auto re = std::make_shared<RE2>(pattern.toStdString(), options);
+                if (!re->ok() || re->NumberOfCapturingGroups() < 1)
+                    return {};
+                cfg.regexes.push_back(std::move(re));
+                cfg.regexPatterns.append(pattern);
             }
 
             if (cfg.regexes.empty())
-                continue;
+                return {};
 
             if (rule.order < 0)
                 prependRules.push_back(std::move(cfg));
@@ -213,20 +184,18 @@ namespace FillLyric {
                 appendRules.push_back(std::move(cfg));
         }
 
-        // Insert prepend rules at the beginning
-        if (!prependRules.empty()) {
-            g_splitters.insert(g_splitters.begin(), std::make_move_iterator(prependRules.begin()),
-                               std::make_move_iterator(prependRules.end()));
-        }
-
-        // Append rules at the end
-        for (auto &cfg : appendRules) {
-            g_splitters.push_back(std::move(cfg));
-        }
+        return [prepend = std::move(prependRules), append = std::move(appendRules)] {
+            const std::scoped_lock publishLock(g_splitterMutex);
+            std::erase_if(g_splitters, [](const auto &rule) { return !rule.builtin; });
+            g_splitters.insert(g_splitters.begin(), prepend.begin(), prepend.end());
+            g_splitters.insert(g_splitters.end(), append.begin(), append.end());
+        };
     }
 
     QStringList TextSplitter::builtinNames() {
-        ensureSplitterInitialized();
+        const std::scoped_lock lock(g_splitterMutex);
+        if (!ensureInitialized())
+            return {};
         QStringList names;
         for (const auto &cfg : g_splitters) {
             if (cfg.builtin)
@@ -236,8 +205,8 @@ namespace FillLyric {
     }
 
     void TextSplitter::setRuleOrder(const QStringList &order) {
-        ensureSplitterInitialized();
-        if (order.isEmpty())
+        const std::scoped_lock lock(g_splitterMutex);
+        if (order.isEmpty() || !ensureInitialized())
             return;
 
         std::vector<SplitterConfig> reordered;
@@ -264,7 +233,9 @@ namespace FillLyric {
     }
 
     QList<SplitterRuleInfo> TextSplitter::ruleInfoList() {
-        ensureSplitterInitialized();
+        const std::scoped_lock lock(g_splitterMutex);
+        if (!ensureInitialized())
+            return {};
         QList<SplitterRuleInfo> list;
         for (const auto &cfg : g_splitters) {
             SplitterRuleInfo info;

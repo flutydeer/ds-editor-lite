@@ -403,6 +403,19 @@ void ApplicationGuiTests::automationServerReconfigurationUpdatesAccessAndConnect
                  rpc ? 200 : 404);
     };
     checkRoutes(true, false);
+    {
+        TestSupport::FileWriteBlocker blocked(appOptions->configPath());
+        QVERIFY(blocked.block());
+        QSignalSpy published(appOptions, &AppOptions::optionsChanged);
+        TestSupport::clickSetting(panel, rpcEnabled);
+        QVERIFY(published.isEmpty());
+        QVERIFY(!options->rpcEnabled);
+        QVERIFY(options->mcpEnabled);
+        QVERIFY(controller.nativeEndpoint().isEmpty());
+        QCOMPARE(coordinator.automationState().state, SingleInstanceAutomationState::ServerReady);
+        checkRoutes(true, false);
+        QVERIFY(blocked.restore());
+    }
     TestSupport::clickSetting(panel, rpcEnabled);
     QTRY_COMPARE(controller.nativeEndpoint(), configuredNativeEndpoint());
     checkRoutes(true, true);

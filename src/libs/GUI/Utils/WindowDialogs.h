@@ -3,11 +3,23 @@
 
 #include "WindowOwner.h"
 #include <lite/Core/SingletonRegistry.h>
+#include <QObject>
 #include <functional>
 #include <memory>
+#include <optional>
 #include <vector>
 
 namespace WindowDialogs {
+    class DialogActivity final : public QObject {
+        Q_OBJECT
+    public:
+        static DialogActivity &instance();
+        static qsizetype depthFor(const SingletonRegistry::Context &context);
+
+    signals:
+        void depthChanged(const SingletonRegistry::Context &context, qsizetype depth);
+    };
+
     // Keep the owning document busy for the lifetime of the modal interaction.
     class DialogExecution {
     public:
@@ -21,10 +33,11 @@ namespace WindowDialogs {
 
     class ProjectModalScope {
     public:
-        ProjectModalScope(QWindow &dialog, const QObject *requester);
+        // A null document owner blocks input without delaying pending model results.
+        ProjectModalScope(QWindow &dialog, const QObject *documentOwner);
 
     private:
-        DialogExecution m_execution;
+        std::optional<DialogExecution> m_execution;
         std::vector<std::unique_ptr<QObject>> m_blockedPeers;
     };
 

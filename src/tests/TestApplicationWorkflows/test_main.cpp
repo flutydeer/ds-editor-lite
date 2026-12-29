@@ -89,6 +89,15 @@ namespace {
         }
         const auto expectedProvider =
             selectedDevice ? ExecutionProvider::DirectML : ExecutionProvider::Cpu;
+        const auto active = context.m_coreRuntime->settings().queryPublicSettings(
+            {QStringLiteral("compute_device")});
+        if (!active || !active.get().computeDevice ||
+            active.get().computeDevice->effective.executionProvider !=
+                ExecutionProviderUtils::toString(expectedProvider) ||
+            !active.get().computeDevice->restartRequiredFields.isEmpty()) {
+            qCritical("Public settings must reflect the resolved startup device");
+            return 6;
+        }
         if (ExecutionProviderUtils::effective() != expectedProvider ||
             appOptions->inference()->executionProvider !=
                 ExecutionProviderUtils::toString(expectedProvider) ||

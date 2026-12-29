@@ -263,14 +263,11 @@ QString AutomationPage::currentMcpEndpoint() const {
 }
 
 bool AutomationPage::persist(const AutomationOption &next) {
-    auto *stored = appOptions->automation();
-    const auto previous = *stored;
-    *stored = next;
-    if (appOptions->saveAndNotify(AppOptionsGlobal::Automation)) {
+    if (appOptions->updateAndNotify(AppOptionsGlobal::Automation,
+                                    [&] { *appOptions->automation() = next; })) {
         emit valuesChanged();
         return true;
     }
-    *stored = previous;
     return fail(AppOptionsDialog::tr("Could not save settings."));
 }
 

@@ -2080,11 +2080,12 @@ namespace Automation {
             QJsonArray stages;
             for (const auto &stage : InferenceAutomationFacade::supportedStages())
                 stages.append(stage);
-            auto settings = runtime.settings().getSettings();
+            auto settings =
+                runtime.settings().queryPublicSettings({QStringLiteral("compute_device")});
             QJsonArray providers;
             QJsonArray devices;
-            if (settings) {
-                const auto &inference = settings.get().inference;
+            if (settings && settings.get().computeDevice) {
+                const auto &inference = settings.get().computeDevice->effective;
                 if (!inference.executionProvider.isEmpty()) {
                     providers.append(QJsonObject{
                         {QStringLiteral("id"),                 inference.executionProvider},
@@ -2093,12 +2094,12 @@ namespace Automation {
                         {QStringLiteral("unavailable_reason"), QString()                  },
                     });
                 }
-                if (!inference.selectedGpuId.isEmpty()) {
+                if (!inference.gpuId.isEmpty()) {
                     devices.append(QJsonObject{
-                        {QStringLiteral("id"),                 inference.selectedGpuId},
-                        {QStringLiteral("display_name"),       inference.selectedGpuId},
-                        {QStringLiteral("available"),          true                   },
-                        {QStringLiteral("unavailable_reason"), QString()              },
+                        {QStringLiteral("id"),                 inference.gpuId},
+                        {QStringLiteral("display_name"),       inference.gpuId},
+                        {QStringLiteral("available"),          true           },
+                        {QStringLiteral("unavailable_reason"), QString()      },
                     });
                 }
             }

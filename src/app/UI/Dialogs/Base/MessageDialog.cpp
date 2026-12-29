@@ -131,6 +131,8 @@ void MessageDialog::addAccentButton(const QString &text, int id, DialogCommand::
 }
 
 void MessageDialog::applyContentSize(int controlsWidth, int extraHeight) {
+    if (!sceneReady())
+        return;
     const int summaryMargins = 24 + (m_iconSize ? m_iconSize + 8 : 0);
     const int preferred = qMax(controlsWidth, m_summary.preferredWidth() + summaryMargins);
     // Ordinary dialogs wrap at two thirds of the full screen before applying control minima.
@@ -149,13 +151,15 @@ void MessageDialog::applyContentSize(int controlsWidth, int extraHeight) {
 
 void MessageDialog::showEvent(QShowEvent *event) {
     m_choice = -1;
-    fitContent();
+    if (sceneReady())
+        fitContent();
     QuickDialogWindow::showEvent(event);
-    emit presented();
+    if (sceneReady())
+        emit presented();
 }
 
 void MessageDialog::choose(int buttonId) {
-    if (!isVisible())
+    if (!isVisible() || !sceneReady())
         return;
     m_choice = buttonId;
     dismissWindow();

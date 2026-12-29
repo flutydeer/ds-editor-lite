@@ -5,8 +5,8 @@
 class QQuickItem;
 
 void fillQuickPane(QQuickItem &item, QQuickItem &pane);
-QQuickItem *createEditorSceneItem(QQmlEngine &engine, QQuickItem &pane, const QUrl &source,
-                                  const QVariantMap &properties);
+[[nodiscard]] QQuickItem *createEditorSceneItem(QQmlEngine &engine, QQuickItem &pane,
+                                                const QUrl &source, const QVariantMap &properties);
 
 class EditorQmlEngine final : public QQmlEngine {
     Q_OBJECT

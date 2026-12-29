@@ -22,6 +22,10 @@ namespace FillLyric {
 
         void setLangNotes(bool warn = true);
 
+        bool isReady() const {
+            return m_input->isEnabled() && m_preview->isEnabled();
+        }
+
         QList<QList<LangNote>> exportLangNotes() const;
         QList<QList<LangNote>> modelExport() const;
 

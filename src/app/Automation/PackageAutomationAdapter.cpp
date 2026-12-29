@@ -186,7 +186,7 @@ namespace Automation {
         if (!manager)
             return services;
         const auto effectiveSearchPaths =
-            options ? options->general()->packageSearchPaths : QStringList{};
+            options ? options->runtimeSettings().packageSearchPaths : QStringList{};
         services.installedPackages = [manager] {
             return convertPackages(manager->installedPackages());
         };

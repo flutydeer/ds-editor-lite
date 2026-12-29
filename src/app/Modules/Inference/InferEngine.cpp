@@ -84,11 +84,11 @@ void InferEngine::startInitialization() {
     std::call_once(m_initFlag, [this] {
         // Capture all GUI-owned inputs here, on the application thread, before
         // the task starts. The worker reads only this immutable snapshot.
-        const auto *inference = appOptions->inference();
-        m_initInput.executionProvider = inference->executionProvider;
-        m_initInput.selectedGpuIndex = inference->selectedGpuIndex;
-        m_initInput.selectedGpuId = inference->selectedGpuId;
-        m_initInput.packageSearchPaths = appOptions->general()->packageSearchPaths;
+        const auto &settings = appOptions->runtimeSettings();
+        m_initInput.executionProvider = settings.executionProvider;
+        m_initInput.selectedGpuIndex = settings.selectedGpuIndex;
+        m_initInput.selectedGpuId = settings.selectedGpuId;
+        m_initInput.packageSearchPaths = settings.packageSearchPaths;
         m_initInput.generation = 1;
 
         const auto initTask = new InitInferEngineTask;
@@ -194,22 +194,25 @@ bool InferEngine::initialize(QString &error) {
         // and AppStatus are owned by the application thread.
         QMetaObject::invokeMethod(
             qApp,
-            [unavailableProvider = persistedProvider, ep,
-             expectedGpuId = m_initInput.selectedGpuId] {
+            [unavailableProvider = persistedProvider, ep, expectedGpuId = m_initInput.selectedGpuId,
+             expectedGpuIndex = m_initInput.selectedGpuIndex] {
+                appOptions->useFallbackExecutionProvider(ep);
                 // The fallback is computed from the startup snapshot. If the
                 // user changed the provider or GPU while initialization was
                 // running, their newer choice wins: an old callback must never
                 // overwrite it. The diagnostic is published in that case only.
                 auto *inference = appOptions->inference();
                 if (inference->executionProvider != unavailableProvider ||
-                    inference->selectedGpuId != expectedGpuId) {
+                    inference->selectedGpuId != expectedGpuId ||
+                    inference->selectedGpuIndex != expectedGpuIndex) {
                     appStatus->unavailableExecutionProvider = unavailableProvider;
                     return;
                 }
-                inference->executionProvider = ep;
-                inference->selectedGpuIndex = -1;
-                inference->selectedGpuId.clear();
-                appOptions->saveAndNotify(AppOptionsGlobal::Inference);
+                appOptions->updateAndNotify(AppOptionsGlobal::Inference, [&] {
+                    inference->executionProvider = ep;
+                    inference->selectedGpuIndex = -1;
+                    inference->selectedGpuId.clear();
+                });
                 appStatus->unavailableExecutionProvider = unavailableProvider;
             },
             Qt::QueuedConnection);

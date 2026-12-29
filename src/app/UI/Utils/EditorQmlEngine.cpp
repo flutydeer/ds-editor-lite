@@ -4,6 +4,7 @@
 #include <QEvent>
 #include <QQmlComponent>
 #include <QQuickItem>
+#include <QPointer>
 #include <memory>
 
 namespace {
@@ -24,16 +25,23 @@ void fillQuickPane(QQuickItem &item, QQuickItem &pane) {
 QQuickItem *createEditorSceneItem(QQmlEngine &engine, QQuickItem &pane, const QUrl &source,
                                   const QVariantMap &properties) {
     QQmlComponent component(&engine, source, QQmlComponent::PreferSynchronous);
-    auto *item = qobject_cast<QQuickItem *>(component.beginCreate(engine.rootContext()));
-    if (!item)
-        qFatal("Could not load %s: %s", qPrintable(source.toString()), qPrintable(component.errorString()));
-    item->setParent(&pane);
-    fillQuickPane(*item, pane);
-    component.setInitialProperties(item, properties);
-    component.completeCreate();
-    if (component.isError())
-        qFatal("Could not initialize %s: %s", qPrintable(source.toString()), qPrintable(component.errorString()));
-    return item;
+    if (component.isReady()) {
+        QPointer<QObject> object = component.beginCreate(engine.rootContext());
+        if (object) {
+            auto *item = qobject_cast<QQuickItem *>(object.data());
+            if (item) {
+                item->setParent(&pane);
+                fillQuickPane(*item, pane);
+                component.setInitialProperties(item, properties);
+            }
+            component.completeCreate();
+            if (object && item && !component.isError())
+                return item;
+            delete object.data();
+        }
+    }
+    qWarning() << "Could not create editor scene item" << source << component.errorString();
+    return nullptr;
 }
 
 EditorQmlEngine::EditorQmlEngine() {

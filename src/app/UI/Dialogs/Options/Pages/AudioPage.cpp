@@ -170,29 +170,17 @@ bool AudioPage::commit(Setting::Key key, const QVariant &value) {
     Automation::AudioDeviceSettingsPatchDto change;
     const auto name = value.toString();
     if (key == Key::Driver && !name.isEmpty()) {
-        const QString previousDriver = context->driver() ? context->driver()->name() : QString{};
-        const QString previousDevice = context->device() ? context->device()->name() : QString{};
-        const auto previousBuffer = context->adoptedBufferSize();
-        const auto previousRate = context->adoptedSampleRate();
-        if (!context->setDriver(name)) {
-            refreshDevices();
-            const auto *driver = context->driverManager()->driver(name);
-            const auto error =
-                tr("Cannot initialize %1 driver").arg(driver ? driver->displayName() : name);
-            emit writeFailed(AppOptionsDialog::tr("Audio"), error, true);
-            return false;
-        }
         change.driverName = name;
         const auto result = facade->updateAudioDevice({}, change);
-        if (!result) {
-            context->setDriver(previousDriver, talcs::OutputContext::DO_DoNotChangeAdoptedSpec);
-            if (!previousDevice.isEmpty())
-                context->setDevice(previousDevice, talcs::OutputContext::DO_DoNotChangeAdoptedSpec);
-            context->setAdoptedBufferSize(previousBuffer);
-            context->setAdoptedSampleRate(previousRate);
-        }
         refreshDevices();
-        return result || fail(result.getError().message);
+        if (!result) {
+            const auto *driver = context->driverManager()->driver(name);
+            auto error =
+                tr("Cannot initialize %1 driver").arg(driver ? driver->displayName() : name);
+            error += QLatin1Char('\n') + result.getError().message;
+            emit writeFailed(AppOptionsDialog::tr("Audio"), error, true);
+        }
+        return bool(result);
     }
     if (key == Key::Device && value.isValid())
         change.deviceName = name;

@@ -10,8 +10,10 @@
 #include <lite/Core/Singleton.h>
 #include <lite/ThemeToken.h>
 #include <array>
+#include <functional>
 
 class IAnimatable;
+struct ThemeDefinition;
 
 class ThemeManager : public QObject {
     Q_OBJECT
@@ -30,6 +32,7 @@ public:
     bool initialize(const QString &themeId);
     bool applyTheme(const QString &themeId);
     bool applyThemePreference(const QString &themePreferenceId);
+    [[nodiscard]] std::function<void()> prepareThemePreference(const QString &themePreferenceId);
     bool reloadCurrentTheme();
 
     // --- Query ---
@@ -77,6 +80,7 @@ private:
     static QString normalizedThemePreferenceId(const QString &themePreferenceId);
     static QString systemThemeId();
     bool applyThemeInternal(const QString &themeId, ColorSchemePolicy colorSchemePolicy);
+    void publishTheme(const ThemeDefinition &definition, ColorSchemePolicy colorSchemePolicy);
 
     // --- Theme state ---
     QString m_currentThemeId;

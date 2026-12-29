@@ -181,6 +181,11 @@ namespace Audio::Internal {
         m_exportOutcome = ExportOutcome::None;
         auto *owner = transientParent() ? transientParent() : this;
         const auto progressDialog = new AudioExportProgressDialog(m_audioExporter, owner);
+        if (!progressDialog->sceneReady()) {
+            progressDialog->showSceneError();
+            delete progressDialog;
+            return;
+        }
         m_progressDialog = progressDialog;
 
         ObjectContext::connect(progressDialog, &AudioExportProgressDialog::cancelRequested, this,

@@ -31,7 +31,7 @@ QuickFormDialog::QuickFormDialog(WindowDialogs::Owner owner, Frame frame)
 }
 
 void QuickFormDialog::ensureFormShell() {
-    if (bodyItem())
+    if (bodyItem() && (m_formPane || m_form))
         return;
     setBodySource(QUrl(QStringLiteral("qrc:/ui/QuickFormPage.qml")),
                   {{"dialog", QVariant::fromValue(this)}});
@@ -78,10 +78,8 @@ QQuickItem *QuickFormDialog::setFormSource(const QUrl &source, const QVariantMap
     if (source.isEmpty())
         return nullptr;
     ensureFormShell();
-    if (!m_formPane)
-        qFatal("The dialog form has no content pane");
     m_contentMinimum = {0, 0};
-    m_form = createEditorSceneItem(*engine(), *m_formPane, source, properties);
+    m_form = loadDialogItem(m_formPane, source, properties);
     return m_form;
 }
 
@@ -104,6 +102,8 @@ int QuickFormDialog::defaultCommand() const {
 }
 
 bool QuickFormDialog::triggerDefaultCommand() {
+    if (!sceneReady())
+        return false;
     const int id = defaultCommand();
     for (const auto &command : m_commands) {
         if (command.id != id)
@@ -124,6 +124,8 @@ int QuickFormDialog::chromeHeight(int preferredWidth) const {
 }
 
 void QuickFormDialog::resizeToFormHint() {
+    if (!sceneReady() || !m_form)
+        return;
     const int formWidth = qCeil(m_form->implicitWidth()) + m_margins.left() + m_margins.right();
     const int preferredWidth = qMax(formWidth, m_summary.preferredWidth() + 24);
     // Reflow the two labels at their shared layout width before applying the window minimum.
@@ -153,7 +155,9 @@ void QuickFormDialog::finish(int result) {
         emit closed();
 }
 
-void QuickFormDialog::accept() { finish(Accepted); }
+void QuickFormDialog::accept() {
+    finish(sceneReady() ? Accepted : Rejected);
+}
 void QuickFormDialog::reject() { finish(Rejected); }
 
 void QuickFormDialog::closeEvent(QCloseEvent *event) {

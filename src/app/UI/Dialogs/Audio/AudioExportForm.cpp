@@ -121,6 +121,8 @@ namespace Audio::Internal {
     }
 
     void AudioExportDialog::fitToContent() {
+        if (!sceneReady() || !formItem())
+            return;
         constexpr int horizontalReserve = 80;
         constexpr qreal maximumHeightFraction = 0.9;
         const auto *form = formItem();

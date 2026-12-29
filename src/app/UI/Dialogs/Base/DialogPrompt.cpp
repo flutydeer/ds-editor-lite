@@ -1,6 +1,7 @@
 #include "DialogPrompt.h"
 #include "UI/Utils/EditorQmlEngine.h"
 #include <lite/GUI/Utils/WindowDialogs.h>
+#include <lite/GUI/Controls/Toast.h>
 #include <lite/Support/ObjectContext.h>
 #include <QTimer>
 #include <QGuiApplication>
@@ -25,10 +26,19 @@ namespace DialogPrompt {
                                {"message", message}, {"initialText", initialText}};
         if (!controlPrefix.isEmpty())
             properties.insert(QStringLiteral("controlPrefix"), controlPrefix);
-        auto *window =
-            qobject_cast<QQuickWindow *>(component.createWithInitialProperties(properties));
-        if (!window)
-            qFatal("Cannot construct dialog prompt: %s", qPrintable(component.errorString()));
+        auto *object = component.createWithInitialProperties(properties);
+        auto *window = qobject_cast<QQuickWindow *>(object);
+        if (!window) {
+            qWarning() << "Cannot construct dialog prompt" << component.errorString();
+            delete object;
+            delete session;
+            Toast::show(QCoreApplication::translate("DialogPrompt", "Could not open the prompt."));
+            QTimer::singleShot(0, &owner, [finish = std::move(finished)] {
+                if (finish)
+                    finish(std::nullopt);
+            });
+            return nullptr;
+        }
         window->QObject::setParent(&owner);
         session->setParent(window);
         window->setTransientParent(&owner);

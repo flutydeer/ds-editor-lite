@@ -17,6 +17,7 @@ private slots:
     void lyricRulesRuntimeOrder_data();
     void lyricRulesRuntimeOrder();
     void lyricRulesSplitterPreservesMixedLanguageText();
+    void lyricRulesKeepWorkingAcrossIncompleteReplacements();
     void lyricRulesSplitterEnabledRules_data();
     void lyricRulesSplitterEnabledRules();
     void lyricRulesSplitterRulePriority_data();

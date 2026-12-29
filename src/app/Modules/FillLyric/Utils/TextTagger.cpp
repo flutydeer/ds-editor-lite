@@ -3,7 +3,7 @@
 #include "Model/AppOptions/Options/FillLyricOption.h"
 #include "Modules/FillLyric/Utils/TaggerRuleOrder.h"
 
-#include <stdcorelib/path.h>
+#include "LyricRuleFiles.h"
 
 #include <algorithm>
 #include <fstream>
@@ -32,7 +32,7 @@ namespace FillLyric {
     class ITaggerRule {
     public:
         virtual ~ITaggerRule() = default;
-        virtual void apply(std::vector<TaggerResult> &input) = 0;
+        virtual void apply(std::vector<TaggerResult> &input) const = 0;
     };
 
     class RegexTaggerRule : public ITaggerRule {
@@ -53,7 +53,11 @@ namespace FillLyric {
             m_regex = std::make_unique<RE2>(merged, options);
         }
 
-        void apply(std::vector<TaggerResult> &input) override {
+        bool valid() const {
+            return m_regex->ok();
+        }
+
+        void apply(std::vector<TaggerResult> &input) const override {
             if (!m_regex || !m_regex->ok())
                 return;
             for (auto &item : input) {
@@ -74,12 +78,12 @@ namespace FillLyric {
     class ArrayTaggerRule : public ITaggerRule {
     public:
         ArrayTaggerRule(const std::string &language, const TaggerEntry &entry)
-            : m_language(language), m_entry(entry) {
+            : m_language(language), m_entry{entry.type, {}, entry.tag, entry.discard} {
             m_set.reserve(entry.value.size());
             m_set.insert(entry.value.begin(), entry.value.end());
         }
 
-        void apply(std::vector<TaggerResult> &input) override {
+        void apply(std::vector<TaggerResult> &input) const override {
             for (auto &item : input) {
                 if (item.language == "unknown" && m_set.count(item.lyric)) {
                     item.language = m_language;
@@ -95,171 +99,115 @@ namespace FillLyric {
         std::unordered_set<std::string> m_set;
     };
 
-    class DictTaggerRule : public ArrayTaggerRule {
-    public:
-        DictTaggerRule(const std::string &language, const TaggerEntry &entry,
-                       const std::vector<std::string> &resolvedPaths)
-            : ArrayTaggerRule(language, entry) {
-            for (const auto &path : resolvedPaths) {
-                std::ifstream file(path);
-                if (!file.is_open())
-                    continue;
-                std::string line;
-                while (std::getline(file, line)) {
-                    if (line.empty())
-                        continue;
-                    if (const size_t tab_pos = line.find('\t'); tab_pos != std::string::npos) {
-                        if (std::string word = line.substr(0, tab_pos); !word.empty())
-                            m_set.insert(word);
-                    }
-                }
-            }
-        }
-    };
-
     struct TaggerConfig {
         std::string language;
-        std::vector<std::unique_ptr<ITaggerRule>> rules;
+        std::vector<std::shared_ptr<const ITaggerRule>> rules;
         QList<TaggerEntryInfo> entryInfos; // keep original info for ruleInfoList()
         bool builtin = true;
         bool enabled = true;
     };
 
     static std::vector<TaggerConfig> g_taggers;
-    static bool g_taggerInitialized = false;
-    static std::filesystem::path
-        g_dictRootDir; // R7/TD-9: used by setCustomRules() to resolve dict file names
-    static std::once_flag g_taggerInitOnce; // R11/TD-7: guards lazy init thread safety
+    static std::filesystem::path g_dictRootDir;
+    static std::recursive_mutex g_taggerMutex;
 
-    static void ensureTaggerInitialized() {
-        std::call_once(g_taggerInitOnce, [] {
-            if (g_taggerInitialized) // Allow init() to be called directly (e.g. in tests); skip
-                                     // re-initialization
-                return;
-            const auto basePath =
-                std::filesystem::path(QCoreApplication::applicationDirPath().toStdString()) /
-                "configs";
-            TextTagger::init(basePath / "tagger", basePath / "tagger");
-        });
+    bool TextTagger::ensureInitialized(QString *error) {
+        const std::scoped_lock lock(g_taggerMutex);
+        if (!g_taggers.empty())
+            return true;
+        const auto path = RuleFiles::directory(QStringLiteral("tagger"));
+        return init(path, path, error);
     }
 
-    static std::string findDictFile(const std::filesystem::path &dictRootDir,
-                                    const std::string &filename) {
+    static std::filesystem::path findDictFile(const std::filesystem::path &dictRootDir,
+                                              const QString &filename) {
+        const auto native = StringUtils::qstr_to_path(filename);
         std::error_code ec;
-        if (!std::filesystem::exists(dictRootDir, ec))
-            return {};
-        for (const auto &entry : std::filesystem::recursive_directory_iterator(dictRootDir, ec)) {
-            if (ec)
-                break;
-            if (entry.is_regular_file() &&
-                stdc::path::to_utf8(entry.path().filename()) == filename) {
-                return stdc::path::to_utf8(entry.path());
-            }
+        for (std::filesystem::recursive_directory_iterator it(dictRootDir, ec), end;
+             !ec && it != end; it.increment(ec)) {
+            if (it->path().filename() == native && it->is_regular_file(ec))
+                return it->path();
         }
         return {};
     }
 
-    bool TextTagger::init(const std::filesystem::path &configDir,
-                          const std::filesystem::path &dictRootDir) {
-        g_taggers.clear();
-        g_taggerInitialized = true;
-        g_dictRootDir = dictRootDir; // R7/TD-9: record dict root dir for setCustomRules()
-
-        std::vector<std::filesystem::path> entries;
-        for (const auto &entry : std::filesystem::directory_iterator(configDir)) {
-            if (entry.is_regular_file() && entry.path().extension() == ".json")
-                entries.push_back(entry.path());
-        }
-        std::sort(entries.begin(), entries.end());
-
-        for (const auto &path : entries) {
-            QFile file(QString::fromStdString(stdc::path::to_utf8(path)));
-            if (!file.open(QIODevice::ReadOnly))
-                continue;
-
-            QJsonParseError parseError;
-            const QJsonDocument doc = QJsonDocument::fromJson(file.readAll(), &parseError);
-            file.close();
-
-            if (doc.isNull() || !doc.isObject())
-                continue;
-
-            const QJsonObject obj = doc.object();
-            TaggerConfig cfg;
-            cfg.builtin = true;
-            cfg.enabled = true;
-
-            auto langIt = obj.constFind("language");
-            if (langIt == obj.constEnd() || !langIt->isString())
-                continue;
-            cfg.language = langIt->toString().toStdString();
-
-            auto taggerIt = obj.constFind("tagger");
-            if (taggerIt == obj.constEnd() || !taggerIt->isArray())
-                continue;
-
-            const QJsonArray taggerArray = taggerIt->toArray();
-            for (const auto &item : taggerArray) {
-                if (!item.isObject())
-                    continue;
-
-                const QJsonObject itemObj = item.toObject();
-                TaggerEntry te;
-
-                auto typeIt = itemObj.constFind("type");
-                if (typeIt == itemObj.constEnd() || !typeIt->isString())
-                    continue;
-                te.type = typeIt->toString().toStdString();
-
-                auto tagIt = itemObj.constFind("tag");
-                if (tagIt == itemObj.constEnd() || !tagIt->isString())
-                    continue;
-                te.tag = tagIt->toString().toStdString();
-
-                auto valueIt = itemObj.constFind("value");
-                if (valueIt == itemObj.constEnd() || !valueIt->isArray())
-                    continue;
-                for (const auto &v : valueIt->toArray()) {
-                    if (v.isString())
-                        te.value.push_back(v.toString().toStdString());
+    static bool appendRule(TaggerConfig &config, const TaggerEntryInfo &info,
+                           const std::filesystem::path &dictionaryRoot) {
+        if (info.values.isEmpty())
+            return false;
+        TaggerEntry entry;
+        entry.type = info.type.toStdString();
+        entry.tag = info.tag.toStdString();
+        entry.discard = info.discard;
+        if (info.type == QStringLiteral("dict")) {
+            for (const auto &filename : info.values) {
+                const auto path = findDictFile(dictionaryRoot, filename);
+                if (path.empty())
+                    return false;
+                std::ifstream file(path);
+                const auto before = entry.value.size();
+                std::string line;
+                while (std::getline(file, line)) {
+                    const auto tab = line.find('\t');
+                    if (tab != std::string::npos && tab > 0)
+                        entry.value.push_back(line.substr(0, tab));
                 }
-
-                auto discardIt = itemObj.constFind("discard");
-                if (discardIt != itemObj.constEnd() && discardIt->isBool())
-                    te.discard = discardIt->toBool();
-
-                if (te.type == "regex") {
-                    cfg.rules.push_back(std::make_unique<RegexTaggerRule>(cfg.language, te));
-                } else if (te.type == "array") {
-                    cfg.rules.push_back(std::make_unique<ArrayTaggerRule>(cfg.language, te));
-                } else if (te.type == "dict") {
-                    // R7/TD-9: instantiate DictTaggerRule, resolve each dict filename in value from
-                    // dictRootDir
-                    std::vector<std::string> resolvedPaths;
-                    resolvedPaths.reserve(te.value.size());
-                    for (const auto &filename : te.value) {
-                        auto path = findDictFile(dictRootDir, filename);
-                        if (!path.empty())
-                            resolvedPaths.push_back(path);
-                    }
-                    if (!resolvedPaths.empty())
-                        cfg.rules.push_back(
-                            std::make_unique<DictTaggerRule>(cfg.language, te, resolvedPaths));
-                }
-
-                // Store entry info for ruleInfoList()
-                TaggerEntryInfo ei;
-                ei.type = QString::fromStdString(te.type);
-                ei.tag = QString::fromStdString(te.tag);
-                ei.discard = te.discard;
-                for (const auto &v : te.value)
-                    ei.values.append(QString::fromStdString(v));
-                cfg.entryInfos.append(ei);
+                if (file.bad() || !file.eof() || entry.value.size() == before)
+                    return false;
             }
-
-            g_taggers.push_back(std::move(cfg));
+        } else {
+            for (const auto &value : info.values)
+                entry.value.push_back(value.toStdString());
         }
+        if (entry.type == "regex") {
+            auto rule = std::make_shared<RegexTaggerRule>(config.language, entry);
+            if (!rule->valid())
+                return false;
+            config.rules.push_back(std::move(rule));
+        } else if (entry.type == "array" || entry.type == "dict") {
+            config.rules.push_back(std::make_shared<ArrayTaggerRule>(config.language, entry));
+        } else {
+            return false;
+        }
+        config.entryInfos.append(info);
+        return true;
+    }
 
+    bool TextTagger::init(const std::filesystem::path &configDir,
+                          const std::filesystem::path &dictRootDir, QString *error) {
+        std::vector<TaggerConfig> candidate;
+        const auto parse = [&](const QString &, const QJsonObject &obj) {
+            TaggerConfig cfg;
+            cfg.language = obj["language"].toString().toStdString();
+            const auto rules = obj["tagger"].toArray();
+            if (cfg.language.empty() || rules.isEmpty())
+                return false;
+            for (const auto &item : rules) {
+                const auto object = item.toObject();
+                if (!object["tag"].isString() ||
+                    (object.contains("discard") && !object["discard"].isBool()))
+                    return false;
+                TaggerEntryInfo info;
+                info.type = object["type"].toString();
+                info.tag = object["tag"].toString();
+                info.discard = object["discard"].toBool();
+                const auto values = object["value"].toArray();
+                for (const auto &value : values) {
+                    if (!value.isString())
+                        return false;
+                    info.values.append(value.toString());
+                }
+                if (!appendRule(cfg, info, dictRootDir))
+                    return false;
+            }
+            candidate.push_back(std::move(cfg));
+            return true;
+        };
+        if (!RuleFiles::load(configDir, error, parse))
+            return false;
+        const std::scoped_lock lock(g_taggerMutex);
+        g_dictRootDir = dictRootDir;
+        g_taggers.swap(candidate);
         return true;
     }
 
@@ -268,7 +216,8 @@ namespace FillLyric {
         if (input.empty())
             return {};
 
-        ensureTaggerInitialized();
+        const std::scoped_lock lock(g_taggerMutex);
+        ensureInitialized();
 
         std::vector<TaggerResult> result;
         result.reserve(input.size());
@@ -310,7 +259,9 @@ namespace FillLyric {
     }
 
     void TextTagger::setBuiltinEnabled(const QMap<QString, bool> &enabledMap) {
-        ensureTaggerInitialized();
+        const std::scoped_lock lock(g_taggerMutex);
+        if (!ensureInitialized())
+            return;
         for (auto &cfg : g_taggers) {
             if (!cfg.builtin)
                 continue;
@@ -320,14 +271,17 @@ namespace FillLyric {
     }
 
     QString TextTagger::validateCustomRules(const QList<CustomTaggerRule> &rules) {
-        ensureTaggerInitialized();
+        const std::scoped_lock lock(g_taggerMutex);
+        QString error;
+        if (!ensureInitialized(&error))
+            return error;
 
         for (const auto &rule : rules) {
             for (const auto &entry : rule.entries) {
                 if (entry.type != QStringLiteral("dict"))
                     continue;
                 for (const auto &filename : entry.value) {
-                    if (findDictFile(g_dictRootDir, filename.toStdString()).empty()) {
+                    if (findDictFile(g_dictRootDir, filename).empty()) {
                         return QCoreApplication::translate("TextTagger",
                                                            "Tagger dictionary was not found: %1")
                             .arg(filename);
@@ -339,9 +293,17 @@ namespace FillLyric {
     }
 
     bool TextTagger::setCustomRules(const QList<CustomTaggerRule> &rules) {
-        ensureTaggerInitialized();
-        if (!validateCustomRules(rules).isEmpty())
+        const auto publish = prepareCustomRules(rules);
+        if (!publish)
             return false;
+        publish();
+        return true;
+    }
+
+    std::function<void()> TextTagger::prepareCustomRules(const QList<CustomTaggerRule> &rules) {
+        const std::scoped_lock lock(g_taggerMutex);
+        if (!ensureInitialized())
+            return {};
 
         std::vector<TaggerConfig> customTaggers;
         customTaggers.reserve(static_cast<size_t>(rules.size()));
@@ -353,55 +315,27 @@ namespace FillLyric {
             cfg.enabled = rule.enabled;
 
             for (const auto &entry : rule.entries) {
-                TaggerEntry te;
-                te.type = entry.type.toStdString();
-                te.tag = entry.tag.toStdString();
-                te.discard = entry.discard;
-                for (const auto &v : entry.value)
-                    te.value.push_back(v.toStdString());
-
-                if (te.type == "regex") {
-                    cfg.rules.push_back(std::make_unique<RegexTaggerRule>(cfg.language, te));
-                } else if (te.type == "array") {
-                    cfg.rules.push_back(std::make_unique<ArrayTaggerRule>(cfg.language, te));
-                } else if (te.type == "dict") {
-                    // R7/TD-9: custom dict rules reuse g_dictRootDir recorded by init() to resolve
-                    // dict files
-                    std::vector<std::string> resolvedPaths;
-                    resolvedPaths.reserve(te.value.size());
-                    for (const auto &filename : te.value) {
-                        auto path = findDictFile(g_dictRootDir, filename);
-                        if (path.empty())
-                            return false;
-                        resolvedPaths.push_back(path);
-                    }
-                    cfg.rules.push_back(
-                        std::make_unique<DictTaggerRule>(cfg.language, te, resolvedPaths));
-                }
-
-                TaggerEntryInfo info;
-                info.type = entry.type;
-                info.tag = entry.tag;
-                info.values = entry.value;
-                info.discard = entry.discard;
-                cfg.entryInfos.append(std::move(info));
+                if (!appendRule(cfg, {entry.type, entry.tag, entry.value, entry.discard},
+                                g_dictRootDir))
+                    return {};
             }
 
             if (cfg.rules.empty())
-                return false;
+                return {};
             customTaggers.push_back(std::move(cfg));
         }
 
-        g_taggers.erase(std::remove_if(g_taggers.begin(), g_taggers.end(),
-                                       [](const TaggerConfig &config) { return !config.builtin; }),
-                        g_taggers.end());
-        g_taggers.insert(g_taggers.end(), std::make_move_iterator(customTaggers.begin()),
-                         std::make_move_iterator(customTaggers.end()));
-        return true;
+        return [custom = std::move(customTaggers)] {
+            const std::scoped_lock publishLock(g_taggerMutex);
+            std::erase_if(g_taggers, [](const auto &rule) { return !rule.builtin; });
+            g_taggers.insert(g_taggers.end(), custom.begin(), custom.end());
+        };
     }
 
     QStringList TextTagger::builtinLanguages() {
-        ensureTaggerInitialized();
+        const std::scoped_lock lock(g_taggerMutex);
+        if (!ensureInitialized())
+            return {};
         QStringList languages;
         for (const auto &cfg : g_taggers) {
             if (cfg.builtin)
@@ -411,8 +345,8 @@ namespace FillLyric {
     }
 
     void TextTagger::setRuleOrder(const QStringList &order) {
-        ensureTaggerInitialized();
-        if (order.isEmpty())
+        const std::scoped_lock lock(g_taggerMutex);
+        if (order.isEmpty() || !ensureInitialized())
             return;
 
         QList<TaggerRuleIdentity> identities;
@@ -433,7 +367,9 @@ namespace FillLyric {
     }
 
     QList<TaggerRuleInfo> TextTagger::ruleInfoList() {
-        ensureTaggerInitialized();
+        const std::scoped_lock lock(g_taggerMutex);
+        if (!ensureInitialized())
+            return {};
         QList<TaggerRuleInfo> list;
         for (const auto &cfg : g_taggers) {
             TaggerRuleInfo info;

@@ -6,6 +6,7 @@
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
 #include "Automation/Public/PublicAutomationRegistry.h"
+#include "Model/AppOptions/AppOptions.h"
 #include "Utils/UiLanguageManager.h"
 
 #include <lite/GUI/Theme/ThemeIds.h>
@@ -19,6 +20,7 @@
 #include <QFileInfo>
 #include "UI/Utils/QuickMenu.h"
 #include <QScopeGuard>
+#include <QSignalSpy>
 #include <QtTest/QTest>
 
 void ApplicationGuiTests::publicUiSettingsPersistAndRollback_data() {
@@ -87,8 +89,14 @@ void ApplicationGuiTests::publicUiSettingsPersistAndRollback() {
     const auto config = appOptions->configPath();
     TestSupport::FileWriteBlocker writeFailure(config);
     QVERIFY(writeFailure.block());
+    QSignalSpy published(appOptions, &AppOptions::optionsChanged);
+    QSignalSpy themeChanges(themes, &ThemeManager::themeChanged);
+    QSignalSpy languageChanges(&languageManager, &UiLanguageManager::languageChanged);
     const auto failed = apply();
     QVERIFY(!failed);
+    QVERIFY(published.isEmpty());
+    QVERIFY(themeChanges.isEmpty());
+    QVERIFY(languageChanges.isEmpty());
     QCOMPARE(failed.getError().fieldPath, field);
     const auto afterFailure = runtime.settings().getSettings();
     QVERIFY(afterFailure);

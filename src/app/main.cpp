@@ -248,7 +248,7 @@ int main(int argc, char *argv[]) {
             }
         }
 
-        packageManager->initialize(appOptions->general()->packageSearchPaths);
+        packageManager->initialize(appOptions->runtimeSettings().packageSearchPaths);
         coordinator.noteMainThreadHeartbeat();
         logStage(QStringLiteral("packages_ready"));
 

@@ -2,6 +2,7 @@
 #define LYRIC_TAB_UTILS_TEXT_SPLITTER_H
 
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -22,7 +23,8 @@ namespace FillLyric {
 
     class TextSplitter {
     public:
-        static bool init(const std::filesystem::path &configDir);
+        static bool init(const std::filesystem::path &configDir, QString *error = nullptr);
+        static bool ensureInitialized(QString *error = nullptr);
         static std::vector<std::string> split(const std::string &input);
         static std::vector<std::string> split(const std::vector<std::string> &input);
 
@@ -30,6 +32,8 @@ namespace FillLyric {
         static void setBuiltinEnabled(const QMap<QString, bool> &enabledMap);
         // Set user custom splitter rules (replaces previous custom rules)
         static void setCustomRules(const QList<CustomSplitterRule> &rules);
+        [[nodiscard]] static std::function<void()>
+            prepareCustomRules(const QList<CustomSplitterRule> &rules);
         // Set the execution order of all rules (by name)
         static void setRuleOrder(const QStringList &order);
         // Return list of built-in config names

@@ -275,6 +275,57 @@ void LyricsTests::lyricRulesRuntimeOrder() {
     }
 }
 
+void LyricsTests::lyricRulesKeepWorkingAcrossIncompleteReplacements() {
+    using namespace FillLyric;
+    QTemporaryDir root;
+    QVERIFY(root.isValid());
+    const auto split = root.filePath(QStringLiteral("歌词规则/拆分"));
+    const auto tag = root.filePath(QStringLiteral("歌词规则/标记"));
+    const auto splitDir = filesystemPath(split);
+    const auto tagDir = filesystemPath(tag);
+    QString error;
+    QVERIFY(!TextSplitter::init(splitDir, &error));
+    QVERIFY(error.contains(QStringLiteral("拆分")));
+    QVERIFY(!TextTagger::init(tagDir, tagDir, &error));
+    QVERIFY(error.contains(QStringLiteral("标记")));
+    QVERIFY(QDir().mkpath(split));
+    QVERIFY(QDir().mkpath(tag));
+    QVERIFY(writeSplitterRule(split, "latin", {"(a)"}));
+    QVERIFY(writeBuiltinRule(tag));
+    QVERIFY(TextSplitter::init(splitDir));
+    QVERIFY(TextTagger::init(tagDir, tagDir));
+    const auto verifyOriginal = [] {
+        QCOMPARE(splitText("abc"), (QStringList{"a", "bc"}));
+        QCOMPARE(runtimeTags(), QStringList{"builtin"});
+    };
+    verifyOriginal();
+
+    QVERIFY(writeSplitterRule(split, "latin", {"(b)"}));
+    QVERIFY(writeSplitterRule(split, "other", {"("}));
+    QVERIFY(!TextSplitter::init(splitDir, &error));
+    QVERIFY(error.contains("other.json"));
+    QFile config(QDir(tag).filePath("cmn.json"));
+    QVERIFY(config.open(QIODevice::WriteOnly));
+    const auto dictRule =
+        QStringLiteral(
+            R"({"language":"cmn","tagger":[{"type":"dict","tag":"word","value":["字典.txt"]}]})")
+            .toUtf8();
+    QCOMPARE(config.write(dictRule), dictRule.size());
+    config.close();
+    QVERIFY(!TextTagger::init(tagDir, tagDir, &error));
+    QVERIFY(error.contains("cmn.json"));
+    verifyOriginal();
+    QVERIFY(writeSplitterRule(split, "other", {"(z)"}));
+    QFile dictionary(QDir(tag).filePath(QStringLiteral("字典.txt")));
+    QVERIFY(dictionary.open(QIODevice::WriteOnly));
+    QVERIFY(dictionary.write("same\tsa\n") > 0);
+    dictionary.close();
+    QVERIFY(TextSplitter::init(splitDir));
+    QVERIFY(TextTagger::init(tagDir, tagDir));
+    QCOMPARE(splitText("abc"), (QStringList{"a", "b", "c"}));
+    QCOMPARE(runtimeTags(), QStringList{"word"});
+}
+
 void LyricsTests::lyricRulesSplitterPreservesMixedLanguageText() {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());

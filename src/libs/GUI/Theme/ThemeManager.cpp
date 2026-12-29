@@ -6,6 +6,7 @@
 #include "ThemeColors.h"
 
 #include <QGuiApplication>
+#include <QPointer>
 #include <QSignalBlocker>
 #include <QStyleHints>
 #include <qqml.h>
@@ -47,17 +48,28 @@ bool ThemeManager::applyTheme(const QString &themeId) {
 }
 
 bool ThemeManager::applyThemePreference(const QString &themePreferenceId) {
+    const auto publish = prepareThemePreference(themePreferenceId);
+    if (!publish)
+        return false;
+    publish();
+    return true;
+}
+
+std::function<void()> ThemeManager::prepareThemePreference(const QString &themePreferenceId) {
     const auto normalizedThemeId = normalizedThemePreferenceId(themePreferenceId);
     const auto shouldFollowSystem = normalizedThemeId == ThemeIds::systemThemePreferenceId();
     const auto themeId =
         shouldFollowSystem ? systemThemeId() : ThemeIds::themeIdForPreference(normalizedThemeId);
-    if (!applyThemeInternal(themeId, shouldFollowSystem ? ColorSchemePolicy::FollowSystem
-                                                        : ColorSchemePolicy::Explicit)) {
-        return false;
-    }
-
-    m_followSystemTheme = shouldFollowSystem;
-    return true;
+    auto definition = ThemeLoader::load(themeId);
+    if (!definition)
+        return {};
+    return [manager = QPointer(this), definition = std::move(*definition), shouldFollowSystem] {
+        if (!manager)
+            return;
+        manager->m_followSystemTheme = shouldFollowSystem;
+        manager->publishTheme(definition, shouldFollowSystem ? ColorSchemePolicy::FollowSystem
+                                                             : ColorSchemePolicy::Explicit);
+    };
 }
 
 bool ThemeManager::applyThemeInternal(const QString &themeId,
@@ -65,22 +77,27 @@ bool ThemeManager::applyThemeInternal(const QString &themeId,
     auto def = ThemeLoader::load(themeId);
     if (!def)
         return false;
+    publishTheme(*def, colorSchemePolicy);
+    return true;
+}
 
+void ThemeManager::publishTheme(const ThemeDefinition &def,
+                                const ColorSchemePolicy colorSchemePolicy) {
     // Store the loaded palette; AppColorPalette (app) pulls it on themeChanged.
-    m_paletteColors = def->paletteColors;
+    m_paletteColors = def.paletteColors;
 
     // Store state
-    m_currentThemeId = def->folderName;
-    m_styleSheet = def->styleSheet;
-    m_lyricStyleSheet = def->lyricStyleSheet;
-    m_semanticColors = def->semanticColors;
+    m_currentThemeId = def.folderName;
+    m_styleSheet = def.styleSheet;
+    m_lyricStyleSheet = def.lyricStyleSheet;
+    m_semanticColors = def.semanticColors;
     for (std::size_t i = 0; i < m_colors.size(); ++i)
         m_colors[i] = semanticColor(QString::fromLatin1(themeTokenNames[i]));
 
     // Map color type string to enum
-    if (def->colorType == QStringLiteral("light"))
+    if (def.colorType == QStringLiteral("light"))
         m_colorType = ThemeColorType::Light;
-    else if (def->colorType == QStringLiteral("highContrast"))
+    else if (def.colorType == QStringLiteral("highContrast"))
         m_colorType = ThemeColorType::HighContrast;
     else
         m_colorType = ThemeColorType::Dark;
@@ -103,7 +120,6 @@ bool ThemeManager::applyThemeInternal(const QString &themeId,
 #endif
 
     emit themeChanged(m_currentThemeId);
-    return true;
 }
 
 bool ThemeManager::reloadCurrentTheme() {

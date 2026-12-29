@@ -14,7 +14,6 @@
 
 #include <IcuWrapper/IcuWrapper.h>
 
-#include <QMCore/qmsystem.h>
 #include <QFontMetrics>
 #include <QLocale>
 #include <QStandardItemModel>
@@ -86,7 +85,7 @@ bool DeveloperPage::commit(Setting::Key key, const QVariant &value) {
 
 void DeveloperPage::trigger(Setting::Key key) {
     if (key == Key::Config)
-        QM::reveal(appOptions->configPath());
+        m_host->revealSettingsFile();
     else if (key == Key::Logs)
         AppLogDirectory::openLogDirectory();
     else if (key == Key::Dumps)
@@ -128,9 +127,7 @@ void DeveloperPage::refreshEngineState() {
         // background initialization task may still be constructing them. Show
         // a clear not-ready state instead of borrowing those objects.
         const auto *runtime = engineInitialized ? &inferEngine->constRuntime() : nullptr;
-        // TODO(Task 7): Runtime no longer exposes packagePaths()/packages().
-        // Use appOptions directly; singer list will come from SynthrtEngine.
-        const auto &packagePaths = appOptions->general()->packageSearchPaths;
+        const auto &packagePaths = appOptions->runtimeSettings().packageSearchPaths;
         const auto singerCat = runtime ? runtime->moduleCategory("singer") : nullptr;
         // TODO(Task 6/7): singer category may be null until packages are opened;
         // SynthrtEngine::singers() will provide singer snapshots instead.

@@ -33,6 +33,14 @@ private slots:
     void customExportPresetPersistsAndProducesIntegerWave();
     void audioExportTemplatePreservesDotsInProjectName();
     void audioExportRejectsMp3BitrateTheSampleRateCannotEncode();
+    void jsonWriteFailurePreservesPreviousFile_data();
+    void jsonWriteFailurePreservesPreviousFile();
+    void unreadablePreferencesRemainProtectedUntilRestart_data();
+    void unreadablePreferencesRemainProtectedUntilRestart();
+    void legacyPreferencesKeepGeneratedPortAcrossRestarts();
+    void preferencesPreserveExtensionsAndPublishOnlyCommittedChanges();
+    void speakerMixPresetEditsPreserveExtensionFields();
+    void documentsShareEffectiveSettingsAndPackageRootsUntilRestart();
 
     void initTestCase();
 

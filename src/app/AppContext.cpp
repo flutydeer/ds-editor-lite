@@ -133,6 +133,8 @@ AppContext::AppContext(std::unique_ptr<AppOptions> options, AppHostMode hostMode
     m_appStatus = ObjectContext::create<AppStatus>();
     // AppOptions is constructed by main() and handed in; just register it.
     m_appOptions = process ? process->m_appOptions : options.release();
+    if (!process)
+        m_appOptions->runtimeSettings();
     SingletonRegistry::add(m_appOptions);
     m_appModel = ObjectContext::create<AppModel>();
     InferCacheUtils::observeModel(m_appModel);

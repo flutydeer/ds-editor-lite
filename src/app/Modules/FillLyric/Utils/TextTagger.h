@@ -2,6 +2,7 @@
 #define LYRIC_TAB_UTILS_TEXT_TAGGER_H
 
 #include <filesystem>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -44,7 +45,8 @@ namespace FillLyric {
     class TextTagger {
     public:
         static bool init(const std::filesystem::path &configDir,
-                         const std::filesystem::path &dictRootDir);
+                         const std::filesystem::path &dictRootDir, QString *error = nullptr);
+        static bool ensureInitialized(QString *error = nullptr);
         static std::vector<TaggerResult>
             tag(const std::vector<std::string> &input, bool discard = false,
                 const std::vector<std::string> &priorityLanguages = {});
@@ -54,6 +56,8 @@ namespace FillLyric {
         // Set user custom tagger rules (replaces previous custom rules)
         static QString validateCustomRules(const QList<CustomTaggerRule> &rules);
         static bool setCustomRules(const QList<CustomTaggerRule> &rules);
+        [[nodiscard]] static std::function<void()>
+            prepareCustomRules(const QList<CustomTaggerRule> &rules);
         // Stable order keys keep built-in and custom rules distinct when they share a language.
         static void setRuleOrder(const QStringList &order);
         // Return list of built-in tagger language names

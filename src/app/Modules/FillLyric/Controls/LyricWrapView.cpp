@@ -55,8 +55,10 @@ namespace FillLyric {
             font.setPointSizeF(m_font.pointSizeF());
             setFont(font);
         });
-        if (!m_canvas)
-            qFatal("The lyric preview has no grid");
+        if (!m_form || !m_canvas) {
+            setEnabled(false);
+            attachGrid(new QQuickItem(this), 0);
+        }
     }
 
     void LyricWrapView::attachGrid(QQuickItem *viewport, qreal rowWidth) {
@@ -579,7 +581,9 @@ namespace FillLyric {
                                 viewport->forceActiveFocus(Qt::PopupFocusReason);
                         },
                         QStringLiteral("lyricSyllable"));
-                    prompt->setTitle(QCoreApplication::translate("LyricCell", "Custom Syllables"));
+                    if (prompt)
+                        prompt->setTitle(
+                            QCoreApplication::translate("LyricCell", "Custom Syllables"));
                 });
             if (cell->lyricRect().contains(point)) {
                 separator();

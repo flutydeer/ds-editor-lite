@@ -1,4 +1,6 @@
 #include "QuickDialogWindow.h"
+#include <lite/GUI/Controls/Toast.h>
+#include <QTimer>
 #include "DialogCommand.h"
 #include "UI/Quick/DialogFocus.h"
 
@@ -72,8 +74,14 @@ void QuickDialogWindow::initializeScene() {
                           {QStringLiteral("showCloseButton"), flags().testFlag(Qt::WindowCloseButtonHint)},
                           {"frame", QVariant::fromValue(this)}});
     setSource(QUrl(QStringLiteral("qrc:/ui/DialogWindow.qml")));
-    if (!rootObject() || !m_bodyPane || !m_titleBar)
-        qFatal("The dialog window could not be loaded");
+    if (!rootObject() || !m_bodyPane || !m_titleBar) {
+        qWarning() << "Could not load the dialog window" << errors();
+        m_failedSource = source();
+        m_bodyPane = nullptr;
+        m_titleBar = nullptr;
+        m_systemArea = nullptr;
+        return;
+    }
     if (!m_nativeFrame && QGuiApplication::platformName() != QStringLiteral("windows"))
         installCustomFrame();
     updateAppearance();
@@ -118,10 +126,26 @@ QQuickItem *QuickDialogWindow::setBodySource(const QUrl &source, const QVariantM
     m_body = nullptr;
     if (source.isEmpty())
         return nullptr;
-    if (!rootObject())
+    if (!rootObject() || !m_bodyPane)
         initializeScene();
-    m_body = createEditorSceneItem(*engine(), *m_bodyPane, source, properties);
+    m_body = loadDialogItem(m_bodyPane, source, properties);
     return m_body;
+}
+
+QQuickItem *QuickDialogWindow::loadDialogItem(QQuickItem *pane, const QUrl &source,
+                                              const QVariantMap &properties) {
+    if (pane) {
+        if (auto *item = createEditorSceneItem(*engine(), *pane, source, properties)) {
+            m_failedSource.clear();
+            return item;
+        }
+    }
+    if (pane || m_failedSource.isEmpty())
+        m_failedSource = source;
+    // Constructors may still measure the content before the failed dialog can be dismissed.
+    auto *placeholder = new QQuickItem(contentItem());
+    placeholder->setEnabled(false);
+    return placeholder;
 }
 
 bool QuickDialogWindow::runModal() {
@@ -165,10 +189,24 @@ void QuickDialogWindow::dismissWindow() {
         emit closed();
 }
 
+void QuickDialogWindow::showSceneError() const {
+    Toast::show(tr("Could not open %1. Check the installation and try again.")
+                    .arg(m_failedSource.fileName()));
+}
+
 void QuickDialogWindow::showEvent(QShowEvent *event) {
     QQuickView::showEvent(event);
-    if (m_projectModal && !m_modalScope)
-        m_modalScope = std::make_unique<WindowDialogs::ProjectModalScope>(*this, this);
+    if (!sceneReady()) {
+        QTimer::singleShot(0, this, [this] {
+            if (!isVisible() || sceneReady())
+                return;
+            // A missing progress form is not a request to cancel its task.
+            showSceneError();
+            dismissWindow();
+        });
+        return;
+    }
+    ensureModalScope();
     if (!m_placed) {
         m_placed = true;
         if (!m_nativeFrame && rootObject() &&
@@ -195,13 +233,20 @@ void QuickDialogWindow::setShowWithoutActivating() {
     WindowFrameUtils::setShowWithoutActivating(*this);
 }
 
-void QuickDialogWindow::setProjectModal(bool enabled) {
-    m_projectModal = enabled;
-    setModality(enabled ? Qt::WindowModal : Qt::NonModal);
-    if (!enabled)
+void QuickDialogWindow::setProjectModal(ProjectModality mode) {
+    if (m_projectModality != mode)
         m_modalScope.reset();
-    else if (isVisible() && !m_modalScope)
-        m_modalScope = std::make_unique<WindowDialogs::ProjectModalScope>(*this, this);
+    m_projectModality = mode;
+    setModality(mode == ProjectModality::NonModal ? Qt::NonModal : Qt::WindowModal);
+    if (isVisible())
+        ensureModalScope();
+}
+
+void QuickDialogWindow::ensureModalScope() {
+    if (m_projectModality == ProjectModality::NonModal || m_modalScope)
+        return;
+    m_modalScope = std::make_unique<WindowDialogs::ProjectModalScope>(
+        *this, m_projectModality == ProjectModality::Exclusive ? this : nullptr);
 }
 
 void QuickDialogWindow::hideEvent(QHideEvent *event) {
@@ -219,6 +264,10 @@ void QuickDialogWindow::closeEvent(QCloseEvent *event) {
 }
 
 bool QuickDialogWindow::event(QEvent *event) {
+    if (!sceneReady() && event->type() == QEvent::KeyPress) {
+        event->accept();
+        return true;
+    }
     const auto context = ObjectContext::of(this);
     const SingletonRegistry::Scope scope(context ? context : SingletonRegistry::current());
     const QPointer<QuickDialogWindow> guard(this);

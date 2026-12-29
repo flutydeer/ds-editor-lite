@@ -32,6 +32,8 @@ private slots:
     void dialogMessagesWrap_data();
     void dialogMessagesWrap();
     void dialogButtonRolesFollowPlatformLayout_data();
+    void missingDialogFormRejectsAndCanBeRetried();
+    void missingDialogShellAndProgressKeepTheTaskAlive();
     void dialogButtonRolesFollowPlatformLayout();
     void dialogButtonResetPreservesOwnershipAndCallbacks();
     void messageDialogRolesPreserveResultAndDefault_data();

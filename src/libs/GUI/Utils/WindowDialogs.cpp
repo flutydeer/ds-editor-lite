@@ -111,14 +111,27 @@ namespace WindowDialogs {
         new InitialDialogPlacement(dialog, *owner);
     }
 
+    DialogActivity &DialogActivity::instance() {
+        static thread_local DialogActivity activity;
+        return activity;
+    }
+
+    qsizetype DialogActivity::depthFor(const SingletonRegistry::Context &context) {
+        return executingDialogs.count(context);
+    }
+
     DialogExecution::DialogExecution(const QObject *requester) {
         const auto owner = ObjectContext::of(requester);
         m_context = owner ? owner : SingletonRegistry::current();
         executingDialogs.append(m_context);
+        auto &activity = DialogActivity::instance();
+        emit activity.depthChanged(m_context, activity.depthFor(m_context));
     }
 
     DialogExecution::~DialogExecution() {
         executingDialogs.removeOne(m_context);
+        auto &activity = DialogActivity::instance();
+        emit activity.depthChanged(m_context, activity.depthFor(m_context));
     }
 
     bool DialogExecution::activeFor(const SingletonRegistry::Context &context) {
@@ -257,8 +270,9 @@ namespace WindowDialogs {
         QWindow *m_dialog;
     };
 
-    ProjectModalScope::ProjectModalScope(QWindow &dialog, const QObject *requester)
-        : m_execution(requester) {
+    ProjectModalScope::ProjectModalScope(QWindow &dialog, const QObject *documentOwner) {
+        if (documentOwner)
+            m_execution.emplace(documentOwner);
         auto *owner = dialog.transientParent();
         if (auto *project = projectWindow(owner)) {
             dialog.setProperty(projectModalKey, true);

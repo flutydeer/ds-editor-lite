@@ -251,6 +251,11 @@ void MainWindow::updateLogWindowVisible() {
         // Create lazily on first use; keep instance (and its history) when hidden
         if (!m_logWindow)
             m_logWindow = std::make_unique<LogWindow>(this);
+        if (!m_logWindow->rootObject()) {
+            m_logWindow.reset();
+            Toast::show(tr("Could not open the log viewer. Check the installation and try again."));
+            return;
+        }
         m_logWindow->show();
         m_logWindow->raise();
     } else if (m_logWindow) {

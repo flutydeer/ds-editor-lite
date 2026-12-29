@@ -3,16 +3,23 @@
 
 #include "Bootstrap/StartupDialog.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
+#include "UI/Dialogs/Base/ProgressDialog.h"
 #include "UI/Dialogs/Base/QuickFormDialog.h"
 #include "UI/Dialogs/Base/TaskDialog.h"
+#include "AppContext.h"
+#include "Automation/CoreRuntime.h"
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/Tasking/Task.h>
 #include <lite/Tasking/TaskManager.h>
 
 #include <QQuickItem>
+#include <QQmlAbstractUrlInterceptor>
+#include <QQmlEngine>
 #include <QScopeGuard>
 #include <QSemaphore>
 #include <QSignalSpy>
+#include <QTemporaryDir>
+#include <QFile>
 #include <QtTest/QTest>
 
 namespace {
@@ -21,6 +28,76 @@ namespace {
         const auto *button = TestSupport::visibleControl(root, QAccessible::Button, name);
         return button ? button->rect() : QRect{};
     }
+}
+
+void ApplicationGuiTests::missingDialogFormRejectsAndCanBeRetried() {
+    QTemporaryDir files;
+    QVERIFY(files.isValid());
+    auto &runtime = *context->m_coreRuntime;
+    Automation::TrackDraftDto draft;
+    draft.name = QStringLiteral("Unsaved work");
+    QVERIFY(runtime.project().insertTrack(commandContext(), 0, draft));
+    const auto before = runtime.documentVersion();
+    QuickFormDialog dialog;
+    dialog.setCommands({
+        {1, QStringLiteral("Accept"), DialogCommand::AcceptRole, true}
+    });
+    dialog.setFormSource(QUrl(QStringLiteral("qrc:/ui/MissingToolForm.qml")));
+    QSignalSpy rejected(&dialog, &QuickFormDialog::rejected);
+    QSignalSpy accepted(&dialog, &QuickFormDialog::accepted);
+    dialog.show();
+    QVERIFY(!dialog.triggerDefaultCommand());
+    QTRY_COMPARE(rejected.size(), 1);
+    QVERIFY(accepted.isEmpty());
+    QVERIFY(!dialog.isVisible());
+    QCOMPARE(runtime.documentVersion(), before);
+    const auto path = files.filePath(QStringLiteral("still-editable.dspx"));
+    QVERIFY(runtime.documents().saveDocument(commandContext(), path));
+    QVERIFY(QFileInfo(path).size() > 0);
+
+    QFile form(files.filePath(QStringLiteral("Restored.qml")));
+    QVERIFY(form.open(QIODevice::WriteOnly));
+    QVERIFY(form.write("import QtQuick\nItem { implicitWidth: 200; implicitHeight: 100 }") > 0);
+    form.close();
+    dialog.setFormSource(QUrl::fromLocalFile(form.fileName()));
+    dialog.show();
+    QTRY_VERIFY(dialog.isVisible());
+    QVERIFY(dialog.formItem()->isEnabled());
+    dialog.accept();
+    QCOMPARE(accepted.size(), 1);
+}
+
+void ApplicationGuiTests::missingDialogShellAndProgressKeepTheTaskAlive() {
+    struct MissingShell final : QQmlAbstractUrlInterceptor {
+        QUrl intercept(const QUrl &url, DataType) override {
+            return url.fileName() == QStringLiteral("DialogWindow.qml")
+                       ? QUrl(QStringLiteral("qrc:/missing/DialogWindow.qml"))
+                       : url;
+        }
+    } missingShell;
+
+    struct OptionalWindow final : QuickDialogWindow {
+        using QuickDialogWindow::setBodySource;
+    };
+
+    OptionalWindow window;
+    window.engine()->addUrlInterceptor(&missingShell);
+    window.setBodySource(QUrl(QStringLiteral("qrc:/ui/MessageForm.qml")));
+    QVERIFY(!window.sceneReady());
+    QVERIFY(!window.rootObject());
+    QSignalSpy closed(&window, &QuickDialogWindow::closed);
+    window.show();
+    QTRY_COMPARE(closed.size(), 1);
+    QVERIFY(!window.isVisible());
+
+    ProgressDialog progress(true, false);
+    progress.setFormSource(QUrl(QStringLiteral("qrc:/ui/MissingProgress.qml")));
+    QSignalSpy canceled(&progress, &ProgressDialog::canceled);
+    QSignalSpy finished(&progress, &QuickFormDialog::finished);
+    progress.show();
+    QTRY_COMPARE(finished.size(), 1);
+    QVERIFY(!progress.isVisible());
+    QVERIFY(canceled.isEmpty());
 }
 
 void ApplicationGuiTests::dialogButtonRolesFollowPlatformLayout_data() {
