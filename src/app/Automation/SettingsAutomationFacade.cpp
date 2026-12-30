@@ -907,14 +907,16 @@ namespace Automation {
                     target.appearance.themeMode = patch.themeMode->trimmed();
                 return AutomationUnit{};
             },
-            [this](const SettingsSnapshotDto &target) -> AutomationResult<AutomationUnit> {
+            [this, patch](const SettingsSnapshotDto &target) -> AutomationResult<AutomationUnit> {
                 const auto validation = validatePublicTheme(target.appearance);
                 if (!validation)
                     return validation;
                 const auto publicSnapshot = m_services.publicSnapshot
                                                 ? m_services.publicSnapshot()
                                                 : fallbackPublicSnapshot(target);
-                if (publicSnapshot.theme &&
+                // A mode-only update may retain an installed family that has
+                // since been removed; the theme resolver handles its fallback.
+                if (patch.themeId && publicSnapshot.theme &&
                     !containsAvailableCandidate(publicSnapshot.theme->candidates,
                                                 target.appearance.themeId)) {
                     return AutomationError::invalidArgument(QStringLiteral("theme_id"),

@@ -130,3 +130,29 @@ void ApplicationGuiTests::publicUiSettingsPersistAndRollback() {
     QCOMPARE(historyManager->nextUndoEntry(), undo);
     QVERIFY(!historyManager->isOnSavePoint());
 }
+
+void ApplicationGuiTests::unavailableThemeAllowsModeChange() {
+    auto &runtime = *context->m_coreRuntime;
+    const auto original = runtime.settings().getSettings();
+    QVERIFY(original);
+    const auto restore = qScopeGuard([&] {
+        QVERIFY(runtime.settings().updateTheme(
+            {}, {.themeId = original.get().appearance.themeId,
+                 .themeMode = original.get().appearance.themeMode}));
+    });
+
+    appOptions->appearance()->themeId = QStringLiteral("missing-family");
+    appOptions->appearance()->themeMode = ThemeIds::darkModeId();
+    const auto changed = runtime.settings().updateTheme(
+        {}, {.themeMode = ThemeIds::lightModeId()});
+    QVERIFY2(changed, qPrintable(changed ? QString{} : changed.getError().message));
+    QCOMPARE(appOptions->appearance()->themeId, QStringLiteral("missing-family"));
+    QCOMPARE(appOptions->appearance()->themeMode, ThemeIds::lightModeId());
+
+    AppOptions stored;
+    QCOMPARE(stored.appearance()->themeId, QStringLiteral("missing-family"));
+    QCOMPARE(stored.appearance()->themeMode, ThemeIds::lightModeId());
+    auto *themes = ThemeManager::instance();
+    QTRY_COMPARE(themes->currentThemeId(), ThemeIds::defaultThemeId());
+    QTRY_COMPARE(themes->currentVariantId(), ThemeIds::lightModeId());
+}

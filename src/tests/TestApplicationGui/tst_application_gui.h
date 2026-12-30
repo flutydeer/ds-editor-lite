@@ -130,6 +130,7 @@ private slots:
     void ghostReferenceSwitchUpdatesTheCanvasAndKeepsInputOnTheHost();
     void publicUiSettingsPersistAndRollback_data();
     void publicUiSettingsPersistAndRollback();
+    void unavailableThemeAllowsModeChange();
     void generalSettingsKeepSeparateDefaultLyricsForEachLanguage();
     void generalPathInputsCanBeEditedReorderedAndDropped();
     void switchingUiLanguagePreservesSettingsAndTheOpenDocument();
