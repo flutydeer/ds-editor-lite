@@ -316,6 +316,14 @@ void GuiComponentTests::appearanceThemePreference() {
     });
     QCOMPARE((option.themeId), (QStringLiteral("neutral")));
     QCOMPARE((option.themeMode), (ThemeIds::lightModeId()));
+
+    for (const auto &legacyMode : {ThemeIds::systemModeId(), ThemeIds::lightModeId(),
+                                   ThemeIds::darkModeId()}) {
+        AppearanceOption migrated;
+        migrated.load(QJsonObject{{QStringLiteral("themeId"), legacyMode}});
+        QCOMPARE(migrated.themeId, ThemeIds::defaultThemeId());
+        QCOMPARE(migrated.themeMode, legacyMode);
+    }
 }
 
 void GuiComponentTests::bundledStyleSheets() {

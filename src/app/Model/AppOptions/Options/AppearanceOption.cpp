@@ -12,16 +12,24 @@ void AppearanceOption::load(const QJsonObject &object) {
         animationEnabled = object.value(animationEnabledKey).toBool();
     if (object.contains(animationTimeScaleKey))
         animationTimeScale = object.value(animationTimeScaleKey).toDouble();
+    const bool hasThemeMode = object.contains(themeModeKey);
     if (object.contains(themeIdKey)) {
         const auto saved = object.value(themeIdKey).toString().trimmed();
-        // Family availability belongs to the theme system; this layer only
-        // rejects values that could not be a safe family identifier.
-        if (!saved.isEmpty() && !saved.contains(QLatin1Char('/')) &&
-            !saved.contains(QLatin1Char('\\')) && saved != QStringLiteral(".") &&
-            saved != QStringLiteral(".."))
+        // Before theme families, system/light/dark were stored in themeId.
+        // Move that preference to themeMode when upgrading an old config.
+        const bool legacyPreference =
+            !hasThemeMode && (saved == QStringLiteral("system") ||
+                              saved == QStringLiteral("light") || saved == QStringLiteral("dark"));
+        if (legacyPreference) {
+            themeId = QStringLiteral("lite");
+            themeMode = saved;
+        } else if (!saved.isEmpty() && !saved.contains(QLatin1Char('/')) &&
+                   !saved.contains(QLatin1Char('\\')) && saved != QStringLiteral(".") &&
+                   saved != QStringLiteral("..")) {
             themeId = saved;
+        }
     }
-    if (object.contains(themeModeKey)) {
+    if (hasThemeMode) {
         const auto savedMode = object.value(themeModeKey).toString().trimmed();
         if (savedMode == QStringLiteral("system") || savedMode == QStringLiteral("light") ||
             savedMode == QStringLiteral("dark"))
