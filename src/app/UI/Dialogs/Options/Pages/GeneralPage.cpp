@@ -55,37 +55,38 @@ QVariantList GeneralPage::themePreviews() const {
     const auto colorType = ThemeManager::instance()->colorType();
     QVariantList previews;
     for (const auto &family : ThemeLoader::themeFamilies()) {
-        QString variantId;
+        QStringList ordered;
         for (const auto &variant : family.variants) {
-            if (variant.colorType == colorType) {
-                variantId = variant.id;
-                break;
-            }
+            if (variant.colorType == colorType && !ordered.contains(variant.id))
+                ordered.append(variant.id);
         }
-        if (variantId.isEmpty() && !family.variants.isEmpty())
-            variantId = family.variants.first().id;
-        if (variantId.isEmpty())
-            continue;
-        const auto definition = ThemeLoader::load(family.id, variantId);
-        if (!definition)
-            continue;
-        const auto color = [&definition](const char *token) {
-            return definition->semanticColors.value(QString::fromLatin1(token));
-        };
-        QVariantMap preview;
-        preview.insert(QStringLiteral("id"), family.id);
-        preview.insert(QStringLiteral("name"), family.name);
-        preview.insert(QStringLiteral("window"), color("surface.window"));
-        preview.insert(QStringLiteral("panel"), color("surface.panel"));
-        preview.insert(QStringLiteral("primary"), color("text.primary"));
-        preview.insert(QStringLiteral("secondary"), color("text.secondary"));
-        preview.insert(QStringLiteral("listSelection"), color("list.selection.fill"));
-        preview.insert(QStringLiteral("listForeground"), color("list.selection.foreground"));
-        preview.insert(QStringLiteral("switchOn"), color("switch.trackOn"));
-        preview.insert(QStringLiteral("switchThumb"), color("switch.thumbOn"));
-        preview.insert(QStringLiteral("primaryFill"), color("button.primary.fill"));
-        preview.insert(QStringLiteral("border"), color("control.border.default"));
-        previews.append(preview);
+        for (const auto &variant : family.variants) {
+            if (!ordered.contains(variant.id))
+                ordered.append(variant.id);
+        }
+        for (const auto &variantId : ordered) {
+            const auto definition = ThemeLoader::load(family.id, variantId);
+            if (!definition)
+                continue;
+            const auto color = [&definition](const char *token) {
+                return definition->semanticColors.value(QString::fromLatin1(token));
+            };
+            QVariantMap preview;
+            preview.insert(QStringLiteral("id"), family.id);
+            preview.insert(QStringLiteral("name"), family.name);
+            preview.insert(QStringLiteral("window"), color("surface.window"));
+            preview.insert(QStringLiteral("panel"), color("surface.panel"));
+            preview.insert(QStringLiteral("primary"), color("text.primary"));
+            preview.insert(QStringLiteral("secondary"), color("text.secondary"));
+            preview.insert(QStringLiteral("listSelection"), color("list.selection.fill"));
+            preview.insert(QStringLiteral("listForeground"), color("list.selection.foreground"));
+            preview.insert(QStringLiteral("switchOn"), color("switch.trackOn"));
+            preview.insert(QStringLiteral("switchThumb"), color("switch.thumbOn"));
+            preview.insert(QStringLiteral("primaryFill"), color("button.primary.fill"));
+            preview.insert(QStringLiteral("border"), color("control.border.default"));
+            previews.append(preview);
+            break;
+        }
     }
     return previews;
 }

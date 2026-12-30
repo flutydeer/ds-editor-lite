@@ -123,6 +123,7 @@ private slots:
     void audioExportProgressFollowsTheTaskOutcome_data();
     void audioExportProgressFollowsTheTaskOutcome();
     void appearanceInputsPersistAcrossReopening();
+    void themePreviewsFallBackWithinBrokenFamily();
     void pageTurnSettingsPersistFromEditorPage();
     void notePreviewSettingPersistsFromEditorPage();
     void dropdownTracksOffscreenLabelsAndRevealsTheSelection();

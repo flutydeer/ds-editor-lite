@@ -27,6 +27,7 @@
 #include <lite/ProjectModel/AppModel/Track.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Theme/ThemeIds.h>
+#include <lite/GUI/Theme/ThemeLoader.h>
 #include <lite/Support/JsonUtils.h>
 
 #include <QAction>
@@ -63,6 +64,96 @@
 using TestSupport::openOptionsPage;
 using TestSupport::deferRestart;
 using TestSupport::restartPrompt;
+
+void ApplicationGuiTests::themePreviewsFallBackWithinBrokenFamily() {
+    QTemporaryDir themeRoot;
+    QVERIFY(themeRoot.isValid());
+
+    const auto writeResource = [](const QString &source, const QString &target) {
+        QFile input(source);
+        if (!input.open(QIODevice::ReadOnly))
+            return false;
+        QFile output(target);
+        if (!output.open(QIODevice::WriteOnly))
+            return false;
+        const auto content = input.readAll();
+        return output.write(content) == content.size();
+    };
+    const auto writeBytes = [](const QString &target, const QByteArray &content) {
+        QFile output(target);
+        if (!output.open(QIODevice::WriteOnly))
+            return false;
+        return output.write(content) == content.size();
+    };
+
+    const QString familyId = QStringLiteral("broken-family");
+    const QDir familyRoot(QDir(themeRoot.path()).filePath(familyId));
+    QVERIFY(QDir().mkpath(familyRoot.filePath(QStringLiteral("dark"))));
+    QVERIFY(QDir().mkpath(familyRoot.filePath(QStringLiteral("light"))));
+    QVERIFY(writeBytes(familyRoot.filePath(QStringLiteral("theme.json")),
+                       R"({"name":"Broken Family","variants":["dark","light"]})"));
+    QVERIFY(writeResource(QStringLiteral(":/theme/lite/base.qss"),
+                          familyRoot.filePath(QStringLiteral("base.qss"))));
+    QVERIFY(writeResource(QStringLiteral(":/theme/lite/lyricwrapview.qss"),
+                          familyRoot.filePath(QStringLiteral("lyric.qss"))));
+    QVERIFY(writeResource(QStringLiteral(":/theme/lite/dark/app-color-palette.json"),
+                          familyRoot.filePath(QStringLiteral("app-color-palette.json"))));
+    for (const auto &variantId : {QStringLiteral("dark"), QStringLiteral("light")}) {
+        const QJsonObject manifestObject{
+            {QStringLiteral("name"), QStringLiteral("Broken Family %1").arg(variantId)},
+            {QStringLiteral("colorType"), variantId},
+            {QStringLiteral("colors"), QStringLiteral("colors.json")},
+            {QStringLiteral("styleSheets"), QJsonArray{QStringLiteral("base.qss")}},
+            {QStringLiteral("appColorPalette"), QStringLiteral("app-color-palette.json")},
+            {QStringLiteral("lyricStyleSheet"), QStringLiteral("lyric.qss")},
+        };
+        const auto manifest = QJsonDocument(manifestObject).toJson(QJsonDocument::Compact);
+        QVERIFY(writeBytes(familyRoot.filePath(variantId + QStringLiteral("/manifest.json")),
+                           manifest));
+    }
+    QVERIFY(writeResource(QStringLiteral(":/theme/lite/dark/colors.json"),
+                          familyRoot.filePath(QStringLiteral("dark/colors.json"))));
+    QVERIFY(writeBytes(familyRoot.filePath(QStringLiteral("light/colors.json")), "{"));
+
+    const bool hadThemeRoot = qEnvironmentVariableIsSet("DS_EDITOR_THEME_DIR");
+    const auto previousThemeRoot = qgetenv("DS_EDITOR_THEME_DIR");
+    auto *manager = ThemeManager::instance();
+    const auto previousTheme = manager->currentThemeId();
+    const auto previousVariant = manager->currentVariantId();
+    const auto restore = qScopeGuard([&] {
+        if (hadThemeRoot)
+            qputenv("DS_EDITOR_THEME_DIR", previousThemeRoot);
+        else
+            qunsetenv("DS_EDITOR_THEME_DIR");
+        if (!previousTheme.isEmpty() && !previousVariant.isEmpty())
+            manager->applyTheme(previousTheme, previousVariant);
+    });
+
+    qputenv("DS_EDITOR_THEME_DIR", themeRoot.path().toUtf8());
+    QVERIFY2(manager->applyThemeSelection(ThemeIds::defaultThemeId(), ThemeIds::lightModeId()),
+             qPrintable(ThemeLoader::lastError()));
+    const auto fallback = ThemeLoader::load(familyId, QStringLiteral("dark"));
+    QVERIFY2(fallback.has_value(), qPrintable(ThemeLoader::lastError()));
+
+    AppOptionsDialog panel;
+    openOptionsPage(panel, AppOptionsGlobal::General);
+    if (QTest::currentTestFailed())
+        return;
+    auto *theme =
+        TestSupport::settingsItem(panel.bodyItem(), QStringLiteral("appearanceTheme"));
+    QVERIFY(theme);
+    bool found = false;
+    for (const auto &value : theme->property("previews").toList()) {
+        const auto preview = value.toMap();
+        if (preview.value(QStringLiteral("id")).toString() != familyId)
+            continue;
+        found = true;
+        QCOMPARE(preview.value(QStringLiteral("window")).value<QColor>(),
+                 fallback->semanticColors.value(QStringLiteral("surface.window")));
+    }
+    QVERIFY(found);
+    panel.close();
+}
 
 void ApplicationGuiTests::pageTurnSettingsPersistFromEditorPage() {
     auto &runtime = *context->m_coreRuntime;
