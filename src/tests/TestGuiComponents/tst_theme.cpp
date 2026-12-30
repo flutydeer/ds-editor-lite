@@ -595,6 +595,18 @@ void GuiComponentTests::brokenVariantFallsBackWithinFamily() {
     QCOMPARE(manager->currentThemeId(), QStringLiteral("dual"));
     QCOMPARE(manager->currentVariantId(), QStringLiteral("dark"));
     QCOMPARE(manager->colorType(), ThemeColorType::Dark);
+
+    // A malformed manifest must not hide a healthy sibling variant.
+    QVERIFY(writeFile(
+        QDir(tempDir.path()).filePath(QStringLiteral("dual/light/manifest.json")), "{"));
+    const auto healthySibling = ThemeLoader::familyInfo(QStringLiteral("dual"));
+    QVERIFY2(healthySibling.has_value(), qPrintable(ThemeLoader::lastError()));
+    QCOMPARE(healthySibling->variants.size(), 1);
+    QCOMPARE(healthySibling->variants.first().id, QStringLiteral("dark"));
+    QVERIFY2(manager->applyThemeSelection(QStringLiteral("dual"), ThemeIds::lightModeId()),
+             qPrintable(ThemeLoader::lastError()));
+    QCOMPARE(manager->currentThemeId(), QStringLiteral("dual"));
+    QCOMPARE(manager->currentVariantId(), QStringLiteral("dark"));
     qunsetenv("DS_EDITOR_THEME_DIR");
 }
 

@@ -215,6 +215,7 @@ std::optional<ThemeFamilyInfo> ThemeLoader::familyInfo(const QString &familyId) 
 
     QSet<QString> variantIds;
     QSet<int> colorTypes;
+    QString firstVariantError;
     for (const auto &value : variantsValue.toArray()) {
         const auto variantId = value.toString();
         if (!isSafeId(variantId)) {
@@ -230,8 +231,15 @@ std::optional<ThemeFamilyInfo> ThemeLoader::familyInfo(const QString &familyId) 
         variantIds.insert(variantId);
 
         ThemeVariantInfo variant;
-        if (!readVariantManifest(located->root, variantId, &variant, &s_lastError))
-            return std::nullopt;
+        QString variantError;
+        if (!readVariantManifest(located->root, variantId, &variant, &variantError)) {
+            if (firstVariantError.isEmpty())
+                firstVariantError = variantError;
+            qWarning().noquote() << "Skipping invalid theme variant"
+                                 << (familyId + QLatin1Char('/') + variantId) << ":"
+                                 << variantError;
+            continue;
+        }
 
         const int colorType = static_cast<int>(variant.colorType);
         if (colorTypes.contains(colorType)) {
@@ -242,6 +250,13 @@ std::optional<ThemeFamilyInfo> ThemeLoader::familyInfo(const QString &familyId) 
         colorTypes.insert(colorType);
         family.variants.append(variant);
     }
+    if (family.variants.isEmpty()) {
+        s_lastError = firstVariantError.isEmpty()
+                          ? QStringLiteral("Theme family '%1' has no valid variants").arg(familyId)
+                          : firstVariantError;
+        return std::nullopt;
+    }
+    s_lastError.clear();
     return family;
 }
 
