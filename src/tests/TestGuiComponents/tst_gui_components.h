@@ -18,6 +18,8 @@ private slots:
     void externalThemeRoot_data();
     void externalThemeRoot();
     void bundledThemeLoadingAndFallback();
+    void singleVariantFamilyResolution();
+    void brokenVariantFallsBackWithinFamily();
     void iconPalette_data();
     void iconPalette();
     void systemThemeNotificationsPublishColorsAndStyles();

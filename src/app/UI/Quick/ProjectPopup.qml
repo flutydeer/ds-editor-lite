@@ -210,7 +210,7 @@ FocusScope {
                                     text: row.modelData.name
                                     font: row.current ? popup.controller.currentProjectFont
                                                       : popup.controlFont
-                                    color: row.current ? Theme.textAccent : Theme.textPrimary
+                                    color: row.current ? Theme.listSelectionForeground : Theme.textPrimary
                                     textFormat: Text.PlainText
                                     elide: Text.ElideRight
                                 }
@@ -219,7 +219,7 @@ FocusScope {
                                     width: parent.width
                                     text: row.fullPath
                                     font: popup.controlFont
-                                    color: row.current ? Theme.textAccent : Theme.textSecondary
+                                    color: row.current ? Theme.listSelectionForeground : Theme.textSecondary
                                     textFormat: Text.PlainText
                                     clip: true
                                 }

@@ -13,6 +13,7 @@
 #include "Utils/UiLanguageManager.h"
 
 #include <lite/GUI/Theme/ThemeIds.h>
+#include <lite/GUI/Theme/ThemeLoader.h>
 #include <lite/GUI/Theme/ThemeManager.h>
 
 #include <TalcsCore/MixerAudioSource.h>
@@ -80,6 +81,7 @@ namespace Automation {
                 .animationEnabled = value->animationEnabled,
                 .animationTimeScale = value->animationTimeScale,
                 .themeId = value->themeId,
+                .themeMode = value->themeMode,
                 .uiFontFamily = value->uiFontFamily,
                 .showGhostNotes = value->showGhostNotes,
                 .showTempoLane = value->showTempoLane,
@@ -104,6 +106,7 @@ namespace Automation {
             target->animationEnabled = value.animationEnabled;
             target->animationTimeScale = value.animationTimeScale;
             target->themeId = value.themeId;
+            target->themeMode = value.themeMode;
             target->uiFontFamily = value.uiFontFamily;
             target->showGhostNotes = value.showGhostNotes;
             target->showTempoLane = value.showTempoLane;
@@ -749,18 +752,32 @@ namespace Automation {
                 .languageCandidates = std::move(languageCandidates),
             };
             auto effectiveTheme = effectiveSettings.appearance.themeId;
+            QString effectiveVariant;
+            QString effectiveColorType;
             if (hasGuiApplication()) {
                 if (auto *themeManager = ThemeManager::instance();
                     !themeManager->currentThemeId().isEmpty()) {
                     effectiveTheme = themeManager->currentThemeId();
+                    effectiveVariant = themeManager->currentVariantId();
+                    effectiveColorType = themeColorTypeId(themeManager->colorType());
                 }
             }
+            QList<SettingsStringCandidateDto> themeCandidates;
+            for (const auto &family : ThemeLoader::themeFamilies()) {
+                themeCandidates.append({
+                    .id = family.id,
+                    .displayName = family.name,
+                    .available = true,
+                    .unavailableReason = {},
+                });
+            }
             result.theme = ThemePublicSettingsDto{
-                .configured = configured.appearance.themeId,
-                .effective = effectiveTheme,
-                .candidates = {settingsCandidate(ThemeIds::systemThemePreferenceId()),
-                               settingsCandidate(ThemeIds::lightThemePreferenceId()),
-                               settingsCandidate(ThemeIds::darkThemePreferenceId())},
+                .configuredThemeId = configured.appearance.themeId,
+                .configuredThemeMode = configured.appearance.themeMode,
+                .effectiveThemeId = effectiveTheme,
+                .effectiveVariantId = effectiveVariant,
+                .effectiveColorType = effectiveColorType,
+                .candidates = std::move(themeCandidates),
                 .unavailableReason = hasGuiApplication()
                                          ? QString{}
                                          : QStringLiteral("Theme UI is unavailable in this host"),
@@ -1219,15 +1236,17 @@ namespace Automation {
         services.applyTheme = [options, effectiveSettings](const AppearanceSettingsDto &value) {
             const auto previous = captureAppearance(options);
             auto *manager = hasGuiApplication() ? ThemeManager::instance() : nullptr;
-            if (manager && value.themeId != previous.themeId &&
-                !manager->applyThemePreference(value.themeId)) {
+            const auto selectionChanged = value.themeId != previous.themeId ||
+                                          value.themeMode != previous.themeMode;
+            if (manager && selectionChanged &&
+                !manager->applyThemeSelection(value.themeId, value.themeMode)) {
                 return AutomationResult<AutomationUnit>(runtimeApplyError(
                     QStringLiteral("theme_id"), QStringLiteral("Theme could not be applied")));
             }
             if (!applyAndSave(options, value, AppOptionsGlobal::Appearance, captureAppearance,
                               restoreAppearance)) {
-                if (manager && value.themeId != previous.themeId)
-                    manager->applyThemePreference(previous.themeId);
+                if (manager && selectionChanged)
+                    manager->applyThemeSelection(previous.themeId, previous.themeMode);
                 return AutomationResult<AutomationUnit>(
                     runtimeApplyError(QStringLiteral("theme_id"),
                                       QStringLiteral("Theme preference could not be saved")));

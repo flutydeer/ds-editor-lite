@@ -31,12 +31,14 @@ public:
         return nativeFrameOverride.value_or(useNativeFrame);
     }
 
-    // themeId is stored as an opaque persisted string; the theme system owns
-    // the vocabulary and converts at the boundary. Animation is a plain on/off
+    // themeId names a theme family and themeMode selects the appearance
+    // preference within that family. The theme system owns the available
+    // families and resolves the actual variant. Animation is a plain on/off
     // toggle; a missing or unparseable value defaults to enabled.
     bool animationEnabled = true;
     double animationTimeScale = 1;
-    QString themeId = QStringLiteral("system");
+    QString themeId = QStringLiteral("lite");
+    QString themeMode = QStringLiteral("system");
     // Empty string means the platform-default UI font (see FontManager).
     // The font setting is hot-swappable; no restart required.
     QString uiFontFamily;
@@ -78,6 +80,7 @@ private:
     const QString animationEnabledKey = "animationEnabled";
     const QString animationTimeScaleKey = "animationTimeScale";
     const QString themeIdKey = "themeId";
+    const QString themeModeKey = "themeMode";
     const QString uiFontFamilyKey = "uiFontFamily";
     const QString showGhostNotesKey = "showGhostNotes";
     const QString autoPageTurnAnimationKey = "autoPageTurnAnimation";

@@ -301,11 +301,12 @@ void ApplicationGuiTests::fillLyricInputsCommitOrCancel() {
                 QVERIFY(preview && preview->isVisible());
                 auto *theme = ThemeManager::instance();
                 const auto originalTheme = theme->currentThemeId();
+                const auto originalVariant = theme->currentVariantId();
                 const auto restoreTheme =
-                    qScopeGuard([&] { QVERIFY(theme->applyTheme(originalTheme)); });
+                    qScopeGuard([&] { QVERIFY(theme->applyTheme(originalTheme, originalVariant)); });
                 QImage previousCell;
-                for (const auto &id : {QStringLiteral("lite-light"), QStringLiteral("lite-dark")}) {
-                    QVERIFY(theme->applyTheme(id));
+                for (const auto &variant : {QStringLiteral("light"), QStringLiteral("dark")}) {
+                    QVERIFY(theme->applyTheme(QStringLiteral("lite"), variant));
                     const auto output = dialog->exportLangNotes().langNotes;
                     QCOMPARE(output.size(), 2);
                     QCOMPARE(output.first().lyric, inputLyric);

@@ -123,7 +123,7 @@ FocusScope {
             required property string packageVendor
             required property string packageVersion
             readonly property bool selected: pane.controller.currentPackageRow === index
-            readonly property color fill: selected ? Theme.selectionFill : Theme.accentSubtle
+            readonly property color fill: selected ? Theme.listSelectionFill : Theme.listHoverFill
             width: list.width
             height: pane.rowHeight
             Accessible.role: Accessible.ListItem
@@ -148,7 +148,7 @@ FocusScope {
                 text: row.packageId
                 font: titleMetrics.font
                 elide: Qt.ElideRight
-                color: row.selected ? Theme.accentDefault : Theme.textPrimary
+                color: row.selected ? Theme.listSelectionForeground : Theme.textPrimary
             }
 
             Ui.ThemedLabel {
@@ -170,7 +170,7 @@ FocusScope {
                 height: detailMetrics.height
                 text: row.packageVersion
                 font: detailMetrics.font
-                color: row.selected ? Theme.accentDefault : Theme.textSecondary
+                color: row.selected ? Theme.listSelectionForeground : Theme.textSecondary
             }
 
             HoverHandler { id: hover }

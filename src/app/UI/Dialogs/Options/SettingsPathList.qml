@@ -153,7 +153,7 @@ Item {
                     anchors.topMargin: 1
                     anchors.bottomMargin: 1
                     radius: UiMetrics.itemRadius
-                    color: row.selected ? Theme.selectionFill : rowHover.hovered ? Theme.controlFillHover : "transparent"
+                    color: row.selected ? Theme.listSelectionFill : rowHover.hovered ? Theme.controlFillHover : "transparent"
                 }
                 HoverHandler { id: rowHover }
                 Accessible.role: Accessible.ListItem
@@ -167,7 +167,7 @@ Item {
                     width: parent.width - x - 6
                     text: control.paths[row.index] || ""
                     clip: true
-                    color: row.selected ? Theme.textAccent : Theme.textPrimary
+                    color: row.selected ? Theme.listSelectionForeground : Theme.textPrimary
                     font: control.form.panel.controlFont
                 }
                 Ui.RowDropIndicator {
@@ -190,7 +190,7 @@ Item {
                     Ui.EditorIcon {
                         anchors.centerIn: parent
                         glyph: "re_order_dots_vertical_16_regular"
-                        tint: row.selected ? Theme.textAccent : Theme.textPrimary
+                        tint: row.selected ? Theme.listSelectionForeground : Theme.textPrimary
                         Accessible.ignored: true
                     }
                     DragHandler {

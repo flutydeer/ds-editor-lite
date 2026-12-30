@@ -33,7 +33,8 @@ def verify(directory, theme=None):
     assert report["size"][0] <= 5120, "Gallery exceeds its maximum row width"
     if theme:
         assert report["theme"] == theme, "Wrong gallery theme"
-        assert report["themeId"] == f"lite-{theme}", "Wrong application theme"
+        assert report["themeId"] == "lite", "Wrong application theme"
+        assert report["variantId"] == theme, "Wrong application theme variant"
     assert png_size(directory / "ui-review.png") == report["size"]
     canvas = [0, 0, *report["size"]]
     methods = collections.Counter()

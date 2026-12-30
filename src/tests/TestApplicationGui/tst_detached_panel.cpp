@@ -338,10 +338,14 @@ void ApplicationGuiTests::detachedPanelUsesReducedMainTitleBar() {
 
         auto *theme = ThemeManager::instance();
         const auto previousTheme = theme->currentThemeId();
-        const auto restoreTheme = qScopeGuard([&] { theme->applyTheme(previousTheme); });
-        for (const auto &id : {ThemeIds::lightThemeId(), ThemeIds::defaultThemeId()}) {
-            QVERIFY(theme->applyTheme(id));
-            const QColor systemInk(id == ThemeIds::lightThemeId() ? Qt::red : Qt::blue);
+        const auto previousVariant = theme->currentVariantId();
+        const auto restoreTheme = qScopeGuard([&] {
+            if (!previousTheme.isEmpty() && !previousVariant.isEmpty())
+                theme->applyTheme(previousTheme, previousVariant);
+        });
+        for (const auto &variant : {QStringLiteral("light"), QStringLiteral("dark")}) {
+            QVERIFY(theme->applyTheme(QStringLiteral("lite"), variant));
+            const QColor systemInk(variant == QStringLiteral("light") ? Qt::red : Qt::blue);
             QVERIFY(QQmlProperty::write(bar, "palette.windowText", systemInk));
             QVERIFY(QQmlProperty::write(bar, "palette.mid", systemInk));
             QVERIFY(QQmlProperty::write(bar, "palette.buttonText", systemInk));
@@ -505,9 +509,13 @@ void ApplicationGuiTests::detachedPanelWindowIsRegisteredForFrameEffects() {
 
     auto *theme = ThemeManager::instance();
     const auto previous = theme->currentThemeId();
-    const auto restore = qScopeGuard([&] { theme->applyTheme(previous); });
-    for (const auto &id : {ThemeIds::lightThemeId(), ThemeIds::defaultThemeId()}) {
-        QVERIFY(theme->applyTheme(id));
+    const auto previousVariant = theme->currentVariantId();
+    const auto restore = qScopeGuard([&] {
+        if (!previous.isEmpty() && !previousVariant.isEmpty())
+            theme->applyTheme(previous, previousVariant);
+    });
+    for (const auto &variant : {QStringLiteral("light"), QStringLiteral("dark")}) {
+        QVERIFY(theme->applyTheme(QStringLiteral("lite"), variant));
         QTRY_COMPARE(detached->color(), theme->semanticColor(QStringLiteral("surface.window")));
 #ifdef Q_OS_WIN
         if (QGuiApplication::platformName() == QStringLiteral("windows") &&
@@ -516,7 +524,7 @@ void ApplicationGuiTests::detachedPanelWindowIsRegisteredForFrameEffects() {
             QVERIFY(SUCCEEDED(DwmGetWindowAttribute(reinterpret_cast<HWND>(detached->winId()),
                                                     DWMWA_USE_IMMERSIVE_DARK_MODE, &dark,
                                                     sizeof(dark))));
-            QCOMPARE(bool(dark), id == ThemeIds::defaultThemeId());
+            QCOMPARE(bool(dark), variant == QStringLiteral("dark"));
         }
 #endif
     }

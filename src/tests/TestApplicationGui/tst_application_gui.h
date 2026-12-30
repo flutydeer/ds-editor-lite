@@ -123,12 +123,14 @@ private slots:
     void audioExportProgressFollowsTheTaskOutcome_data();
     void audioExportProgressFollowsTheTaskOutcome();
     void appearanceInputsPersistAcrossReopening();
+    void themePreviewsFallBackWithinBrokenFamily();
     void pageTurnSettingsPersistFromEditorPage();
     void notePreviewSettingPersistsFromEditorPage();
     void dropdownTracksOffscreenLabelsAndRevealsTheSelection();
     void ghostReferenceSwitchUpdatesTheCanvasAndKeepsInputOnTheHost();
     void publicUiSettingsPersistAndRollback_data();
     void publicUiSettingsPersistAndRollback();
+    void unavailableThemeAllowsModeChange();
     void generalSettingsKeepSeparateDefaultLyricsForEachLanguage();
     void generalPathInputsCanBeEditedReorderedAndDropped();
     void switchingUiLanguagePreservesSettingsAndTheOpenDocument();

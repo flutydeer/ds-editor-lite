@@ -12,16 +12,28 @@ void AppearanceOption::load(const QJsonObject &object) {
         animationEnabled = object.value(animationEnabledKey).toBool();
     if (object.contains(animationTimeScaleKey))
         animationTimeScale = object.value(animationTimeScaleKey).toDouble();
+    const bool hasThemeMode = object.contains(themeModeKey);
     if (object.contains(themeIdKey)) {
         const auto saved = object.value(themeIdKey).toString().trimmed();
-        // Accept only this setting's own valid preference ids; legacy concrete
-        // theme ids ("lite-dark") or unknown values fall back to the default.
-        // These preference strings are the setting's own vocabulary — the theme
-        // system's ThemeIds carries the same names independently, so there is no
-        // cross-layer (Model -> theme system) dependency.
-        if (saved == QStringLiteral("system") || saved == QStringLiteral("light") ||
-            saved == QStringLiteral("dark"))
+        // Before theme families, system/light/dark were stored in themeId.
+        // Move that preference to themeMode when upgrading an old config.
+        const bool legacyPreference =
+            !hasThemeMode && (saved == QStringLiteral("system") ||
+                              saved == QStringLiteral("light") || saved == QStringLiteral("dark"));
+        if (legacyPreference) {
+            themeId = QStringLiteral("lite");
+            themeMode = saved;
+        } else if (!saved.isEmpty() && !saved.contains(QLatin1Char('/')) &&
+                   !saved.contains(QLatin1Char('\\')) && saved != QStringLiteral(".") &&
+                   saved != QStringLiteral("..")) {
             themeId = saved;
+        }
+    }
+    if (hasThemeMode) {
+        const auto savedMode = object.value(themeModeKey).toString().trimmed();
+        if (savedMode == QStringLiteral("system") || savedMode == QStringLiteral("light") ||
+            savedMode == QStringLiteral("dark"))
+            themeMode = savedMode;
     }
     if (object.contains(uiFontFamilyKey))
         uiFontFamily = object.value(uiFontFamilyKey).toString().trimmed();
@@ -51,6 +63,7 @@ void AppearanceOption::save(QJsonObject &object) {
     object.insert(animationEnabledKey, animationEnabled);
     object.insert(animationTimeScaleKey, animationTimeScale);
     object.insert(themeIdKey, themeId);
+    object.insert(themeModeKey, themeMode);
     object.insert(uiFontFamilyKey, uiFontFamily);
     object.insert(showGhostNotesKey, showGhostNotes);
     object.insert(autoPageTurnAnimationKey, autoPageTurnAnimationId(autoPageTurnAnimation));

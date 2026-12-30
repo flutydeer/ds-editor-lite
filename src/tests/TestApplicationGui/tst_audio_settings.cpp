@@ -358,10 +358,12 @@ void ApplicationGuiTests::audioPageInputsPersistWithoutPlayback() {
         {
             auto *theme = ThemeManager::instance();
             const auto originalTheme = theme->currentThemeId();
-            const auto restoreTheme =
-                qScopeGuard([&] { QVERIFY(theme->applyTheme(originalTheme)); });
-            for (const auto &id : {QStringLiteral("lite-light"), QStringLiteral("lite-dark")}) {
-                QVERIFY(theme->applyTheme(id));
+            const auto originalVariant = theme->currentVariantId();
+            const auto restoreTheme = qScopeGuard([&] {
+                QVERIFY(theme->applyTheme(originalTheme, originalVariant));
+            });
+            for (const auto &variant : {QStringLiteral("light"), QStringLiteral("dark")}) {
+                QVERIFY(theme->applyTheme(QStringLiteral("lite"), variant));
                 // QSS serializes theme colors to 8-bit RGBA.
                 QCOMPARE(gainSlider->property("trackInactiveColor").value<QColor>().rgba(),
                          theme->semanticColor(QStringLiteral("slider.track.inactive")).rgba());

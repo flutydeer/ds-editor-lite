@@ -316,6 +316,7 @@ namespace UiGallery {
             {"complete", true                                      },
             {"theme",    captureTheme()                            },
             {"themeId",  ThemeManager::instance()->currentThemeId()},
+            {"variantId", ThemeManager::instance()->currentVariantId()},
             {"size",     QJsonArray{sheet.width(), sheet.height()} },
             {"layout",   QStringLiteral("flow")                    },
             {"sections", sectionReports                            }
