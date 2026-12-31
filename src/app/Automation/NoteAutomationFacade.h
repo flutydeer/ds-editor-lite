@@ -7,6 +7,8 @@
 #include "NoteTransfer.h"
 #include "ProjectAutomationDtos.h"
 
+#include <QSet>
+
 namespace Automation {
 
     struct NoteSnapshotDto {
@@ -34,6 +36,8 @@ namespace Automation {
         std::optional<QStringList> pronunciationCandidates;
         std::optional<Phonemes> phonemes;
         PhonemeInputMode phonemeInput = PhonemeInputMode::Stored;
+        std::optional<QString> editedPronunciation;
+        bool resetEditedPhonemes = false;
     };
 
     struct NoteSearchMatchDto {
@@ -48,8 +52,8 @@ namespace Automation {
         NoteAutomationFacade(AutomationDispatcher &dispatcher, CommandCommitter &committer,
                              DocumentObjectResolver &objects);
 
-        AutomationResult<QList<NoteSnapshotDto>> getNotes(const DocumentId &documentId,
-                                                          ClipId clipId);
+        AutomationResult<QList<NoteSnapshotDto>>
+            getNotes(const DocumentId &documentId, ClipId clipId, const QSet<NoteId> &filter = {});
         AutomationResult<QList<NoteSearchMatchDto>>
             searchNotes(const DocumentId &documentId, ClipId clipId, const QString &query,
                         const QString &mode, bool caseSensitive, bool regularExpression);
@@ -99,6 +103,11 @@ namespace Automation {
         AutomationResult<MutationResult> setWordProperties(const CommandContext &context,
                                                            ClipId clipId,
                                                            QList<NoteWordEditDto> edits);
+        using LyricBuilder = std::function<AutomationResult<QList<NoteWordEditDto>>(
+            const QList<NoteSnapshotDto> &, const SingerInfo &)>;
+        AutomationResult<MutationResult> fillLyrics(const CommandContext &context, ClipId clipId,
+                                                    const QList<NoteId> &noteIds,
+                                                    const LyricBuilder &prepare);
         AutomationResult<MutationResult> patchWordProperties(const CommandContext &context,
                                                              ClipId clipId,
                                                              QList<NoteWordPatchDto> edits);
@@ -120,6 +129,9 @@ namespace Automation {
                                                        NoteId noteId);
 
     private:
+        AutomationResult<MutationResult> commitWordProperties(DocumentSession &session,
+                                                              bool validateOnly, ClipId clipId,
+                                                              QList<NoteWordEditDto> edits);
         AutomationResult<MutationResult> commitTransfer(DocumentSession &session,
                                                         ClipId targetClipId, int targetStart,
                                                         const NoteTransferPayload &payload,

@@ -14,6 +14,35 @@ namespace Automation {
                source == InvocationSource::PublicJsonRpc;
     }
 
+    std::optional<AutomationError>
+        AutomationDispatcher::gestureError(const DocumentSession &session,
+                                           const RevisionScope &dependencies) const {
+        if (!m_editConflict || !m_editConflict(dependencies))
+            return {};
+        auto error = session.busyError();
+        error.reason = QStringLiteral("edit_gesture");
+        return error;
+    }
+
+    std::optional<AutomationError>
+        AutomationDispatcher::admissionError(const DocumentSession &session,
+                                             const CommandContext &context, const CommandMode mode,
+                                             const RevisionScope &dependencies) const {
+        const bool external = requiresPublicBusyAdmission(context.source);
+        if (external && (mode == CommandMode::Edit || mode == CommandMode::Writeback)) {
+            if (session.isBusy())
+                return session.busyError();
+            if (auto error = gestureError(session, dependencies))
+                return error;
+        }
+        if (mode == CommandMode::Writeback || mode == CommandMode::Cancellation)
+            return {};
+        // A task continuation may have read additional inputs at admission.
+        // Only a direct public edit can rely on the facade's declared dependencies.
+        return session.revisionConflict(context.expected.revision,
+                                        external ? dependencies : RevisionScope{});
+    }
+
     AutomationResult<DocumentVersion>
         AutomationDispatcher::validateDocumentCommand(const CommandContext &context) {
         return runSerialized([&]() -> AutomationResult<DocumentVersion> {
@@ -21,12 +50,8 @@ namespace Automation {
             if (!validated)
                 return validated.getError();
             const auto &session = validated.get().get();
-            if (requiresPublicBusyAdmission(context.source) && session.isBusy())
-                return AutomationError::documentBusy(session.documentId());
-            if (session.revision() != context.expected.revision) {
-                return AutomationError::revisionConflict(
-                    session.documentId(), context.expected.revision, session.revision());
-            }
+            if (auto error = admissionError(session, context, CommandMode::Edit, {}))
+                return *error;
             return session.version();
         });
     }
@@ -39,25 +64,33 @@ namespace Automation {
         return validated;
     }
 
-    AutomationResult<MutationResult>
-        AutomationDispatcher::dispatchDocumentCommand(const OperationId &operationId,
-                                                      const CommandContext &context,
-                                                      const DocumentCommandHandler &handler) {
-        return dispatchDocumentCommandResult<MutationResult>(operationId, context, handler);
+    AutomationResult<DocumentVersion>
+        AutomationDispatcher::documentTaskCommitVersion(const OperationId &operationId,
+                                                        const DocumentVersion admitted,
+                                                        const RevisionScope &dependencies) {
+        return dispatchDocumentQuery<DocumentVersion>(
+            operationId, admitted.documentId,
+            [&](DocumentSession &session) -> AutomationResult<DocumentVersion> {
+                if (auto error = gestureError(session, dependencies))
+                    return *error;
+                if (auto error = session.revisionConflict(admitted.revision, dependencies))
+                    return *error;
+                return session.version();
+            });
+    }
+
+    AutomationResult<MutationResult> AutomationDispatcher::dispatchDocumentCommand(
+        const OperationId &operationId, const CommandContext &context,
+        const DocumentCommandHandler &handler, const RevisionScope &dependencies) {
+        return dispatchDocumentCommandResult<MutationResult>(operationId, context, handler,
+                                                             dependencies);
     }
 
     AutomationResult<MutationResult> AutomationDispatcher::dispatchDocumentControlCommand(
         const OperationId &operationId, const CommandContext &context,
         const DocumentCommandHandler &handler) {
-        if (!context.idempotencyKey.isEmpty()) {
-            return decorateError(
-                AutomationError::invalidArgument(
-                    QStringLiteral("idempotency_key"),
-                    QStringLiteral("Operation does not support document idempotency")),
-                operationId);
-        }
         return dispatchDocumentCommandResultImpl<MutationResult>(operationId, context, nullptr,
-                                                                 true, false, handler);
+                                                                 CommandMode::Control, handler);
     }
 
     AutomationResult<MutationResult>
@@ -75,15 +108,16 @@ namespace Automation {
             return resolved.getError();
         auto &session = resolved.get().get();
         if (session.lifecycleState() != DocumentLifecycleState::Active)
-            return AutomationError::documentBusy(session.documentId());
+            return session.busyError();
         return std::ref(session);
     }
 
     AutomationResult<MutationResult> AutomationDispatcher::dispatchIdempotentDocumentCommand(
         const OperationId &operationId, const CommandContext &context,
-        const QByteArray &requestFingerprint, const DocumentCommandHandler &handler) {
-        return dispatchIdempotentDocumentCommandResult<MutationResult>(operationId, context,
-                                                                       requestFingerprint, handler);
+        const QByteArray &requestFingerprint, const DocumentCommandHandler &handler,
+        const RevisionScope &dependencies) {
+        return dispatchIdempotentDocumentCommandResult<MutationResult>(
+            operationId, context, requestFingerprint, handler, dependencies);
     }
 
     AutomationError AutomationDispatcher::decorateError(AutomationError error,

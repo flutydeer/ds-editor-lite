@@ -67,7 +67,7 @@
 |---|---|---|---|---|---|
 | 公共输入、错误及跨入口一致性 | protocol | 工具数量/Schema 镜像与行为混合 | 删除镜像目标，保留运行时校验。少量共享场景验证直接调用、Native、MCP 的实际结果及副作用 | AutomationProtocol::routing、sharedEditingScenario | 通用 |
 | 编辑、设置及任务的公开转换 | protocol/workflow | 领域测试不能证明公开参数及结果接线 | 乐句、轨道、时间线、音素、声线及设置共用历史回放，补 GUI 模式、有效语言、主声线、音频任务和有损导出映射 | AutomationProtocol，ApplicationWorkflows | 领域边界不重复铺矩阵 |
-| 分页、查询预算与目录变化 | protocol | Cursor 独立程序，续页及失效条件不足 | 工程和声库分页、版本/本地化、曲线裁剪/降采样/预算，修改后拒绝旧游标，查询不编辑 | AutomationProtocol::parameterQueryBoundsSamplesAndPreservesAnchors、routing | 通用，外部目录可控 |
+| 分页、查询预算与目录变化 | protocol | Cursor 独立程序，续页及失效条件不足 | 工程和声库分页、版本/本地化、曲线裁剪/降采样/预算。工程列表的查询结果不变时可以续页，内容或顺序变化时拒绝旧游标。查询不编辑 | AutomationProtocol::parameterQueryBoundsSamplesAndPreservesAnchors、collectionCursorsFollowTheQueryResult、routing | 通用，外部目录可控 |
 | 权限、Host 和文件准入 | protocol/domain | 有边界基础，实际过滤及恢复缺失 | 检查授权拒绝/撤销及提交前复验、Headless 过滤 GUI 工具且不转发、GUI Host 恢复及权限更新 | AutomationRuntime，AutomationProtocol，Connector::headlessHostAvailability、editorPolicyRefresh | 临时访问根及回环服务 |
 | HTTP 请求、失败和监听恢复 | protocol | 正常启停未覆盖在途请求及跨线程停止 | Native/MCP 路由开关、Accept 协商、处理器异常、输出上限、端口冲突，失败释放准入并可恢复 | AutomationProtocol::pendingRequestsRespectRouteAndServerShutdown、nativeRequestValidation、handlerResponseLimits、listenerLifecycle | 真实回环 HTTP，受控处理时序 |
 | HTTP 退出响应 | protocol/process | 停止时已生成响应可能被截断 | 完整大响应、有界共同排空期限、不读取客户端，以及真实退出响应和进程终态 | AutomationProtocol，ProcessIntegration::gracefulExit | 通用/应用进程 |

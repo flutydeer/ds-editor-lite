@@ -204,6 +204,12 @@ namespace AutomationWire {
                 result.exposedIds.insert(target.operationId);
             }
         }
+        result.targets.removeIf([&](const ExposureTarget &target) {
+            if (toolSelected(result.exposedIds, target.operationId))
+                return false;
+            result.exposedIds.remove(target.operationId);
+            return true;
+        });
         return result;
     }
 

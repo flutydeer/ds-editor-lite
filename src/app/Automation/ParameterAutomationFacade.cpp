@@ -453,8 +453,16 @@ namespace Automation {
         const std::optional<QByteArray> &requestFingerprint, const ClipId clipId,
         const ParamInfo::Name name, const Param::Type type, CurveMutation mutation,
         QString createdCurveClientRef) {
+        RevisionScope written;
+        RevisionScope dependencies;
+        if (type == Param::Edited) {
+            written.append(
+                RevisionField::clip(clipId, RevisionPart::EditedParameter, static_cast<int>(name)));
+            dependencies = written;
+            dependencies.append(RevisionField::clip(clipId, RevisionPart::Geometry));
+        }
         const AutomationDispatcher::DocumentCommandHandler handler =
-            [this, clipId, name, type, mutation = std::move(mutation),
+            [this, clipId, name, type, written, mutation = std::move(mutation),
              createdCurveClientRef = std::move(createdCurveClientRef)](DocumentSession &session,
                                                                        const bool validateOnly) {
                 auto resolved = m_objects.singingClip(session, clipId);
@@ -505,13 +513,13 @@ namespace Automation {
                 auto actions = std::make_unique<ParamsActions>();
                 actions->replaceParam(name, type, rawCurves, clip);
                 return m_committer.commit(session, std::move(actions), affected,
-                                          std::move(createdObjects));
+                                          std::move(createdObjects), written);
             };
         if (requestFingerprint) {
-            return m_dispatcher.dispatchIdempotentDocumentCommand(operationId, context,
-                                                                  *requestFingerprint, handler);
+            return m_dispatcher.dispatchIdempotentDocumentCommand(
+                operationId, context, *requestFingerprint, handler, dependencies);
         }
-        return m_dispatcher.dispatchDocumentCommand(operationId, context, handler);
+        return m_dispatcher.dispatchDocumentCommand(operationId, context, handler, dependencies);
     }
 
     AutomationResult<MutationResult>

@@ -641,6 +641,8 @@ namespace AutomationWire {
                  name == QStringLiteral("path"))) {
                 return omissionEquivalentStringSchema();
             }
+            if (name == QStringLiteral("base_path"))
+                return nonEmptyStringSchema();
             if (name == QStringLiteral("operation_id") || name == QStringLiteral("field_path") ||
                 name == QStringLiteral("query") || name == QStringLiteral("package_id") ||
                 name == QStringLiteral("path") || name == QStringLiteral("name") ||
@@ -652,6 +654,15 @@ namespace AutomationWire {
                                name == QStringLiteral("pronunciation")
                            ? JsonSchema::string()
                            : nonEmptyStringSchema();
+            }
+            if (id == PublicToolNames::notes_patch_lyrics && name == QStringLiteral("edits")) {
+                const auto edit = JsonSchema::object(
+                    {
+                        {QStringLiteral("note_id"), identifierSchema()  },
+                        {QStringLiteral("lyric"),   JsonSchema::string()}
+                },
+                    {QStringLiteral("note_id"), QStringLiteral("lyric")});
+                return JsonSchema::array(edit, 1, MaximumCommandCollectionItems);
             }
             if (name == QStringLiteral("partial_arguments"))
                 return JsonSchema::objectWithAdditionalSchema({}, {}, QJsonValue(true));
@@ -942,6 +953,7 @@ namespace AutomationWire {
                 PublicToolNames::notes_split_at,
                 PublicToolNames::notes_quantize,
                 PublicToolNames::notes_set_lyric,
+                PublicToolNames::notes_patch_lyrics,
                 PublicToolNames::notes_set_language,
                 PublicToolNames::notes_set_pronunciation,
                 PublicToolNames::notes_reset_pronunciation,
@@ -1010,8 +1022,7 @@ namespace AutomationWire {
 
         QHash<QString, QStringList> requiredInputFields() {
             return {
-                {PublicToolNames::documents_open,
-                 {QStringLiteral("path")}                                                                               },
+                {PublicToolNames::documents_open,                      {QStringLiteral("path")}                         },
                 {PublicToolNames::documents_save_as,
                  {QStringLiteral("path"), QStringLiteral("overwrite_policy")}                                           },
                 {PublicToolNames::documents_import,
@@ -1121,6 +1132,8 @@ namespace AutomationWire {
                   QStringLiteral("quantize_start"), QStringLiteral("quantize_length")}                                  },
                 {PublicToolNames::notes_set_lyric,
                  {QStringLiteral("clip_id"), QStringLiteral("note_id"), QStringLiteral("lyric")}                        },
+                {PublicToolNames::notes_patch_lyrics,
+                 {QStringLiteral("clip_id"), QStringLiteral("edits")}                                                   },
                 {PublicToolNames::notes_set_language,
                  {QStringLiteral("clip_id"), QStringLiteral("note_ids"),
                   QStringLiteral("language")}                                                                           },
@@ -1130,7 +1143,8 @@ namespace AutomationWire {
                 {PublicToolNames::notes_reset_pronunciation,
                  {QStringLiteral("clip_id"), QStringLiteral("note_id")}                                                 },
                 {PublicToolNames::notes_set_phonemes,
-                 {QStringLiteral("clip_id"), QStringLiteral("note_id"), QStringLiteral("phonemes")}                     },
+                 {QStringLiteral("clip_id"), QStringLiteral("note_id"),
+                  QStringLiteral("phonemes")}                                                                           },
                 {PublicToolNames::notes_set_phoneme_offsets,
                  {QStringLiteral("clip_id"), QStringLiteral("note_id"), QStringLiteral("offsets")}                      },
                 {PublicToolNames::notes_reset_phoneme_offsets,
@@ -1224,14 +1238,15 @@ namespace AutomationWire {
                 {PublicToolNames::documents_open,
                  {QStringLiteral("format_id"), QStringLiteral("options"),
                   QStringLiteral("plan_digest")}                                                                   },
-                {PublicToolNames::documents_save,               {QStringLiteral("overwrite_policy")}               },
+                {PublicToolNames::documents_save,
+                 {QStringLiteral("base_path"), QStringLiteral("overwrite_policy")}                                 },
                 {PublicToolNames::documents_save_as,            {QStringLiteral("extension_policy")}               },
                 {PublicToolNames::documents_import,
                  {QStringLiteral("format_id"), QStringLiteral("plan_digest")}                                      },
                 {PublicToolNames::formats_list,                 {QStringLiteral("purpose")}                        },
                 {PublicToolNames::tracks_list,                  {QStringLiteral("cursor"), QStringLiteral("limit")}},
-                {PublicToolNames::clips_use_track_voice, {QStringLiteral("language_repair")}},
-                {PublicToolNames::clips_set_voice,      {QStringLiteral("language_repair")}},
+                {PublicToolNames::clips_use_track_voice,        {QStringLiteral("language_repair")}                },
+                {PublicToolNames::clips_set_voice,              {QStringLiteral("language_repair")}                },
                 {PublicToolNames::clips_list,
                  {QStringLiteral("track_id"), QStringLiteral("type"), QStringLiteral("range"),
                   QStringLiteral("cursor"), QStringLiteral("limit")}                                               },
@@ -1243,7 +1258,8 @@ namespace AutomationWire {
                   QStringLiteral("limit")}                                                                         },
                 {PublicToolNames::speaker_mix_presets_list,     {QStringLiteral("singer")}                         },
                 {PublicToolNames::speaker_mix_keyframes_insert, {QStringLiteral("weights")}                        },
-                {PublicToolNames::notes_list,                   {QStringLiteral("cursor"), QStringLiteral("limit")}},
+                {PublicToolNames::notes_list,
+                 {QStringLiteral("note_ids"), QStringLiteral("cursor"), QStringLiteral("limit")}                   },
                 {PublicToolNames::notes_search,
                  {QStringLiteral("case_sensitive"), QStringLiteral("regex")}                                       },
                 {PublicToolNames::notes_fill_lyrics,            {QStringLiteral("options")}                        },
@@ -1491,9 +1507,17 @@ namespace AutomationWire {
                  QStringLiteral("indeterminate")});
             const auto taskError = JsonSchema::object(
                 {
-                    {QStringLiteral("code"),       nonEmptyStringSchema()},
-                    {QStringLiteral("message"),    JsonSchema::string()  },
-                    {QStringLiteral("field_path"), JsonSchema::string()  },
+                    {QStringLiteral("code"),            nonEmptyStringSchema()},
+                    {QStringLiteral("message"),         JsonSchema::string()  },
+                    {QStringLiteral("field_path"),      JsonSchema::string()  },
+                    {QStringLiteral("operation_id"),    nonEmptyStringSchema()},
+                    {QStringLiteral("document_id"),     uuidSchema()          },
+                    {QStringLiteral("task_id"),         uuidSchema()          },
+                    {QStringLiteral("object"),          objectRefSchema()     },
+                    {QStringLiteral("base_revision"),   revisionSchema()      },
+                    {QStringLiteral("actual_revision"), revisionSchema()      },
+                    {QStringLiteral("reason"),          nonEmptyStringSchema()},
+                    {QStringLiteral("changed_at"),      revisionSchema()      },
             },
                 {QStringLiteral("code"), QStringLiteral("message")});
             QJsonArray branches;
@@ -4021,7 +4045,14 @@ namespace AutomationWire {
                 return QStringLiteral(
                     "List notes with effective phonemes and independent sources for names and "
                     "offsets (original, edited or none). Offsets are in milliseconds relative "
-                    "to the note start.");
+                    "to the note start. Optional note_ids filter the clip in its existing order. "
+                    "Use the first page's document revision for edits based on multiple pages.");
+            }
+            if (operationId == PublicToolNames::notes_patch_lyrics) {
+                return QStringLiteral(
+                    "Set lyrics by unique note_id in one clip, atomically with one undo step. "
+                    "Use the revision from notes.list. A changed lyric resets pronunciation "
+                    "overrides and phonemes. A conflicting clip edit rejects the entire patch.");
             }
             if (operationId == PublicToolNames::notes_insert ||
                 operationId == PublicToolNames::notes_set_phonemes) {
@@ -4069,7 +4100,9 @@ namespace AutomationWire {
             }
             if (operationId == PublicToolNames::documents_save) {
                 return QStringLiteral(
-                    "Save the current project. By default an external change or deletion returns "
+                    "Save the current project. Supply base_path from documents.get snapshot.path "
+                    "to allow only automatic predictions since base_revision and require the same "
+                    "destination. By default an external change or deletion returns "
                     "overwrite_denied. Use overwrite_policy=reject to forbid replacing any file "
                     "or overwrite to accept its current version. A later change or another "
                     "document holding the path still blocks publication.");
@@ -4213,6 +4246,10 @@ namespace AutomationWire {
             }
             if (id == PublicToolNames::notes_set_language) {
                 add(QStringLiteral("/language/language_id"), PublicToolNames::voices_describe,
+                    {QStringLiteral("/document_id"), QStringLiteral("/clip_id")});
+            }
+            if (id == PublicToolNames::notes_patch_lyrics) {
+                add(QStringLiteral("/edits/*/note_id"), PublicToolNames::notes_list,
                     {QStringLiteral("/document_id"), QStringLiteral("/clip_id")});
             }
             if (id == PublicToolNames::notes_fill_lyrics) {
@@ -4551,13 +4588,20 @@ namespace AutomationWire {
         return result;
     }
 
+    bool toolSelected(const QSet<QString> &selection, const QString &operationId) {
+        // A batch must not re-enable a deliberately excluded single-note edit.
+        return selection.contains(operationId) &&
+               (operationId != PublicToolNames::notes_patch_lyrics ||
+                selection.contains(PublicToolNames::notes_set_lyric));
+    }
+
     QList<ToolContract> toolsForControlLevel(const ControlLevel controlLevel,
                                              const QSet<QString> &customEnabled) {
         QList<ToolContract> result;
         for (const auto &tool : publicToolContracts()) {
             const auto enabled = tool.minimumControlLevel == ControlLevel::L0 ||
                                  (controlLevel == ControlLevel::Custom
-                                      ? customEnabled.contains(tool.operationId)
+                                      ? toolSelected(customEnabled, tool.operationId)
                                       : presetIncludes(controlLevel, tool.minimumControlLevel));
             if (enabled)
                 result.append(tool);

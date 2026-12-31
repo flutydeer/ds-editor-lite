@@ -88,6 +88,7 @@ namespace Automation {
         AutomationError error;
         error.code = AutomationErrorCode::Busy;
         error.documentId = std::move(documentId);
+        error.reason = QStringLiteral("workflow");
         error.message = QStringLiteral("Document is changing and cannot accept this operation");
         return error;
     }
@@ -110,6 +111,8 @@ namespace Automation {
         error.documentId = documentId;
         error.baseRevision = expected;
         error.actualRevision = actual;
+        error.reason = expected > actual ? QStringLiteral("future_revision")
+                                         : QStringLiteral("document_revision");
         error.message = QStringLiteral("Base revision %1 conflicts with current revision %2")
                             .arg(expected)
                             .arg(actual);

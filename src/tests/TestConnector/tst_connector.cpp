@@ -3098,7 +3098,7 @@ namespace {
                        newerVersion &&
                    notesMetadata &&
                    metadataInteger(*notesMetadata, QStringLiteral("minimum_toolset_version"),
-                                   QStringLiteral("minimumToolsetVersion")) == 3 &&
+                                   QStringLiteral("minimumToolsetVersion")) >= 4 &&
                    notesDescription.value(QStringLiteral("typed_compatibility")) ==
                        QStringLiteral("compatible"),
                "global and minimum toolset versions must be evaluated for each tool");
@@ -3128,17 +3128,18 @@ namespace {
 
         refreshCount = http.toolsListCount;
         http.applicationMinimumToolsetVersion = 1;
-        http.editorToolsetVersion = 2;
+        http.editorToolsetVersion = 3;
         bootstrap.publish(ready);
         expect(waitUntil(
                    [&] {
                        const auto toolset = runtime.status().value("toolset").toObject();
                        return http.toolsListCount > refreshCount &&
-                              toolset.value("editor_version").toInteger() == 2 &&
+                              toolset.value("editor_version").toInteger() ==
+                                  http.editorToolsetVersion &&
                               compatibility() == QStringLiteral("contract_incompatible");
                    },
                    10000),
-               "a v2 editor cannot supply the v3 phoneme snapshot");
+               "a v3 editor cannot filter notes by ID");
         notesDescription = {};
         runtime.callTool(
             QStringLiteral("editor.tools.describe"), QJsonObject{{"name", "notes.list"}},

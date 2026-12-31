@@ -22,7 +22,7 @@ namespace Automation {
         if (contract.minimumControlLevel == AutomationWire::ControlLevel::L0)
             return true;
         if (m_controlLevel == AutomationWire::ControlLevel::Custom)
-            return m_customEnabled.contains(contract.operationId);
+            return AutomationWire::toolSelected(m_customEnabled, contract.operationId);
         return AutomationWire::presetIncludes(m_controlLevel, contract.minimumControlLevel);
     }
 

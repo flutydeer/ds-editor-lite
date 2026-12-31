@@ -151,7 +151,7 @@ AUTOMATION_WIRE_PUBLIC_TOOL(speaker_mix_presets_delete, "speaker_mix.presets.del
 AUTOMATION_WIRE_PUBLIC_TOOL(speaker_mix_presets_apply, "speaker_mix.presets.apply", "speaker_mix",
                             L2, Command, Synchronous, 4, NonDestructive, Idempotent, ClosedWorld)
 
-AUTOMATION_WIRE_PUBLIC_TOOL(notes_list, "notes.list", "notes", L1, Query, Synchronous, 3, ReadOnly,
+AUTOMATION_WIRE_PUBLIC_TOOL(notes_list, "notes.list", "notes", L1, Query, Synchronous, 4, ReadOnly,
                             Idempotent, ClosedWorld)
 AUTOMATION_WIRE_PUBLIC_TOOL(notes_search, "notes.search", "notes", L1, Query, Synchronous, 1,
                             ReadOnly, Idempotent, ClosedWorld)
@@ -173,6 +173,8 @@ AUTOMATION_WIRE_PUBLIC_TOOL(notes_quantize, "notes.quantize", "notes", L1, Comma
                             NonDestructive, Idempotent, ClosedWorld)
 AUTOMATION_WIRE_PUBLIC_TOOL(notes_set_lyric, "notes.set_lyric", "notes", L1, Command, Synchronous,
                             4, NonDestructive, Idempotent, ClosedWorld)
+AUTOMATION_WIRE_PUBLIC_TOOL(notes_patch_lyrics, "notes.patch_lyrics", "notes", L1, Command,
+                            Synchronous, 4, NonDestructive, Idempotent, ClosedWorld)
 AUTOMATION_WIRE_PUBLIC_TOOL(notes_set_language, "notes.set_language", "notes", L1, Command,
                             Synchronous, 4, NonDestructive, Idempotent, ClosedWorld)
 AUTOMATION_WIRE_PUBLIC_TOOL(notes_set_pronunciation, "notes.set_pronunciation", "notes", L1,
@@ -289,11 +291,11 @@ AUTOMATION_WIRE_PUBLIC_TOOL(inference_start, "inference.start", "inference", L2,
 AUTOMATION_WIRE_PUBLIC_TOOL(inference_reset_stage, "inference.reset_stage", "inference", L2,
                             Command, Synchronous, 4, Destructive, Idempotent, ClosedWorld)
 
-AUTOMATION_WIRE_PUBLIC_TOOL(tasks_list, "tasks.list", "tasks", L2, Query, Synchronous, 1, ReadOnly,
+AUTOMATION_WIRE_PUBLIC_TOOL(tasks_list, "tasks.list", "tasks", L2, Query, Synchronous, 4, ReadOnly,
                             Idempotent, ClosedWorld)
-AUTOMATION_WIRE_PUBLIC_TOOL(tasks_get, "tasks.get", "tasks", L2, Query, Synchronous, 1, ReadOnly,
+AUTOMATION_WIRE_PUBLIC_TOOL(tasks_get, "tasks.get", "tasks", L2, Query, Synchronous, 4, ReadOnly,
                             Idempotent, ClosedWorld)
-AUTOMATION_WIRE_PUBLIC_TOOL(tasks_cancel, "tasks.cancel", "tasks", L2, Command, Synchronous, 1,
+AUTOMATION_WIRE_PUBLIC_TOOL(tasks_cancel, "tasks.cancel", "tasks", L2, Command, Synchronous, 4,
                             NonDestructive, Idempotent, ClosedWorld)
 
 AUTOMATION_WIRE_PUBLIC_TOOL(workspace_get_state, "workspace.get_state", "workspace", L3, Query,

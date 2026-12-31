@@ -48,6 +48,12 @@ private slots:
     void publicNotePhraseEditsPreserveUnselectedNotesAndHistory();
     void publicTimelineEditsPreserveThePhraseAndUndo();
     void publicTrackOrganizationPreservesClipsAndHistory();
+    void independentDocumentEditsShareABase();
+    void closingADocumentRespectsUncommittedEdits();
+    void wordEditsProtectManualPronunciationAndHistory();
+    void parameterEditsProtectTheirLayerAndClipGeometry();
+    void batchLyricsAreAtomicAndSupportTargetedReadback();
+    void collectionCursorsFollowTheQueryResult();
     void phonemeNamesUseTheEffectiveLanguageAndResetOffsets_data();
     void phonemeNamesUseTheEffectiveLanguageAndResetOffsets();
     void insertedPhonemesPreserveTimingAndRejectPartialOffsets();

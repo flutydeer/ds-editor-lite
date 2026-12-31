@@ -495,6 +495,25 @@ AppContext::AppContext(std::unique_ptr<AppOptions> options, AppHostMode hostMode
             runtime->setModelUseDepth(Automation::DocumentModelUse::AudioExport, exporting ? 1 : 0);
         });
     if (m_hostMode == AppHostMode::Gui) {
+        runtime->dispatcher().setEditConflictCheck(
+            [manager = QPointer<EditSessionManager>(m_editSessionManager)](
+                const Automation::RevisionScope &fields) {
+                if (!manager || !manager->hasActiveTransaction())
+                    return false;
+                if (fields.isEmpty())
+                    return true;
+                const auto session = manager->activeSession();
+                for (const auto &field : fields) {
+                    if (field.part == Automation::RevisionPart::DocumentEdits)
+                        return true;
+                    if (field.object.kind != Automation::ObjectKind::Clip)
+                        continue;
+                    const auto id = field.object.value;
+                    if (session.clipId == id || session.clipIds.contains(id))
+                        return true;
+                }
+                return false;
+            });
         auto &activity = WindowDialogs::DialogActivity::instance();
         runtime->setModelUseDepth(Automation::DocumentModelUse::Dialog,
                                   activity.depthFor(m_services));

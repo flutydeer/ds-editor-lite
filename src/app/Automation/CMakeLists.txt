@@ -14,6 +14,7 @@ add_library(EditorAutomationCore STATIC
     Public/AutomationFileGuard.cpp
     AutomationTaskManager.cpp
     IdempotencyStore.cpp
+    DocumentChanges.cpp
     DocumentSession.cpp
     DocumentSessionResolver.cpp
     DocumentAutomationFacade.cpp

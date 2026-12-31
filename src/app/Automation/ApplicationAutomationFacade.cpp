@@ -12,14 +12,6 @@ namespace Automation {
             return error;
         }
 
-        AutomationError busy(const QString &message, QString fieldPath = {}) {
-            AutomationError error;
-            error.code = AutomationErrorCode::Busy;
-            error.message = message;
-            error.fieldPath = std::move(fieldPath);
-            return error;
-        }
-
         ApplicationTerminationSavePolicy terminationSavePolicy(const InvocationSource source,
                                                                const bool discardChanges) {
             switch (source) {
@@ -73,14 +65,20 @@ namespace Automation {
                         case ApplicationTerminationRequestResult::Accepted:
                             break;
                         case ApplicationTerminationRequestResult::Busy:
-                            return AutomationResult<ApplicationMutationResult>(busy(
-                                QStringLiteral("The editor is busy and cannot terminate now")));
+                            return AutomationResult<ApplicationMutationResult>(AutomationError{
+                                .code = AutomationErrorCode::Busy,
+                                .message =
+                                    QStringLiteral("The editor is busy and cannot terminate now"),
+                                .reason = QStringLiteral("workflow")});
                         case ApplicationTerminationRequestResult::UnsavedChanges:
-                            return AutomationResult<ApplicationMutationResult>(
-                                busy(QStringLiteral(
-                                         "The current document has unsaved changes; set "
-                                         "discard_changes to true to terminate without saving"),
-                                     QStringLiteral("discard_changes")));
+                            return AutomationResult<ApplicationMutationResult>(AutomationError{
+                                .code = AutomationErrorCode::Busy,
+                                .message =
+                                    QStringLiteral("The current document has unsaved changes. "
+                                                   "Set discard_changes to true to terminate "
+                                                   "without saving"),
+                                .fieldPath = QStringLiteral("discard_changes"),
+                                .reason = QStringLiteral("unsaved_changes")});
                         case ApplicationTerminationRequestResult::Unavailable:
                             return AutomationResult<ApplicationMutationResult>(unavailable());
                     }

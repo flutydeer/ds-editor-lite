@@ -58,16 +58,16 @@ namespace Automation {
             result.insert(QStringLiteral("operation_id"), error.operationId);
         if (!error.fieldPath.isEmpty())
             result.insert(QStringLiteral("field_path"), error.fieldPath);
-        if (error.object) {
+        if (error.object && error.object->value >= 0) {
             result.insert(QStringLiteral("object"),
                           QJsonObject{
                               {QStringLiteral("kind"), encodePublicObjectKind(error.object->kind)},
                               {QStringLiteral("id"),   error.object->value                       },
             });
         }
-        if (error.taskId)
+        if (error.taskId && !error.taskId->isNull())
             result.insert(QStringLiteral("task_id"), error.taskId->toString());
-        if (error.documentId)
+        if (error.documentId && !error.documentId->isNull())
             result.insert(QStringLiteral("document_id"), error.documentId->toString());
         if (error.baseRevision) {
             result.insert(QStringLiteral("base_revision"),
@@ -77,6 +77,10 @@ namespace Automation {
             result.insert(QStringLiteral("actual_revision"),
                           static_cast<qint64>(*error.actualRevision));
         }
+        if (!error.reason.isEmpty())
+            result.insert(QStringLiteral("reason"), error.reason);
+        if (error.changedAt)
+            result.insert(QStringLiteral("changed_at"), static_cast<qint64>(*error.changedAt));
         return result;
     }
 

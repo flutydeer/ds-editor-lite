@@ -3530,6 +3530,7 @@ void AutomationProtocolTests::routing() {
     const auto beforePagingModel = TestSupport::projectSnapshot(fixture.model());
     const auto *beforePagingUndo = fixture.history()->nextUndoEntry();
     QString notesCursor;
+    QJsonValue nextNote;
     const auto verifyPages = [&](const QString &method, QJsonObject arguments,
                                  const QString &itemsKey) {
         arguments.insert(QStringLiteral("document_id"), beforePaging.documentId.toString());
@@ -3547,8 +3548,10 @@ void AutomationProtocolTests::routing() {
             QCOMPARE(page.get().value(itemsKey).toArray(), QJsonArray{expected.at(index)});
             cursor = page.get().value(QStringLiteral("next_cursor")).toString();
             QCOMPARE(cursor.isEmpty(), index + 1 == expected.size());
-            if (index == 0 && itemsKey == QStringLiteral("notes"))
+            if (index == 0 && itemsKey == QStringLiteral("notes")) {
                 notesCursor = cursor;
+                nextNote = expected.at(1);
+            }
         }
     };
     verifyPages(QStringLiteral("tracks.list"), {}, QStringLiteral("tracks"));
@@ -3580,7 +3583,7 @@ void AutomationProtocolTests::routing() {
     const auto afterRename = runtime.documentVersion();
     const auto afterRenameModel = TestSupport::projectSnapshot(fixture.model());
     const auto *afterRenameUndo = fixture.history()->nextUndoEntry();
-    const auto stalePage =
+    const auto continuedPage =
         registry.invoke(QStringLiteral("notes.list"),
                         QJsonObject{
                             {QStringLiteral("document_id"), beforePaging.documentId.toString()      },
@@ -3588,9 +3591,10 @@ void AutomationProtocolTests::routing() {
                             {QStringLiteral("limit"),       1                                       },
                             {QStringLiteral("cursor"),      notesCursor                             },
     });
-    QVERIFY(!stalePage);
-    QCOMPARE(stalePage.getError().code, Automation::AutomationErrorCode::InvalidArgument);
-    QCOMPARE(stalePage.getError().fieldPath, QStringLiteral("cursor"));
+    QVERIFY(continuedPage);
+    QCOMPARE(continuedPage.get().value("notes").toArray(), QJsonArray{nextNote});
+    QCOMPARE(continuedPage.get().value("document").toObject().value("revision").toInteger(),
+             static_cast<qint64>(afterRename.revision));
     QCOMPARE(runtime.documentVersion(), afterRename);
     QCOMPARE(TestSupport::projectSnapshot(fixture.model()), afterRenameModel);
     QCOMPARE(fixture.history()->nextUndoEntry(), afterRenameUndo);

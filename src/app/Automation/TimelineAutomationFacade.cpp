@@ -206,34 +206,35 @@ namespace Automation {
 
     AutomationResult<MutationResult>
         TimelineAutomationFacade::setMasterGain(const CommandContext &context, const double gain) {
-        return mutateMasterControl(OperationIds::master::set_gain, context,
+        return mutateMasterControl(OperationIds::master::set_gain, context, RevisionPart::Gain,
                                    [gain](TrackControl &control) { control.setGain(gain); });
     }
 
     AutomationResult<MutationResult>
         TimelineAutomationFacade::setMasterPan(const CommandContext &context, const double pan) {
-        return mutateMasterControl(OperationIds::master::set_pan, context,
+        return mutateMasterControl(OperationIds::master::set_pan, context, RevisionPart::Pan,
                                    [pan](TrackControl &control) { control.setPan(pan); });
     }
 
     AutomationResult<MutationResult>
         TimelineAutomationFacade::setMasterMute(const CommandContext &context, const bool mute) {
-        return mutateMasterControl(OperationIds::master::set_mute, context,
+        return mutateMasterControl(OperationIds::master::set_mute, context, RevisionPart::Mute,
                                    [mute](TrackControl &control) { control.setMute(mute); });
     }
 
     AutomationResult<MutationResult>
         TimelineAutomationFacade::setMasterSolo(const CommandContext &context, const bool solo) {
-        return mutateMasterControl(OperationIds::master::set_solo, context,
+        return mutateMasterControl(OperationIds::master::set_solo, context, RevisionPart::Solo,
                                    [solo](TrackControl &control) { control.setSolo(solo); });
     }
 
     AutomationResult<MutationResult> TimelineAutomationFacade::mutateMasterControl(
-        const OperationId &operationId, const CommandContext &context,
+        const OperationId &operationId, const CommandContext &context, const RevisionPart part,
         const std::function<void(TrackControl &)> &mutate) {
+        const RevisionScope fields{RevisionField::master(part)};
         return m_dispatcher.dispatchDocumentCommand(
             operationId, context,
-            [this, mutate](DocumentSession &session, const bool validateOnly) {
+            [this, mutate, fields](DocumentSession &session, const bool validateOnly) {
                 auto control = session.model()->masterControl();
                 mutate(control);
                 if (!std::isfinite(control.gain()) || !std::isfinite(control.pan()) ||
@@ -248,8 +249,9 @@ namespace Automation {
                     return AutomationResult<MutationResult>(m_committer.unchanged(session));
                 auto actions = std::make_unique<MasterControlActions>();
                 actions->editMasterControl(control, session.model());
-                return m_committer.commit(session, std::move(actions));
-            });
+                return m_committer.commit(session, std::move(actions), {}, {}, fields);
+            },
+            fields);
     }
 
     AutomationResult<MutationResult>

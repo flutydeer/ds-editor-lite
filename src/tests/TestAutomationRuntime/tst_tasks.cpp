@@ -763,6 +763,53 @@ void AutomationRuntimeTests::completionPermutations() {
     }
 }
 
+void AutomationRuntimeTests::pitchExtractionProtectsItsDestinationAcrossUnrelatedEdits() {
+    using namespace Automation;
+    RaceFixture fixture;
+    QVERIFY(fixture.isReady());
+    auto &runtime = fixture.runtime();
+    auto request = fixture.context();
+    request.source = InvocationSource::PublicJsonRpc;
+    const auto document = request.expected.documentId;
+    const auto target = fixture.singingClipId();
+    QVERIFY(runtime.project().renameTrack(fixture.context(), fixture.trackId(), "Before"));
+    const auto admitted = runtime.extractions().startPitch(request, fixture.audioClipId(), target);
+    QVERIFY(admitted);
+    QVERIFY(fixture.scheduler().runNext());
+    QVERIFY(runtime.project().renameTrack(fixture.context(), fixture.trackId(), "During"));
+    const auto beforeCommit = runtime.documentVersion();
+    fixture.pitchStates().last()->complete(RaceFixture::successfulPitch());
+    const auto complete = runtime.tasks().getTask(document, admitted.get().taskId);
+    QVERIFY(complete && complete.get().mutation);
+    QCOMPARE(complete.get().state, AutomationTaskState::Succeeded);
+    QCOMPARE(complete.get().mutation->previous, beforeCommit);
+    const auto project = runtime.project().getProject(document);
+    QVERIFY(project);
+    QCOMPARE(project.get().tracks.first().data.name, QStringLiteral("During"));
+
+    const auto next = fixture.startPitch();
+    QVERIFY(next);
+    QVERIFY(fixture.scheduler().runNext());
+    const auto manual = runtime.parameters().drawParameter(
+        fixture.context(), target, ParamInfo::Pitch, Param::Edited, 40, 5, {6020, 6040}, false);
+    QVERIFY(manual && manual.get().changed);
+    const auto edited = runtime.documentVersion();
+    const auto curves =
+        runtime.parameters().getParameter(document, target, ParamInfo::Pitch, Param::Edited);
+    QVERIFY(curves && !curves.get().curves.isEmpty());
+    fixture.pitchStates().last()->complete(RaceFixture::successfulPitch());
+    const auto rejected = runtime.tasks().getTask(document, next.get().taskId);
+    QVERIFY(rejected && rejected.get().error);
+    QCOMPARE(rejected.get().state, AutomationTaskState::Failed);
+    QCOMPARE(rejected.get().error->code, AutomationErrorCode::RevisionConflict);
+    QCOMPARE(rejected.get().error->changedAt.value(), edited.revision);
+    QCOMPARE(runtime.documentVersion(), edited);
+    const auto preserved =
+        runtime.parameters().getParameter(document, target, ParamInfo::Pitch, Param::Edited);
+    QVERIFY(preserved && !preserved.get().curves.isEmpty());
+    QCOMPARE(preserved.get().curves.first().values, curves.get().curves.first().values);
+}
+
 void AutomationRuntimeTests::revisionAndObjectDeletion() {
     qInfo("revision advance before extraction completion");
     {

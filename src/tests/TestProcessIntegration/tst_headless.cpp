@@ -772,14 +772,14 @@ namespace {
                                            .value(QStringLiteral("track_count"))
                                            .toInteger(-1);
 
-        const auto insertTrack = [&](const QString &requestId, const qint64 expectedRevision,
+        const auto insertTrack = [&](const QString &requestId, const qint64 baseRevision,
                                      const QString &clientRef) {
             return nativeExchange(
                 manager, nativeEndpoint,
                 nativeRequest(requestId, QStringLiteral("tracks.insert"),
                               QJsonObject{
                                   {QStringLiteral("document_id"),   documentId      },
-                                  {QStringLiteral("base_revision"), expectedRevision},
+                                  {QStringLiteral("base_revision"), baseRevision},
                                   {QStringLiteral("index"),         0               },
                                   {QStringLiteral("tracks"),
                                    QJsonArray{QJsonObject{

@@ -98,6 +98,7 @@ namespace Automation {
         bool changed = false;
         bool advancesRevision = false;
         QList<ObjectRef> affectedObjects;
+        RevisionScope written;
         std::function<void(InferenceMutationSideEffects &)> apply;
     };
 

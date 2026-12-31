@@ -59,6 +59,7 @@ namespace AutomationWire {
     const ToolContract *findPublicTool(const QString &operationId);
     bool isToolAvailableOnHost(const ToolContract &contract, const QString &hostMode);
     QStringList publicToolIds();
+    bool toolSelected(const QSet<QString> &selection, const QString &operationId);
     QList<ToolContract> toolsForControlLevel(ControlLevel controlLevel,
                                              const QSet<QString> &customEnabled = {});
 

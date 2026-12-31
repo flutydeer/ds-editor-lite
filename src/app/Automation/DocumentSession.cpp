@@ -50,6 +50,19 @@ namespace Automation {
         return !m_modelUsers.isEmpty();
     }
 
+    AutomationError DocumentSession::busyError() const {
+        auto error = AutomationError::documentBusy(m_documentId);
+        if (m_lifecycleState == DocumentLifecycleState::Closing)
+            error.reason = QStringLiteral("closing");
+        else if (m_lifecycleState == DocumentLifecycleState::Replacing)
+            error.reason = QStringLiteral("replacing");
+        else if (m_modelUsers.contains(DocumentModelUse::Dialog))
+            error.reason = QStringLiteral("dialog");
+        else if (m_modelUsers.contains(DocumentModelUse::AudioExport))
+            error.reason = QStringLiteral("audio_export");
+        return error;
+    }
+
     void DocumentSession::setPathAndProjectName(QString path, QString projectName,
                                                 FileSystem::FileVersion fileVersion) {
         m_path = std::move(path);
@@ -122,6 +135,7 @@ namespace Automation {
         m_pendingResults.clear();
         m_documentId = DocumentId::create();
         m_revision = 0;
+        m_changes = {};
         setPathAndProjectName(std::move(path), std::move(projectName), std::move(fileVersion));
         if (!m_closingCommitted)
             m_lifecycleState = DocumentLifecycleState::Active;
@@ -130,9 +144,15 @@ namespace Automation {
         return version();
     }
 
-    DocumentVersion DocumentSession::advanceRevision() {
-        ++m_revision;
+    DocumentVersion DocumentSession::advanceRevision(const RevisionScope &written) {
+        m_changes.record(++m_revision, written);
         return version();
+    }
+
+    std::optional<AutomationError>
+        DocumentSession::revisionConflict(const Revision base,
+                                          const RevisionScope &dependencies) const {
+        return m_changes.conflict(version(), base, dependencies);
     }
 
     IdempotencyStore &DocumentSession::idempotencyStore() {

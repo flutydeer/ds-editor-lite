@@ -10,6 +10,7 @@
 #include "Controller/ClipController.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "Model/AppStatus/AppStatus.h"
+#include "Modules/Inference/EditSessionManager.h"
 #include "UI/Views/BottomPanelView.h"
 #include "UI/Views/ClipEditor/ClipEditorView.h"
 #include "UI/Views/ClipEditor/ToolBar/ClipEditorToolBarView.h"
@@ -156,6 +157,37 @@ void ApplicationGuiTests::openingZeroLengthSingingClipPreservesTheNextProjectVie
     QCOMPARE(runtime.documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
     QVERIFY(!historyManager->canUndo());
+}
+
+void ApplicationGuiTests::activeNoteGestureProtectsItsClipFromPublicEdits() {
+    MainWindowFixture host;
+    host.show();
+    if (QTest::currentTestFailed())
+        return;
+    createPianoRollProject();
+    if (QTest::currentTestFailed())
+        return;
+    auto &runtime = *context->m_coreRuntime;
+    const auto id = Automation::ClipId(singingClip->id());
+    const auto base = runtime.documentVersion();
+    const Automation::CommandContext request{.expected = base,
+                                             .source = Automation::InvocationSource::PublicMcp};
+    const auto name = singingClip->name();
+    {
+        const auto gesture = editSessionManager->beginTransaction(AppStatus::EditObjectType::Note,
+                                                                  id.value(), {}, {}, {}, {}, true);
+        const auto finish = qScopeGuard(
+            [&] { editSessionManager->endTransaction(gesture, EditSessionEndReason::Cancel); });
+        const auto edit = runtime.project().renameClip(request, id, "Phrase during edit");
+        QVERIFY(!edit);
+        QCOMPARE(edit.getError().code, Automation::AutomationErrorCode::Busy);
+        QCOMPARE(edit.getError().reason, QStringLiteral("edit_gesture"));
+        QCOMPARE(runtime.documentVersion(), base);
+        QCOMPARE(singingClip->name(), name);
+        QVERIFY(runtime.timeline().setMasterPan(request, 0.3));
+    }
+    QVERIFY(runtime.project().renameClip(request, id, "Phrase after edit"));
+    QCOMPARE(singingClip->name(), QStringLiteral("Phrase after edit"));
 }
 
 void ApplicationGuiTests::editorAutomationConfiguresTheVisibleWorkspaceWithoutEditingTheDocument() {

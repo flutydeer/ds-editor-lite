@@ -61,13 +61,18 @@ namespace Automation {
                                   QStringLiteral("Automation is not accepting new requests"));
         }
         if (m_state->globalInFlight >= m_state->limits.maximumGlobalInFlight) {
-            return admissionError(
-                AutomationErrorCode::Busy,
-                QStringLiteral("Global automation concurrency limit was reached"));
+            auto error =
+                admissionError(AutomationErrorCode::Busy,
+                               QStringLiteral("Global automation concurrency limit was reached"));
+            error.reason = QStringLiteral("request_capacity");
+            return error;
         }
         if (backgroundTask && m_state->backgroundTasks >= m_state->limits.maximumBackgroundTasks) {
-            return admissionError(AutomationErrorCode::Busy,
-                                  QStringLiteral("Automation background task limit was reached"));
+            auto error =
+                admissionError(AutomationErrorCode::Busy,
+                               QStringLiteral("Automation background task limit was reached"));
+            error.reason = QStringLiteral("task_capacity");
+            return error;
         }
 
         ++m_state->globalInFlight;

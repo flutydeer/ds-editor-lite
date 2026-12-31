@@ -8,7 +8,8 @@ namespace Automation {
     AutomationResult<MutationResult>
         CommandCommitter::commit(DocumentSession &session, std::unique_ptr<ActionSequence> actions,
                                  QList<ObjectRef> affectedObjects,
-                                 QList<CreatedObjectRef> createdObjects) {
+                                 QList<CreatedObjectRef> createdObjects,
+                                 const RevisionScope &written) {
         if (!actions) {
             return AutomationError::invalidArgument(QStringLiteral("actions"),
                                                     QStringLiteral("Action sequence is required"));
@@ -32,14 +33,15 @@ namespace Automation {
 
         actions->execute();
         history->record(actions.release());
-        result.current = session.advanceRevision();
+        result.current = session.advanceRevision(written);
         result.changed = true;
         return result;
     }
 
     MutationResult CommandCommitter::commitStateChange(DocumentSession &session, const bool changed,
                                                        const std::function<void()> &apply,
-                                                       QList<ObjectRef> affectedObjects) {
+                                                       QList<ObjectRef> affectedObjects,
+                                                       const RevisionScope &written) {
         MutationResult result;
         result.previous = session.version();
         result.current = result.previous;
@@ -47,7 +49,7 @@ namespace Automation {
         if (!changed)
             return result;
         apply();
-        result.current = session.advanceRevision();
+        result.current = session.advanceRevision(written);
         result.changed = true;
         return result;
     }

@@ -220,6 +220,8 @@ namespace Automation {
         std::optional<DocumentId> documentId;
         std::optional<Revision> baseRevision;
         std::optional<Revision> actualRevision;
+        QString reason;
+        std::optional<Revision> changedAt;
 
         [[nodiscard]] static AutomationError invalidArgument(QString fieldPath, QString message);
         [[nodiscard]] static AutomationError notFound(ObjectRef object, QString message);
