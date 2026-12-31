@@ -45,6 +45,7 @@ namespace Automation {
                                                           const TrackControl &control);
         AutomationResult<MutationResult>
             mutateMasterControl(const OperationId &operationId, const CommandContext &context,
+                                RevisionPart part,
                                 const std::function<void(TrackControl &)> &mutate);
 
         AutomationDispatcher &m_dispatcher;

@@ -3,6 +3,7 @@
 
 #include "AutomationTypes.h"
 #include "IdempotencyStore.h"
+#include "DocumentChanges.h"
 #include <lite/Support/FileTarget.h>
 #include <QHash>
 #include <QObject>
@@ -52,7 +53,10 @@ namespace Automation {
 
         DocumentVersion replaceGeneration(QString path, QString projectName,
                                           FileSystem::FileVersion fileVersion = {});
-        DocumentVersion advanceRevision();
+        DocumentVersion advanceRevision(const RevisionScope &written = {});
+        [[nodiscard]] std::optional<AutomationError>
+            revisionConflict(Revision base, const RevisionScope &dependencies) const;
+        [[nodiscard]] AutomationError busyError() const;
 
         IdempotencyStore &idempotencyStore();
         const IdempotencyStore &idempotencyStore() const;
@@ -69,6 +73,7 @@ namespace Automation {
         HistoryManager *m_historyManager;
         DocumentId m_documentId;
         Revision m_revision = 0;
+        DocumentChanges m_changes;
         QString m_path;
         FileSystem::FileVersion m_fileVersion;
         QString m_projectName;

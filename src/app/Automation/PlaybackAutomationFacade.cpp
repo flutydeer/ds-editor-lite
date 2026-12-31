@@ -58,6 +58,10 @@ namespace Automation {
                                                     std::move(apply)));
             }
         };
+
+        const RevisionScope loopFields{
+            {{}, RevisionPart::Loop}
+        };
     }
 
     PlaybackAutomationFacade::PlaybackAutomationFacade(AutomationDispatcher &dispatcher,
@@ -218,7 +222,8 @@ namespace Automation {
                         QStringLiteral("loop"), QStringLiteral("Loop range is invalid")));
                 }
                 return commitLoop(session, settings, validateOnly);
-            });
+            },
+            loopFields);
     }
 
     AutomationResult<MutationResult>
@@ -238,7 +243,8 @@ namespace Automation {
                 }
                 settings.enabled = enabled;
                 return commitLoop(session, settings, validateOnly);
-            });
+            },
+            loopFields);
     }
 
     AutomationResult<MutationResult>
@@ -251,7 +257,8 @@ namespace Automation {
                         unavailable(QStringLiteral("Playback host is unavailable")));
                 const LoopSettings cleared;
                 return commitLoop(session, cleared, validateOnly);
-            });
+            },
+            loopFields);
     }
 
     AutomationResult<MutationResult>
@@ -267,7 +274,7 @@ namespace Automation {
             return m_committer.unchanged(session);
         auto actions =
             std::make_unique<SetLoopSettingsActions>(previous, settings, m_services.setLoop);
-        return m_committer.commit(session, std::move(actions));
+        return m_committer.commit(session, std::move(actions), {}, {}, loopFields);
     }
 
 } // namespace Automation

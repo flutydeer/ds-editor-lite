@@ -263,6 +263,7 @@ namespace Automation {
                 .changed = changed,
                 .advancesRevision = persistedChanged,
                 .affectedObjects = affected(request.clipId, {}, noteIds),
+                .written = {RevisionField::clip(request.clipId, RevisionPart::WordPrediction)},
                 .apply =
                     [clip, notes, values](InferenceMutationSideEffects &) {
                         InferControllerHelper::updatePronunciation(notes, values, *clip);
@@ -293,9 +294,12 @@ namespace Automation {
             const auto support = LanguageCompatibility::conversionSupport(clip->singerInfo());
             QHash<int, QString> taskErrors;
             bool persistedChanged = false;
+            bool clearsEdits = false;
             for (qsizetype i = 0; i < notes.count(); ++i) {
                 const auto *note = notes.at(i);
                 if (note->isSlur() || note->isSyllabification()) {
+                    clearsEdits |= !note->phonemeNameSeq().edited.isEmpty() ||
+                                   !note->phonemeOffsetSeq().edited.isEmpty();
                     persistedChanged = persistedChanged || !phonemesEmpty(note->phonemes());
                     continue;
                 }
@@ -326,8 +330,12 @@ namespace Automation {
                 .changed = changed,
                 .advancesRevision = persistedChanged,
                 .affectedObjects = affected(request.clipId, {}, noteIds),
+                .written = {RevisionField::clip(request.clipId,
+                                                clearsEdits ? RevisionPart::Notes
+                                                            : RevisionPart::WordPrediction)},
                 .apply =
-                    [model, clip, notes, values, taskErrors](InferenceMutationSideEffects &effects) {
+                    [model, clip, notes, values,
+                     taskErrors](InferenceMutationSideEffects &effects) {
                         InferControllerHelper::updatePhoneName(notes, values, *clip);
                         if (clip->singerInfo().isEmpty())
                             return;
@@ -389,9 +397,11 @@ namespace Automation {
                     QStringLiteral("Duration result cannot be mapped to the requested notes"));
             }
             bool changed = false;
+            bool clearsEdits = false;
             for (qsizetype i = 0; i < notes.count(); ++i) {
                 const auto *note = notes.at(i);
                 if (note->isSlur() || note->isSyllabification()) {
+                    clearsEdits |= !note->phonemeOffsetSeq().edited.isEmpty();
                     changed = changed || !note->phonemeOffsetSeq().original.isEmpty() ||
                               !note->phonemeOffsetSeq().edited.isEmpty();
                     continue;
@@ -406,6 +416,9 @@ namespace Automation {
                 .changed = changed || InferControllerHelper::needsDurationInputs(*piece),
                 .advancesRevision = changed,
                 .affectedObjects = affected(request.clipId, request.pieceId, request.noteIds),
+                .written = {RevisionField::clip(request.clipId,
+                                                clearsEdits ? RevisionPart::Notes
+                                                            : RevisionPart::WordPrediction)},
                 .apply =
                     [model, clip, piece, notes, changed,
                      result = request.durationResult](InferenceMutationSideEffects &) {
@@ -442,6 +455,7 @@ namespace Automation {
                 .changed = changed,
                 .advancesRevision = changed,
                 .affectedObjects = affected(request.clipId, request.pieceId),
+                .written = {RevisionField::clip(request.clipId, RevisionPart::ParameterPrediction)},
                 .apply =
                     [piece, result = request.pitchResult,
                      smooth = request.pitchSmoothKernelSize](InferenceMutationSideEffects &) {
@@ -497,6 +511,7 @@ namespace Automation {
                 .changed = changed,
                 .advancesRevision = changed,
                 .affectedObjects = affected(request.clipId, request.pieceId),
+                .written = {RevisionField::clip(request.clipId, RevisionPart::ParameterPrediction)},
                 .apply =
                     [piece, result](InferenceMutationSideEffects &) {
                         InferControllerHelper::updateVariance(result, *piece);
@@ -744,6 +759,7 @@ namespace Automation {
                 .changed = changed,
                 .advancesRevision = changed,
                 .affectedObjects = affected(request.clipId, {}),
+                .written = {RevisionField::clip(request.clipId, RevisionPart::ParameterPrediction)},
                 .apply =
                     [clip](InferenceMutationSideEffects &) {
                         InferControllerHelper::updateAllOriginalParam(*clip);

@@ -61,16 +61,14 @@ namespace {
                             const Automation::AutomationError &error) {
         const auto operation =
             error.operationId.isEmpty() ? fallbackOperation.toString() : error.operationId;
-        const auto expectedRevision = error.expectedRevision
-                                          ? QString::number(*error.expectedRevision)
-                                          : QStringLiteral("n/a");
+        const auto baseRevision =
+            error.baseRevision ? QString::number(*error.baseRevision) : QStringLiteral("n/a");
         const auto actualRevision = error.actualRevision ? QString::number(*error.actualRevision)
                                                          : QStringLiteral("n/a");
         qCWarning(logDocumentWorkflow).nospace()
             << "commit_failed operation='" << operation << "' request_id=" << requestId
             << " error_code='" << Automation::errorCodeName(error.code)
-            << "' expected_revision=" << expectedRevision
-            << " actual_revision=" << actualRevision;
+            << "' base_revision=" << baseRevision << " actual_revision=" << actualRevision;
     }
 }
 
@@ -115,7 +113,7 @@ void DocumentWorkflowController::handleDocumentCommitted(const Automation::Docum
             // Clear the old selection after the new document becomes Active.
             const Automation::GuiDocumentCommandContext context{
                 .documentId = info.current.document.documentId,
-                .expectedRevision = info.current.document.revision,
+                .baseRevision = info.current.document.revision,
                 .windowId = *runtime->windowId(),
                 .source = info.source,
                 .clientId = info.clientId,
@@ -934,7 +932,7 @@ void DocumentWorkflowController::activateFirstClip(const QList<Track *> &preferr
     const auto version = runtime->documentVersion();
     const Automation::GuiDocumentCommandContext context{
         .documentId = version.documentId,
-        .expectedRevision = version.revision,
+        .baseRevision = version.revision,
         .windowId = *runtime->windowId(),
         .source = source,
         .clientId = clientId,

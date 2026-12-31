@@ -57,7 +57,7 @@ Automation Controller、开放 admission 并发布 Bootstrap 状态。GUI 保持
 - GUI 创建并验证唯一真实 WindowId；
 - Headless 显式持有 `std::nullopt`；
 - 无窗口 Host 不创建全零、固定或由 DocumentId 推导的替代 WindowId；
-- 文档 operation 只依赖 `document_id` 与适用的 `expected_revision`；
+- 文档操作通过 `document_id` 路由，带版本条件的操作使用 `base_revision`。
 - GUI-only 路由在无窗口 Host 上返回 `host_capability_unavailable`。
 
 `application.get_status` 因此可在 Headless 返回一个真实活动文档和 `windows: []`，不再使用默认

@@ -9,6 +9,15 @@ Editor 和 Connector 各自公布全局 [`toolset_version`](../../../src/libs/Au
 [`minimum_toolset_version`](../../../src/libs/AutomationWire/PublicToolDefinitions.inc)。
 Connector 不比较 Schema 子集。泛化调用以 Editor 公布的实际 Schema 为准。
 
+从工具集 v4 起，带文档版本条件的操作统一用 `base_revision`，值取自读取目标时返回的
+`document.revision`。0 是有效版本。版本冲突返回 `revision_conflict`、`base_revision`
+和 `actual_revision`。重试前核对目标及相关输入，避免用新版本号覆盖期间的编辑。
+同一幂等键重放时须保留首次请求的版本和参数。并发请求和冲突处理见[文档编辑与并发](../concurrency.md)。
+
+建议同时升级 Editor 和 DS Connector Lite。遇到 `contract_incompatible` 时，旧版 Connector
+可通过 `editor.tools.search` 和 `editor.tools.describe` 读取当前编辑器的实际契约，
+再按该契约调用 `editor.tools.invoke`。泛化调用仍受工具暴露范围和编辑器权限限制。
+
 标记说明：
 
 - `Q/S`：同步 Query。
@@ -25,13 +34,13 @@ Connector 不比较 Schema 子集。泛化调用以 Editor 公布的实际 Schem
 | 应用 | 5 | 产品与构建身份、运行状态、生命周期闭环、文件授权事实 |
 | 文档与工程 | 8 | 文档状态与统计、最近项目、生命周期、保存与导入 |
 | 格式 | 2 | 格式能力与导入前检查 |
-| 轨道 | 14 | 轨道查询、细粒度编辑、语言与声音 |
+| 轨道 | 13 | 轨道查询、细粒度编辑、颜色与声音 |
 | 总线 | 5 | Master 总线查询与细粒度控制 |
 | 剪辑 | 15 | 剪辑查询、几何、属性与声音继承 |
 | 音频剪辑 | 5 | 音频查询、导入和路径解析 |
 | 声库 | 2 | 可用声库发现与描述 |
 | Speaker Mix | 13 | 固定/动态混合、关键帧与预设 |
-| 音符、歌词、语言、发音与音素 | 19 | 叶节点创建、几何、歌词、语言、发音和音素 |
+| 音符、歌词、语言、发音与音素 | 20 | 叶节点创建、几何、歌词、语言、发音和音素 |
 | 参数曲线与锚点 | 15 | 有界曲线查询、采样变换和显式锚点曲线编辑 |
 | 时间线 | 5 | Tempo 与拍号 |
 | 历史记录 | 3 | 历史记录状态、Undo、Redo |
@@ -73,15 +82,15 @@ Connector 不比较 Schema 子集。泛化调用以 Editor 公布的实际 Schem
 | `documents.list_recent` | L2 | Q/S | 从应用设置列出最近项目的路径、文件名与当前存在状态 |
 | `documents.new` | L2 | C/S | 未保存策略、模板与原子文档换代 |
 | `documents.open` | L2 | C/A | 受控读路径、已验证输入快照、格式选项与异步换代 |
-| `documents.close` | L2 | C/S | 指定 `document_id` 和 `expected_revision`。有改动时须先保存或显式传 `discard_changes: true`。返回 `closed_document_id`，最后一个工程关闭后 `current` 给出新空白工程的版本 |
-| `documents.save` | L2 | C/S | 保存到当前路径。默认遇外部修改、替换或删除返回 `overwrite_denied`。`overwrite_policy=reject` 禁止覆盖现有文件，`overwrite` 接受本次调用看到的磁盘版本 |
+| `documents.close` | L2 | C/S | 指定 `document_id` 和 `base_revision`。有改动时须先保存或显式传 `discard_changes: true`。返回 `closed_document_id`，最后一个工程关闭后 `current` 给出新空白工程的版本 |
+| `documents.save` | L2 | C/S | 保存到当前路径。可用 `base_path` 锁定已读取的保存路径并允许跨过纯预测写回。默认遇外部修改、替换或删除返回 `overwrite_denied`。`overwrite_policy=reject` 禁止覆盖现有文件，`overwrite` 接受本次调用看到的磁盘版本 |
 | `documents.save_as` | L2 | C/S | 指定获授权的路径和 `overwrite_policy`。保存与另存为均拒绝占用其他文档的路径，发布前检测到新变化时即使指定 `overwrite` 也返回 `overwrite_denied`。成功后更新路径和保存点 |
 | `documents.import` | L2 | C/A | 单文件导入计划、已验证输入快照、格式选项与任务写回 |
 | `documents.import_batch` | L2 | C/A | 逐项输入快照、失败策略与任务写回 |
 
 工具集 v2 的 `application.get_status` 列出所有打开的工程。GUI 还列出对应的主窗口，分离钢琴窗使用所属工程的窗口身份。在 macOS 界面中关闭最后一个工程窗后，`documents` 和 `windows` 都为空数组，Connector 仍可连接。Headless 始终返回 `windows: []`。
 
-`documents.new/open` 省略 `current_document_id` 或传 `null` 会新建独立工程，在 GUI 中会为它开窗。替换已有工程须传入它的 ID，可同时传入 `expected_revision`。已加载的路径会复用已有工程，正在加载的路径会复用打开任务。请求被拒绝、打开失败或取消时，编辑器会收回本次新建且仍为空闲、未改动的临时工程及其窗口。若用户已编辑该工程，则予以保留。
+`documents.new/open` 省略 `current_document_id` 或传 `null` 会新建独立工程，在 GUI 中会为它开窗。替换已有工程须传入它的 ID，可同时传入 `base_revision`。已加载的路径会复用已有工程，正在加载的路径会复用打开任务。请求被拒绝、打开失败或取消时，编辑器会收回本次新建且仍为空闲、未改动的临时工程及其窗口。若用户已编辑该工程，则予以保留。
 
 目标工程正在等待填词、文件选择等交互完成时，关闭或替换该工程会返回 `busy`。关闭相应对话框后可重试，其他工程仍可独立操作。
 
@@ -98,7 +107,7 @@ Connector 不比较 Schema 子集。泛化调用以 Editor 公布的实际 Schem
 | `formats.list` | L2 | Q/S | 格式、扩展名、用途、可用性与 option Schema |
 | `formats.inspect` | L2 | Q/S | 64 MiB 内的有界快照、格式、来源、诊断与稳定 plan digest |
 
-### 3.4 轨道（14）
+### 3.4 轨道（13）
 
 | 工具 | 控制层级 | 类型 | 契约要点 |
 |---|---|---|---|
@@ -185,11 +194,11 @@ Connector 不比较 Schema 子集。泛化调用以 Editor 公布的实际 Schem
 | `speaker_mix.presets.delete` | L2 | C/S | 删除应用级预设，不改变引用该预设的既有文档混合值 |
 | `speaker_mix.presets.apply` | L2 | C/S | 将预设值应用到轨道/剪辑，形成一条文档历史记录并保留来源元数据 |
 
-### 3.10 音符、歌词、语言、发音与音素（19）
+### 3.10 音符、歌词、语言、发音与音素（20）
 
 | 工具 | 控制层级 | 类型 | 契约要点 |
 |---|---|---|---|
-| `notes.list` | L1 | Q/S | 有序音符快照与分页，含生效的音素及名称、边界各自的来源 |
+| `notes.list` | L1 | Q/S | 有序音符快照与分页，可用 `note_ids` 筛选，含生效的音素及名称、边界各自的来源 |
 | `notes.search` | L1 | Q/S | 歌词查询、匹配模式与大小写/正则选项 |
 | `notes.insert` | L1 | C/S | 叶节点完整初始 draft，不要求 voice context；批量形成一条历史记录 |
 | `notes.duplicate` | L1 | C/S | 深复制音符及关联参数；锚点仅在所选范围内有界采样，保持相对布局并整体撤销 |
@@ -200,6 +209,7 @@ Connector 不比较 Schema 子集。泛化调用以 Editor 公布的实际 Schem
 | `notes.split_at` | L1 | C/S | 显式局部位置与稳定拆分结果 |
 | `notes.quantize` | L1 | C/S | 封闭量化值与起点/长度开关 |
 | `notes.set_lyric` | L1 | C/S | 已有音符的歌词单字段命令，不与长度等属性捆绑 |
+| `notes.patch_lyrics` | L1 | C/S | 按音符 ID 批量修改同一剪辑中的歌词，一次撤销。还需允许 `notes.set_lyric` |
 | `notes.set_language` | L1 | C/S | 批量语言与声音能力校验 |
 | `notes.set_pronunciation` | L1 | C/S | 发音值与来源 |
 | `notes.reset_pronunciation` | L1 | C/S | 恢复自动发音 |
@@ -211,7 +221,7 @@ Connector 不比较 Schema 子集。泛化调用以 Editor 公布的实际 Schem
 
 #### 音素读写
 
-`notes.insert`、`notes.set_phonemes` 和 `notes.list` 的类型化调用要求双方工具集版本至少为 3。
+带版本条件的音符写入要求双方工具集至少为 v4。音素字段随 `notes.list` 返回。
 前两项共用音素名称输入规则，查询会返回完整的语言和 onset 标记。旧版的封闭 Schema 无法接受
 新增字段或提供完整的查询结果。
 
@@ -221,7 +231,7 @@ Connector 不比较 Schema 子集。泛化调用以 Editor 公布的实际 Schem
 ```json
 {
   "document_id": "550e8400-e29b-41d4-a716-446655440000",
-  "expected_revision": 12,
+  "base_revision": 12,
   "clip_id": 1,
   "note_id": 42,
   "phonemes": [

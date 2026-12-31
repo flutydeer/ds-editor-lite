@@ -275,7 +275,7 @@ bool EditorViewController::revealFocus(const HistoryFocus &focus) const {
     const auto version = runtime->documentVersion();
     return static_cast<bool>(
         runtime->facade().reveal({.documentId = version.documentId,
-                                  .expectedRevision = version.revision,
+                                  .baseRevision = version.revision,
                                   .windowId = *windowId,
                                   .source = Automation::InvocationSource::TrustedGui},
                                  *target, false));
@@ -290,7 +290,7 @@ bool EditorViewController::finalizeFocus(const HistoryFocus &focus) const {
     const auto version = runtime->documentVersion();
     return static_cast<bool>(
         runtime->facade().reveal({.documentId = version.documentId,
-                                  .expectedRevision = version.revision,
+                                  .baseRevision = version.revision,
                                   .windowId = *windowId,
                                   .source = Automation::InvocationSource::TrustedGui},
                                  *target, true));

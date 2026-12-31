@@ -535,16 +535,6 @@ namespace Automation {
                 .contains(operationId);
         }
 
-        QJsonObject encodeAutomationError(const AutomationError &value) {
-            QJsonObject result{
-                {QStringLiteral("code"),    errorCodeName(value.code)},
-                {QStringLiteral("message"), value.message            },
-            };
-            if (!value.fieldPath.isEmpty())
-                result.insert(QStringLiteral("field_path"), value.fieldPath);
-            return result;
-        }
-
         QJsonObject encodeTaskSnapshot(const AutomationTaskSnapshot &snapshot) {
             QJsonObject progress{
                 {QStringLiteral("minimum"),       snapshot.progress.minimum      },
@@ -570,7 +560,8 @@ namespace Automation {
                 result.insert(QStringLiteral("application_result"), *snapshot.applicationResult);
             }
             if (snapshot.error)
-                result.insert(QStringLiteral("error"), encodeAutomationError(*snapshot.error));
+                result.insert(QStringLiteral("error"),
+                              encodePublicAutomationError(*snapshot.error));
             if (!snapshot.createdByClientId.isEmpty()) {
                 result.insert(QStringLiteral("created_by_client_id"), snapshot.createdByClientId);
             }
@@ -589,7 +580,7 @@ namespace Automation {
                     {
                                documentId(arguments),
                                static_cast<Revision>(
-                            arguments.value(QStringLiteral("expected_revision")).toInteger()),
+                            arguments.value(QStringLiteral("base_revision")).toInteger()),
                                },
                 .validateOnly = arguments.value(QStringLiteral("validate_only")).toBool(false),
                 .idempotencyKey = arguments.value(QStringLiteral("idempotency_key")).toString(),
@@ -616,9 +607,9 @@ namespace Automation {
                 context.expected.documentId = DocumentId::fromString(
                     arguments.value(QStringLiteral("current_document_id")).toString());
             }
-            if (arguments.contains(QStringLiteral("expected_revision"))) {
+            if (arguments.contains(QStringLiteral("base_revision"))) {
                 context.expected.revision = static_cast<Revision>(
-                    arguments.value(QStringLiteral("expected_revision")).toInteger());
+                    arguments.value(QStringLiteral("base_revision")).toInteger());
             }
             return context;
         }
@@ -2179,7 +2170,7 @@ namespace Automation {
                             ? DocumentId::fromString(
                                   arguments.value(QStringLiteral("current_document_id")).toString())
                             : documentId(arguments);
-        if (replacement && id.isNull() && arguments.contains(QStringLiteral("expected_revision")))
+        if (replacement && id.isNull() && arguments.contains(QStringLiteral("base_revision")))
             return reject(AutomationError::invalidArgument(
                 QStringLiteral("current_document_id"),
                 QStringLiteral("An explicit replacement target is required")));
@@ -2200,12 +2191,12 @@ namespace Automation {
             if (!id.isNull() && target->documentVersion().documentId != id)
                 return reject(
                     AutomationError::documentChanged(id, target->documentVersion().documentId));
-            if (!id.isNull() && arguments.contains(QStringLiteral("expected_revision")) &&
+            if (!id.isNull() && arguments.contains(QStringLiteral("base_revision")) &&
                 target->documentVersion().revision !=
                     static_cast<Revision>(
-                        arguments.value(QStringLiteral("expected_revision")).toInteger()))
+                        arguments.value(QStringLiteral("base_revision")).toInteger()))
                 return reject(AutomationError::revisionConflict(
-                    id, arguments.value(QStringLiteral("expected_revision")).toInteger(),
+                    id, arguments.value(QStringLiteral("base_revision")).toInteger(),
                     target->documentVersion().revision));
             CoreRuntime *existing = nullptr;
             if (operationId == ToolNames::documents_open && m_hostServices.findOpenPath) {
@@ -2281,6 +2272,14 @@ namespace Automation {
                                                   const PublicInvocationContext &context) {
         const auto *contract = &definition;
         const auto &operationId = contract->operationId;
+        // Synchronous action signals can re-enter the event loop before revision publication.
+        if (m_runtime.dispatcher().documentCommandInProgress() &&
+            (arguments.contains("document_id") || arguments.contains("current_document_id"))) {
+            auto result = AutomationError::documentBusy(m_runtime.documentVersion().documentId);
+            result.reason = QStringLiteral("committing");
+            result.operationId = operationId;
+            return result;
+        }
         const auto handler = m_handlers.constFind(operationId);
         auto effectiveArguments = arguments;
         const auto saveCurrent = operationId == OperationIds::documents::save &&
@@ -2453,9 +2452,17 @@ namespace Automation {
         });
         addBinding(ToolNames::notes_list, [this](const QJsonObject &arguments,
                                                  const PublicInvocationContext &) {
+            auto ids = objectIds<NoteId>(arguments.value("note_ids").toArray());
+            std::sort(ids.begin(), ids.end(),
+                      [](NoteId a, NoteId b) { return a.value() < b.value(); });
+            ids.erase(std::unique(ids.begin(), ids.end()), ids.end());
+            QJsonArray filterIds;
+            for (const auto id : ids)
+                filterIds.append(id.value());
             return m_runtime.notes()
                 .getNotes(documentId(arguments),
-                          ClipId(arguments.value(QStringLiteral("clip_id")).toInt()))
+                          ClipId(arguments.value(QStringLiteral("clip_id")).toInt()),
+                          QSet<NoteId>(ids.cbegin(), ids.cend()))
                 .flatMap([&](const auto &value) {
                     QJsonArray notes;
                     for (const auto &note : value) {
@@ -2466,12 +2473,13 @@ namespace Automation {
                     }
                     auto page = paginateJson(
                         m_collectionCursorCodec, notes, arguments,
-                        QStringLiteral("editor-public-notes/v1"),
+                        QStringLiteral("editor-public-notes/v2"),
                         QJsonObject{
-                            {QStringLiteral("document"),
-                             encodeDocumentVersion(m_runtime.documentVersion())                    },
-                            {QStringLiteral("clip_id"),  arguments.value(QStringLiteral("clip_id"))},
-                            {QStringLiteral("notes"),    notes                                     }
+                            {QStringLiteral("document_id"),
+                             m_runtime.documentVersion().documentId.toString()                        },
+                            {QStringLiteral("clip_id"),     arguments.value(QStringLiteral("clip_id"))},
+                            {QStringLiteral("note_ids"),    filterIds                                 },
+                            {QStringLiteral("notes"),       notes                                     }
                     });
                     if (!page)
                         return AutomationResult<QJsonObject>(page.getError());
@@ -2996,6 +3004,20 @@ namespace Automation {
                            NoteId(arguments.value(QStringLiteral("note_id")).toInt()),
                            arguments.value(QStringLiteral("lyric")).toString()));
                    });
+        addBinding(ToolNames::notes_patch_lyrics,
+                   [this](const QJsonObject &arguments, const PublicInvocationContext &invocation) {
+                       QList<NoteWordPatchDto> edits;
+                       const auto items = arguments.value("edits").toArray();
+                       edits.reserve(items.size());
+                       for (const auto &item : items) {
+                           const auto patch = item.toObject();
+                           edits.append({.noteId = NoteId(patch.value("note_id").toInt()),
+                                         .lyric = patch.value("lyric").toString()});
+                       }
+                       return mutationResult(m_runtime.notes().patchWordProperties(
+                           commandContext(arguments, invocation),
+                           ClipId(arguments.value("clip_id").toInt()), std::move(edits)));
+                   });
         addBinding(ToolNames::notes_set_phoneme_offsets,
                    [this](const QJsonObject &arguments, const PublicInvocationContext &invocation) {
                        QList<int> offsets;
@@ -3413,10 +3435,11 @@ namespace Automation {
                 return AutomationResult<QJsonObject>(current.getError());
             if (!invocation.newDocument && !current.get().saved &&
                 !arguments.value(QStringLiteral("discard_changes")).toBool(false)) {
-                return AutomationResult<QJsonObject>(
-                    error(AutomationErrorCode::Busy,
-                          QStringLiteral("The current document has unsaved changes"),
-                          QStringLiteral("discard_changes")));
+                auto failure = error(AutomationErrorCode::Busy,
+                                     QStringLiteral("The current document has unsaved changes"),
+                                     QStringLiteral("discard_changes"));
+                failure.reason = QStringLiteral("unsaved_changes");
+                return AutomationResult<QJsonObject>(std::move(failure));
             }
             const auto document = DocumentAutomationFacade::newDocumentDraft(
                 arguments.value(QStringLiteral("template")).toString() ==
@@ -3503,17 +3526,21 @@ namespace Automation {
             [this](const QJsonObject &arguments,
                    const PublicInvocationContext &invocation) -> AutomationResult<QJsonObject> {
                 const auto context = commandContext(arguments, invocation);
+                const auto admitted = m_runtime.dispatcher().validateDocumentCommand(context);
+                if (!admitted)
+                    return admitted.getError();
                 const auto snapshot =
                     m_runtime.documents().getDocument(context.expected.documentId);
                 if (!snapshot)
                     return snapshot.getError();
-                if (snapshot.get().document.revision != context.expected.revision)
-                    return AutomationError::revisionConflict(context.expected.documentId,
-                                                             context.expected.revision,
-                                                             snapshot.get().document.revision);
                 const bool discard = arguments.value(QStringLiteral("discard_changes")).toBool();
-                if (snapshot.get().busy || (!snapshot.get().saved && !discard))
-                    return AutomationError::documentBusy(context.expected.documentId);
+                if (!snapshot.get().saved && !discard) {
+                    auto failure = AutomationError::documentBusy(context.expected.documentId);
+                    failure.message = QStringLiteral("The current document has unsaved changes");
+                    failure.fieldPath = QStringLiteral("discard_changes");
+                    failure.reason = QStringLiteral("unsaved_changes");
+                    return failure;
+                }
                 DocumentVersion blank;
                 if (m_hostServices.closeDocument) {
                     const auto closed = m_hostServices.closeDocument(m_runtime, discard);
@@ -3591,9 +3618,20 @@ namespace Automation {
                 error.message = QStringLiteral("The current document has no save path");
                 return AutomationResult<QJsonObject>(std::move(error));
             }
-            auto reauthorized = m_fileGuard.reauthorize({path, FileAccessPurpose::Write});
+            // A GUI path can include directory aliases. Keep the leaf intact when
+            // rechecking it against the destination authorized for this request.
+            const auto target = FileSystem::FileTarget::inspect(path);
+            const auto reauthorized =
+                m_fileGuard.reauthorize({target.resolvedPath.isEmpty() ? path : target.resolvedPath,
+                                         FileAccessPurpose::Write});
             if (!reauthorized)
                 return AutomationResult<QJsonObject>(reauthorized.getError());
+            if (reauthorized.get().canonicalPath !=
+                arguments.value(QStringLiteral("path")).toString())
+                return AutomationResult<QJsonObject>(
+                    error(AutomationErrorCode::PermissionDenied,
+                          QStringLiteral("The project path changed after authorization"),
+                          QStringLiteral("path")));
             const auto overwritePolicy =
                 arguments.value(QStringLiteral("overwrite_policy")).toString();
             const bool overwrite = overwritePolicy == QStringLiteral("overwrite");
@@ -3602,7 +3640,7 @@ namespace Automation {
                 confirmed = FileSystem::FileVersion::read(path);
             return mutationResult(m_runtime.documents().saveDocument(
                 commandContext(arguments, invocation), path, overwritePolicy.isEmpty() || overwrite,
-                std::move(confirmed)));
+                std::move(confirmed), arguments.value("base_path").toString()));
         });
         addBinding(ToolNames::formats_list, [this](const QJsonObject &arguments,
                                                    const PublicInvocationContext &) {
@@ -4421,10 +4459,10 @@ namespace Automation {
                 tracks.append(encodeTrackSnapshot(project.get().tracks.at(index), index));
             auto page = paginateJson(
                 m_collectionCursorCodec, tracks, arguments,
-                QStringLiteral("editor-public-tracks/v1"),
+                QStringLiteral("editor-public-tracks/v2"),
                 QJsonObject{
-                    {QStringLiteral("document"), encodeDocumentVersion(project.get().document)},
-                    {QStringLiteral("tracks"),   tracks                                       }
+                    {QStringLiteral("document_id"), project.get().document.documentId.toString()},
+                    {QStringLiteral("tracks"),      tracks                                      }
             });
             if (!page)
                 return AutomationResult<QJsonObject>(page.getError());
@@ -4544,13 +4582,13 @@ namespace Automation {
                 }
             }
             auto page = paginateJson(
-                m_collectionCursorCodec, clips, arguments, QStringLiteral("editor-public-clips/v1"),
+                m_collectionCursorCodec, clips, arguments, QStringLiteral("editor-public-clips/v2"),
                 QJsonObject{
-                    {QStringLiteral("document"), encodeDocumentVersion(project.get().document)},
-                    {QStringLiteral("track_id"), arguments.value(QStringLiteral("track_id"))  },
-                    {QStringLiteral("type"),     typeFilter                                   },
-                    {QStringLiteral("range"),    range                                        },
-                    {QStringLiteral("clips"),    clips                                        }
+                    {QStringLiteral("document_id"), project.get().document.documentId.toString()},
+                    {QStringLiteral("track_id"),    arguments.value(QStringLiteral("track_id")) },
+                    {QStringLiteral("type"),        typeFilter                                  },
+                    {QStringLiteral("range"),       range                                       },
+                    {QStringLiteral("clips"),       clips                                       }
             });
             if (!page)
                 return AutomationResult<QJsonObject>(page.getError());
@@ -4826,130 +4864,101 @@ namespace Automation {
         addBinding(ToolNames::notes_fill_lyrics, [this](const QJsonObject &arguments,
                                                         const PublicInvocationContext &invocation) {
             const auto clipId = ClipId(arguments.value(QStringLiteral("clip_id")).toInt());
-            auto notes = m_runtime.notes().getNotes(documentId(arguments), clipId);
-            if (!notes)
-                return AutomationResult<QJsonObject>(notes.getError());
-            QSet<int> selected;
             const auto selectedIds =
                 objectIds<NoteId>(arguments.value(QStringLiteral("note_ids")).toArray());
-            for (const auto id : selectedIds) {
-                if (selected.contains(id.value())) {
-                    return AutomationResult<QJsonObject>(AutomationError::invalidArgument(
-                        QStringLiteral("note_ids"),
-                        QStringLiteral("Fill-lyrics note IDs must be unique")));
+            const auto prepare =
+                [&](const QList<NoteSnapshotDto> &ordered,
+                    const SingerInfo &singer) -> AutomationResult<QList<NoteWordEditDto>> {
+                const auto options = arguments.value(QStringLiteral("options")).toObject();
+                const auto supported = LanguageCompatibility::supportedLanguages(singer);
+                const auto fallbackLanguage = LanguageCompatibility::fallbackLanguage(singer);
+                const bool skipSlur = options.value(QStringLiteral("skip_slur")).toBool(false);
+                // Without an explicit request the notes being filled decide the
+                // language, the same way the interactive dialog preselects it.
+                QStringList noteLyrics;
+                QStringList declaredLanguages;
+                for (const auto &note : ordered) {
+                    noteLyrics.append(note.data.lyric);
+                    declaredLanguages.append(note.data.language);
                 }
-                selected.insert(id.value());
-            }
-            QList<NoteSnapshotDto> ordered;
-            for (const auto &note : notes.get()) {
-                if (selected.contains(note.id.value()))
-                    ordered.append(note);
-            }
-            std::sort(ordered.begin(), ordered.end(), [](const auto &left, const auto &right) {
-                return left.data.localStart < right.data.localStart;
-            });
-            if (ordered.size() != selected.size()) {
-                return AutomationResult<QJsonObject>(AutomationError::notFound(
-                    {ObjectKind::Note, -1}, QStringLiteral("A selected note was not found")));
-            }
-            auto project = m_runtime.project().getProject(documentId(arguments));
-            if (!project)
-                return AutomationResult<QJsonObject>(project.getError());
-            const auto options = arguments.value(QStringLiteral("options")).toObject();
-            QStringList supported;
-            QString fallbackLanguage;
-            for (const auto &track : project.get().tracks) {
-                for (const auto &clip : track.clips) {
-                    if (clip.id != clipId)
+                const auto initialLanguage = LanguageCompatibility::dominantLanguage(
+                    noteLyrics, declaredLanguages, skipSlur, supported);
+                const auto languageSelection = options.value(QStringLiteral("language")).toObject();
+                const auto languageOverride =
+                    options.contains(QStringLiteral("language"))
+                        ? decodeLanguageSelection(options.value(QStringLiteral("language")),
+                                                  initialLanguage)
+                        : initialLanguage;
+                const bool explicitLanguage =
+                    languageSelection.value(QStringLiteral("mode")) == QStringLiteral("explicit");
+                if (explicitLanguage && !supported.contains(languageOverride)) {
+                    return AutomationResult<QList<NoteWordEditDto>>(
+                        AutomationError::invalidArgument(
+                            QStringLiteral("/options/language/language_id"),
+                            QStringLiteral("The requested lyric language is unavailable")));
+                }
+                const FillLyric::LyricLanguageContext languageContext(supported, fallbackLanguage,
+                                                                      languageOverride);
+                std::vector<std::string> priorityLanguages;
+                for (const auto &language : languageContext.priorityLanguages())
+                    priorityLanguages.push_back(language.toStdString());
+                const auto splitterId =
+                    options.value(QStringLiteral("splitter_id")).toString(QStringLiteral("auto"));
+                const auto taggerId =
+                    options.value(QStringLiteral("tagger_id")).toString(QStringLiteral("auto"));
+                if (taggerId != QStringLiteral("auto")) {
+                    return AutomationResult<QList<NoteWordEditDto>>(
+                        AutomationError::invalidArgument(
+                            QStringLiteral("options.tagger_id"),
+                            QStringLiteral("The requested lyric tagger is unavailable")));
+                }
+                QList<QList<LangNote>> split;
+                if (splitterId == QStringLiteral("character")) {
+                    split = FillLyric::LyricSplitter::splitByChar(
+                        arguments.value(QStringLiteral("text")).toString(), priorityLanguages);
+                } else if (splitterId == QStringLiteral("auto")) {
+                    split = FillLyric::LyricSplitter::splitAuto(
+                        arguments.value(QStringLiteral("text")).toString(), priorityLanguages);
+                } else {
+                    return AutomationResult<QList<NoteWordEditDto>>(
+                        AutomationError::invalidArgument(
+                            QStringLiteral("options.splitter_id"),
+                            QStringLiteral("The requested lyric splitter is unavailable")));
+                }
+                QList<LangNote> lyrics;
+                for (const auto &line : split) {
+                    for (const auto &word : line)
+                        lyrics.append(word);
+                }
+                QList<NoteWordEditDto> edits;
+                qsizetype lyricIndex = 0;
+                for (const auto &note : ordered) {
+                    if (skipSlur && Note::isSlurLyric(note.data.lyric))
                         continue;
-                    const auto &singer = clip.data.usesTrackVoiceContext ? track.data.singerInfo
-                                                                         : clip.data.ownSingerInfo;
-                    supported = LanguageCompatibility::supportedLanguages(singer);
-                    fallbackLanguage = LanguageCompatibility::fallbackLanguage(singer);
+                    if (lyricIndex >= lyrics.size())
+                        break;
+                    const auto &word = lyrics.at(lyricIndex++);
+                    NoteWordEditDto edit;
+                    edit.noteId = note.id;
+                    edit.lyric = word.lyric;
+                    // A chosen language only catches tokens the tagger could not
+                    // identify or route. Languages already identified and routable
+                    // keep their own assignment.
+                    edit.language = languageContext.resolvedNoteLanguage(word.language);
+                    edit.pronunciation = Pronunciation(word.syllable, word.syllableRevised);
+                    edit.pronunciationCandidates = word.candidates;
+                    edit.phonemes =
+                        (Note::isSlurLyric(edit.lyric) || Note::isSyllabificationLyric(edit.lyric))
+                            ? Phonemes{}
+                            : note.data.phonemes;
+                    edit.replacePronunciation = word.revised;
+                    edit.replacePronunciationCandidates = true;
+                    edits.append(std::move(edit));
                 }
-            }
-            const bool skipSlur = options.value(QStringLiteral("skip_slur")).toBool(false);
-            // Without an explicit request the notes being filled decide the
-            // language, the same way the interactive dialog preselects it.
-            QStringList noteLyrics;
-            QStringList declaredLanguages;
-            for (const auto &note : ordered) {
-                noteLyrics.append(note.data.lyric);
-                declaredLanguages.append(note.data.language);
-            }
-            const auto initialLanguage = LanguageCompatibility::dominantLanguage(
-                noteLyrics, declaredLanguages, skipSlur, supported);
-            const auto languageSelection = options.value(QStringLiteral("language")).toObject();
-            const auto languageOverride =
-                options.contains(QStringLiteral("language"))
-                    ? decodeLanguageSelection(options.value(QStringLiteral("language")),
-                                              initialLanguage)
-                    : initialLanguage;
-            const bool explicitLanguage =
-                languageSelection.value(QStringLiteral("mode")) == QStringLiteral("explicit");
-            if (explicitLanguage && !supported.contains(languageOverride)) {
-                return AutomationResult<QJsonObject>(AutomationError::invalidArgument(
-                    QStringLiteral("/options/language/language_id"),
-                    QStringLiteral("The requested lyric language is unavailable")));
-            }
-            const FillLyric::LyricLanguageContext languageContext(supported, fallbackLanguage,
-                                                                  languageOverride);
-            std::vector<std::string> priorityLanguages;
-            for (const auto &language : languageContext.priorityLanguages())
-                priorityLanguages.push_back(language.toStdString());
-            const auto splitterId =
-                options.value(QStringLiteral("splitter_id")).toString(QStringLiteral("auto"));
-            const auto taggerId =
-                options.value(QStringLiteral("tagger_id")).toString(QStringLiteral("auto"));
-            if (taggerId != QStringLiteral("auto")) {
-                return AutomationResult<QJsonObject>(AutomationError::invalidArgument(
-                    QStringLiteral("options.tagger_id"),
-                    QStringLiteral("The requested lyric tagger is unavailable")));
-            }
-            QList<QList<LangNote>> split;
-            if (splitterId == QStringLiteral("character")) {
-                split = FillLyric::LyricSplitter::splitByChar(
-                    arguments.value(QStringLiteral("text")).toString(), priorityLanguages);
-            } else if (splitterId == QStringLiteral("auto")) {
-                split = FillLyric::LyricSplitter::splitAuto(
-                    arguments.value(QStringLiteral("text")).toString(), priorityLanguages);
-            } else {
-                return AutomationResult<QJsonObject>(AutomationError::invalidArgument(
-                    QStringLiteral("options.splitter_id"),
-                    QStringLiteral("The requested lyric splitter is unavailable")));
-            }
-            QList<LangNote> lyrics;
-            for (const auto &line : split) {
-                for (const auto &word : line)
-                    lyrics.append(word);
-            }
-            QList<NoteWordEditDto> edits;
-            qsizetype lyricIndex = 0;
-            for (const auto &note : ordered) {
-                if (skipSlur && Note::isSlurLyric(note.data.lyric))
-                    continue;
-                if (lyricIndex >= lyrics.size())
-                    break;
-                const auto &word = lyrics.at(lyricIndex++);
-                NoteWordEditDto edit;
-                edit.noteId = note.id;
-                edit.lyric = word.lyric;
-                // A chosen language only catches tokens the tagger could not
-                // identify or route. Languages already identified and routable
-                // keep their own assignment.
-                edit.language = languageContext.resolvedNoteLanguage(word.language);
-                edit.pronunciation = Pronunciation(word.syllable, word.syllableRevised);
-                edit.pronunciationCandidates = word.candidates;
-                edit.phonemes =
-                    (Note::isSlurLyric(edit.lyric) || Note::isSyllabificationLyric(edit.lyric))
-                        ? Phonemes{}
-                        : note.data.phonemes;
-                edit.replacePronunciation = word.revised;
-                edit.replacePronunciationCandidates = true;
-                edits.append(std::move(edit));
-            }
-            return mutationResult(m_runtime.notes().setWordProperties(
-                commandContext(arguments, invocation), clipId, edits));
+                return edits;
+            };
+            return mutationResult(m_runtime.notes().fillLyrics(
+                commandContext(arguments, invocation), clipId, selectedIds, prepare));
         });
 
         addBinding(ToolNames::exports_midi_get_capabilities,

@@ -154,7 +154,7 @@ void ApplicationWorkflowTests::extractionPreparationRejectsMissingResourcesAndCh
                                            &SynthrtEngine::instance()));
     QJsonObject arguments{
         {QStringLiteral("document_id"),          before.documentId.toString()        },
-        {QStringLiteral("expected_revision"),    static_cast<qint64>(before.revision)},
+        {QStringLiteral("base_revision"),        static_cast<qint64>(before.revision)},
         {QStringLiteral("source_audio_clip_id"), sourceId.value()                    },
         {QStringLiteral("options"),              QJsonObject{}                       }
     };
@@ -399,11 +399,11 @@ void ApplicationWorkflowTests::audioBatchFailurePolicy() {
         QTRY_VERIFY_WITH_TIMEOUT(workers->ready(), 5000);
     }
     QJsonObject arguments{
-        {"document_id",       before.documentId.toString()                      },
-        {"expected_revision", static_cast<qint64>(before.revision)              },
-        {"items",             items                                             },
-        {"failure_policy",    bestEffort ? "best_effort" : "atomic"             },
-        {"idempotency_key",   QUuid::createUuid().toString(QUuid::WithoutBraces)},
+        {"document_id",     before.documentId.toString()                      },
+        {"base_revision",   static_cast<qint64>(before.revision)              },
+        {"items",           items                                             },
+        {"failure_policy",  bestEffort ? "best_effort" : "atomic"             },
+        {"idempotency_key", QUuid::createUuid().toString(QUuid::WithoutBraces)},
     };
     const auto invoke = [&] {
         return registry.invoke(QStringLiteral("audio_clips.import_batch"), arguments,

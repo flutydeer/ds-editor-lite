@@ -49,8 +49,10 @@ namespace {
     }
 
     QJsonObject commandArguments(const DocumentVersion &version) {
-        return {{QStringLiteral("document_id"), version.documentId.toString()},
-                {QStringLiteral("expected_revision"), static_cast<qint64>(version.revision)}};
+        return {
+            {QStringLiteral("document_id"),   version.documentId.toString()        },
+            {QStringLiteral("base_revision"), static_cast<qint64>(version.revision)}
+        };
     }
 
     CommandContext commandContext(CoreRuntime &runtime) {
@@ -1294,6 +1296,363 @@ void AutomationProtocolTests::publicTimelineEditsPreserveThePhraseAndUndo() {
     fixture.verifyHistorySnapshots(registry, checkpoints, initialUndo);
 }
 
+void AutomationProtocolTests::independentDocumentEditsShareABase() {
+    RegistryFixture fixture;
+    auto &runtime = fixture.runtime;
+    auto document = DocumentAutomationFacade::newDocumentDraft(false);
+    document.tracks = {lyricTrack(), lyricTrack()};
+    QVERIFY(runtime.documents().commitNewDocument(commandContext(runtime), document));
+    PublicAutomationRegistry registry(runtime, fixture.access, fixture.fileGuard,
+                                      fixture.admission);
+    const auto base = runtime.documentVersion();
+    const auto project = runtime.project().getProject(base.documentId);
+    QVERIFY(project);
+    const auto first = project.get().tracks.first().id;
+    const auto second = project.get().tracks.last().id;
+    auto name = commandArguments(base);
+    name.insert("track_id", first.value());
+    name.insert("name", "Solo");
+    const auto renamed = registry.invoke("tracks.rename", name);
+    QVERIFY2(renamed, qPrintable(errorMessage(renamed)));
+    const auto afterRename = runtime.documentVersion();
+    auto pan = commandArguments(base);
+    pan.insert("track_id", first.value());
+    pan.insert("pan", 0.25);
+    const auto panned =
+        registry.invoke("tracks.set_pan", pan, {.source = InvocationSource::PublicJsonRpc});
+    QVERIFY2(panned, qPrintable(errorMessage(panned)));
+    QCOMPARE(panned.get().value("previous").toObject().value("revision").toInteger(),
+             static_cast<qint64>(afterRename.revision));
+    name.insert("track_id", second.value());
+    name.insert("name", "Harmony");
+    QVERIFY(registry.invoke("tracks.rename", name));
+    const auto beforeConflict = runtime.documentVersion();
+    const auto *lastEdit = fixture.runtimeFixture.history()->nextUndoEntry();
+    name.insert("track_id", first.value());
+    const auto rejected = registry.invoke("tracks.rename", name);
+    QVERIFY(!rejected);
+    const auto &error = rejected.getError();
+    QCOMPARE(error.code, AutomationErrorCode::RevisionConflict);
+    QCOMPARE(error.reason, QStringLiteral("target_changed"));
+    QVERIFY(error.baseRevision && error.actualRevision && error.changedAt);
+    QCOMPARE(error.baseRevision.value(), base.revision);
+    QCOMPARE(error.actualRevision.value(), beforeConflict.revision);
+    QCOMPARE(error.changedAt.value(), afterRename.revision);
+    QCOMPARE(error.fieldPath, QStringLiteral("name"));
+    QVERIFY(error.object && error.object->kind == ObjectKind::Track);
+    QCOMPARE(error.object->value, first.value());
+
+    auto future = commandArguments({base.documentId, beforeConflict.revision + 1});
+    future.insert("track_id", second.value());
+    future.insert("gain", 0.5);
+    const auto ahead = registry.invoke("tracks.set_gain", future);
+    QVERIFY(!ahead);
+    QCOMPARE(ahead.getError().reason, QStringLiteral("future_revision"));
+    QCOMPARE(runtime.documentVersion(), beforeConflict);
+    QCOMPARE(fixture.runtimeFixture.history()->nextUndoEntry(), lastEdit);
+    const auto edited = runtime.project().getProject(base.documentId);
+    QVERIFY(edited);
+    QCOMPARE(edited.get().tracks.first().data.name, QStringLiteral("Solo"));
+    QCOMPARE(edited.get().tracks.first().data.pan, 0.25);
+    QCOMPARE(edited.get().tracks.last().data.name, QStringLiteral("Harmony"));
+    QVERIFY(registry.invoke("history.undo", commandArguments(beforeConflict)));
+    auto stale = commandArguments(beforeConflict);
+    stale.insert("track_id", first.value());
+    stale.insert("pan", 0.75);
+    const auto afterUndo = registry.invoke("tracks.set_pan", stale);
+    QVERIFY(!afterUndo);
+    QCOMPARE(afterUndo.getError().code, AutomationErrorCode::RevisionConflict);
+    const auto undone = runtime.project().getProject(base.documentId);
+    QVERIFY(undone);
+    QCOMPARE(undone.get().tracks.last().data.name, QStringLiteral("Lead"));
+    QCOMPARE(undone.get().tracks.first().data.pan, 0.25);
+}
+
+void AutomationProtocolTests::closingADocumentRespectsUncommittedEdits() {
+    RegistryFixture fixture;
+    auto &runtime = fixture.runtime;
+    const auto base = runtime.documentVersion();
+    bool closing = false;
+    PublicAutomationHostServices host;
+    host.closeDocument = [&](CoreRuntime &, bool) -> AutomationResult<DocumentVersion> {
+        closing = true;
+        return DocumentVersion{};
+    };
+    PublicAutomationRegistry registry(runtime, fixture.access, fixture.fileGuard, fixture.admission,
+                                      std::move(host));
+    auto close = commandArguments(base);
+    close.insert("discard_changes", true);
+    runtime.dispatcher().setEditConflictCheck([](const RevisionScope &) { return true; });
+    const auto blocked = registry.invoke("documents.close", close);
+    QVERIFY(!blocked);
+    QCOMPARE(blocked.getError().code, AutomationErrorCode::Busy);
+    QCOMPARE(blocked.getError().reason, QStringLiteral("edit_gesture"));
+    QVERIFY(!closing);
+    QCOMPARE(runtime.documentVersion(), base);
+    runtime.dispatcher().setEditConflictCheck({});
+    QVERIFY(registry.invoke("documents.close", close));
+    QVERIFY(closing);
+}
+
+void AutomationProtocolTests::publicReadsRejectPartialCommits() {
+    RegistryFixture fixture;
+    auto &runtime = fixture.runtime;
+    QVERIFY(runtime.project().insertTrack(commandContext(runtime), 0, lyricTrack()));
+    PublicAutomationRegistry registry(runtime, fixture.access, fixture.fileGuard,
+                                      fixture.admission);
+    const auto base = runtime.documentVersion();
+    const auto project = runtime.project().getProject(base.documentId);
+    QVERIFY(project);
+    const auto id = project.get().tracks.first().id;
+    const QJsonObject query{
+        {"document_id", base.documentId.toString()},
+        {"track_id",    id.value()                }
+    };
+    std::optional<AutomationError> blocked;
+    auto *history = fixture.runtimeFixture.history();
+    const auto subscription = connect(history, &HistoryManager::undoRedoChanged, this, [&] {
+        const auto read = registry.invoke("tracks.get", query);
+        if (!read)
+            blocked = read.getError();
+    });
+    const auto cleanup = qScopeGuard([&] { disconnect(subscription); });
+    QVERIFY(runtime.project().renameTrack(commandContext(runtime), id, "Published"));
+    QVERIFY(blocked);
+    QCOMPARE(blocked->code, AutomationErrorCode::Busy);
+    QCOMPARE(blocked->reason, QStringLiteral("committing"));
+    const auto read = registry.invoke("tracks.get", query);
+    QVERIFY2(read, qPrintable(errorMessage(read)));
+    QCOMPARE(read.get().value("document").toObject().value("revision").toInteger(-1),
+             static_cast<qint64>(runtime.documentVersion().revision));
+    QCOMPARE(read.get().value("snapshot").toObject().value("name").toString(),
+             QStringLiteral("Published"));
+}
+
+void AutomationProtocolTests::wordEditsProtectManualPronunciationAndHistory() {
+    RegistryFixture fixture;
+    auto &runtime = fixture.runtime;
+    auto document = DocumentAutomationFacade::newDocumentDraft(false);
+    document.tracks = {lyricTrack(), lyricTrack()};
+    QVERIFY(runtime.documents().commitNewDocument(commandContext(runtime), document));
+    PublicAutomationRegistry registry(runtime, fixture.access, fixture.fileGuard,
+                                      fixture.admission);
+    const auto base = runtime.documentVersion();
+    const auto project = runtime.project().getProject(base.documentId);
+    QVERIFY(project);
+    const auto first = project.get().tracks.first().clips.first().id;
+    const auto second = project.get().tracks.last().clips.first().id;
+    const auto original = runtime.notes().getNotes(base.documentId, first);
+    QVERIFY(original && !original.get().isEmpty());
+    const auto id = original.get().first().id;
+    QVERIFY(runtime.notes().setPronunciation(commandContext(runtime), first, id, false, "manual"));
+    auto insert = commandArguments(base);
+    insert.insert("clip_id", second.value());
+    insert.insert("idempotency_key", "append-phrase");
+    insert.insert(
+        "notes",
+        QJsonArray{
+            QJsonObject{
+                        {"local_start", 2400}, {"length", 240}, {"key_index", 62}, {"lyric", "new"}}
+    });
+    const auto added = registry.invoke("notes.insert", insert);
+    QVERIFY2(added, qPrintable(errorMessage(added)));
+    const auto after = runtime.documentVersion();
+    const auto *undo = fixture.runtimeFixture.history()->nextUndoEntry();
+    const auto replay = registry.invoke("notes.insert", insert);
+    QVERIFY(replay);
+    QCOMPARE(replay.get(), added.get());
+    insert.insert("base_revision", static_cast<qint64>(after.revision));
+    const auto changedKey = registry.invoke("notes.insert", insert);
+    QVERIFY(!changedKey);
+    QCOMPARE(changedKey.getError().code, AutomationErrorCode::IdempotencyConflict);
+    auto lyric = commandArguments(base);
+    lyric.insert("clip_id", first.value());
+    lyric.insert("note_id", id.value());
+    lyric.insert("lyric", "changed");
+    const auto conflict = registry.invoke("notes.set_lyric", lyric);
+    QVERIFY(!conflict);
+    QCOMPARE(conflict.getError().code, AutomationErrorCode::RevisionConflict);
+    const auto preserved = runtime.notes().getNotes(base.documentId, first);
+    QVERIFY(preserved);
+    QCOMPARE(preserved.get().first().data.pronunciation.edited, QStringLiteral("manual"));
+    QCOMPARE(runtime.documentVersion(), after);
+    QCOMPARE(fixture.runtimeFixture.history()->nextUndoEntry(), undo);
+}
+
+void AutomationProtocolTests::parameterEditsProtectTheirLayerAndClipGeometry() {
+    RegistryFixture fixture;
+    auto &runtime = fixture.runtime;
+    QVERIFY(runtime.project().insertTrack(commandContext(runtime), 0, lyricTrack()));
+    PublicAutomationRegistry registry(runtime, fixture.access, fixture.fileGuard,
+                                      fixture.admission);
+    const auto base = runtime.documentVersion();
+    const auto project = runtime.project().getProject(base.documentId);
+    QVERIFY(project);
+    const auto clipId = project.get().tracks.first().clips.first().id;
+    auto draw = commandArguments(base);
+    draw.insert("clip_id", clipId.value());
+    draw.insert("local_start", 0);
+    draw.insert("step", 5);
+    draw.insert("values", QJsonArray{10, 20, 30});
+    draw.insert("name", "gender");
+    const auto first = registry.invoke("parameters.draw", draw);
+    QVERIFY2(first, qPrintable(errorMessage(first)));
+    draw.insert("name", "energy");
+    draw.insert("values", QJsonArray{-12000, -9000, -6000});
+    const auto second = registry.invoke("parameters.draw", draw);
+    QVERIFY2(second, qPrintable(errorMessage(second)));
+    draw.insert("values", QJsonArray{-6000, -9000, -12000});
+    const auto overlapping = registry.invoke("parameters.draw", draw);
+    QVERIFY(!overlapping);
+    QCOMPARE(overlapping.getError().code, AutomationErrorCode::RevisionConflict);
+    const auto after = runtime.documentVersion();
+    auto insert = commandArguments(after);
+    insert.insert("clip_id", clipId.value());
+    insert.insert("notes",
+                  QJsonArray{
+                      QJsonObject{{"local_start", 4800}, {"length", 240}, {"key_index", 60}}
+    });
+    QVERIFY(registry.invoke("notes.insert", insert));
+    draw.insert("base_revision", static_cast<qint64>(after.revision));
+    const auto extended = registry.invoke("parameters.draw", draw);
+    QVERIFY(!extended);
+    QCOMPARE(extended.getError().fieldPath, QStringLiteral("geometry"));
+}
+
+void AutomationProtocolTests::batchLyricsAreAtomicAndSupportTargetedReadback() {
+    RegistryFixture fixture;
+    auto &runtime = fixture.runtime;
+    QVERIFY(runtime.project().insertTrack(commandContext(runtime), 0, lyricTrack()));
+    PublicAutomationRegistry registry(runtime, fixture.access, fixture.fileGuard,
+                                      fixture.admission);
+    const auto base = runtime.documentVersion();
+    const auto project = runtime.project().getProject(base.documentId);
+    QVERIFY(project);
+    const auto clip = project.get().tracks.first().clips.first().id;
+    const auto all = runtime.notes().getNotes(base.documentId, clip);
+    QVERIFY(all && all.get().size() >= 3);
+    const int first = all.get().first().id.value();
+    const int last = all.get().last().id.value();
+    const auto before = TestSupport::projectSnapshot(fixture.runtimeFixture.model());
+    const auto *undo = fixture.runtimeFixture.history()->nextUndoEntry();
+    auto patch = commandArguments(base);
+    patch.insert("clip_id", clip.value());
+    const QJsonObject left{
+        {"note_id", first  },
+        {"lyric",   "new-a"}
+    };
+    const QJsonObject right{
+        {"note_id", last   },
+        {"lyric",   "new-b"}
+    };
+    fixture.access.update(AutomationWire::ControlLevel::Custom, {"notes.patch_lyrics"});
+    patch.insert("edits", QJsonArray{left, right});
+    const auto denied = registry.invoke("notes.patch_lyrics", patch);
+    QVERIFY(!denied);
+    QCOMPARE(denied.getError().code, AutomationErrorCode::PermissionDenied);
+    fixture.access.update(AutomationWire::ControlLevel::L1);
+    patch.insert("edits", QJsonArray{left, left});
+    const auto duplicate = registry.invoke("notes.patch_lyrics", patch);
+    QVERIFY(!duplicate);
+    QCOMPARE(duplicate.getError().code, AutomationErrorCode::InvalidArgument);
+    patch.insert("edits", QJsonArray{
+                              left, QJsonObject{{"note_id", 2147483647}, {"lyric", "x"}}
+    });
+    const auto missing = registry.invoke("notes.patch_lyrics", patch);
+    QVERIFY(!missing);
+    QCOMPARE(missing.getError().code, AutomationErrorCode::NotFound);
+    QCOMPARE(runtime.documentVersion(), base);
+    QCOMPARE(fixture.runtimeFixture.history()->nextUndoEntry(), undo);
+    QCOMPARE(TestSupport::projectSnapshot(fixture.runtimeFixture.model()), before);
+
+    patch.insert("edits", QJsonArray{right, left});
+    const auto applied = registry.invoke("notes.patch_lyrics", patch);
+    QVERIFY2(applied, qPrintable(errorMessage(applied)));
+    const auto committed = runtime.documentVersion();
+    QCOMPARE(committed.revision, base.revision + 1);
+    const auto stale = registry.invoke("notes.patch_lyrics", patch);
+    QVERIFY(!stale);
+    QCOMPARE(stale.getError().code, AutomationErrorCode::RevisionConflict);
+    const QJsonObject query{
+        {"document_id", base.documentId.toString()},
+        {"clip_id",     clip.value()              },
+        {"note_ids",    QJsonArray{last, first}   }
+    };
+    const auto readback = registry.invoke("notes.list", query);
+    QVERIFY2(readback, qPrintable(errorMessage(readback)));
+    const auto results = readback.get().value("notes").toArray();
+    QCOMPARE(results.size(), 2);
+    QCOMPARE(results.first().toObject().value("note_id").toInt(), first);
+    QCOMPARE(results.first().toObject().value("lyric").toString(), QStringLiteral("new-a"));
+    QCOMPARE(results.last().toObject().value("lyric").toString(), QStringLiteral("new-b"));
+    patch.insert("base_revision", static_cast<qint64>(committed.revision));
+    const auto unchanged = registry.invoke("notes.patch_lyrics", patch);
+    QVERIFY(unchanged && !unchanged.get().value("changed").toBool());
+    QCOMPARE(runtime.documentVersion(), committed);
+    QVERIFY(registry.invoke("history.undo", commandArguments(committed)));
+    QCOMPARE(fixture.runtimeFixture.history()->nextUndoEntry(), undo);
+    QCOMPARE(TestSupport::projectSnapshot(fixture.runtimeFixture.model()), before);
+}
+
+void AutomationProtocolTests::collectionCursorsFollowTheQueryResult() {
+    RegistryFixture fixture;
+    auto &runtime = fixture.runtime;
+    auto draft = DocumentAutomationFacade::newDocumentDraft(false);
+    draft.tracks = {lyricTrack(), lyricTrack()};
+    QVERIFY(runtime.documents().commitNewDocument(commandContext(runtime), draft));
+    PublicAutomationRegistry registry(runtime, fixture.access, fixture.fileGuard,
+                                      fixture.admission);
+    const auto base = runtime.documentVersion();
+    const auto project = runtime.project().getProject(base.documentId);
+    QVERIFY(project);
+    const auto &track = project.get().tracks.first();
+    const auto clipId = track.clips.first().id;
+    const auto all = runtime.notes().getNotes(base.documentId, clipId);
+    QVERIFY(all && all.get().size() >= 3);
+    const auto first = all.get().first().id;
+    const auto last = all.get().last().id;
+    QJsonObject tracks{
+        {"document_id", base.documentId.toString()},
+        {"limit",       1                         }
+    };
+    auto clips = tracks;
+    auto notes = tracks;
+    notes.insert("clip_id", clipId.value());
+    notes.insert("note_ids", QJsonArray{first.value(), last.value()});
+    const auto startPage = [&](const QString &tool, QJsonObject &query) {
+        const auto page = registry.invoke(tool, query);
+        QVERIFY2(page, qPrintable(errorMessage(page)));
+        const auto cursor = page.get().value("next_cursor").toString();
+        QVERIFY(!cursor.isEmpty());
+        query.insert("cursor", cursor);
+    };
+    startPage("tracks.list", tracks);
+    startPage("clips.list", clips);
+    startPage("notes.list", notes);
+    QVERIFY(runtime.timeline().setTempo(commandContext(runtime), 960, 137));
+    QVERIFY(registry.invoke("tracks.list", tracks));
+    QVERIFY(registry.invoke("clips.list", clips));
+    notes.insert("note_ids", QJsonArray{last.value(), first.value()});
+    const auto page = registry.invoke("notes.list", notes);
+    QVERIFY2(page, qPrintable(errorMessage(page)));
+    QCOMPARE(page.get().value("notes").toArray().first().toObject().value("note_id").toInt(),
+             last.value());
+    QCOMPARE(page.get().value("document").toObject().value("revision").toInteger(),
+             static_cast<qint64>(runtime.documentVersion().revision));
+
+    QVERIFY(runtime.project().renameTrack(commandContext(runtime), track.id, "Changed"));
+    QVERIFY(runtime.project().renameClip(commandContext(runtime), clipId, "Changed"));
+    QVERIFY(runtime.notes().setLyric(commandContext(runtime), clipId, first, "Changed"));
+    const auto rejectPage = [&](const QString &tool, const QJsonObject &query) {
+        const auto stale = registry.invoke(tool, query);
+        QVERIFY(!stale);
+        QCOMPARE(stale.getError().fieldPath, QStringLiteral("cursor"));
+    };
+    rejectPage("tracks.list", tracks);
+    rejectPage("clips.list", clips);
+    rejectPage("notes.list", notes);
+}
+
 void AutomationProtocolTests::publicTrackOrganizationPreservesClipsAndHistory() {
     RegistryFixture fixture;
     auto &runtime = fixture.runtime;
@@ -2058,8 +2417,7 @@ void AutomationProtocolTests::phonemeNamesUseTheEffectiveLanguageAndResetOffsets
     QVERIFY(runtime.history().undo(commandContext(runtime)));
     QCOMPARE(TestSupport::projectSnapshot(fixture.runtimeFixture.model()), originalModel);
     QVERIFY(!fixture.runtimeFixture.history()->canUndo());
-    arguments.insert(QStringLiteral("expected_revision"),
-                     qint64(runtime.documentVersion().revision));
+    arguments.insert(QStringLiteral("base_revision"), qint64(runtime.documentVersion().revision));
     const auto set = registry.invoke(QStringLiteral("notes.set_phonemes"), arguments);
     QVERIFY2(set, qPrintable(errorMessage(set)));
     const auto after = runtime.notes().getNotes(runtime.documentVersion().documentId, clip);
@@ -2111,7 +2469,7 @@ void AutomationProtocolTests::phonemeNamesUseTheEffectiveLanguageAndResetOffsets
     QVERIFY(resetNote["phonemes"].toArray().last().toObject()["onset"].toBool());
     const auto resetVersion = runtime.documentVersion();
     const auto *resetUndo = fixture.runtimeFixture.history()->nextUndoEntry();
-    resetArguments.insert(QStringLiteral("expected_revision"), qint64(resetVersion.revision));
+    resetArguments.insert(QStringLiteral("base_revision"), qint64(resetVersion.revision));
     QVERIFY(registry.invoke(QStringLiteral("notes.reset_phonemes"), resetArguments));
     QCOMPARE(runtime.documentVersion(), resetVersion);
     QCOMPARE(fixture.runtimeFixture.history()->nextUndoEntry(), resetUndo);
@@ -2315,7 +2673,7 @@ void AutomationProtocolTests::phonemesUseSingerRulesOnlyWhenAllOnsetsAreOmitted(
     QCOMPARE(snapshot["phonemes"].toArray(), mixed);
     QCOMPARE(snapshot["phoneme_offset_source"].toString(), QStringLiteral("none"));
     QCOMPARE(runtime.documentVersion().revision, version.revision + 1);
-    edit["expected_revision"] = qint64(runtime.documentVersion().revision);
+    edit["base_revision"] = qint64(runtime.documentVersion().revision);
     edit["phonemes"] = symbols;
     QVERIFY(registry.invoke("notes.set_phonemes", edit));
     const auto automatic = registry.invoke("notes.list", query);
@@ -2330,7 +2688,7 @@ void AutomationProtocolTests::phonemesUseSingerRulesOnlyWhenAllOnsetsAreOmitted(
     const auto beforeRetry = runtime.documentVersion();
     QVERIFY(registry.invoke("notes.insert", insert));
     QCOMPARE(runtime.documentVersion(), beforeRetry);
-    edit["expected_revision"] = qint64(beforeRetry.revision);
+    edit["base_revision"] = qint64(beforeRetry.revision);
     QVERIFY(!registry.invoke("notes.set_phonemes", edit));
     QCOMPARE(runtime.documentVersion(), beforeRetry);
 }
@@ -2482,15 +2840,15 @@ void AutomationProtocolTests::phonemeToolsRequireCompatibleSchemas() {
     for (const auto &name : {"notes.insert", "notes.list", "notes.set_phonemes"}) {
         const auto *tool = AutomationWire::findPublicTool(name);
         QVERIFY(tool);
-        QCOMPARE(tool->minimumToolsetVersion, 3u);
+        QVERIFY(tool->minimumToolsetVersion >= 3);
     }
     const auto *replace = AutomationWire::findPublicTool("notes.set_phonemes");
     QJsonObject input{
-        {"document_id",       QUuid::createUuid().toString(QUuid::WithoutBraces)},
-        {"expected_revision", 0                                                 },
-        {"clip_id",           1                                                 },
-        {"note_id",           2                                                 },
-        {"phonemes",          QJsonArray{QJsonObject{{"symbol", "a"}}}          }
+        {"document_id",   QUuid::createUuid().toString(QUuid::WithoutBraces)},
+        {"base_revision", 0                                                 },
+        {"clip_id",       1                                                 },
+        {"note_id",       2                                                 },
+        {"phonemes",      QJsonArray{QJsonObject{{"symbol", "a"}}}          }
     };
     QVERIFY(AutomationWire::validateJsonValue(input, replace->inputSchema).valid());
     input["phonemes"] = QJsonArray{

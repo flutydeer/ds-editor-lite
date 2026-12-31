@@ -112,22 +112,61 @@ namespace Automation {
                    std::isfinite(properties.materialLengthMs);
         }
 
-        bool trackPropertiesEqual(const Track::TrackProperties &left,
-                                  const TrackPropertiesDto &right) {
-            return left.id == right.id.value() && left.name == right.name &&
-                   left.gain == right.gain && left.pan == right.pan && left.mute == right.mute &&
-                   left.solo == right.solo;
+        // Check every requested field on admission, but record only changed values on commit.
+        RevisionScope trackFields(const TrackPropertiesPatchDto &patch,
+                                  const Track::TrackProperties *previous = nullptr) {
+            RevisionScope fields;
+            if (patch.name && (!previous || *patch.name != previous->name))
+                fields.append(RevisionField::track(patch.id, RevisionPart::Name));
+            if (patch.gain && (!previous || *patch.gain != previous->gain))
+                fields.append(RevisionField::track(patch.id, RevisionPart::Gain));
+            if (patch.pan && (!previous || *patch.pan != previous->pan))
+                fields.append(RevisionField::track(patch.id, RevisionPart::Pan));
+            if (patch.mute && (!previous || *patch.mute != previous->mute))
+                fields.append(RevisionField::track(patch.id, RevisionPart::Mute));
+            if (patch.solo && (!previous || *patch.solo != previous->solo))
+                fields.append(RevisionField::track(patch.id, RevisionPart::Solo));
+            return fields;
+        }
+
+        RevisionScope clipFields(const ClipPropertiesPatchDto &patch,
+                                 const Clip::ClipCommonProperties *previous = nullptr) {
+            if (patch.targetTrackId || patch.start || patch.length || patch.clipStart ||
+                patch.clipLen)
+                return {};
+            RevisionScope fields;
+            if (patch.name && (!previous || *patch.name != previous->name))
+                fields.append(RevisionField::clip(patch.id, RevisionPart::Name));
+            if (patch.gain && (!previous || *patch.gain != previous->gain))
+                fields.append(RevisionField::clip(patch.id, RevisionPart::Gain));
+            if (patch.mute && (!previous || *patch.mute != previous->mute))
+                fields.append(RevisionField::clip(patch.id, RevisionPart::Mute));
+            return fields;
+        }
+
+        bool clipGeometryEqual(const Clip::ClipCommonProperties &left,
+                               const ClipPropertiesDto &right) {
+            return left.start == right.start && left.length == right.length &&
+                   left.clipStart == right.clipStart && left.clipLen == right.clipLen &&
+                   left.trimStartMs == right.trimStartMs &&
+                   left.playLengthMs == right.playLengthMs &&
+                   left.materialLengthMs == right.materialLengthMs;
         }
 
         bool clipPropertiesEqual(const Clip::ClipCommonProperties &left,
                                  const ClipPropertiesDto &right) {
             return left.id == right.id.value() && left.name == right.name &&
-                   left.start == right.start && left.length == right.length &&
-                   left.clipStart == right.clipStart && left.clipLen == right.clipLen &&
                    left.gain == right.gain && left.mute == right.mute &&
-                   left.trimStartMs == right.trimStartMs &&
-                   left.playLengthMs == right.playLengthMs &&
-                   left.materialLengthMs == right.materialLengthMs;
+                   clipGeometryEqual(left, right);
+        }
+
+        RevisionScope changedClipFields(const Clip::ClipCommonProperties &previous,
+                                        const ClipPropertiesDto &next) {
+            if (!clipGeometryEqual(previous, next))
+                return {};
+            return clipFields(
+                {.id = next.id, .name = next.name, .gain = next.gain, .mute = next.mute},
+                &previous);
         }
 
         Clip::ClipCommonProperties toModelProperties(const ClipPropertiesDto &properties) {
@@ -271,7 +310,8 @@ namespace Automation {
                 }
                 return m_committer.commit(session, std::move(actions), affected,
                                           std::move(createdObjects));
-            });
+            },
+            {RevisionField::documentEdits()});
     }
 
     AutomationResult<MutationResult>
@@ -435,7 +475,10 @@ namespace Automation {
                 }
                 auto *track = resolved.get();
                 const Track::TrackProperties oldProperties(*track);
-                const bool changed = !trackPropertiesEqual(oldProperties, properties);
+                const auto written = trackFields({properties.id, properties.name, properties.gain,
+                                                  properties.pan, properties.mute, properties.solo},
+                                                 &oldProperties);
+                const bool changed = !written.isEmpty();
                 const auto affected = QList<ObjectRef>{
                     {ObjectKind::Track, properties.id.value()}
                 };
@@ -453,7 +496,7 @@ namespace Automation {
                 newProperties.solo = properties.solo;
                 auto actions = std::make_unique<TrackActions>();
                 actions->editTrackProperties(oldProperties, newProperties, track);
-                return m_committer.commit(session, std::move(actions), affected);
+                return m_committer.commit(session, std::move(actions), affected, {}, written);
             });
     }
 
@@ -502,8 +545,10 @@ namespace Automation {
         ProjectAutomationFacade::patchTrackProperties(const OperationId &operationId,
                                                       const CommandContext &context,
                                                       const TrackPropertiesPatchDto &patch) {
+        const auto fields = trackFields(patch);
         return m_dispatcher.dispatchDocumentCommand(
-            operationId, context, [this, patch](DocumentSession &session, const bool validateOnly) {
+            operationId, context,
+            [this, patch](DocumentSession &session, const bool validateOnly) {
                 auto resolved = m_objects.track(session, patch.id);
                 if (!resolved)
                     return AutomationResult<MutationResult>(resolved.getError());
@@ -536,16 +581,19 @@ namespace Automation {
                     return AutomationResult<MutationResult>(m_committer.unchanged(session));
                 auto actions = std::make_unique<TrackActions>();
                 actions->editTrackProperties(previous, next, track);
-                return m_committer.commit(session, std::move(actions), affected);
-            });
+                return m_committer.commit(session, std::move(actions), affected, {},
+                                          trackFields(patch, &previous));
+            },
+            fields);
     }
 
     AutomationResult<MutationResult>
         ProjectAutomationFacade::setTrackColor(const CommandContext &context, const TrackId trackId,
                                                const int colorIndex) {
+        const RevisionScope fields{RevisionField::track(trackId, RevisionPart::Color)};
         return m_dispatcher.dispatchDocumentCommand(
             OperationIds::tracks::set_color, context,
-            [this, trackId, colorIndex](DocumentSession &session, const bool validateOnly) {
+            [this, trackId, colorIndex, fields](DocumentSession &session, const bool validateOnly) {
                 auto resolved = m_objects.track(session, trackId);
                 if (!resolved)
                     return AutomationResult<MutationResult>(resolved.getError());
@@ -568,8 +616,9 @@ namespace Automation {
                 newProperties.colorIndex = colorIndex;
                 auto actions = std::make_unique<TrackActions>();
                 actions->editTrackProperties(oldProperties, newProperties, track);
-                return m_committer.commit(session, std::move(actions), affected);
-            });
+                return m_committer.commit(session, std::move(actions), affected, {}, fields);
+            },
+            fields);
     }
 
     AutomationResult<MutationResult>
@@ -614,7 +663,8 @@ namespace Automation {
                 actions->insertClips(std::move(ownedClips), tracks);
                 return m_committer.commit(session, std::move(actions), affected,
                                           std::move(createdObjects));
-            });
+            },
+            {RevisionField::documentEdits()});
     }
 
     AutomationResult<MutationResult>
@@ -1380,7 +1430,9 @@ namespace Automation {
                                                        {static_cast<SingingClip *>(clip)},
                                                        {resolved.get().track});
                 }
-                return m_committer.commit(session, std::move(actions), affected);
+                const auto written =
+                    trackChanged ? RevisionScope{} : changedClipFields(oldProperties, properties);
+                return m_committer.commit(session, std::move(actions), affected, {}, written);
             });
     }
 
@@ -1412,6 +1464,8 @@ namespace Automation {
                 edits.reserve(ordered.size());
                 affected.reserve(ordered.size());
                 bool changed = false;
+                bool geometryChanged = false;
+                RevisionScope written;
                 for (const auto &entry : ordered) {
                     if (!validClipProperties(entry)) {
                         return AutomationResult<MutationResult>(AutomationError::invalidArgument(
@@ -1424,7 +1478,12 @@ namespace Automation {
                     auto *clip = resolved.get().clip;
                     auto *track = resolved.get().track;
                     const Clip::ClipCommonProperties previous(*clip);
-                    changed = changed || !clipPropertiesEqual(previous, entry);
+                    if (!clipPropertiesEqual(previous, entry)) {
+                        changed = true;
+                        const auto fields = changedClipFields(previous, entry);
+                        geometryChanged |= fields.isEmpty();
+                        written.append(fields);
+                    }
                     affected.append({ObjectKind::Clip, entry.id.value()});
                     edits.append({previous, toModelProperties(entry), clip, track, track});
                 }
@@ -1437,7 +1496,8 @@ namespace Automation {
 
                 auto actions = std::make_unique<ClipActions>();
                 actions->editClips(edits);
-                return m_committer.commit(session, std::move(actions), affected);
+                return m_committer.commit(session, std::move(actions), affected, {},
+                                          geometryChanged ? RevisionScope{} : written);
             });
     }
 
@@ -1472,8 +1532,10 @@ namespace Automation {
         ProjectAutomationFacade::patchClipProperties(const OperationId &operationId,
                                                      const CommandContext &context,
                                                      const ClipPropertiesPatchDto &patch) {
+        const auto fields = clipFields(patch);
         return m_dispatcher.dispatchDocumentCommand(
-            operationId, context, [this, patch](DocumentSession &session, const bool validateOnly) {
+            operationId, context,
+            [this, patch](DocumentSession &session, const bool validateOnly) {
                 auto resolved = m_objects.clip(session, patch.id);
                 if (!resolved)
                     return AutomationResult<MutationResult>(resolved.getError());
@@ -1540,8 +1602,11 @@ namespace Automation {
                                                        {static_cast<SingingClip *>(clip)},
                                                        {resolved.get().track});
                 }
-                return m_committer.commit(session, std::move(actions), affected);
-            });
+                const auto written =
+                    trackChanged ? RevisionScope{} : changedClipFields(previous, validated);
+                return m_committer.commit(session, std::move(actions), affected, {}, written);
+            },
+            fields);
     }
 
     AutomationResult<MutationResult> ProjectAutomationFacade::relocateAudioClip(

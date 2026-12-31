@@ -166,6 +166,123 @@ void ApplicationWorkflowTests::init() {
     QVERIFY(!editSessionManager->hasActiveTransaction());
 }
 
+void ApplicationWorkflowTests::publicEditsValidateOnlyRelevantInferenceChanges() {
+    using namespace Automation;
+    auto base = commandContext();
+    base.source = InvocationSource::PublicMcp;
+    const auto clipId = ClipId(clip->id());
+    const auto noteId = NoteId(note->id());
+    const auto *undo = HistoryManager::instance()->nextUndoEntry();
+    InferenceMutationRequest result;
+    result.kind = InferenceMutationKind::ApplyPronunciations;
+    result.clipId = clipId;
+    result.pronunciations.append({noteId, "predicted", {"predicted"}});
+    const auto prediction = runtime().inference().applyMutation(commandContext(), result);
+    QVERIFY2(prediction, qPrintable(prediction ? QString{} : prediction.getError().message));
+    QVERIFY(runtime().documentVersion().revision > base.expected.revision);
+    QCOMPARE(note->pronunciation().original, QStringLiteral("predicted"));
+    QCOMPARE(HistoryManager::instance()->nextUndoEntry(), undo);
+
+    const auto overwrite = runtime().notes().setPronunciation(base, clipId, noteId, true, "new");
+    QVERIFY(!overwrite);
+    QCOMPARE(overwrite.getError().code, AutomationErrorCode::RevisionConflict);
+    QCOMPARE(note->pronunciation().original, QStringLiteral("predicted"));
+
+    const auto renamed = runtime().project().renameTrack(base, trackId, "Vocal");
+    QVERIFY(renamed);
+    QCOMPARE(renamed.get().previous, prediction.get().mutation.current);
+    const auto changed = runtime().notes().setLyric(base, clipId, noteId, "changed");
+    QVERIFY(changed);
+    QCOMPARE(note->lyric(), QStringLiteral("changed"));
+    QCOMPARE(changed.get().previous, renamed.get().current);
+    QVERIFY(runtime().history().undo(commandContext()));
+    QCOMPARE(note->pronunciation().original, QStringLiteral("predicted"));
+    QCOMPARE(context->m_appModel->tracks().first()->name(), QStringLiteral("Vocal"));
+}
+
+void ApplicationWorkflowTests::pitchPredictionAllowsManualPronunciation() {
+    using namespace Automation;
+    auto base = commandContext();
+    base.source = InvocationSource::PublicJsonRpc;
+    const auto clipId = ClipId(clip->id());
+    const auto noteId = NoteId(note->id());
+    InferenceMutationRequest result;
+    result.kind = InferenceMutationKind::ApplyPitch;
+    result.clipId = clipId;
+    result.pieceId = PieceId(piece->id());
+    result.pitchResult.values = {60.0, 60.1, 60.2};
+    result.pitchSmoothKernelSize = 0;
+    const auto prediction = runtime().inference().applyMutation(commandContext(), result);
+    QVERIFY2(prediction, qPrintable(prediction ? QString{} : prediction.getError().message));
+    QVERIFY(runtime().documentVersion().revision > base.expected.revision);
+    QVERIFY(runtime().notes().setPronunciation(base, clipId, noteId, false, "manual"));
+    QCOMPARE(note->pronunciation().edited, QStringLiteral("manual"));
+}
+
+void ApplicationWorkflowTests::savingAcrossPredictionsRequiresTheObservedDestination() {
+    using namespace Automation;
+    QTemporaryDir files;
+    QVERIFY(files.isValid());
+    AutomationAccessPolicy access(AutomationWire::ControlLevel::L2);
+    AutomationFileGuard guard;
+    AdmissionController admission;
+    QVERIFY(guard.setConfiguredRoots({files.path()}));
+    PublicAutomationRegistry registry(runtime(), access, guard, admission);
+    // A GUI save can retain a different spelling of the directory than documents.get.
+    const auto first = files.path() + QStringLiteral("/./first.dspx");
+    const auto second = files.filePath("second.dspx");
+    QVERIFY(runtime().documents().saveDocumentAs(commandContext(), first, false));
+    const auto base = runtime().documentVersion();
+    const auto id = base.documentId.toString();
+    QJsonObject save{
+        {"document_id",   id                                },
+        {"base_revision", static_cast<qint64>(base.revision)}
+    };
+    const QJsonObject query{
+        {"document_id", id}
+    };
+    const auto snapshot = registry.invoke("documents.get", query);
+    QVERIFY(snapshot);
+    const auto path = snapshot.get().value("snapshot").toObject().value("path").toString();
+    QVERIFY(!path.isEmpty());
+    QCOMPARE(path, QFileInfo(first).canonicalFilePath());
+    QVERIFY(path != first);
+    InferenceMutationRequest prediction;
+    prediction.kind = InferenceMutationKind::ApplyPronunciations;
+    prediction.clipId = ClipId(clip->id());
+    prediction.pronunciations.append({NoteId(note->id()), "predicted", {"predicted"}});
+    QVERIFY(runtime().inference().applyMutation(commandContext(), prediction));
+    const auto after = runtime().documentVersion();
+    QVERIFY(after.revision > base.revision);
+    const auto unbound = registry.invoke("documents.save", save);
+    QVERIFY(!unbound);
+    QCOMPARE(unbound.getError().code, AutomationErrorCode::RevisionConflict);
+    save.insert("base_path", path);
+    const auto saved = registry.invoke("documents.save", save);
+    QVERIFY2(saved, qPrintable(saved ? QString{} : saved.getError().message));
+    QCOMPARE(runtime().documentVersion(), after);
+    QCOMPARE(saved.get().value("current").toObject().value("revision").toInteger(),
+             static_cast<qint64>(after.revision));
+
+    QVERIFY(runtime().documents().saveDocumentAs(commandContext(), second, false));
+    const auto movedSnapshot = registry.invoke("documents.get", query);
+    QVERIFY(movedSnapshot);
+    const auto movedPath =
+        movedSnapshot.get().value("snapshot").toObject().value("path").toString();
+    QCOMPARE(movedPath, QFileInfo(second).canonicalFilePath());
+    save.insert("base_revision", static_cast<qint64>(after.revision));
+    const auto moved = registry.invoke("documents.save", save);
+    QVERIFY(!moved);
+    QCOMPARE(moved.getError().reason, QStringLiteral("save_path_changed"));
+    QVERIFY(runtime().project().renameTrack(commandContext(), trackId, "Manual edit"));
+    save.insert("base_path", movedPath);
+    const auto stale = registry.invoke("documents.save", save);
+    QVERIFY(!stale);
+    QCOMPARE(stale.getError().code, AutomationErrorCode::RevisionConflict);
+    QCOMPARE(stale.getError().reason, QStringLiteral("target_changed"));
+    QVERIFY(!historyManager->isOnSavePoint());
+}
+
 void ApplicationWorkflowTests::changedTargetInputDropsResult_data() {
     addInferenceStages();
 }
@@ -361,10 +478,10 @@ void ApplicationWorkflowTests::publicSpeakerMixPresetsResolveAndPreserveAppliedV
         const auto version = runtime().documentVersion();
         return invoke(QStringLiteral("speaker_mix.presets.apply"),
                       {
-                          {"document_id",       version.documentId.toString()        },
-                          {"expected_revision", static_cast<qint64>(version.revision)},
-                          {"preset_id",         id                                   },
-                          {"target",            destination                          },
+                          {"document_id",   version.documentId.toString()        },
+                          {"base_revision", static_cast<qint64>(version.revision)},
+                          {"preset_id",     id                                   },
+                          {"target",        destination                          },
         });
     };
     const auto apply = [&] {
@@ -397,9 +514,9 @@ void ApplicationWorkflowTests::publicSpeakerMixPresetsResolveAndPreserveAppliedV
     const auto inherited =
         invoke(QStringLiteral("clips.use_track_voice"),
                {
-                   {"document_id",       inheritVersion.documentId.toString()        },
-                   {"expected_revision", static_cast<qint64>(inheritVersion.revision)},
-                   {"clip_id",           clip->id()                                  },
+                   {"document_id",   inheritVersion.documentId.toString()        },
+                   {"base_revision", static_cast<qint64>(inheritVersion.revision)},
+                   {"clip_id",       clip->id()                                  },
     });
     QVERIFY2(inherited, qPrintable(inherited ? QString{} : inherited.getError().message));
     QCOMPARE(inherited.get().value("previous").toObject().value("revision").toInteger(),
@@ -831,13 +948,13 @@ void ApplicationWorkflowTests::publicParameterTransformsUseCapabilitiesAndPreser
     const auto drawn =
         registry.invoke(QStringLiteral("parameters.draw"),
                         {
-                            {"document_id",       document.toString()                     },
-                            {"expected_revision", static_cast<qint64>(beforeDraw.revision)},
-                            {"clip_id",           clipId.value()                          },
-                            {"name",              available.value(QStringLiteral("name")) },
-                            {"local_start",       curve.localStart                        },
-                            {"step",              curve.step                              },
-                            {"values",            values                                  }
+                            {"document_id",   document.toString()                     },
+                            {"base_revision", static_cast<qint64>(beforeDraw.revision)},
+                            {"clip_id",       clipId.value()                          },
+                            {"name",          available.value(QStringLiteral("name")) },
+                            {"local_start",   curve.localStart                        },
+                            {"step",          curve.step                              },
+                            {"values",        values                                  }
     });
     QVERIFY2(drawn, qPrintable(drawn ? QString{} : drawn.getError().message));
     QCOMPARE(runtime().documentVersion().revision, beforeDraw.revision + 1);
@@ -857,14 +974,14 @@ void ApplicationWorkflowTests::publicParameterTransformsUseCapabilitiesAndPreser
     const auto before = runtime().documentVersion();
     const auto beforeModel = TestSupport::projectSnapshot(*context->m_appModel);
     QJsonObject request{
-        {"document_id",       document.toString()                 },
-        {"expected_revision", static_cast<qint64>(before.revision)},
-        {"clip_id",           clipId.value()                      },
-        {"local_start",       modulatePitch ? 600 : 480           },
-        {"local_end",         modulatePitch ? 840 : 960           },
-        {"transition_start",  modulatePitch ? 540 : 240           },
-        {"transition_end",    modulatePitch ? 900 : 1200          },
-        {"factor",            0.0                                 },
+        {"document_id",      document.toString()                 },
+        {"base_revision",    static_cast<qint64>(before.revision)},
+        {"clip_id",          clipId.value()                      },
+        {"local_start",      modulatePitch ? 600 : 480           },
+        {"local_end",        modulatePitch ? 840 : 960           },
+        {"transition_start", modulatePitch ? 540 : 240           },
+        {"transition_end",   modulatePitch ? 900 : 1200          },
+        {"factor",           0.0                                 },
     };
     if (!modulatePitch)
         request.insert(QStringLiteral("name"), parameterName);

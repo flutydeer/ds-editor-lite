@@ -88,24 +88,25 @@ namespace {
 
 } // namespace
 
-void NoteActions::addClipExtensionToFit(const int contentEnd, SingingClip *clip, Track *track) {
+bool NoteActions::addClipExtensionToFit(const int contentEnd, SingingClip *clip, Track *track) {
     if (!clip || !track || contentEnd <= 0)
-        return;
+        return false;
 
     const auto oldProperties = Clip::ClipCommonProperties(*clip);
     // A split retains the complete material on both sides. Leave the cut in
     // place when the edited content stays inside a trimmed right edge.
     const int right = oldProperties.clipStart + oldProperties.clipLen;
     if (right < oldProperties.length && contentEnd < right)
-        return;
+        return false;
     auto newProperties = oldProperties;
     if (!SingingClipRangeUtils::extendRightToFit(newProperties, contentEnd))
-        return;
+        return false;
 
     addAction(EditSingingClipPropertiesAction::build(oldProperties, newProperties, clip, track));
+    return true;
 }
 
-void NoteActions::insertNotes(std::vector<std::unique_ptr<Note>> notes, SingingClip *clip,
+bool NoteActions::insertNotes(std::vector<std::unique_ptr<Note>> notes, SingingClip *clip,
                               Track *track, const QSet<Note *> &suppliedTimings) {
     setTranslatableName("NoteActions", QT_TRANSLATE_NOOP("NoteActions", "Insert note(s)"));
     int contentEnd = 0;
@@ -115,10 +116,11 @@ void NoteActions::insertNotes(std::vector<std::unique_ptr<Note>> notes, SingingC
         inserted.append(note.get());
         contentEnd = std::max(contentEnd, note->localStart() + note->length());
     }
-    addClipExtensionToFit(contentEnd, clip, track);
+    const bool extended = addClipExtensionToFit(contentEnd, clip, track);
     addAction(new InsertNoteAction(std::move(notes), clip, suppliedTimings));
     const auto focus = insertionOrRemovalFocus(inserted, clip);
     setFocusTransition({focus, focus});
+    return extended;
 }
 
 void NoteActions::removeNotes(const QList<Note *> &notes, SingingClip *clip) {

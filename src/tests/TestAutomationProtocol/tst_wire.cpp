@@ -422,6 +422,7 @@ void AutomationProtocolTests::exposurePolicy() {
     const auto selection = selectExposure(filtered);
     expect(selection.valid() && selection.exposedIds.contains(QStringLiteral("notes.list")) &&
                !selection.exposedIds.contains(QStringLiteral("notes.set_lyric")) &&
+               !selection.exposedIds.contains(QStringLiteral("notes.patch_lyrics")) &&
                selection.pendingSelectors.contains(QStringLiteral("id:missing.future")),
            QStringLiteral("include/exclude/pending selectors must compose deterministically"));
     expect(!parseExposureSelector(QStringLiteral("prefix:notes.*")).valid() &&

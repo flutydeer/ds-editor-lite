@@ -6,10 +6,9 @@
 业务语义。实现以当前可达、可工作的产品能力为范围，不为补齐路线图矩阵而新增
 尚不存在的产品功能。
 
-本期采用单 DocumentSession：生产运行时始终最多装配一个文档，但所有文档 Query
-和 Command 都显式携带 `document_id`，写操作额外携带 `expected_revision`。Facade
-不得通过活动窗口、焦点或选区推断业务目标。未来多文档只替换 session resolver 和
-状态所有权，不改变 operation DTO。
+每个文档由独立的 DocumentSession 管理。针对已有文档的查询和编辑通过 `document_id`
+定位目标，工程编辑额外携带读取目标时的 `base_revision`。Facade 不通过活动窗口、
+焦点或选区推断业务目标。新建、打开及替换文档的目标选择规则见[公共工具矩阵](../02-mcp-server-and-connector/public-tool-matrix.md)。
 
 本期明确不实现：
 
@@ -90,7 +89,8 @@ History、file、host 或 safety 文档字段。
 - save/save-as 保留 document ID 和 revision，只更新路径、名称和 History savepoint。
 - 文档替换后，旧 document ID、对象 ID、排队命令和后台写回返回
   `document_changed`。
-- 校验顺序固定为 document ID、expected revision、对象 ID/类型、领域约束。
+- 先核对文档身份和生命周期。已成功的幂等请求可直接重放。新写入再检查占用、
+  [版本与依赖范围](../concurrency.md)、对象身份、类型和领域约束。
 
 ### 3.2 Command 和 History
 
@@ -142,9 +142,9 @@ Committing、原子提交一次。session 替换后旧任务不得写入新工�
 仅 `tasks.get` 允许按受理时的文档 ID 和任务 ID 读取这些快照。
 
 推理任务额外使用 clip revision、piece 输入签名、音符归属和声线快照做目标级校验。
-目标级门禁通过后，允许把同一 DocumentId 下的全局 expected revision 重基到提交瞬间，
-以免互不冲突的并行分段写回彼此判为过期；DocumentId 不匹配时禁止重基。持久化推理
-结果仍按实际提交逐次增加 document revision，可重建缓存仍不增加。
+通过校验后，内部写回可以使用同一 DocumentId 下提交时的版本，互不冲突的分段可以
+先后提交。公共请求的 `base_revision` 保持原值。文档换代后旧写回失效。
+持久化推理结果按实际提交逐次推进文档版本，可重建缓存不推进版本。
 
 ## 4. 实施顺序和提交策略
 

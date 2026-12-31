@@ -178,7 +178,7 @@ Headless 对涉及用户交互的既有路径注入无弹窗宿主适配器。�
 - Headless 始终保持 `std::nullopt`；
 - 不生成 null UUID、固定 UUID 或 sentinel；
 - `validateWindow()` 先判断 Host 是否具有窗口能力，再比较请求 ID；
-- 文档路由仅依赖 `document_id` 与适用的 `expected_revision`，不经过 WindowContext。
+- 文档路由仅依赖 `document_id` 与适用的 `base_revision`，不经过 WindowContext。
 
 `application.get_status` 在 Headless 返回一个真实活动文档和 `windows: []`，不得回退到
 `runtime.windowId()` 或从文档身份推导窗口身份。

@@ -200,9 +200,9 @@ namespace Automation {
 
     AutomationResult<MutationResult> DocumentAutomationFacade::saveDocument(
         const CommandContext &context, const QString &path, const bool allowOverwrite,
-        std::optional<FileSystem::FileVersion> confirmedVersion) {
+        std::optional<FileSystem::FileVersion> confirmedVersion, const QString &basePath) {
         return saveDocumentWithOperation(OperationIds::documents::save, context, path,
-                                         allowOverwrite, std::move(confirmedVersion));
+                                         allowOverwrite, std::move(confirmedVersion), basePath);
     }
 
     AutomationResult<MutationResult> DocumentAutomationFacade::saveDocumentAs(
@@ -214,10 +214,14 @@ namespace Automation {
 
     AutomationResult<MutationResult> DocumentAutomationFacade::saveDocumentWithOperation(
         const OperationId &operationId, const CommandContext &context, const QString &path,
-        const bool allowOverwrite, std::optional<FileSystem::FileVersion> confirmedVersion) {
+        const bool allowOverwrite, std::optional<FileSystem::FileVersion> confirmedVersion,
+        const QString &basePath) {
+        RevisionScope dependencies;
+        if (!basePath.isEmpty())
+            dependencies.append(RevisionField::documentEdits());
         return m_dispatcher.dispatchDocumentCommand(
             operationId, context,
-            [this, operationId, context, path, allowOverwrite,
+            [this, operationId, context, path, allowOverwrite, basePath,
              confirmedVersion = std::move(confirmedVersion)](DocumentSession &session,
                                                              const bool validateOnly) {
                 if (path.trimmed().isEmpty()) {
@@ -239,6 +243,17 @@ namespace Automation {
                     return AutomationResult<MutationResult>(occupiedProjectPath());
                 const QScopedValueRollback reservation(m_committingPath, path);
                 const auto disk = FileSystem::FileVersion::read(path);
+                // Save As can change the destination without advancing the revision.
+                // documents.get exposes a resolved path that may differ from the GUI path.
+                if (!basePath.isEmpty() &&
+                    (path != session.path() || basePath != disk.target.resolvedPath)) {
+                    auto failure = AutomationError::revisionConflict(
+                        session.documentId(), context.expected.revision, session.revision());
+                    failure.reason = QStringLiteral("save_path_changed");
+                    failure.fieldPath = QStringLiteral("base_path");
+                    failure.message = QStringLiteral("The document save path has changed");
+                    return AutomationResult<MutationResult>(std::move(failure));
+                }
                 if (!allowOverwrite && disk.target.exists()) {
                     AutomationError error;
                     error.code = AutomationErrorCode::OverwriteDenied;
@@ -289,7 +304,8 @@ namespace Automation {
                     history->setSavePoint();
                 notifyCommitted(operationId, context, result, session, path);
                 return AutomationResult<MutationResult>(std::move(result));
-            });
+            },
+            dependencies);
     }
 
     void DocumentAutomationFacade::notifyCommitted(const OperationId &operationId,

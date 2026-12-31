@@ -159,7 +159,7 @@ Closed World Command，不提供 `force`、`validate_only`、幂等键或任意�
 - `playback.play/pause/stop/seek` 以目标状态或目标位置表达瞬时控制，不进入历史记录，也不要求调用方维护状态版本；重复调用同一目标是合法 no-op；
 - `playback.set_loop/set_loop_enabled/clear_loop` 修改工程持久循环状态，通过 `CommandCommitter` 各自形成一条历史记录，并推进文档 revision；Undo/Redo 使用同一 ActionSequence 恢复循环设置。
 
-持久循环只按工程文档 revision 校验并发编辑。播放头在播放期间持续变化不会使 pause、stop、seek 或循环编辑产生瞬时版本冲突。
+持久循环的范围和开关共用一份变更记录。播放头位置变化不影响文档版本，也不会使 pause、stop、seek 或循环编辑产生冲突。
 
 ### 5.5 格式、MIDI 与 LibreSVIP
 
@@ -198,7 +198,7 @@ Speaker Mix 预设并入 `speaker_mix` 域并开放在 L2。`presets.list/save/d
 
 ### 5.7 工作区、轨道面板与剪辑编辑器
 
-GUI 进阶控制按面板层级归入 `workspace`、`track_panel` 和 `clip_editor` 三个域。所有工具都显式定位 `window_id`，涉及工程对象的命令同时定位 `document_id`，对象选择使用稳定的 track、clip 和 note ID。操作只改变 Qt Quick 界面的布局、选择、活动区域或视口，不推进工程 revision，也不写入历史记录，因此公共输入不要求 `expected_revision`。
+GUI 进阶控制按面板层级归入 `workspace`、`track_panel` 和 `clip_editor` 三个域。所有工具都显式定位 `window_id`，涉及工程对象的命令同时定位 `document_id`，对象选择使用稳定的 track、clip 和 note ID。操作只改变 Qt Quick 界面的布局、选择、活动区域或视口，不推进工程 revision，也不写入历史记录，因此公共输入不要求 `base_revision`。
 
 `workspace` 管理轨道面板与剪辑编辑器的可见性，并保证至少保留一个主编辑面板。`track_panel` 管理自己的共享轨道视口、自动翻页、当前轨道、有序剪辑选择与 primary item；reveal 会根据目标轨道或剪辑调整可见范围，但不改变工程内容。选择类命令会显示并激活所属区域，键盘焦点只作尽力获取；Editor 位于后台、操作系统拒绝抢焦点时，已完成的选择或定位仍按成功返回。查询继续报告实际焦点事实。
 

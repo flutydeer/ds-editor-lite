@@ -811,7 +811,15 @@ namespace DsConnector {
         }
         const auto compatibility = compatibilityFor(*known);
         if (compatibility != QStringLiteral("compatible")) {
-            callback(connectorError(compatibility));
+            if (compatibility == QStringLiteral("contract_incompatible")) {
+                callback(connectorError(
+                    compatibility,
+                    QStringLiteral("Upgrade the editor and connector together. Use "
+                                   "editor.tools.describe and editor.tools.invoke with the "
+                                   "editor's current schema for this tool.")));
+            } else {
+                callback(connectorError(compatibility));
+            }
             return 0;
         }
         return forwardEditorTool(name, arguments, std::move(callback));

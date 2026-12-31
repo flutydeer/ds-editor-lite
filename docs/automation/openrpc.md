@@ -59,6 +59,7 @@ QLocal Bootstrap 的 `server_endpoint` 继续指向 MCP，避免改变 Connector
 - `openrpc` 表示描述规范版本。
 - `info.title/version` 复用产品元数据。
 - `x-ds-toolset-version` 表示公共业务工具版本。
+- 文档写入的 `base_revision` 取自读取目标时的版本。可并行的修改和失败恢复见[文档编辑与并发](concurrency.md)。
 - `servers[].url` 是当前 JSON-RPC 调用地址。
 - `params` 使用 `by-name`，必填参数排在可选参数之前。
 - `result.schema` 引用完整的返回值 Schema，包含异步调用返回的既有 `task_id`。

@@ -634,7 +634,7 @@ void ApplicationGuiTests::parameterDeleteMenuFollowsTheFocusedPanelAndUndo() {
     const Automation::GuiCommandContext gui{.windowId = *runtime.windowId(),
                                             .source = Automation::InvocationSource::PublicMcp};
     const Automation::GuiDocumentCommandContext document{.documentId = version.documentId,
-                                                         .expectedRevision = version.revision,
+                                                         .baseRevision = version.revision,
                                                          .windowId = gui.windowId,
                                                          .source = gui.source};
     QVERIFY(editor.setActiveClip(document, Automation::ClipId(singingClip->id())));

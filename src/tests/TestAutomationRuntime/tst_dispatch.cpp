@@ -108,7 +108,7 @@ void AutomationRuntimeTests::validateCommitAndStaleRevision() {
             return commit(session, validateOnly);
         });
     QVERIFY2((committed && committed.get().current.revision == 1 && first.revision() == 1),
-             "document commands must commit against the expected revision");
+             "document commands must commit against the base revision");
 
     int staleHandlerCalls = 0;
     const auto stale = dispatcher.dispatchDocumentCommand(
@@ -321,7 +321,7 @@ void AutomationRuntimeTests::closingRejectsMutations() {
         const auto gui = dispatcher.dispatchGuiDocumentCommand<MutationResult>(
             operation,
             {.documentId = context.expected.documentId,
-             .expectedRevision = context.expected.revision,
+             .baseRevision = context.expected.revision,
              .windowId = *runtime.windowId(),
              .validateOnly = validateOnly,
              .source = context.source},

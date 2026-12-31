@@ -73,7 +73,8 @@ namespace Automation {
         AutomationResult<MutationResult>
             saveDocument(const CommandContext &context, const QString &path,
                          bool allowOverwrite = true,
-                         std::optional<FileSystem::FileVersion> confirmedVersion = {});
+                         std::optional<FileSystem::FileVersion> confirmedVersion = {},
+                         const QString &basePath = {});
         AutomationResult<MutationResult>
             saveDocumentAs(const CommandContext &context, const QString &path,
                            bool allowOverwrite = true,
@@ -89,7 +90,8 @@ namespace Automation {
         AutomationResult<MutationResult>
             saveDocumentWithOperation(const OperationId &operationId, const CommandContext &context,
                                       const QString &path, bool allowOverwrite,
-                                      std::optional<FileSystem::FileVersion> confirmedVersion);
+                                      std::optional<FileSystem::FileVersion> confirmedVersion,
+                                      const QString &basePath = {});
         void notifyCommitted(const OperationId &operationId, const CommandContext &context,
                              const MutationResult &result, const DocumentSession &session,
                              const QString &sourcePath) const;

@@ -312,8 +312,8 @@ namespace {
         };
         const auto arguments = [&] {
             return QJsonObject{
-                {QStringLiteral("document_id"),       document.value("document_id")},
-                {QStringLiteral("expected_revision"), document.value("revision")   }
+                {QStringLiteral("document_id"),   document.value("document_id")},
+                {QStringLiteral("base_revision"), document.value("revision")   }
             };
         };
         const auto snapshot = [&] {
@@ -376,7 +376,7 @@ namespace {
                 call(QStringLiteral("documents.new"),
                      {
                          {QStringLiteral("current_document_id"), document.value("document_id")},
-                         {QStringLiteral("expected_revision"),   document.value("revision")   },
+                         {QStringLiteral("base_revision"),       document.value("revision")   },
                          {QStringLiteral("discard_changes"),     true                         },
                          {QStringLiteral("template"),            preset                       }
             });
@@ -426,7 +426,7 @@ namespace {
                 call(QStringLiteral("documents.open"),
                      {
                          {QStringLiteral("current_document_id"), previous                  },
-                         {QStringLiteral("expected_revision"),   document.value("revision")},
+                         {QStringLiteral("base_revision"),       document.value("revision")},
                          {QStringLiteral("discard_changes"),     discardChanges            },
                          {QStringLiteral("path"),                path                      }
             });
@@ -543,8 +543,8 @@ namespace {
         const auto source = foreign->value("document").toObject();
         const auto closeProject = [&](const QJsonObject &version) {
             return call("documents.close", {
-                                               {"document_id",       version.value("document_id")},
-                                               {"expected_revision", version.value("revision")   }
+                                               {"document_id",   version.value("document_id")},
+                                               {"base_revision", version.value("revision")   }
             });
         };
         for (const auto &discard :
@@ -899,14 +899,13 @@ namespace {
             const auto inserted = connectorToolContent(
                 connector, 201, QStringLiteral("tracks.insert"),
                 {
-                    {QStringLiteral("document_id"),       document.value(QStringLiteral("document_id"))},
-                    {QStringLiteral("expected_revision"),
-                     document.value(QStringLiteral("revision"))                                        },
-                    {QStringLiteral("index"),             0                                            },
+                    {QStringLiteral("document_id"),   document.value(QStringLiteral("document_id"))},
+                    {QStringLiteral("base_revision"), document.value(QStringLiteral("revision"))   },
+                    {QStringLiteral("index"),         0                                            },
                     {QStringLiteral("tracks"),
                      QJsonArray{QJsonObject{
                          {QStringLiteral("client_ref"), QStringLiteral("fixture-track")},
-                         {QStringLiteral("name"), QStringLiteral("Fixture Track")}}}                   }
+                         {QStringLiteral("name"), QStringLiteral("Fixture Track")}}}               }
             },
                 10000, error);
             if (!inserted) {
@@ -936,12 +935,11 @@ namespace {
             const auto imported = connectorToolContent(
                 connector, 202, QStringLiteral("audio_clips.import"),
                 {
-                    {QStringLiteral("document_id"),       current.value(QStringLiteral("document_id"))},
-                    {QStringLiteral("expected_revision"),
-                     current.value(QStringLiteral("revision"))                                        },
-                    {QStringLiteral("track_id"),          trackId                                     },
-                    {QStringLiteral("path"),              audioPath                                   },
-                    {QStringLiteral("start"),             0                                           }
+                    {QStringLiteral("document_id"),   current.value(QStringLiteral("document_id"))},
+                    {QStringLiteral("base_revision"), current.value(QStringLiteral("revision"))   },
+                    {QStringLiteral("track_id"),      trackId                                     },
+                    {QStringLiteral("path"),          audioPath                                   },
+                    {QStringLiteral("start"),         0                                           }
             },
                 10000, error);
             if (!imported) {
@@ -1182,10 +1180,10 @@ namespace {
         const auto trackClientRef = QStringLiteral("process-integration-track");
         const auto trackName = QStringLiteral("MCP Process Integration Track");
         const QJsonObject insertArguments{
-            {QStringLiteral("document_id"),       documentId                   },
-            {QStringLiteral("expected_revision"), initialRevision              },
-            {QStringLiteral("index"),             0                            },
-            {QStringLiteral("tracks"),            QJsonArray{QJsonObject{
+            {QStringLiteral("document_id"),   documentId                       },
+            {QStringLiteral("base_revision"), initialRevision                  },
+            {QStringLiteral("index"),         0                                },
+            {QStringLiteral("tracks"),        QJsonArray{QJsonObject{
                                            {QStringLiteral("client_ref"), trackClientRef},
                                            {QStringLiteral("name"), trackName},
                                            {QStringLiteral("color_index"), 0},
@@ -1225,8 +1223,8 @@ namespace {
         const auto undo =
             connectorToolContent(connector, 1006, QStringLiteral("history.undo"),
                                  QJsonObject{
-                                     {QStringLiteral("document_id"),       documentId      },
-                                     {QStringLiteral("expected_revision"), insertedRevision},
+                                     {QStringLiteral("document_id"),   documentId      },
+                                     {QStringLiteral("base_revision"), insertedRevision},
         },
                                  10000, toolError);
         const auto undoneRevision = undo ? undo->value(QStringLiteral("current"))
@@ -1257,8 +1255,8 @@ namespace {
         const auto redo =
             connectorToolContent(connector, 1008, QStringLiteral("history.redo"),
                                  QJsonObject{
-                                     {QStringLiteral("document_id"),       documentId    },
-                                     {QStringLiteral("expected_revision"), undoneRevision},
+                                     {QStringLiteral("document_id"),   documentId    },
+                                     {QStringLiteral("base_revision"), undoneRevision},
         },
                                  10000, toolError);
         const auto redoneRevision = redo ? redo->value(QStringLiteral("current"))
@@ -1288,15 +1286,15 @@ namespace {
         const auto currentRevision = redoneRevision;
 
         const QJsonObject audioImportArguments{
-            {QStringLiteral("document_id"),       documentId                        },
-            {QStringLiteral("expected_revision"), currentRevision                   },
-            {QStringLiteral("track_id"),          createdTrackId                    },
-            {QStringLiteral("start"),             0                                 },
-            {QStringLiteral("name"),              QStringLiteral("MCP import")      },
-            {QStringLiteral("gain"),              -3.0                              },
-            {QStringLiteral("mute"),              true                              },
-            {QStringLiteral("path"),              audioPath                         },
-            {QStringLiteral("idempotency_key"),   QStringLiteral("audio-import-key")},
+            {QStringLiteral("document_id"),     documentId                        },
+            {QStringLiteral("base_revision"),   currentRevision                   },
+            {QStringLiteral("track_id"),        createdTrackId                    },
+            {QStringLiteral("start"),           0                                 },
+            {QStringLiteral("name"),            QStringLiteral("MCP import")      },
+            {QStringLiteral("gain"),            -3.0                              },
+            {QStringLiteral("mute"),            true                              },
+            {QStringLiteral("path"),            audioPath                         },
+            {QStringLiteral("idempotency_key"), QStringLiteral("audio-import-key")},
         };
         const auto audioImport =
             connectorToolContent(connector, 1003, QStringLiteral("audio_clips.import"),
@@ -2070,8 +2068,12 @@ void ProcessIntegrationTests::newProjectWindowSynthesizesItsFirstNote() {
         {"singer",  singer                              },
         {"speaker", QJsonObject{{"speaker_id", "clear"}}}
     };
-    const QJsonObject setVoice{{"document_id", id}, {"expected_revision", created.value("revision")},
-                               {"track_id", clip.value("track_id")}, {"voice", voice}};
+    const QJsonObject setVoice{
+        {"document_id",   id                       },
+        {"base_revision", created.value("revision")},
+        {"track_id",      clip.value("track_id")   },
+        {"voice",         voice                    }
+    };
     const auto selected = call("tracks.set_voice", setVoice).value("current").toObject();
     QVERIFY(!selected.isEmpty());
     const QJsonObject note{
@@ -2081,8 +2083,12 @@ void ProcessIntegrationTests::newProjectWindowSynthesizesItsFirstNote() {
         {"lyric",       "la"                                                     },
         {"language",    QJsonObject{{"mode", "explicit"}, {"language_id", "cmn"}}}
     };
-    const QJsonObject insert{{"document_id", id}, {"expected_revision", selected.value("revision")},
-                             {"clip_id", clipId}, {"notes", QJsonArray{note}}};
+    const QJsonObject insert{
+        {"document_id",   id                        },
+        {"base_revision", selected.value("revision")},
+        {"clip_id",       clipId                    },
+        {"notes",         QJsonArray{note}          }
+    };
     QVERIFY(!call("notes.insert", insert).isEmpty());
 
     const QJsonObject scope{

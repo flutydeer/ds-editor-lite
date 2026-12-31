@@ -1618,6 +1618,7 @@ namespace Automation {
                         .message = QStringLiteral("An inference task already owns a target piece"),
                         .fieldPath = QStringLiteral("scope"),
                         .object = ObjectRef{ObjectKind::InferPiece, piece.toInt()},
+                        .reason = QStringLiteral("inference_in_progress"),
                     };
                 }
             }
@@ -2124,9 +2125,11 @@ namespace Automation {
                 if (!state)
                     return AutomationResult<TaskAcceptedResult>(state.getError());
                 if (!state.get().onSavePoint) {
-                    return AutomationResult<TaskAcceptedResult>(AutomationError::invalidArgument(
+                    auto failure = AutomationError::invalidArgument(
                         QStringLiteral("discard_changes"),
-                        QStringLiteral("The current document has unsaved changes")));
+                        QStringLiteral("The current document has unsaved changes"));
+                    failure.reason = QStringLiteral("unsaved_changes");
+                    return AutomationResult<TaskAcceptedResult>(std::move(failure));
                 }
             }
             return startProjectLoad(runtime, request.canonicalPath, {}, ProjectLoadPurpose::Open,

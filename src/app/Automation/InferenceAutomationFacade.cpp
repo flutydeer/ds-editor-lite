@@ -69,7 +69,8 @@ namespace Automation {
                 };
                 if (prepared.get().advancesRevision) {
                     result.mutation = m_committer.commitStateChange(
-                        session, prepared.get().changed, apply, prepared.get().affectedObjects);
+                        session, prepared.get().changed, apply, prepared.get().affectedObjects,
+                        prepared.get().written);
                 } else {
                     result.mutation = m_committer.commitDerivedStateChange(
                         session, prepared.get().changed, apply, prepared.get().affectedObjects);

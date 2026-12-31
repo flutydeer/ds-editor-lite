@@ -59,6 +59,9 @@ private slots:
     void initTestCase();
 
     void init();
+    void publicEditsValidateOnlyRelevantInferenceChanges();
+    void pitchPredictionAllowsManualPronunciation();
+    void savingAcrossPredictionsRequiresTheObservedDestination();
 
     void changedTargetInputDropsResult_data();
 

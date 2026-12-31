@@ -33,6 +33,7 @@ private slots:
     void queuedAndRunningCancellation();
     void completionPermutations();
     void revisionAndObjectDeletion();
+    void pitchExtractionProtectsItsDestinationAcrossUnrelatedEdits();
     void newAndOpenGenerationReplacement();
     void capacity_data();
     void capacity();

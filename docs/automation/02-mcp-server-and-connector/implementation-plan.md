@@ -317,7 +317,15 @@ Editor 直连、Connector 类型化工具和泛化 invoke 进入同一个 Guard�
 client/peer/domain 配额、令牌桶或公平排队。超限请求立即得到稳定 `busy` 或
 `too_many_requests`，不进入业务 handler 或上游转发；请求和 Task 终结时释放计数。
 
-修改工程或保存点的 Command 使用显式 `document_id + expected_revision`；只修改瞬时播放、选择、面板和视口状态的 Command 使用目标 document/window 身份但不要求 revision。异步编辑任务保留不可变执行快照，并在最终写回前复核 document generation、revision 和目标对象；音频导出先渲染到暂存文件，最终发布前检查取消状态和输出授权，同一文档的普通编辑不使已完成输出失效，generation 换代仍会取消任务。每个文档 generation 与应用级作用域都完整保留活动任务，并分别只保留最近 128 项终态历史。断线时 Connector 不自动重放有副作用 Command，结果事实无法确认时返回 `outcome_unknown`，由调用方结合 revision、Task 和 idempotency 信息确认。
+修改已有工程或保存点时，使用 `document_id` 和读取目标时的 `base_revision`。
+可沿用同一基准的操作见[文档编辑与并发](../concurrency.md)。瞬时播放、选择、面板和视口
+操作通过文档或窗口身份定位目标，无需提供文档版本。
+
+异步编辑任务保留不可变输入快照，最终写回前复核文档代次、相关变更和目标对象。
+音频导出先渲染到暂存文件，最终发布前检查取消状态和输出授权。同一文档的普通编辑
+不使已完成输出失效，文档换代仍会取消任务。每代文档和应用级作用域都完整保留活动
+任务，并分别保留最近 128 项终态历史。断线时 Connector 不自动重放有副作用的命令。
+无法确认执行结果时返回 `outcome_unknown`，调用方应结合文档版本、任务及幂等信息核对。
 
 ## 12. 设置页、CLI 与运行时生命周期
 

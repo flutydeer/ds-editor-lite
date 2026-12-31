@@ -19,7 +19,8 @@ class NoteActions : public ActionSequence {
     Q_OBJECT
 
 public:
-    void insertNotes(std::vector<std::unique_ptr<Note>> notes, SingingClip *clip, Track *track,
+    // Returns whether the insertion also extends the clip.
+    bool insertNotes(std::vector<std::unique_ptr<Note>> notes, SingingClip *clip, Track *track,
                      const QSet<Note *> &suppliedTimings = {});
     void removeNotes(const QList<Note *> &notes, SingingClip *clip);
 
@@ -56,7 +57,7 @@ public:
                            SingingClip *clip, Track *track);
 
 private:
-    void addClipExtensionToFit(int contentEnd, SingingClip *clip, Track *track);
+    bool addClipExtensionToFit(int contentEnd, SingingClip *clip, Track *track);
     void addGeometryChanges(const QList<Note *> &notes,
                             const QList<QPair<int, int>> &newStartLengths, SingingClip *clip,
                             Track *track);

@@ -14,6 +14,23 @@
 
 namespace Automation {
     namespace {
+        RevisionScope pitchInputs(const ClipId source, const ClipId target) {
+            return {RevisionField::clip(source, RevisionPart::Geometry),
+                    RevisionField::clip(target, RevisionPart::Geometry),
+                    RevisionField::clip(target, RevisionPart::Notes),
+                    RevisionField::clip(target, RevisionPart::EditedParameter,
+                                        static_cast<int>(ParamInfo::Pitch))};
+        }
+
+        RevisionScope midiInputs(const ClipId source, const std::optional<ClipId> target) {
+            RevisionScope fields{RevisionField::clip(source, RevisionPart::Geometry)};
+            if (target) {
+                fields.append(RevisionField::clip(*target, RevisionPart::Geometry));
+                fields.append(RevisionField::clip(*target, RevisionPart::Notes));
+            }
+            return fields;
+        }
+
         AutomationError unavailable(const QString &message) {
             AutomationError error;
             error.code = AutomationErrorCode::ModuleNotReady;
@@ -228,7 +245,8 @@ namespace Automation {
                 else
                     execute();
                 return AutomationResult<TaskAcceptedResult>(accepted);
-            });
+            },
+            pitchInputs(audioClipId, singingClipId));
     }
 
     AutomationResult<TaskAcceptedResult> ExtractionAutomationFacade::startMidi(
@@ -241,6 +259,7 @@ namespace Automation {
         ExtractionObserver observer) {
         const auto requestFingerprint =
             context.idempotencyKey.isEmpty() ? QByteArray{} : midiFingerprint(audioClipId, options);
+        const auto dependencies = midiInputs(audioClipId, options.targetClipId);
         return m_dispatcher.dispatchIdempotentDocumentCommandResult<TaskAcceptedResult>(
             OperationIds::extract::midi::start, context, requestFingerprint,
             [this, context, requestFingerprint, audioClipId, source = context.source,
@@ -360,7 +379,8 @@ namespace Automation {
                 else
                     execute();
                 return AutomationResult<TaskAcceptedResult>(accepted);
-            });
+            },
+            dependencies);
     }
 
     void ExtractionAutomationFacade::executePitchTask(const TaskId &taskId,
@@ -449,8 +469,17 @@ namespace Automation {
             notifyFinished(taskId, baseDocument.documentId, observer);
             return;
         }
+        const auto version = m_dispatcher.documentTaskCommitVersion(
+            OperationIds::extract::pitch::start, baseDocument,
+            pitchInputs(input.audioClipId, input.singingClipId));
+        if (!version) {
+            m_tasks.fail(
+                taskId, taskError(version.getError(), taskId, OperationIds::extract::pitch::start));
+            notifyFinished(taskId, baseDocument.documentId, observer);
+            return;
+        }
         CommandContext context{
-            .expected = baseDocument,
+            .expected = version.get(),
             .validateOnly = true,
             .source = InvocationSource::InternalAutomation,
         };
@@ -534,6 +563,15 @@ namespace Automation {
             });
         }
 
+        const auto version = m_dispatcher.documentTaskCommitVersion(
+            OperationIds::extract::midi::start, baseDocument,
+            midiInputs(input.audioClipId, input.targetClipId));
+        if (!version) {
+            m_tasks.fail(taskId,
+                         taskError(version.getError(), taskId, OperationIds::extract::midi::start));
+            notifyFinished(taskId, baseDocument.documentId, observer);
+            return;
+        }
         const auto project = m_project.getProject(baseDocument.documentId);
         if (!project) {
             m_tasks.fail(taskId,
@@ -563,6 +601,8 @@ namespace Automation {
         } else {
             int targetClipStart = -1;
             for (const auto &candidateTrack : project.get().tracks) {
+                if (input.targetTrackId && candidateTrack.id != *input.targetTrackId)
+                    continue;
                 for (const auto &candidateClip : candidateTrack.clips) {
                     if (input.targetClipId && candidateClip.id == *input.targetClipId) {
                         targetClipStart = candidateClip.data.properties.start;
@@ -614,7 +654,7 @@ namespace Automation {
             return m_project.insertTrack(context, project.get().tracks.size(), track);
         };
         CommandContext context{
-            .expected = baseDocument,
+            .expected = version.get(),
             .validateOnly = true,
             .source = InvocationSource::InternalAutomation,
         };

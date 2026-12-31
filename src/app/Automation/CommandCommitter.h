@@ -15,10 +15,12 @@ namespace Automation {
         AutomationResult<MutationResult> commit(DocumentSession &session,
                                                 std::unique_ptr<ActionSequence> actions,
                                                 QList<ObjectRef> affectedObjects = {},
-                                                QList<CreatedObjectRef> createdObjects = {});
+                                                QList<CreatedObjectRef> createdObjects = {},
+                                                const RevisionScope &written = {});
         MutationResult commitStateChange(DocumentSession &session, bool changed,
                                          const std::function<void()> &apply,
-                                         QList<ObjectRef> affectedObjects = {});
+                                         QList<ObjectRef> affectedObjects = {},
+                                         const RevisionScope &written = {});
         MutationResult commitDerivedStateChange(DocumentSession &session, bool changed,
                                                 const std::function<void()> &apply,
                                                 QList<ObjectRef> affectedObjects = {});

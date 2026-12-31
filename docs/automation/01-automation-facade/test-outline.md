@@ -101,7 +101,7 @@ Command 的共享所有者层按参数形状和状态转换覆盖：
 - 键空间严格为 `(document_id, operation_id, idempotency_key)`；
 - 公开 key 拒绝超过 128 个字符的输入，每个 generation 的成功结果缓存最多保留最近 256 个键；
 - 同键同规范化输入在 revision 前进后仍返回首次结果；
-- 同键异参数、异 operation 或异原 expected revision 返回 `idempotency_conflict`；
+- 复用同一幂等键时，更改参数、操作名或原始 `base_revision` 均返回 `idempotency_conflict`。
 - 代表性并发重放只有一次执行，其余等待同一结果；
 - validation 失败、validate-only、提交前取消不占键；
 - save、焦点和 GUI 状态不清缓存，new/open 成功清除旧 generation；

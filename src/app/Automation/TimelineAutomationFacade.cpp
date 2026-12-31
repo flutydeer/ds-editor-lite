@@ -31,9 +31,17 @@ namespace Automation {
             return Timeline::isTimeSignatureProjectionValid(std::move(signatures));
         }
 
-        bool controlsEqual(const TrackControl &left, const TrackControl &right) {
-            return left.gain() == right.gain() && left.pan() == right.pan() &&
-                   left.mute() == right.mute() && left.solo() == right.solo();
+        RevisionScope changedMasterFields(const TrackControl &previous, const TrackControl &next) {
+            RevisionScope fields;
+            if (previous.gain() != next.gain())
+                fields.append(RevisionField::master(RevisionPart::Gain));
+            if (previous.pan() != next.pan())
+                fields.append(RevisionField::master(RevisionPart::Pan));
+            if (previous.mute() != next.mute())
+                fields.append(RevisionField::master(RevisionPart::Mute));
+            if (previous.solo() != next.solo())
+                fields.append(RevisionField::master(RevisionPart::Solo));
+            return fields;
         }
     }
 
@@ -206,31 +214,32 @@ namespace Automation {
 
     AutomationResult<MutationResult>
         TimelineAutomationFacade::setMasterGain(const CommandContext &context, const double gain) {
-        return mutateMasterControl(OperationIds::master::set_gain, context,
+        return mutateMasterControl(OperationIds::master::set_gain, context, RevisionPart::Gain,
                                    [gain](TrackControl &control) { control.setGain(gain); });
     }
 
     AutomationResult<MutationResult>
         TimelineAutomationFacade::setMasterPan(const CommandContext &context, const double pan) {
-        return mutateMasterControl(OperationIds::master::set_pan, context,
+        return mutateMasterControl(OperationIds::master::set_pan, context, RevisionPart::Pan,
                                    [pan](TrackControl &control) { control.setPan(pan); });
     }
 
     AutomationResult<MutationResult>
         TimelineAutomationFacade::setMasterMute(const CommandContext &context, const bool mute) {
-        return mutateMasterControl(OperationIds::master::set_mute, context,
+        return mutateMasterControl(OperationIds::master::set_mute, context, RevisionPart::Mute,
                                    [mute](TrackControl &control) { control.setMute(mute); });
     }
 
     AutomationResult<MutationResult>
         TimelineAutomationFacade::setMasterSolo(const CommandContext &context, const bool solo) {
-        return mutateMasterControl(OperationIds::master::set_solo, context,
+        return mutateMasterControl(OperationIds::master::set_solo, context, RevisionPart::Solo,
                                    [solo](TrackControl &control) { control.setSolo(solo); });
     }
 
     AutomationResult<MutationResult> TimelineAutomationFacade::mutateMasterControl(
-        const OperationId &operationId, const CommandContext &context,
+        const OperationId &operationId, const CommandContext &context, const RevisionPart part,
         const std::function<void(TrackControl &)> &mutate) {
+        const RevisionScope fields{RevisionField::master(part)};
         return m_dispatcher.dispatchDocumentCommand(
             operationId, context,
             [this, mutate](DocumentSession &session, const bool validateOnly) {
@@ -241,15 +250,17 @@ namespace Automation {
                     return AutomationResult<MutationResult>(AutomationError::invalidArgument(
                         QStringLiteral("value"), QStringLiteral("Master control is invalid")));
                 }
-                const bool changed = !controlsEqual(session.model()->masterControl(), control);
+                const auto written = changedMasterFields(session.model()->masterControl(), control);
+                const bool changed = !written.isEmpty();
                 if (validateOnly)
                     return AutomationResult<MutationResult>(m_committer.preview(session, changed));
                 if (!changed)
                     return AutomationResult<MutationResult>(m_committer.unchanged(session));
                 auto actions = std::make_unique<MasterControlActions>();
                 actions->editMasterControl(control, session.model());
-                return m_committer.commit(session, std::move(actions));
-            });
+                return m_committer.commit(session, std::move(actions), {}, {}, written);
+            },
+            fields);
     }
 
     AutomationResult<MutationResult>
@@ -265,7 +276,8 @@ namespace Automation {
                 }
 
                 auto *model = session.model();
-                const bool changed = !controlsEqual(model->masterControl(), control);
+                const auto written = changedMasterFields(model->masterControl(), control);
+                const bool changed = !written.isEmpty();
                 if (validateOnly)
                     return AutomationResult<MutationResult>(m_committer.preview(session, changed));
                 if (!changed)
@@ -273,7 +285,7 @@ namespace Automation {
 
                 auto actions = std::make_unique<MasterControlActions>();
                 actions->editMasterControl(control, model);
-                return m_committer.commit(session, std::move(actions));
+                return m_committer.commit(session, std::move(actions), {}, {}, written);
             });
     }
 

@@ -375,11 +375,11 @@ void ApplicationWorkflowTests::projectBatchImportUsesRealLoaders() {
         items.append(item);
     }
     const QJsonObject arguments{
-        {QStringLiteral("document_id"),       before.documentId.toString()        },
-        {QStringLiteral("expected_revision"), static_cast<qint64>(before.revision)},
+        {QStringLiteral("document_id"),    before.documentId.toString()        },
+        {QStringLiteral("base_revision"),  static_cast<qint64>(before.revision)},
         {QStringLiteral("failure_policy"),
-         bestEffort ? QStringLiteral("best_effort") : QStringLiteral("atomic")    },
-        {QStringLiteral("items"),             items                               }
+         bestEffort ? QStringLiteral("best_effort") : QStringLiteral("atomic") },
+        {QStringLiteral("items"),          items                               }
     };
     const auto idFromResult = [](const QJsonObject &result) {
         return Automation::TaskId::fromString(result.value(QStringLiteral("task_id")).toString());
@@ -610,8 +610,8 @@ void ApplicationWorkflowTests::publicSaveChecksTheCurrentPathBeforeReplacingTheD
     const auto saveArguments = [&] {
         const auto version = runtime().documentVersion();
         return QJsonObject{
-            {"document_id",       version.documentId.toString()        },
-            {"expected_revision", static_cast<qint64>(version.revision)}
+            {"document_id",   version.documentId.toString()        },
+            {"base_revision", static_cast<qint64>(version.revision)}
         };
     };
     const auto originalVersion = runtime().documentVersion();
@@ -657,7 +657,7 @@ void ApplicationWorkflowTests::publicSaveChecksTheCurrentPathBeforeReplacingTheD
         return registry.invoke(QStringLiteral("documents.open"),
                                {
                                    {"current_document_id", version.documentId.toString()        },
-                                   {"expected_revision",   static_cast<qint64>(version.revision)},
+                                   {"base_revision",       static_cast<qint64>(version.revision)},
                                    {"path",                incomingPath                         },
                                    {"discard_changes",     false                                }
         });
@@ -885,7 +885,7 @@ void ApplicationWorkflowTests::publicProjectLoadChecksPlansAndParserFailures() {
     QJsonObject arguments{
         {opening ? QStringLiteral("current_document_id") : QStringLiteral("document_id"),
          before.documentId.toString()                                                                                         },
-        {QStringLiteral("expected_revision"),                                             static_cast<qint64>(before.revision)},
+        {QStringLiteral("base_revision"),                                                 static_cast<qint64>(before.revision)},
         {QStringLiteral("path"),                                                          path                                },
         {QStringLiteral("options"),                                                       QJsonObject{}                       }
     };
@@ -930,7 +930,7 @@ void ApplicationWorkflowTests::publicProjectLoadChecksPlansAndParserFailures() {
                      QUuid::createUuid().toString(QUuid::WithoutBraces));
         verifyRejected(stale, Automation::AutomationErrorCode::DocumentChanged);
         stale = arguments;
-        stale.insert(QStringLiteral("expected_revision"), static_cast<qint64>(before.revision + 1));
+        stale.insert(QStringLiteral("base_revision"), static_cast<qint64>(before.revision + 1));
         verifyRejected(stale, Automation::AutomationErrorCode::RevisionConflict);
         const auto unsupportedPath = files.filePath(QStringLiteral("unsupported.project-format"));
         QVERIFY(QFile::copy(path, unsupportedPath));
