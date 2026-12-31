@@ -50,6 +50,7 @@ private slots:
     void publicTrackOrganizationPreservesClipsAndHistory();
     void independentDocumentEditsShareABase();
     void closingADocumentRespectsUncommittedEdits();
+    void publicReadsRejectPartialCommits();
     void wordEditsProtectManualPronunciationAndHistory();
     void parameterEditsProtectTheirLayerAndClipGeometry();
     void batchLyricsAreAtomicAndSupportTargetedReadback();

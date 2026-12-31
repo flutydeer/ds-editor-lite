@@ -250,6 +250,7 @@ private slots:
     void pianoEditControlsFollowTheVisibleSelectionAndUndo();
     void editorAutomationConfiguresTheVisibleWorkspaceWithoutEditingTheDocument();
     void activeNoteGestureProtectsItsClipFromPublicEdits();
+    void guiPropertyEditsInvalidateOnlyChangedFields();
     void undoShortcutRevealsTheTrackEditBeforeChangingIt_data();
     void undoShortcutRevealsTheTrackEditBeforeChangingIt();
     void undoAndRedoIgnoreEmptySpaceBetweenClips();

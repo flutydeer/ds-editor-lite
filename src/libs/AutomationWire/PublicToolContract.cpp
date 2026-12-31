@@ -555,8 +555,9 @@ namespace AutomationWire {
                 auto schema = revisionSchema();
                 schema.insert(
                     QStringLiteral("description"),
-                    QStringLiteral("Document revision observed when reading the target. "
-                                   "On conflict, re-read the affected data before retrying."));
+                    QStringLiteral("Use the document revision from reading this target. "
+                                   "Independent field edits can share a base. On conflict, "
+                                   "re-read the affected data before retrying."));
                 return schema;
             }
             if (name == QStringLiteral("track_id") || name == QStringLiteral("clip_id") ||

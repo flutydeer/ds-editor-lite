@@ -7,6 +7,7 @@
 #include "Automation/CoreRuntime.h"
 #include "Controller/DocumentWorkflow/DocumentWorkflowController.h"
 #include "Controller/TrackController.h"
+#include "Controller/AppController.h"
 #include "Controller/ClipController.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "Model/AppStatus/AppStatus.h"
@@ -172,6 +173,8 @@ void ApplicationGuiTests::activeNoteGestureProtectsItsClipFromPublicEdits() {
     const auto base = runtime.documentVersion();
     const Automation::CommandContext request{.expected = base,
                                              .source = Automation::InvocationSource::PublicMcp};
+    auto admitted = request;
+    QVERIFY(runtime.dispatcher().admitDocumentTask(admitted));
     const auto name = singingClip->name();
     {
         const auto gesture = editSessionManager->beginTransaction(AppStatus::EditObjectType::Note,
@@ -182,12 +185,65 @@ void ApplicationGuiTests::activeNoteGestureProtectsItsClipFromPublicEdits() {
         QVERIFY(!edit);
         QCOMPARE(edit.getError().code, Automation::AutomationErrorCode::Busy);
         QCOMPARE(edit.getError().reason, QStringLiteral("edit_gesture"));
+        const auto completion = runtime.project().renameClip(admitted, id, "Task during edit");
+        QVERIFY(!completion);
+        QCOMPARE(completion.getError().reason, QStringLiteral("edit_gesture"));
         QCOMPARE(runtime.documentVersion(), base);
         QCOMPARE(singingClip->name(), name);
         QVERIFY(runtime.timeline().setMasterPan(request, 0.3));
     }
     QVERIFY(runtime.project().renameClip(request, id, "Phrase after edit"));
     QCOMPARE(singingClip->name(), QStringLiteral("Phrase after edit"));
+}
+
+void ApplicationGuiTests::guiPropertyEditsInvalidateOnlyChangedFields() {
+    MainWindowFixture host;
+    host.show();
+    if (QTest::currentTestFailed())
+        return;
+    createPianoRollProject();
+    if (QTest::currentTestFailed())
+        return;
+    auto &runtime = *context->m_coreRuntime;
+    auto &model = *context->m_appModel;
+    auto *track = model.tracks().first();
+    const Automation::TrackId trackId(track->id());
+    const Automation::ClipId clipId(singingClip->id());
+    const Automation::CommandContext request{.expected = runtime.documentVersion(),
+                                             .source = Automation::InvocationSource::PublicMcp};
+
+    Track::TrackProperties properties(*track);
+    properties.pan = 0.25;
+    TrackController::changeTrackProperty(properties);
+    Clip::ClipCommonProperties clip(*singingClip);
+    clip.name = "Take 2";
+    TrackController::onClipPropertyChanged(clip);
+    TrackController::setClipsMute({clipId.value()}, true);
+    auto master = model.masterControl();
+    master.setPan(-0.5);
+    AppController::editMasterControl(master);
+
+    QVERIFY(runtime.project().renameTrack(request, trackId, "Voice"));
+    QVERIFY(runtime.project().setClipGain(request, clipId, 0.8));
+    QVERIFY(runtime.timeline().setMasterGain(request, 0.75));
+    const auto beforeConflict = runtime.documentVersion();
+    const auto expectConflict = [](const auto &edit) {
+        QVERIFY(!edit);
+        QCOMPARE(edit.getError().code, Automation::AutomationErrorCode::RevisionConflict);
+        QCOMPARE(edit.getError().reason, QStringLiteral("target_changed"));
+    };
+    expectConflict(runtime.project().setTrackPan(request, trackId, 0));
+    expectConflict(runtime.project().renameClip(request, clipId, "Take 1"));
+    expectConflict(runtime.project().setClipMute(request, clipId, false));
+    expectConflict(runtime.timeline().setMasterPan(request, 0));
+    QCOMPARE(runtime.documentVersion(), beforeConflict);
+    QCOMPARE(track->name(), QStringLiteral("Voice"));
+    QCOMPARE(track->control().pan(), 0.25);
+    QCOMPARE(singingClip->name(), QStringLiteral("Take 2"));
+    QVERIFY(singingClip->mute());
+    QCOMPARE(singingClip->gain(), 0.8);
+    QCOMPARE(model.masterControl().pan(), -0.5);
+    QCOMPARE(model.masterControl().gain(), 0.75);
 }
 
 void ApplicationGuiTests::editorAutomationConfiguresTheVisibleWorkspaceWithoutEditingTheDocument() {

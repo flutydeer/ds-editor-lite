@@ -29,8 +29,11 @@ namespace Automation {
                                              const CommandContext &context, const CommandMode mode,
                                              const RevisionScope &dependencies) const {
         const bool external = requiresPublicBusyAdmission(context.source);
-        if (external && (mode == CommandMode::Edit || mode == CommandMode::Writeback)) {
-            if (session.isBusy())
+        const bool continuation = context.source == InvocationSource::PublicTaskContinuation;
+        if ((external || continuation) &&
+            (mode == CommandMode::Edit || mode == CommandMode::Writeback)) {
+            // A task may own the workflow reservation, but not a later GUI gesture.
+            if (external && session.isBusy())
                 return session.busyError();
             if (auto error = gestureError(session, dependencies))
                 return error;

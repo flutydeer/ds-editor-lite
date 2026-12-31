@@ -1394,6 +1394,40 @@ void AutomationProtocolTests::closingADocumentRespectsUncommittedEdits() {
     QVERIFY(closing);
 }
 
+void AutomationProtocolTests::publicReadsRejectPartialCommits() {
+    RegistryFixture fixture;
+    auto &runtime = fixture.runtime;
+    QVERIFY(runtime.project().insertTrack(commandContext(runtime), 0, lyricTrack()));
+    PublicAutomationRegistry registry(runtime, fixture.access, fixture.fileGuard,
+                                      fixture.admission);
+    const auto base = runtime.documentVersion();
+    const auto project = runtime.project().getProject(base.documentId);
+    QVERIFY(project);
+    const auto id = project.get().tracks.first().id;
+    const QJsonObject query{
+        {"document_id", base.documentId.toString()},
+        {"track_id",    id.value()                }
+    };
+    std::optional<AutomationError> blocked;
+    auto *history = fixture.runtimeFixture.history();
+    const auto subscription = connect(history, &HistoryManager::undoRedoChanged, this, [&] {
+        const auto read = registry.invoke("tracks.get", query);
+        if (!read)
+            blocked = read.getError();
+    });
+    const auto cleanup = qScopeGuard([&] { disconnect(subscription); });
+    QVERIFY(runtime.project().renameTrack(commandContext(runtime), id, "Published"));
+    QVERIFY(blocked);
+    QCOMPARE(blocked->code, AutomationErrorCode::Busy);
+    QCOMPARE(blocked->reason, QStringLiteral("committing"));
+    const auto read = registry.invoke("tracks.get", query);
+    QVERIFY2(read, qPrintable(errorMessage(read)));
+    QCOMPARE(read.get().value("document").toObject().value("revision").toInteger(-1),
+             static_cast<qint64>(runtime.documentVersion().revision));
+    QCOMPARE(read.get().value("snapshot").toObject().value("name").toString(),
+             QStringLiteral("Published"));
+}
+
 void AutomationProtocolTests::wordEditsProtectManualPronunciationAndHistory() {
     RegistryFixture fixture;
     auto &runtime = fixture.runtime;
