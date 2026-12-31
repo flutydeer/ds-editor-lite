@@ -112,8 +112,11 @@ void ApplicationGuiTests::dialogButtonRolesFollowPlatformLayout() {
     QFETCH(int, policy);
     QFETCH(bool, acceptOnRight);
     const auto previousTheme = ThemeManager::instance()->currentThemeId();
-    const auto restoreTheme =
-        qScopeGuard([&] { ThemeManager::instance()->applyThemePreference(previousTheme); });
+    const auto previousVariant = ThemeManager::instance()->currentVariantId();
+    const auto restoreTheme = qScopeGuard([&] {
+        if (!previousTheme.isEmpty() && !previousVariant.isEmpty())
+            ThemeManager::instance()->applyTheme(previousTheme, previousVariant);
+    });
     const QuickFormDialog::Command ok{1, QStringLiteral("OK"), DialogCommand::AcceptRole, true};
     const QuickFormDialog::Command cancel{2, QStringLiteral("Cancel"), DialogCommand::RejectRole};
     const QuickFormDialog::Command discard{3, QStringLiteral("Don't save"),
@@ -147,8 +150,8 @@ void ApplicationGuiTests::dialogButtonRolesFollowPlatformLayout() {
                (acceptRect.center().x() > discardRect.center().x()) == acceptOnRight;
     };
     QTRY_VERIFY(commandsAreOrdered());
-    for (const auto &theme : {QStringLiteral("lite-light"), QStringLiteral("lite-dark")}) {
-        QVERIFY(ThemeManager::instance()->applyThemePreference(theme));
+    for (const auto &variant : {QStringLiteral("light"), QStringLiteral("dark")}) {
+        QVERIFY(ThemeManager::instance()->applyTheme(QStringLiteral("lite"), variant));
         QTRY_VERIFY(commandsAreOrdered());
         QTest::keyClick(&dialog, Qt::Key_Return);
         QCOMPARE(chosen.size(), 1);

@@ -374,10 +374,10 @@ void ApplicationGuiTests::adaptiveClipToolbarKeepsSizesInTitleBarAndDetachedPane
 void ApplicationGuiTests::adaptiveClipToolbarApplicabilityAndPriorities_data() {
     QTest::addColumn<int>("clipState");
     QTest::addColumn<QString>("themeId");
-    for (const auto &theme : {ThemeIds::defaultThemeId(), ThemeIds::lightThemeId()}) {
-        QTest::newRow(qPrintable(QStringLiteral("singing-%1").arg(theme))) << 0 << theme;
-        QTest::newRow(qPrintable(QStringLiteral("audio-%1").arg(theme))) << 1 << theme;
-        QTest::newRow(qPrintable(QStringLiteral("null-%1").arg(theme))) << 2 << theme;
+    for (const auto &variant : {QStringLiteral("dark"), QStringLiteral("light")}) {
+        QTest::newRow(qPrintable(QStringLiteral("singing-%1").arg(variant))) << 0 << variant;
+        QTest::newRow(qPrintable(QStringLiteral("audio-%1").arg(variant))) << 1 << variant;
+        QTest::newRow(qPrintable(QStringLiteral("null-%1").arg(variant))) << 2 << variant;
     }
 }
 
@@ -386,8 +386,12 @@ void ApplicationGuiTests::adaptiveClipToolbarApplicabilityAndPriorities() {
     QFETCH(QString, themeId);
     auto *themes = ThemeManager::instance();
     const auto previousTheme = themes->currentThemeId();
-    const auto restoreTheme = qScopeGuard([&] { themes->applyTheme(previousTheme); });
-    QVERIFY(themes->applyTheme(themeId));
+    const auto previousVariant = themes->currentVariantId();
+    const auto restoreTheme = qScopeGuard([&] {
+        if (!previousTheme.isEmpty() && !previousVariant.isEmpty())
+            themes->applyTheme(previousTheme, previousVariant);
+    });
+    QVERIFY(themes->applyTheme(QStringLiteral("lite"), themeId));
     QTemporaryDir files;
     QVERIFY(files.isValid());
     QString audioPath;

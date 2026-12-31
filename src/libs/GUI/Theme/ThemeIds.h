@@ -3,48 +3,37 @@
 
 #include <QString>
 
-// Theme-system vocabulary: the built-in theme ids, the user-facing theme
-// preference ids, and the mapping between them. Owned by the theme system, not
-// by the settings class (AppearanceOption) that merely persists a preference
-// string. Consumers: ThemeManager, the appearance settings page.
+// Theme-system vocabulary shared by ThemeManager, the appearance settings page
+// and the automation adapter. Persisted setting values are owned by the app's
+// AppearanceOption, which validates them as opaque strings.
 namespace ThemeIds {
     inline QString defaultThemeId() {
-        return QStringLiteral("lite-dark");
+        return QStringLiteral("lite");
     }
 
-    inline QString lightThemeId() {
-        return QStringLiteral("lite-light");
-    }
-
-    inline QString systemThemePreferenceId() {
+    inline QString systemModeId() {
         return QStringLiteral("system");
     }
 
-    inline QString lightThemePreferenceId() {
+    inline QString lightModeId() {
         return QStringLiteral("light");
     }
 
-    inline QString darkThemePreferenceId() {
+    inline QString darkModeId() {
         return QStringLiteral("dark");
     }
 
-    inline QString themeIdForPreference(const QString &themePreferenceId) {
-        if (themePreferenceId == systemThemePreferenceId())
-            return QString();
-        if (themePreferenceId == lightThemePreferenceId())
-            return lightThemeId();
-        if (themePreferenceId == darkThemePreferenceId())
-            return defaultThemeId();
-        return themePreferenceId;
+    inline QString defaultThemeMode() {
+        return systemModeId();
     }
 
-    inline bool isBuiltInThemeId(const QString &themeId) {
-        return themeId == defaultThemeId() || themeId == lightThemeId();
+    inline bool isThemeModeId(const QString &mode) {
+        return mode == systemModeId() || mode == lightModeId() || mode == darkModeId();
     }
 
-    inline bool isThemePreferenceId(const QString &themeId) {
-        return themeId == systemThemePreferenceId() || themeId == lightThemePreferenceId() ||
-               themeId == darkThemePreferenceId();
+    inline QString normalizedThemeModeId(const QString &mode) {
+        const auto trimmed = mode.trimmed();
+        return isThemeModeId(trimmed) ? trimmed : defaultThemeMode();
     }
 }
 

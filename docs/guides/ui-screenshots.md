@@ -55,7 +55,7 @@ xvfb-run -a -s '-screen 0 2560x1600x24' python scripts/ci/capture-ui-gallery.py 
 
 脚本为整次主窗采集创建独立的临时配置目录。每个主题依次启动系统边框和无边框的主窗，拍摄后通过正常退出流程保存窗口几何，下一次启动从该配置恢复。各主题的其他场景由 TestApplicationGui 的 captureUiGallery 采集。
 
-环境变量：LITE_CAPTURE_THEME 为 light/dark，主程序复用 DS_EDITOR_THEME=lite-light/lite-dark。LITE_CHROME_CAPTURE 指定主窗产物目录，LITE_FORCE_NATIVE_FRAME=1/0 仅覆盖当次边框，LITE_UI_GALLERY 指定画册目录。LITE_CHROME_CAPTURE_DELAY_MS 默认 6000 ms。
+环境变量：LITE_CAPTURE_THEME 为 light/dark，主程序复用 DS_EDITOR_THEME=lite 与 DS_EDITOR_THEME_MODE=light/dark。LITE_CHROME_CAPTURE 指定主窗产物目录，LITE_FORCE_NATIVE_FRAME=1/0 仅覆盖当次边框，LITE_UI_GALLERY 指定画册目录。LITE_CHROME_CAPTURE_DELAY_MS 默认 6000 ms。
 
 验证单套产物：
 

@@ -51,6 +51,7 @@ private slots:
     void unreadablePreferencesRemainProtectedUntilRestart_data();
     void unreadablePreferencesRemainProtectedUntilRestart();
     void legacyPreferencesKeepGeneratedPortAcrossRestarts();
+    void legacyThemeSurvivesUnrelatedPreferenceSave();
     void preferencesPreserveExtensionsAndPublishOnlyCommittedChanges();
     void speakerMixPresetEditsPreserveExtensionFields();
     void documentsShareEffectiveSettingsAndPackageRootsUntilRestart();

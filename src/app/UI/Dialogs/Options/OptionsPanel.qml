@@ -226,7 +226,7 @@ Item {
                                         objectName: "optionsSearchResultBackground"
                                         anchors.fill: parent
                                         radius: UiMetrics.panelRadius
-                                        color: resultHover.hovered ? Theme.accentSubtle : "transparent"
+                                        color: resultHover.hovered ? Theme.listHoverFill : "transparent"
                                     }
                                     HoverHandler { id: resultHover }
                                     TapHandler {
@@ -438,9 +438,9 @@ Item {
                                 padding: 0
                                 text: root.panel.pageNames[index]
                                 readonly property bool selected: root.panel.currentPage === index
-                                readonly property color ink: selected ? Theme.textAccent : Theme.textPrimary
-                                readonly property color surface: selected ? Theme.selectionFill
-                                                               : hovered ? Theme.accentSubtle : "transparent"
+                                readonly property color ink: selected ? Theme.listSelectionForeground : Theme.textPrimary
+                                readonly property color surface: selected ? Theme.listSelectionFill
+                                                               : hovered ? Theme.listHoverFill : "transparent"
                                 Accessible.role: Accessible.PageTab
                                 Accessible.name: text
                                 Accessible.selected: selected

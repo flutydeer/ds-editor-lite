@@ -40,7 +40,7 @@
 
 ### 角标
 
-音符上方悬挂 Fluent `dismiss_circle_16_regular`（新图标经 `tools/sync_fluent_icons.py` 同步，qrc 挂载），左缘与歌词内边距对齐，镜像发音视图的下挂方式，逻辑尺寸 14px，与音符保持 2px 间距。颜色读独立 token `piano.roll.noteErrorMark`（lite-dark 初始 #FF9B9D，lite-light 初始 #B3262E，可自行调值）。
+音符上方悬挂 Fluent `dismiss_circle_16_regular`（新图标经 `tools/sync_fluent_icons.py` 同步，qrc 挂载），左缘与歌词内边距对齐，镜像发音视图的下挂方式，逻辑尺寸 14px，与音符保持 2px 间距。颜色读独立 token `piano.roll.noteErrorMark`（lite/dark 初始 #FF9B9D，lite/light 初始 #B3262E，可自行调值）。
 
 `PianoRollRenderer` 在剪辑遮罩之后调用 `PianoRollNoteRenderer::appendErrorBadges()` 绘制徽标。片段错误信息或主题变化时会更新显示。
 

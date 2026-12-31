@@ -197,16 +197,19 @@ void NativeDesktopTests::themeAndDockingPreserveBothEditorsAndTheirDocument() {
     QVERIFY2(fixture.attachToApplication(), qPrintable(fixture.error));
     auto *themes = ThemeManager::instance();
     const auto previousTheme = themes->currentThemeId();
+    const auto previousVariant = themes->currentVariantId();
     const auto nativeFrame = appOptions->appearance()->useNativeFrame;
     const auto detachEnabled = appOptions->developer()->enablePanelDetach;
     const auto restore = qScopeGuard([&] {
         appOptions->appearance()->useNativeFrame = nativeFrame;
         appOptions->developer()->enablePanelDetach = detachEnabled;
-        themes->applyTheme(previousTheme);
+        if (!previousTheme.isEmpty() && !previousVariant.isEmpty())
+            themes->applyTheme(previousTheme, previousVariant);
     });
     appOptions->appearance()->useNativeFrame = true;
     appOptions->developer()->enablePanelDetach = true;
-    QVERIFY2(themes->applyTheme(ThemeIds::defaultThemeId()), qPrintable(ThemeLoader::lastError()));
+    QVERIFY2(themes->applyTheme(ThemeIds::defaultThemeId(), QStringLiteral("dark")),
+             qPrintable(ThemeLoader::lastError()));
     MainWindow window;
     const auto detach = qScopeGuard([&] {
         clipController->setClip(nullptr);
@@ -340,7 +343,8 @@ void NativeDesktopTests::themeAndDockingPreserveBothEditorsAndTheirDocument() {
         return;
     const auto pianoFrame = pianoFrames.size();
     const auto trackFrame = trackFrames.size();
-    QVERIFY2(themes->applyTheme(ThemeIds::lightThemeId()), qPrintable(ThemeLoader::lastError()));
+    QVERIFY2(themes->applyTheme(QStringLiteral("lite"), QStringLiteral("light")),
+             qPrintable(ThemeLoader::lastError()));
     QTRY_VERIFY(pianoFrames.size() > pianoFrame && trackFrames.size() > trackFrame);
     verifyEditorTheme();
     if (QTest::currentTestFailed())
@@ -351,7 +355,7 @@ void NativeDesktopTests::themeAndDockingPreserveBothEditorsAndTheirDocument() {
         const auto themeId = themes->currentThemeId();
         const auto themeDirectory = externalThemes.filePath(themeId);
         QVERIFY(QDir().mkpath(themeDirectory));
-        QFile manifest(QDir(themeDirectory).filePath(QStringLiteral("manifest.json")));
+        QFile manifest(QDir(themeDirectory).filePath(QStringLiteral("theme.json")));
         QVERIFY(manifest.open(QIODevice::WriteOnly));
         QCOMPARE(manifest.write("{}"), qint64{2});
         manifest.close();
@@ -363,7 +367,7 @@ void NativeDesktopTests::themeAndDockingPreserveBothEditorsAndTheirDocument() {
                 qputenv("DS_EDITOR_THEME_DIR", previousRoot);
         };
         const auto restoreThemeRoot = qScopeGuard(restoreRoot);
-        QVERIFY(ThemeLoader::load(themeId));
+        QVERIFY(ThemeLoader::load(themeId, themes->currentVariantId()));
         QVERIFY(ThemeLoader::lastError().isEmpty());
         const auto originalStyle = window.color();
         QSignalSpy changed(themes, &ThemeManager::themeChanged);
@@ -397,7 +401,8 @@ void NativeDesktopTests::themeAndDockingPreserveBothEditorsAndTheirDocument() {
     QCOMPARE(TestSupport::projectSnapshot(*fixture.context->m_appModel), model);
     QCOMPARE(appStatus->activeClipId.get(), clip->id());
     QVERIFY(!historyManager->canUndo());
-    QVERIFY2(themes->applyTheme(ThemeIds::defaultThemeId()), qPrintable(ThemeLoader::lastError()));
+    QVERIFY2(themes->applyTheme(ThemeIds::defaultThemeId(), QStringLiteral("dark")),
+             qPrintable(ThemeLoader::lastError()));
     verifyEditorTheme();
     if (QTest::currentTestFailed())
         return;

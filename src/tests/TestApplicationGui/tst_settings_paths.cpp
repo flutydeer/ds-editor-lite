@@ -175,9 +175,11 @@ namespace {
             QVERIFY(popup);
             QTRY_VERIFY(popup->property("opened").toBool());
             const auto position = generalViewport->mapToScene({8, 80}).toPoint();
-            QWheelEvent burst(position, panel.mapToGlobal(position), {}, {0, -360},
-                              Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
-            QCoreApplication::sendEvent(&panel, &burst);
+            for (int step = 0; step < 4; ++step) {
+                QWheelEvent burst(position, panel.mapToGlobal(position), {}, {0, -360},
+                                  Qt::NoButton, Qt::NoModifier, Qt::NoScrollPhase, false);
+                QCoreApplication::sendEvent(&panel, &burst);
+            }
             QTRY_VERIFY(generalVisible().contains(rowBounds()));
             QVERIFY(!popup->property("visible").toBool());
             panel.selectOption(AppOptionsGlobal::FileData);

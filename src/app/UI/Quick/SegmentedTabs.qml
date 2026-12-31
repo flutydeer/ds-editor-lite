@@ -85,8 +85,8 @@ FocusScope {
                 required property int index
                 required property var model
                 readonly property int balancedWidth: bar.balancedWidths[index] ?? 0
-                readonly property color fill: checked ? Theme.selectionFill
-                                                      : hovered ? Theme.controlFillHover : Theme.accentSubtle
+                readonly property color fill: checked ? Theme.listSelectionFill
+                                                      : hovered ? Theme.controlFillHover : Theme.listHoverFill
                 text: model.display
                 font: bar.controlFont
                 checked: index === bar.currentIndex
@@ -112,7 +112,7 @@ FocusScope {
                     id: label
                     text: segment.text
                     font: segment.font
-                    color: segment.checked ? Theme.textAccent : Theme.textPrimary
+                    color: segment.checked ? Theme.listSelectionForeground : Theme.textPrimary
                     horizontalAlignment: Qt.AlignHCenter
                 }
                 background: ControlSurface {

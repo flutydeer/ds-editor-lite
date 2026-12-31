@@ -1,13 +1,13 @@
 # Lite Dark 主题 neutral 色阶设计方案
 
-> 本文档记录 lite-dark（及对照 lite-light）主题 `neutral` 数字系列（1000~0）的
+> 本文档记录 lite/dark（及对照 lite/light）主题 `neutral` 数字系列（1000~0）的
 > OKLCH 配色配方、设计动机与调整方法。下次调整配色前先读这里，避免重新摸索。
 
 ## 1. 背景与目标
 
 - `neutral` 数字系列是一条**亮度阶梯**：编号 1000 = 最暗、0 = 最亮。
   编号只是**排序键**，不是百分比，也不跨主题共享数值（dark.500 ≠ light.500 的亮度）。
-- 旧版问题：lite-dark 的 neutral 是手调 hex（彩度不可控、噪声大），lite-light 是另一套
+- 旧版问题：lite/dark 的 neutral 是手调 hex（彩度不可控、噪声大），lite/light 是另一套
   oklch 配方，两套主题风格不统一。
 - 设计目标：两套主题共用**同一条 OKLCH 曲线**（色相 265° 微蓝调，与 accent 和谐），
   只取不同的亮度区间。彩度上两套各在自己"常用端"做二次衰减，dark 降暗侧
@@ -24,12 +24,12 @@
 
 | 主题 | 公式 | 区间 |
 |---|---|---|
-| lite-dark | `L(n) = 0.10 + (1000−n)/50 × 0.04` | 0.10 ~ 0.90 |
-| lite-light | `L(n) = 0.18 + (1000−n)/50 × 0.04`（仅暗侧，亮侧见 §2.5） | 0.18 ~ 1.00 |
+| lite/dark | `L(n) = 0.10 + (1000−n)/50 × 0.04` | 0.10 ~ 0.90 |
+| lite/light | `L(n) = 0.18 + (1000−n)/50 × 0.04`（仅暗侧，亮侧见 §2.5） | 0.18 ~ 1.00 |
 
 每套主题各舍弃原 23 级阶梯两端的 2 级：dark 用不到极亮（亮端由 `neutral.0` 白色语义兜底），
 light 用不到极暗（暗端由文本色覆盖）。21 级正好对应 `neutral.1000` ~ `neutral.0` 共 21 个位置。
-lite-light 的亮侧改用幂曲线，见 §2.5。
+lite/light 的亮侧改用幂曲线，见 §2.5。
 
 ### 2.3 彩度 C：暗端非线性衰减（关键设计）
 
@@ -54,9 +54,9 @@ C(n) = 0.015 − 0.000176 × ((n − 500) / 100)²
 2. 尝试暗端线性降 C：每 50 降 0.0005（太陡）→ 0.0004（视觉合适）→ 0.0003（太缓）；
 3. 最终改用平滑二次曲线（锚点 1000 取手调认可的 0.0106），无折点、越暗越陡。
 
-### 2.4 lite-light 亮侧彩度衰减
+### 2.4 lite/light 亮侧彩度衰减
 
-lite-light 的 neutral 亮侧（编号 ≤500）不恒定 C=0.015，改为幂次衰减，
+lite/light 的 neutral 亮侧（编号 ≤500）不恒定 C=0.015，改为幂次衰减，
 **越靠近亮端（编号越小）彩度越低，端点收敛到 0**：
 
 ```
@@ -72,9 +72,9 @@ C(n) = 0.015 × (1 − t⁴),   t = (500 − n) / 500
 - 全程不触发 gamut mapping。各档声明的 C 都小于该亮度下 H=265 的色域上限，
   声明值就是实际值。
 
-### 2.5 lite-light 亮侧亮度非线性
+### 2.5 lite/light 亮侧亮度非线性
 
-lite-light 亮侧（编号 0~500）不用等差（每档 -4%），改为非线性幂曲线，
+lite/light 亮侧（编号 0~500）不用等差（每档 -4%），改为非线性幂曲线，
 **越靠近亮端（编号越小）每档亮度差越小、层次越密**：
 
 ```
@@ -96,7 +96,7 @@ L(n) = 0.58 + 0.42 × t ^ p,   t = (500 − n) / 500,   p = 0.7
 
 ## 3. 色值总表
 
-### 3.1 lite-dark（`src/app/Resources/theme/lite-dark/colors.json`）
+### 3.1 lite/dark（`src/app/Resources/theme/lite/dark/colors.json`）
 
 | neutral | oklch | sRGB hex |
 |---|---|---|
@@ -122,7 +122,7 @@ L(n) = 0.58 + 0.42 × t ^ p,   t = (500 − n) / 500,   p = 0.7
 | 50 | `oklch(86% 0.015 265)` | #CCD1DB |
 | 0 | `oklch(90% 0.015 265)` | #D9DEE8 |
 
-### 3.2 lite-light（对照，`src/app/Resources/theme/lite-light/colors.json`）
+### 3.2 lite/light（对照，`src/app/Resources/theme/lite/light/colors.json`）
 
 | neutral | oklch | sRGB hex |
 |---|---|---|
@@ -165,7 +165,7 @@ L(n) = 0.58 + 0.42 × t ^ p,   t = (500 − n) / 500,   p = 0.7
    `scrollbar.handleEmphasis`、`window.closeButton.foreground`、
    `slider.thumb.borderStrong`、`speakerMix.dividerDragging`。
    light 的 `neutral.0` 是 **#FFFFFF** 纯白，由 §2.4 与 §2.5 的曲线端点给出。
-2. **gamut mapping 仍存在，但 lite-light 亮侧不会触发**：各档声明的 C 都小于该
+2. **gamut mapping 仍存在，但 lite/light 亮侧不会触发**：各档声明的 C 都小于该
    亮度下 H=265 的色域上限，声明值即实际值，dark 侧同样不触发。
    若把端点彩度调成非零，L=1.00 时蓝色通道会超出 sRGB 色域，解析器
    （`ColorUtils::oklchToSRGB`）会二分压缩彩度把端点压成白，需要重新核对
@@ -195,7 +195,7 @@ LitePalette --C 0.015 --H 265 --L0 0.1 --step 0.04 --count 21
 `--count`（数量，默认直到 L 超过 1.0）、`--json`。
 
 **注意**：CLI 目前只生成恒定 C 的等差阶梯。dark 暗端衰减按 §2.3 计算，
-lite-light 亮侧按 §2.4 与 §2.5 计算，三者都不能直接用 CLI 的默认输出
+lite/light 亮侧按 §2.4 与 §2.5 计算，三者都不能直接用 CLI 的默认输出
 （或将来给 CLI 增加 `--chroma-slope`、`--lightness-curve` 之类的参数）。
 
 ## 7. 调整指南
@@ -204,8 +204,12 @@ lite-light 亮侧按 §2.4 与 §2.5 计算，三者都不能直接用 CLI 的�
   k 越大衰减越陡。
 - **改回线性衰减**：`C(n) = 0.015 − 0.0008 × ((n−500)/100)`（即每 50 降 0.0004，历史"合适"档）。
 - **改亮度区间**：改 L0 与步长，保持 21 级 ↔ 21 位置（1000~0）的对应关系。
-- **改 lite-light 亮端亮度分配**：只调 §2.5 的 p（曲线形状），振幅 0.42 由端点
+- **改 lite/light 亮端亮度分配**：只调 §2.5 的 p（曲线形状），振幅 0.42 由端点
   L=1.00 与锚点 L=0.58 锁定，不要单独改。p 越小亮端越挤。
-- **改 lite-light 亮端彩度**：调 §2.4 的指数 k（`C = 0.015 × (1 − t^k)`，当前 k=4）。
+- **改 lite/light 亮端彩度**：调 §2.4 的指数 k（`C = 0.015 × (1 − t^k)`，当前 k=4）。
   k 越大越晚降彩度，亮侧保留更多蓝调，但 0↔50 的彩度差会变大，可能重新出现色相断层。
   改完必须逐档核对声明 C 小于该亮度下的色域上限，否则会触发 gamut mapping。
+
+## 8. Neutral 主题
+
+`neutral/dark` 与 `neutral/light` 复用 Lite 同一套亮度阶梯和 token 映射，只把 `neutral.*` 数字系列的彩度全部设为 0，并同步去除若干硬编码灰色中的冷色偏（例如 Toast、Tooltip、钢琴键与说话人图表背景）。accent 保留蓝色，列表选中态、开关选中轨道和主要按钮通过独立的 `list.*`、`switch.trackOn` 和 `button.primary.*` token 改为中性灰。状态反馈色和说话人业务色保持不变，以便与 Lite 保持相同的交互语义。

@@ -185,8 +185,12 @@ bool AppOptions::persist() {
     for (auto *group : m_values.groups()) {
         const auto &key = group->key();
         const auto value = group->value();
-        object.insert(key, mergeSettings(object.value(key).toObject(),
-                                         m_serialized.value(key).toObject(), value));
+        auto stored = object.value(key).toObject();
+        // Merge against the same theme keys that were loaded into the typed snapshot.
+        if (group == &m_values.appearance)
+            AppearanceOption::migrateLegacyTheme(stored);
+        object.insert(key, mergeSettings(std::move(stored), m_serialized.value(key).toObject(),
+                                         value));
         serialized.insert(key, value);
     }
     if (!commitFile(std::move(object)))

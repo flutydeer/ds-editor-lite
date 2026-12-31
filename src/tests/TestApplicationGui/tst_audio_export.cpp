@@ -414,12 +414,15 @@ void ApplicationGuiTests::exportPresetDialogsSaveOverwriteAndDeleteTheSelectedPr
         if (checkTheme) {
             auto *theme = ThemeManager::instance();
             const auto previousTheme = theme->currentThemeId();
-            const auto restoreTheme = qScopeGuard([&] { theme->applyThemePreference(previousTheme); });
+            const auto previousVariant = theme->currentVariantId();
+            const auto restoreTheme = qScopeGuard([&] {
+                theme->applyTheme(previousTheme, previousVariant);
+            });
             const auto previousColor = prompt->color();
-            const auto alternateTheme = previousTheme == ThemeIds::defaultThemeId()
-                                            ? ThemeIds::lightThemeId()
-                                            : ThemeIds::defaultThemeId();
-            QVERIFY(theme->applyTheme(alternateTheme));
+            const auto alternateVariant = previousVariant == QStringLiteral("dark")
+                                              ? QStringLiteral("light")
+                                              : QStringLiteral("dark");
+            QVERIFY(theme->applyTheme(QStringLiteral("lite"), alternateVariant));
             QCOMPARE(prompt->color(), dialog.color());
             QVERIFY(prompt->color() != previousColor);
             QVERIFY(prompt->isVisible());

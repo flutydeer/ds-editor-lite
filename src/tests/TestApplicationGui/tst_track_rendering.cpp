@@ -74,7 +74,11 @@ void ApplicationGuiTests::trackSplitPreviewFollowsTheActiveTheme() {
 
     auto *themes = ThemeManager::instance();
     const auto previous = themes->currentThemeId();
-    const auto restore = qScopeGuard([&] { themes->applyTheme(previous); });
+    const auto previousVariant = themes->currentVariantId();
+    const auto restore = qScopeGuard([&] {
+        if (!previous.isEmpty() && !previousVariant.isEmpty())
+            themes->applyTheme(previous, previousVariant);
+    });
     TestSupport::TrackCanvasWindow window;
     showArrangement(window);
     if (QTest::currentTestFailed())
@@ -88,10 +92,10 @@ void ApplicationGuiTests::trackSplitPreviewFollowsTheActiveTheme() {
         return !pixels.isNull() &&
                (TestSupport::countColor(pixels, ink, 8) >= pixels.height() / 2) == visible;
     };
-    QVERIFY(themes->applyTheme(QStringLiteral("lite-dark")));
+    QVERIFY(themes->applyTheme(QStringLiteral("lite"), QStringLiteral("dark")));
     canvas.showTrackSplitPreview({0, splitTick});
     QTRY_VERIFY(previewMatches(true));
-    QVERIFY(themes->applyTheme(QStringLiteral("lite-light")));
+    QVERIFY(themes->applyTheme(QStringLiteral("lite"), QStringLiteral("light")));
     QTRY_VERIFY(previewMatches(true));
     canvas.clearTrackSplitPreview();
     QTRY_VERIFY(previewMatches(false));
@@ -115,11 +119,13 @@ void ApplicationGuiTests::trackTouchClipHandlesMatchTheNoteRing() {
 
     auto *themes = ThemeManager::instance();
     const auto previous = themes->currentThemeId();
+    const auto previousVariant = themes->currentVariantId();
     const auto restore = qScopeGuard([&] {
         EditorPointer::clearTouchAffordance();
-        themes->applyTheme(previous);
+        if (!previous.isEmpty() && !previousVariant.isEmpty())
+            themes->applyTheme(previous, previousVariant);
     });
-    QVERIFY(themes->applyTheme(QStringLiteral("lite-dark")));
+    QVERIFY(themes->applyTheme(QStringLiteral("lite"), QStringLiteral("dark")));
     EditorPointer::clearTouchAffordance();
     TestSupport::TrackCanvasWindow window;
     showArrangement(window);
@@ -154,8 +160,8 @@ void ApplicationGuiTests::trackTouchClipHandlesMatchTheNoteRing() {
 
 void ApplicationGuiTests::mutedClipAppearanceFollowsTheme_data() {
     QTest::addColumn<QString>("themeId");
-    QTest::newRow("dark") << QStringLiteral("lite-dark");
-    QTest::newRow("light") << QStringLiteral("lite-light");
+    QTest::newRow("dark") << QStringLiteral("dark");
+    QTest::newRow("light") << QStringLiteral("light");
 }
 
 void ApplicationGuiTests::mutedClipAppearanceFollowsTheme() {
@@ -195,8 +201,12 @@ void ApplicationGuiTests::mutedClipAppearanceFollowsTheme() {
 
     auto *themes = ThemeManager::instance();
     const auto previousTheme = themes->currentThemeId();
-    const auto restoreTheme = qScopeGuard([&] { themes->applyTheme(previousTheme); });
-    QVERIFY(themes->applyTheme(themeId));
+    const auto previousVariant = themes->currentVariantId();
+    const auto restoreTheme = qScopeGuard([&] {
+        if (!previousTheme.isEmpty() && !previousVariant.isEmpty())
+            themes->applyTheme(previousTheme, previousVariant);
+    });
+    QVERIFY(themes->applyTheme(QStringLiteral("lite"), themeId));
     appStatus->selectedTrackIndex = -1;
     TestSupport::TrackCanvasWindow window;
     TestSupport::showQuickEditorWindow(window, {640, 200});

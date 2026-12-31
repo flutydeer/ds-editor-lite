@@ -116,13 +116,13 @@ OptionsForm {
                         tint: label.color
                     }
                     background: Rectangle {
-                        color: entry.highlighted ? Theme.selectionFill : "transparent"
+                    color: entry.highlighted ? Theme.listSelectionFill : "transparent"
                     }
                     contentItem: Text {
                         id: label
                         text: entry.text
                         font: entry.font
-                        color: entry.highlighted ? Theme.textAccent : Theme.textPrimary
+                    color: entry.highlighted ? Theme.listSelectionForeground : Theme.textPrimary
                         verticalAlignment: Text.AlignVCenter
                         elide: Text.ElideRight
                     }

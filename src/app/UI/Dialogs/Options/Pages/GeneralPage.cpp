@@ -5,7 +5,9 @@
 #include "UI/Dialogs/Base/RestartDialog.h"
 #include "UI/Dialogs/Options/AppOptionsDialog.h"
 #include "Utils/UiLanguageManager.h"
+#include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/GUI/Theme/ThemeIds.h>
+#include <lite/GUI/Theme/ThemeLoader.h>
 #include <QFontDatabase>
 #include <QCoreApplication>
 #include <QLocale>
@@ -18,6 +20,8 @@ GeneralPage::GeneralPage(AppOptionsDialog *host,
     : OptionPageModel(host, {AppOptionsGlobal::General, AppOptionsGlobal::Appearance}),
       m_fontFamilies(QFontDatabase::families()), m_graphics(graphics) {
     m_fontFamilies.removeAll(QStringLiteral("System"));
+    connect(ThemeManager::instance(), &ThemeManager::themeChanged, this,
+            [this](const QString &) { emit themePreviewsChanged(); });
 }
 
 OptionValues GeneralPage::values() const {
@@ -34,6 +38,7 @@ OptionValues GeneralPage::values() const {
         {Key::UiLanguage, general->uiLanguage},
         {Key::ProjectWindow, int(general->projectWindowMode)},
         {Key::Theme, appearance->themeId},
+        {Key::ThemeMode, appearance->themeMode},
         {Key::Font,
          m_fontFamilies.contains(appearance->uiFontFamily) ? appearance->uiFontFamily : QString()},
         {Key::NativeFrame, appearance->useNativeFrame},
@@ -46,6 +51,46 @@ OptionValues GeneralPage::values() const {
     };
 }
 
+QVariantList GeneralPage::themePreviews() const {
+    const auto colorType = ThemeManager::instance()->colorType();
+    QVariantList previews;
+    for (const auto &family : ThemeLoader::themeFamilies()) {
+        QStringList ordered;
+        for (const auto &variant : family.variants) {
+            if (variant.colorType == colorType && !ordered.contains(variant.id))
+                ordered.append(variant.id);
+        }
+        for (const auto &variant : family.variants) {
+            if (!ordered.contains(variant.id))
+                ordered.append(variant.id);
+        }
+        for (const auto &variantId : ordered) {
+            const auto definition = ThemeLoader::load(family.id, variantId);
+            if (!definition)
+                continue;
+            const auto color = [&definition](const char *token) {
+                return definition->semanticColors.value(QString::fromLatin1(token));
+            };
+            QVariantMap preview;
+            preview.insert(QStringLiteral("id"), family.id);
+            preview.insert(QStringLiteral("name"), family.name);
+            preview.insert(QStringLiteral("window"), color("surface.window"));
+            preview.insert(QStringLiteral("panel"), color("surface.panel"));
+            preview.insert(QStringLiteral("primary"), color("text.primary"));
+            preview.insert(QStringLiteral("secondary"), color("text.secondary"));
+            preview.insert(QStringLiteral("listSelection"), color("list.selection.fill"));
+            preview.insert(QStringLiteral("listForeground"), color("list.selection.foreground"));
+            preview.insert(QStringLiteral("switchOn"), color("switch.trackOn"));
+            preview.insert(QStringLiteral("switchThumb"), color("switch.thumbOn"));
+            preview.insert(QStringLiteral("primaryFill"), color("button.primary.fill"));
+            preview.insert(QStringLiteral("border"), color("control.border.default"));
+            previews.append(preview);
+            break;
+        }
+    }
+    return previews;
+}
+
 OptionChoices GeneralPage::choices() const {
     const OptionChoiceList uiLanguages{
         choice(tr("Auto Detect"), UiLanguageManager::System),
@@ -55,9 +100,19 @@ OptionChoices GeneralPage::choices() const {
         choice(tr("Always Ask"), int(ProjectWindowMode::Ask)),
         choice(tr("Current Window"), int(ProjectWindowMode::CurrentWindow)),
         choice(tr("New Window"), int(ProjectWindowMode::NewWindow))};
-    const OptionChoiceList themes{choice(tr("System"), ThemeIds::systemThemePreferenceId()),
-                                  choice(tr("Light"), ThemeIds::lightThemePreferenceId()),
-                                  choice(tr("Dark"), ThemeIds::darkThemePreferenceId())};
+    OptionChoiceList themes;
+    bool configuredThemeListed = false;
+    for (const auto &family : ThemeLoader::themeFamilies()) {
+        themes.append(choice(family.name, family.id));
+        if (family.id == appOptions->appearance()->themeId)
+            configuredThemeListed = true;
+    }
+    if (!configuredThemeListed && !appOptions->appearance()->themeId.isEmpty())
+        themes.prepend(choice(appOptions->appearance()->themeId,
+                              appOptions->appearance()->themeId));
+    const OptionChoiceList themeModes{choice(tr("System"), ThemeIds::systemModeId()),
+                                      choice(tr("Light"), ThemeIds::lightModeId()),
+                                      choice(tr("Dark"), ThemeIds::darkModeId())};
     OptionChoiceList fonts{choice(tr("Default"), QString())};
     fonts.reserve(m_fontFamilies.size() + 1);
     for (const auto &family : m_fontFamilies)
@@ -70,6 +125,7 @@ OptionChoices GeneralPage::choices() const {
         {Key::UiLanguage,      uiLanguages },
         {Key::ProjectWindow,   projectModes},
         {Key::Theme,           themes      },
+        {Key::ThemeMode,       themeModes  },
         {Key::Font,            fonts       },
         {Key::GraphicsBackend, backends    }
     };
@@ -81,6 +137,16 @@ bool GeneralPage::commit(Setting::Key key, const QVariant &value) {
         if (!facade)
             return false;
         const auto result = facade->updateTheme({}, {.themeId = value.toString()});
+        if (!result)
+            return fail(result.getError().message, tr("Theme switch failed"));
+        emit valuesChanged();
+        return true;
+    }
+    if (key == Key::ThemeMode) {
+        auto *facade = settingsFacade();
+        if (!facade)
+            return false;
+        const auto result = facade->updateTheme({}, {.themeMode = value.toString()});
         if (!result)
             return fail(result.getError().message, tr("Theme switch failed"));
         emit valuesChanged();

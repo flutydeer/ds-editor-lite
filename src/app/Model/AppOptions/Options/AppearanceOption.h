@@ -16,6 +16,7 @@ public:
     }
 
     void load(const QJsonObject &object) override;
+    static void migrateLegacyTheme(QJsonObject &object);
 
 #ifdef Q_OS_MAC
     bool useNativeFrame = true;
@@ -31,12 +32,14 @@ public:
         return nativeFrameOverride.value_or(useNativeFrame);
     }
 
-    // themeId is stored as an opaque persisted string; the theme system owns
-    // the vocabulary and converts at the boundary. Animation is a plain on/off
+    // themeId names a theme family and themeMode selects the appearance
+    // preference within that family. The theme system owns the available
+    // families and resolves the actual variant. Animation is a plain on/off
     // toggle; a missing or unparseable value defaults to enabled.
     bool animationEnabled = true;
     double animationTimeScale = 1;
-    QString themeId = QStringLiteral("system");
+    QString themeId = QStringLiteral("lite");
+    QString themeMode = QStringLiteral("system");
     // Empty string means the platform-default UI font (see FontManager).
     // The font setting is hot-swappable; no restart required.
     QString uiFontFamily;
@@ -78,6 +81,7 @@ private:
     inline static const QString animationEnabledKey = "animationEnabled";
     inline static const QString animationTimeScaleKey = "animationTimeScale";
     inline static const QString themeIdKey = "themeId";
+    inline static const QString themeModeKey = "themeMode";
     inline static const QString uiFontFamilyKey = "uiFontFamily";
     inline static const QString showGhostNotesKey = "showGhostNotes";
     inline static const QString autoPageTurnAnimationKey = "autoPageTurnAnimation";

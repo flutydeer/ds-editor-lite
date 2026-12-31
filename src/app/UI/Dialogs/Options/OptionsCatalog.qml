@@ -11,15 +11,23 @@ QtObject {
         {
             sections: [
                 {
-                    title: qsTranslate("OptionsCatalog", "Language, Font and Theme"),
+                    title: qsTranslate("OptionsCatalog", "Language and Font"),
                     rows: [
                         {name: "generalUiLanguage", label: qsTranslate("GeneralPage", "UI Language"),
                          help: qsTranslate("GeneralPage", "Language used by the application interface"),
                          aliases: ["语言", "界面语言", "界面", "language", "locale", "UI language"]},
                         {name: "appearanceFont", label: qsTranslate("AppearancePage", "Interface font"),
-                         aliases: ["字体", "font", "字号", "family"]},
+                         aliases: ["字体", "font", "字号", "family"]}
+                    ]
+                },
+                {
+                    title: qsTranslate("OptionsCatalog", "Theme"),
+                    rows: [
                         {name: "appearanceTheme", label: qsTranslate("AppearancePage", "Color theme"),
-                         aliases: ["主题", "深浅", "皮肤", "theme", "配色", "深色", "浅色", "color"]}
+                         aliases: ["主题", "皮肤", "theme", "配色", "color"]},
+                        {name: "appearanceThemeMode", label: qsTranslate("AppearancePage", "Color mode"),
+                         aliases: ["外观", "颜色主题", "颜色模式", "深浅", "跟随系统", "深色", "浅色",
+                                   "appearance", "color mode", "light", "dark", "system"]}
                     ]
                 },
                 {

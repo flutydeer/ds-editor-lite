@@ -590,7 +590,9 @@ namespace {
             {"settings.singing.update",
              {{QStringLiteral("default_language"), QStringLiteral("zh")},
               {QStringLiteral("default_lyrics"), defaultLyrics}}                                               },
-            {"settings.theme.update",                    {{QStringLiteral("theme_id"), QStringLiteral("dark")}}},
+            {"settings.theme.update",
+             {{QStringLiteral("theme_id"), QStringLiteral("lite")},
+              {QStringLiteral("theme_mode"), QStringLiteral("dark")}}},
             {"settings.audio_device.update",
              {{QStringLiteral("gain"), 0.5}, {QStringLiteral("validate_only"), true}}                          },
             {"settings.playback_behavior.update",        {{QStringLiteral("behavior"), 1}}                     },
@@ -2875,7 +2877,8 @@ void AutomationProtocolTests::routing() {
     settingsSnapshot->general.defaultLyrics.insert(QStringLiteral("en"), QStringLiteral("la"));
     if (scenario == QStringLiteral("voiceAndSpeakerMix"))
         settingsSnapshot->general.defaultLyrics.insert(QStringLiteral("ja"), QStringLiteral("ra"));
-    settingsSnapshot->appearance.themeId = QStringLiteral("light");
+    settingsSnapshot->appearance.themeId = QStringLiteral("lite");
+    settingsSnapshot->appearance.themeMode = QStringLiteral("system");
     settingsSnapshot->audio.driverName = QStringLiteral("test-driver");
     settingsSnapshot->audio.deviceName = QStringLiteral("test-device");
     settingsSnapshot->audio.adoptedBufferSize = 512;
@@ -2912,12 +2915,15 @@ void AutomationProtocolTests::routing() {
                                      },
         };
         result.theme = Automation::ThemePublicSettingsDto{
-            .configured = settingsSnapshot->appearance.themeId,
-            .effective = settingsSnapshot->appearance.themeId,
+            .configuredThemeId = settingsSnapshot->appearance.themeId,
+            .configuredThemeMode = settingsSnapshot->appearance.themeMode,
+            .effectiveThemeId = settingsSnapshot->appearance.themeId,
+            .effectiveVariantId = QStringLiteral("dark"),
+            .effectiveColorType = QStringLiteral("dark"),
             .candidates =
                 {
-                             {QStringLiteral("light"), QStringLiteral("Light"), true, {}},
-                             {QStringLiteral("dark"), QStringLiteral("Dark"), true, {}},
+                             {QStringLiteral("lite"), QStringLiteral("Lite"), true, {}},
+                             {QStringLiteral("neutral"), QStringLiteral("Neutral"), true, {}},
                              },
         };
         Automation::AudioDevicePublicSettingsDto audio;

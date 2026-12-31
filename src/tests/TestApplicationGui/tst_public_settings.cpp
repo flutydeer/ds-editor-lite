@@ -21,6 +21,7 @@
 #include "UI/Utils/QuickMenu.h"
 #include <QScopeGuard>
 #include <QSignalSpy>
+#include <QStyleHints>
 #include <QtTest/QTest>
 
 void ApplicationGuiTests::publicUiSettingsPersistAndRollback_data() {
@@ -37,11 +38,14 @@ void ApplicationGuiTests::publicUiSettingsPersistAndRollback() {
     UiLanguageManager languageManager;
     auto *themes = ThemeManager::instance();
     const auto restoreSettings = qScopeGuard([&] {
-        QVERIFY(runtime.settings().updateTheme({}, {.themeId = original.get().appearance.themeId}));
+        QVERIFY(runtime.settings().updateTheme(
+            {}, {.themeId = original.get().appearance.themeId,
+                 .themeMode = original.get().appearance.themeMode}));
         QVERIFY(runtime.settings().updateUiLanguage(
             {}, {.uiLanguage = original.get().general.uiLanguage}));
     });
-    QVERIFY(runtime.settings().updateTheme({}, {.themeId = ThemeIds::darkThemePreferenceId()}));
+    QVERIFY(runtime.settings().updateTheme(
+        {}, {.themeId = ThemeIds::defaultThemeId(), .themeMode = ThemeIds::darkModeId()}));
     QVERIFY(runtime.settings().updateUiLanguage({}, {.uiLanguage = UiLanguageManager::English}));
     TestSupport::MainWindowFixture host;
     host.show();
@@ -76,13 +80,13 @@ void ApplicationGuiTests::publicUiSettingsPersistAndRollback() {
     const auto method = theme ? QStringLiteral("settings.theme.update")
                               : QStringLiteral("settings.ui_language.update");
     const auto field = theme ? QStringLiteral("theme_id") : QStringLiteral("ui_language");
-    const auto target =
-        theme ? ThemeIds::lightThemePreferenceId() : UiLanguageManager::SimplifiedChinese;
+    const auto target = theme ? ThemeIds::lightModeId() : UiLanguageManager::SimplifiedChinese;
+    const auto targetThemeId = ThemeIds::defaultThemeId();
     const auto apply = [&] {
         return registry.invoke(method,
-                               {
-                                   {field, target}
-        },
+                               theme ? QJsonObject{{QStringLiteral("theme_id"), targetThemeId},
+                                                   {QStringLiteral("theme_mode"), target}}
+                                     : QJsonObject{{field, target}},
                                {.clientId = QStringLiteral("ui-settings-client"),
                                 .source = Automation::InvocationSource::PublicJsonRpc});
     };
@@ -94,6 +98,11 @@ void ApplicationGuiTests::publicUiSettingsPersistAndRollback() {
     QSignalSpy languageChanges(&languageManager, &UiLanguageManager::languageChanged);
     const auto failed = apply();
     QVERIFY(!failed);
+    if (theme) {
+        const auto scheme = QGuiApplication::styleHints()->colorScheme();
+        QVERIFY(!runtime.settings().updateTheme({}, {.themeMode = ThemeIds::systemModeId()}));
+        QCOMPARE(QGuiApplication::styleHints()->colorScheme(), scheme);
+    }
     QVERIFY(published.isEmpty());
     QVERIFY(themeChanges.isEmpty());
     QVERIFY(languageChanges.isEmpty());
@@ -102,8 +111,8 @@ void ApplicationGuiTests::publicUiSettingsPersistAndRollback() {
     QVERIFY(afterFailure);
     QCOMPARE(afterFailure.get().general, before.get().general);
     QCOMPARE(afterFailure.get().appearance, before.get().appearance);
-    QTRY_COMPARE(themes->currentThemeId(),
-                 ThemeIds::themeIdForPreference(ThemeIds::darkThemePreferenceId()));
+    QTRY_COMPARE(themes->currentThemeId(), ThemeIds::defaultThemeId());
+    QTRY_COMPARE(themes->currentVariantId(), ThemeIds::darkModeId());
     QTRY_COMPARE(languageManager.effectiveLanguageId(), UiLanguageManager::English);
     QCOMPARE(host.window->color(), initialStyle);
     QCOMPARE(undoAction->text(), initialUndoText);
@@ -116,8 +125,11 @@ void ApplicationGuiTests::publicUiSettingsPersistAndRollback() {
     QVERIFY2(applied, qPrintable(applied ? QString{} : applied.getError().message));
     AppOptions stored;
     if (theme) {
-        QCOMPARE(stored.appearance()->themeId, target);
-        QTRY_COMPARE(themes->currentThemeId(), ThemeIds::themeIdForPreference(target));
+        QCOMPARE(themeChanges.size(), 1);
+        QCOMPARE(stored.appearance()->themeId, targetThemeId);
+        QCOMPARE(stored.appearance()->themeMode, target);
+        QTRY_COMPARE(themes->currentThemeId(), targetThemeId);
+        QTRY_COMPARE(themes->currentVariantId(), target);
         QTRY_COMPARE(host.window->color(), themes->semanticColor(QStringLiteral("surface.window")));
         QVERIFY(host.window->color() != initialStyle);
     } else {
@@ -132,4 +144,30 @@ void ApplicationGuiTests::publicUiSettingsPersistAndRollback() {
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), model);
     QCOMPARE(historyManager->nextUndoEntry(), undo);
     QVERIFY(!historyManager->isOnSavePoint());
+}
+
+void ApplicationGuiTests::unavailableThemeAllowsModeChange() {
+    auto &runtime = *context->m_coreRuntime;
+    const auto original = runtime.settings().getSettings();
+    QVERIFY(original);
+    const auto restore = qScopeGuard([&] {
+        QVERIFY(runtime.settings().updateTheme(
+            {}, {.themeId = original.get().appearance.themeId,
+                 .themeMode = original.get().appearance.themeMode}));
+    });
+
+    appOptions->appearance()->themeId = QStringLiteral("missing-family");
+    appOptions->appearance()->themeMode = ThemeIds::darkModeId();
+    const auto changed = runtime.settings().updateTheme(
+        {}, {.themeMode = ThemeIds::lightModeId()});
+    QVERIFY2(changed, qPrintable(changed ? QString{} : changed.getError().message));
+    QCOMPARE(appOptions->appearance()->themeId, QStringLiteral("missing-family"));
+    QCOMPARE(appOptions->appearance()->themeMode, ThemeIds::lightModeId());
+
+    AppOptions stored;
+    QCOMPARE(stored.appearance()->themeId, QStringLiteral("missing-family"));
+    QCOMPARE(stored.appearance()->themeMode, ThemeIds::lightModeId());
+    auto *themes = ThemeManager::instance();
+    QTRY_COMPARE(themes->currentThemeId(), ThemeIds::defaultThemeId());
+    QTRY_COMPARE(themes->currentVariantId(), ThemeIds::lightModeId());
 }

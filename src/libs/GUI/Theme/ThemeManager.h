@@ -8,17 +8,17 @@
 #include <QString>
 
 #include <lite/Core/Singleton.h>
+#include <lite/GUI/Theme/ThemeDefinition.h>
 #include <lite/ThemeToken.h>
 #include <array>
 #include <functional>
 
 class IAnimatable;
-struct ThemeDefinition;
 
 class ThemeManager : public QObject {
     Q_OBJECT
 public:
-    enum class ThemeColorType { Light, Dark, HighContrast };
+    using ThemeColorType = ::ThemeColorType;
 
 private:
     explicit ThemeManager(QObject *parent = nullptr);
@@ -29,14 +29,16 @@ public:
     Q_DISABLE_COPY_MOVE(ThemeManager)
 
     // --- Theme loading ---
-    bool initialize(const QString &themeId);
-    bool applyTheme(const QString &themeId);
-    bool applyThemePreference(const QString &themePreferenceId);
-    [[nodiscard]] std::function<void()> prepareThemePreference(const QString &themePreferenceId);
+    bool initialize(const QString &themeId, const QString &themeMode);
+    bool applyTheme(const QString &themeId, const QString &variantId);
+    bool applyThemeSelection(const QString &themeId, const QString &themeMode);
+    [[nodiscard]] std::function<void()> prepareThemeSelection(const QString &themeId,
+                                                              const QString &themeMode);
     bool reloadCurrentTheme();
 
     // --- Query ---
     QString currentThemeId() const;
+    QString currentVariantId() const;
     ThemeColorType colorType() const;
     // Compatibility stylesheet for format dialogs.
     QString styleSheet() const;
@@ -61,9 +63,9 @@ signals:
     void themeChanged(const QString &themeId);
 
 public:
-    // Theme preference and animation settings are pushed in by app code (which
+    // Theme selection and animation settings are pushed in by app code (which
     // reads AppOptions), so the theme system carries no settings dependency.
-    void updateThemePreference(const QString &preferredThemeId);
+    void updateThemeSelection(const QString &themeId, const QString &themeMode);
     void setAnimationSettings(bool enabled, double timeScale);
 
     // The app owns its color palette; the theme system just loads the palette
@@ -74,17 +76,22 @@ public slots:
     void onSystemThemeColorChanged();
 
 private:
-    enum class ColorSchemePolicy { Explicit, FollowSystem };
+    struct ResolvedTheme {
+        ThemeDefinition definition;
+    };
 
     void applyAnimationSettings(IAnimatable *object) const;
-    static QString normalizedThemePreferenceId(const QString &themePreferenceId);
-    static QString systemThemeId();
-    bool applyThemeInternal(const QString &themeId, ColorSchemePolicy colorSchemePolicy);
-    void publishTheme(const ThemeDefinition &definition, ColorSchemePolicy colorSchemePolicy);
+    static QString normalizedThemeId(const QString &themeId);
+    static QString systemColorSchemeId();
+    bool resolveTheme(const QString &themeId, const QString &requestedScheme,
+                      bool allowDefaultFamilyFallback, ResolvedTheme *resolved);
+    bool applyDefinition(const ThemeDefinition &definition, bool followSystem);
 
     // --- Theme state ---
     QString m_currentThemeId;
-    QString m_observedThemePreferenceId;
+    QString m_currentVariantId;
+    QString m_observedThemeId;
+    QString m_observedThemeMode;
     bool m_followSystemTheme = false;
     ThemeColorType m_colorType = ThemeColorType::Dark;
     QString m_styleSheet;

@@ -30,6 +30,8 @@
         <file alias="ui/TimelineMarkerForm.qml">../UI/Quick/TimelineMarkerForm.qml</file>
         <file alias="ui/ExpressionField.qml">../UI/Quick/ExpressionField.qml</file>
         <file alias="ui/options/SettingsBinding.qml">../UI/Dialogs/Options/SettingsBinding.qml</file>
+        <file alias="ui/options/ThemePreview.qml">../UI/Dialogs/Options/ThemePreview.qml</file>
+        <file alias="ui/options/ThemeSelector.qml">../UI/Dialogs/Options/ThemeSelector.qml</file>
         <file alias="ui/options/SettingsSwitch.qml">../UI/Dialogs/Options/SettingsSwitch.qml</file>
         <file alias="ui/options/SettingsIconButton.qml">../UI/Dialogs/Options/SettingsIconButton.qml</file>
         <file alias="ui/ScrollAreaBar.qml">../UI/Quick/ScrollAreaBar.qml</file>
@@ -358,19 +360,29 @@
         <file>svg/icons/panel_hide_24_filled.svg</file>
 
         <!-- ======== Themes ======== -->
-        <file>theme/lite-dark/manifest.json</file>
-        <file>theme/lite-dark/colors.json</file>
-        <file>theme/lite-dark/app-color-palette.json</file>
-        <file>theme/lite-dark/base.qss</file>
-        <file>theme/lite-dark/controls.qss</file>
-        <file>theme/lite-dark/lyricwrapview.qss</file>
+        <file>theme/lite/theme.json</file>
+        <file>theme/lite/base.qss</file>
+        <file>theme/lite/lyricwrapview.qss</file>
+        <file>theme/lite/dark/manifest.json</file>
+        <file>theme/lite/dark/colors.json</file>
+        <file>theme/lite/dark/app-color-palette.json</file>
+        <file>theme/lite/dark/controls.qss</file>
+        <file>theme/lite/light/manifest.json</file>
+        <file>theme/lite/light/colors.json</file>
+        <file>theme/lite/light/app-color-palette.json</file>
+        <file>theme/lite/light/controls.qss</file>
 
-        <file>theme/lite-light/manifest.json</file>
-        <file>theme/lite-light/colors.json</file>
-        <file>theme/lite-light/app-color-palette.json</file>
-        <file>theme/lite-light/base.qss</file>
-        <file>theme/lite-light/controls.qss</file>
-        <file>theme/lite-light/lyricwrapview.qss</file>
+        <file>theme/neutral/theme.json</file>
+        <file>theme/neutral/base.qss</file>
+        <file>theme/neutral/lyricwrapview.qss</file>
+        <file>theme/neutral/dark/manifest.json</file>
+        <file>theme/neutral/dark/colors.json</file>
+        <file>theme/neutral/dark/app-color-palette.json</file>
+        <file>theme/neutral/dark/controls.qss</file>
+        <file>theme/neutral/light/manifest.json</file>
+        <file>theme/neutral/light/colors.json</file>
+        <file>theme/neutral/light/app-color-palette.json</file>
+        <file>theme/neutral/light/controls.qss</file>
 
         <!-- ======== Fonts ======== -->
         <file>fonts/Sarasa-UI-Music-Regular.ttf</file>

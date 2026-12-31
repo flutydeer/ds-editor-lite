@@ -235,16 +235,13 @@ int main(int argc, char *argv[]) {
             auto initialThemeId = qEnvironmentVariable("DS_EDITOR_THEME").trimmed();
             if (initialThemeId.isEmpty())
                 initialThemeId = appOptions->appearance()->themeId;
-            if (!ThemeManager::instance()->initialize(initialThemeId)) {
-                const auto error = ThemeLoader::lastError();
-                const auto fallbackThemeId = ThemeIds::defaultThemeId();
-                qWarning("Failed to load initial theme '%s': %s", qPrintable(initialThemeId),
-                         qPrintable(error));
-                if (initialThemeId == fallbackThemeId ||
-                    !ThemeManager::instance()->initialize(fallbackThemeId)) {
-                    qFatal("Failed to load fallback theme '%s': %s", qPrintable(fallbackThemeId),
-                           qPrintable(ThemeLoader::lastError()));
-                }
+            auto initialThemeMode = qEnvironmentVariable("DS_EDITOR_THEME_MODE").trimmed();
+            if (initialThemeMode.isEmpty())
+                initialThemeMode = appOptions->appearance()->themeMode;
+            if (!ThemeManager::instance()->initialize(initialThemeId, initialThemeMode)) {
+                qFatal("Failed to load initial theme '%s' (%s): %s",
+                       qPrintable(initialThemeId), qPrintable(initialThemeMode),
+                       qPrintable(ThemeLoader::lastError()));
             }
         }
 

@@ -1,0 +1,8 @@
+{
+    "name": "Lite",
+    "author": "FlutyDeer",
+    "variants": [
+        "dark",
+        "light"
+    ]
+}

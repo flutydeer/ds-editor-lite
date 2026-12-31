@@ -2824,7 +2824,11 @@ namespace AutomationWire {
             }
             if (id == PublicToolNames::settings_theme_update) {
                 return l3ApplicationUpdateInput({
-                    {QStringLiteral("theme_id"), nonEmptyStringSchema()}
+                    {QStringLiteral("theme_id"), nonEmptyStringSchema()},
+                    {QStringLiteral("theme_mode"),
+                     JsonSchema::string(
+                         {QStringLiteral("system"), QStringLiteral("light"),
+                          QStringLiteral("dark")})},
                 });
             }
             if (id == PublicToolNames::settings_audio_device_update) {
@@ -3130,6 +3134,19 @@ namespace AutomationWire {
                 {QStringLiteral("default_language"), QStringLiteral("default_lyrics")});
         }
 
+        QJsonObject themeSettingsValueSchema() {
+            return JsonSchema::object(
+                {
+                    {QStringLiteral("theme_id"), nonEmptyStringSchema()},
+                    {QStringLiteral("theme_mode"),
+                     JsonSchema::string({QStringLiteral("system"), QStringLiteral("light"),
+                                         QStringLiteral("dark")})},
+                    {QStringLiteral("variant"), JsonSchema::string()},
+                    {QStringLiteral("color_type"), JsonSchema::string()},
+            },
+                {QStringLiteral("theme_id"), QStringLiteral("theme_mode")});
+        }
+
         QJsonObject audioDeviceSettingsValueSchema() {
             return JsonSchema::object(
                 {
@@ -3289,7 +3306,7 @@ namespace AutomationWire {
                 {QStringLiteral("singing"),
                  settingsDomainStateSchema(singingSettingsValueSchema(), languageCandidates)},
                 {QStringLiteral("theme"),
-                 settingsDomainStateSchema(nonEmptyStringSchema(), stringCandidates)},
+                 settingsDomainStateSchema(themeSettingsValueSchema(), stringCandidates)},
                 {QStringLiteral("audio_device"),
                  settingsDomainStateSchema(audioDeviceSettingsValueSchema(), audioCandidates)},
                 {QStringLiteral("playback_behavior"),
@@ -3523,7 +3540,7 @@ namespace AutomationWire {
             if (id == PublicToolNames::settings_singing_update)
                 return settingsMutationOutputSchema(singingSettingsValueSchema());
             if (id == PublicToolNames::settings_theme_update)
-                return settingsMutationOutputSchema(nonEmptyStringSchema());
+                return settingsMutationOutputSchema(themeSettingsValueSchema());
             if (id == PublicToolNames::settings_audio_device_update)
                 return settingsMutationOutputSchema(audioDeviceSettingsValueSchema());
             if (id == PublicToolNames::settings_playback_behavior_update)
@@ -4316,6 +4333,7 @@ namespace AutomationWire {
                     QStringLiteral("ui_language"),
                     QStringLiteral("default_language"),
                     QStringLiteral("theme_id"),
+                    QStringLiteral("theme_mode"),
                     QStringLiteral("driver_name"),
                     QStringLiteral("device_name"),
                     QStringLiteral("buffer_size"),

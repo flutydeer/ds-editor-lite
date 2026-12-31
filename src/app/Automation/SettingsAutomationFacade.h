@@ -48,6 +48,7 @@ namespace Automation {
         bool animationEnabled = true;
         double animationTimeScale = 1.0;
         QString themeId;
+        QString themeMode = QStringLiteral("system");
         QString uiFontFamily;
         bool showGhostNotes = true;
         bool showTempoLane = false;
@@ -284,9 +285,12 @@ namespace Automation {
     };
 
     struct ThemePublicSettingsDto {
-        QString configured;
-        QString effective;
-        QList<SettingsStringCandidateDto> candidates;
+        QString configuredThemeId;
+        QString configuredThemeMode;
+        QString effectiveThemeId;
+        QString effectiveVariantId;
+        QString effectiveColorType;
+        QList<SettingsStringCandidateDto> candidates; // theme families
         QString unavailableReason;
 
         friend bool operator==(const ThemePublicSettingsDto &,
@@ -451,6 +455,7 @@ namespace Automation {
 
     struct ThemeSettingsPatchDto {
         std::optional<QString> themeId;
+        std::optional<QString> themeMode;
     };
 
     struct AudioDeviceSettingsPatchDto {

@@ -133,7 +133,7 @@ FocusScope {
             readonly property color underlay: hovered
                 ? Qt.tint(form.surface, Theme.controlFillHover) : form.surface
             color: Qt.tint(underlay, selected
-                ? (hovered ? Theme.selectionHoverFill : Theme.selectionFill)
+                ? (hovered ? Theme.listSelectionHoverFill : Theme.listSelectionFill)
                 : hovered ? Theme.controlFillHover : "transparent")
             Accessible.role: Accessible.Cell
             Accessible.name: display
@@ -144,7 +144,7 @@ FocusScope {
                 anchors.leftMargin: form.cellPadding
                 anchors.rightMargin: form.cellPadding
                 text: cell.display
-                color: cell.selected ? Theme.textAccent : Theme.textPrimary
+                color: cell.selected ? Theme.listSelectionForeground : Theme.textPrimary
             }
         }
         Basic.ScrollBar.vertical: Ui.ScrollAreaBar {

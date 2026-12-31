@@ -165,6 +165,29 @@ void ApplicationWorkflowTests::legacyPreferencesKeepGeneratedPortAcrossRestarts(
     QCOMPARE(readBytes(path), migrated);
 }
 
+void ApplicationWorkflowTests::legacyThemeSurvivesUnrelatedPreferenceSave() {
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("appConfig.json"));
+    const QJsonObject legacy{
+        {"appearance", QJsonObject{{"themeId", "dark"}, {"extension", 42}}},
+        {"automation", QJsonObject{{"controlPort", 23456}}},
+    };
+    QVERIFY(JsonUtils::save(path, legacy));
+    {
+        AppOptions options(path);
+        QCOMPARE(options.appearance()->themeId, QStringLiteral("lite"));
+        QCOMPARE(options.appearance()->themeMode, QStringLiteral("dark"));
+        options.general()->uiLanguage = QStringLiteral("zh_CN");
+        QVERIFY(options.saveAndNotify(AppOptionsGlobal::General));
+    }
+    AppOptions reopened(path);
+    QCOMPARE(reopened.appearance()->themeId, QStringLiteral("lite"));
+    QCOMPARE(reopened.appearance()->themeMode, QStringLiteral("dark"));
+    const auto saved = QJsonDocument::fromJson(readBytes(path)).object();
+    QCOMPARE(saved.value("appearance").toObject().value("extension").toInt(), 42);
+}
+
 void ApplicationWorkflowTests::preferencesPreserveExtensionsAndPublishOnlyCommittedChanges() {
     QTemporaryDir directory;
     QVERIFY(directory.isValid());

@@ -1,6 +1,6 @@
 # 主题语义色映射
 
-下表说明各组颜色的使用场景。完整的公开名称以 `src/app/Resources/theme/` 下两份内置主题的 `colors.json` 为准。修改语义色时需同步维护 `lite-dark` 和 `lite-light`。CMake 配置时会比较两者的 `tokens` 键集，报告缺少或多出的键。各主题的内部调色板可以不同。
+下表说明各组颜色的使用场景。完整的公开名称以 `src/app/Resources/theme/` 下内置主题变体的 `colors.json` 为准。修改语义色时需同步维护所有内置变体，例如 `lite/dark`、`lite/light`、`neutral/dark` 和 `neutral/light`。CMake 配置时会比较各内置变体的 `tokens` 键集，报告缺少或多出的键。主题加载器也会拒绝缺少任一公开 token 的变体。各主题的内部调色板可以不同。
 
 `cmake/ThemeTokens.cmake` 从键名生成 C++ 枚举和 QML 属性。例如，`editor.splitLine` 在 C++ 中对应 `ThemeToken::EditorSplitLine`，在 QML 中对应 `Theme.editorSplitLine`。画布在应用主题时更新绘制状态，使已有快照和缓存随之刷新。
 
@@ -113,6 +113,10 @@ Mute/Solo 可覆盖 checked 色相；未覆盖的状态继续使用通用矩阵�
 | `selection.text` | 原生文本选择前景 |
 | `selection.textFill` | 原生文本选择的实色背景 |
 | `selection.inactiveFill` | 非活动窗口或非焦点选择填充 |
+| `list.selection.fill` | 列表、侧栏、下拉选项等列表项的选中填充 |
+| `list.selection.hoverFill` | 列表项已选中时的悬停填充 |
+| `list.selection.foreground` | 列表项选中时的文本和图标颜色 |
+| `list.hoverFill` | 列表项未选中时的悬停或默认轻量填充 |
 | `status.info` | 信息/处理中反馈 |
 | `status.success` | 成功反馈 |
 | `status.warning` | 警告反馈 |
@@ -122,7 +126,7 @@ Mute/Solo 可覆盖 checked 色相；未覆盖的状态继续使用通用矩阵�
 | `shadow.popup` | 浮层、Toast、ToolTip 阴影 |
 | `overlay.scrim` | 模态遮罩、范围外压暗层 |
 
-`accent.*` 描述强调色阶，不替代控件状态。控件可以通过别名把 checked 状态连接到 accent。
+`accent.*` 描述强调色阶，不替代控件状态。需要独立调色的控件应使用自己的 token，例如列表项使用 `list.*`，复选框、滑杆等仍可把 checked 状态连接到 accent。
 
 ### Toast 与 ToolTip
 
@@ -146,6 +150,13 @@ Mute/Solo 可覆盖 checked 色相；未覆盖的状态继续使用通用矩阵�
 | `checkBox.fill.unchecked` | 未选中复选框的默认填充 |
 | `checkBox.fill.uncheckedHover` | 未选中复选框的悬停填充 |
 | `checkBox.fill.uncheckedPressed` | 未选中复选框的按下填充 |
+| `button.primary.fill` | 主要按钮默认填充 |
+| `button.primary.fillHover` | 主要按钮悬停填充 |
+| `button.primary.fillPressed` | 主要按钮按下填充 |
+| `button.primary.fillDisabled` | 主要按钮禁用填充 |
+| `button.primary.foreground` | 主要按钮默认前景 |
+| `button.primary.foregroundPressed` | 主要按钮按下前景 |
+| `button.primary.foregroundDisabled` | 主要按钮禁用前景 |
 | `switch.trackOff` | 开关未选中轨道 |
 | `switch.trackOn` | 开关选中轨道 |
 | `switch.thumbOff` | 开关未选中滑块 |
