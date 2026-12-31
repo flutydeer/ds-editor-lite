@@ -3618,9 +3618,20 @@ namespace Automation {
                 error.message = QStringLiteral("The current document has no save path");
                 return AutomationResult<QJsonObject>(std::move(error));
             }
-            auto reauthorized = m_fileGuard.reauthorize({path, FileAccessPurpose::Write});
+            // A GUI path can include directory aliases. Keep the leaf intact when
+            // rechecking it against the destination authorized for this request.
+            const auto target = FileSystem::FileTarget::inspect(path);
+            const auto reauthorized =
+                m_fileGuard.reauthorize({target.resolvedPath.isEmpty() ? path : target.resolvedPath,
+                                         FileAccessPurpose::Write});
             if (!reauthorized)
                 return AutomationResult<QJsonObject>(reauthorized.getError());
+            if (reauthorized.get().canonicalPath !=
+                arguments.value(QStringLiteral("path")).toString())
+                return AutomationResult<QJsonObject>(
+                    error(AutomationErrorCode::PermissionDenied,
+                          QStringLiteral("The project path changed after authorization"),
+                          QStringLiteral("path")));
             const auto overwritePolicy =
                 arguments.value(QStringLiteral("overwrite_policy")).toString();
             const bool overwrite = overwritePolicy == QStringLiteral("overwrite");

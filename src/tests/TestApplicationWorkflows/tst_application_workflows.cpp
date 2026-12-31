@@ -228,7 +228,8 @@ void ApplicationWorkflowTests::savingAcrossPredictionsRequiresTheObservedDestina
     AdmissionController admission;
     QVERIFY(guard.setConfiguredRoots({files.path()}));
     PublicAutomationRegistry registry(runtime(), access, guard, admission);
-    const auto first = files.filePath("first.dspx");
+    // A GUI save can retain a different spelling of the directory than documents.get.
+    const auto first = files.path() + QStringLiteral("/./first.dspx");
     const auto second = files.filePath("second.dspx");
     QVERIFY(runtime().documents().saveDocumentAs(commandContext(), first, false));
     const auto base = runtime().documentVersion();
@@ -237,12 +238,15 @@ void ApplicationWorkflowTests::savingAcrossPredictionsRequiresTheObservedDestina
         {"document_id",   id                                },
         {"base_revision", static_cast<qint64>(base.revision)}
     };
-    const auto snapshot = registry.invoke("documents.get", {
-                                                               {"document_id", id}
-    });
+    const QJsonObject query{
+        {"document_id", id}
+    };
+    const auto snapshot = registry.invoke("documents.get", query);
     QVERIFY(snapshot);
     const auto path = snapshot.get().value("snapshot").toObject().value("path").toString();
     QVERIFY(!path.isEmpty());
+    QCOMPARE(path, QFileInfo(first).canonicalFilePath());
+    QVERIFY(path != first);
     InferenceMutationRequest prediction;
     prediction.kind = InferenceMutationKind::ApplyPronunciations;
     prediction.clipId = ClipId(clip->id());
@@ -261,15 +265,21 @@ void ApplicationWorkflowTests::savingAcrossPredictionsRequiresTheObservedDestina
              static_cast<qint64>(after.revision));
 
     QVERIFY(runtime().documents().saveDocumentAs(commandContext(), second, false));
+    const auto movedSnapshot = registry.invoke("documents.get", query);
+    QVERIFY(movedSnapshot);
+    const auto movedPath =
+        movedSnapshot.get().value("snapshot").toObject().value("path").toString();
+    QCOMPARE(movedPath, QFileInfo(second).canonicalFilePath());
     save.insert("base_revision", static_cast<qint64>(after.revision));
     const auto moved = registry.invoke("documents.save", save);
     QVERIFY(!moved);
     QCOMPARE(moved.getError().reason, QStringLiteral("save_path_changed"));
     QVERIFY(runtime().project().renameTrack(commandContext(), trackId, "Manual edit"));
-    save.insert("base_path", second);
+    save.insert("base_path", movedPath);
     const auto stale = registry.invoke("documents.save", save);
     QVERIFY(!stale);
     QCOMPARE(stale.getError().code, AutomationErrorCode::RevisionConflict);
+    QCOMPARE(stale.getError().reason, QStringLiteral("target_changed"));
     QVERIFY(!historyManager->isOnSavePoint());
 }
 

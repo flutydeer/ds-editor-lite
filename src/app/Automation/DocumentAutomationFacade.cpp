@@ -224,15 +224,6 @@ namespace Automation {
             [this, operationId, context, path, allowOverwrite, basePath,
              confirmedVersion = std::move(confirmedVersion)](DocumentSession &session,
                                                              const bool validateOnly) {
-                // Save As can change the path without changing the document revision.
-                if (!basePath.isEmpty() && (basePath != session.path() || basePath != path)) {
-                    auto failure = AutomationError::revisionConflict(
-                        session.documentId(), context.expected.revision, session.revision());
-                    failure.reason = QStringLiteral("save_path_changed");
-                    failure.fieldPath = QStringLiteral("base_path");
-                    failure.message = QStringLiteral("The document save path has changed");
-                    return AutomationResult<MutationResult>(std::move(failure));
-                }
                 if (path.trimmed().isEmpty()) {
                     return AutomationResult<MutationResult>(AutomationError::invalidArgument(
                         QStringLiteral("path"), QStringLiteral("Save path is empty")));
@@ -252,6 +243,17 @@ namespace Automation {
                     return AutomationResult<MutationResult>(occupiedProjectPath());
                 const QScopedValueRollback reservation(m_committingPath, path);
                 const auto disk = FileSystem::FileVersion::read(path);
+                // Save As can change the destination without advancing the revision.
+                // documents.get exposes a resolved path that may differ from the GUI path.
+                if (!basePath.isEmpty() &&
+                    (path != session.path() || basePath != disk.target.resolvedPath)) {
+                    auto failure = AutomationError::revisionConflict(
+                        session.documentId(), context.expected.revision, session.revision());
+                    failure.reason = QStringLiteral("save_path_changed");
+                    failure.fieldPath = QStringLiteral("base_path");
+                    failure.message = QStringLiteral("The document save path has changed");
+                    return AutomationResult<MutationResult>(std::move(failure));
+                }
                 if (!allowOverwrite && disk.target.exists()) {
                     AutomationError error;
                     error.code = AutomationErrorCode::OverwriteDenied;
