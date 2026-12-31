@@ -129,9 +129,10 @@ namespace Automation {
                                                        NoteId noteId);
 
     private:
+        template <typename Edit>
         AutomationResult<MutationResult> commitWordProperties(DocumentSession &session,
                                                               bool validateOnly, ClipId clipId,
-                                                              QList<NoteWordEditDto> edits);
+                                                              QList<Edit> edits);
         AutomationResult<MutationResult> commitTransfer(DocumentSession &session,
                                                         ClipId targetClipId, int targetStart,
                                                         const NoteTransferPayload &payload,

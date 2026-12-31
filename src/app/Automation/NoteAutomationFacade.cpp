@@ -222,6 +222,44 @@ namespace Automation {
             }
         };
 
+        AutomationResult<NoteWordEditDto> completeWordEdit(const NoteWordEditDto &edit,
+                                                           const Note::WordProperties &,
+                                                           SingingClip &) {
+            return edit;
+        }
+
+        AutomationResult<NoteWordEditDto> completeWordEdit(const NoteWordPatchDto &edit,
+                                                           const Note::WordProperties &previous,
+                                                           SingingClip &clip) {
+            // Resolve omitted fields from the same snapshot that the cascade will compare.
+            NoteWordEditDto patch;
+            patch.noteId = edit.noteId;
+            patch.lyric = edit.lyric.value_or(previous.lyric);
+            patch.language = edit.language.value_or(previous.language);
+            patch.pronunciation = edit.pronunciation.value_or(previous.pronunciation);
+            if (edit.editedPronunciation)
+                patch.pronunciation.edited = *edit.editedPronunciation;
+            patch.pronunciationCandidates =
+                edit.pronunciationCandidates.value_or(previous.pronCandidates);
+            patch.phonemes = edit.phonemes.value_or(previous.phonemes);
+            if (edit.resetEditedPhonemes) {
+                patch.phonemes.nameSeq.edited.clear();
+                patch.phonemes.offsetSeq.edited.clear();
+            }
+            if (edit.phonemeInput != PhonemeInputMode::Stored) {
+                patch.phonemes.nameSeq.original = previous.phonemes.nameSeq.original;
+                patch.phonemes.offsetSeq = previous.phonemes.offsetSeq;
+                patch.phonemes.offsetSeq.edited.clear();
+                PhonemeResolver resolver(clip);
+                if (auto error = resolver.resolve(patch.phonemes, edit.phonemeInput, patch.language,
+                                                  QStringLiteral("phonemes")))
+                    return *error;
+            }
+            patch.replacePronunciation = edit.pronunciation || edit.editedPronunciation;
+            patch.replacePronunciationCandidates = edit.pronunciationCandidates.has_value();
+            return patch;
+        }
+
         Note::WordProperties normalizedWordProperties(const Note::WordProperties &previous,
                                                       const NoteWordEditDto &edit,
                                                       const QString &fallbackLanguage) {
@@ -1170,60 +1208,52 @@ namespace Automation {
             noteFields(clipId));
     }
 
-    AutomationResult<MutationResult>
-        NoteAutomationFacade::commitWordProperties(DocumentSession &session,
-                                                   const bool validateOnly, const ClipId clipId,
-                                                   QList<NoteWordEditDto> edits) {
-        std::sort(edits.begin(), edits.end(),
-                  [](const NoteWordEditDto &left, const NoteWordEditDto &right) {
-                      return left.noteId.value() < right.noteId.value();
-                  });
-        QList<NoteId> ids;
-        ids.reserve(edits.size());
-        for (const auto &edit : edits)
-            ids.append(edit.noteId);
+    template <typename Edit>
+    AutomationResult<MutationResult> NoteAutomationFacade::commitWordProperties(
+        DocumentSession &session, const bool validateOnly, const ClipId clipId, QList<Edit> edits) {
+        std::sort(edits.begin(), edits.end(), [](const Edit &left, const Edit &right) {
+            return left.noteId.value() < right.noteId.value();
+        });
+        if (std::adjacent_find(edits.cbegin(), edits.cend(),
+                               [](const Edit &left, const Edit &right) {
+                                   return left.noteId == right.noteId;
+                               }) != edits.cend()) {
+            return AutomationError::invalidArgument(QStringLiteral("edits"),
+                                                    QStringLiteral("Note IDs must be unique"));
+        }
         auto clipResult = m_objects.singingClip(session, clipId);
         if (!clipResult)
-            return AutomationResult<MutationResult>(clipResult.getError());
-        QList<Note *> resolvedNotes;
-        resolvedNotes.reserve(edits.size());
-        for (const auto &edit : edits) {
-            auto resolved = m_objects.note(session, clipId, edit.noteId);
-            if (!resolved)
-                return AutomationResult<MutationResult>(resolved.getError());
-            resolvedNotes.append(resolved.get().note);
-        }
-        if (hasDuplicateIds(ids)) {
-            return AutomationResult<MutationResult>(AutomationError::invalidArgument(
-                QStringLiteral("edits"), QStringLiteral("Note IDs must be unique")));
-        }
+            return clipResult.getError();
+        auto *clip = static_cast<SingingClip *>(clipResult.get().clip);
         QList<Note *> changedNotes;
         QList<Note::WordProperties> properties;
         QList<WordPropertyEditOptions> options;
         QList<NoteId> changedIds;
-        for (int index = 0; index < edits.size(); ++index) {
-            const auto &edit = edits.at(index);
-            auto *note = resolvedNotes.at(index);
+        for (const auto &edit : std::as_const(edits)) {
+            auto resolved = m_objects.note(session, clipId, edit.noteId);
+            if (!resolved)
+                return resolved.getError();
+            auto *note = resolved.get().note;
             const auto previous = Note::WordProperties::fromNote(*note);
-            const auto normalized = normalizedWordProperties(
-                previous, edit,
-                static_cast<SingingClip *>(clipResult.get().clip)->fallbackLanguage());
-            if (wordPropertiesEqual(previous, normalized))
+            const auto completed = completeWordEdit(edit, previous, *clip);
+            if (!completed)
+                return completed.getError();
+            const auto &patch = completed.get();
+            const auto next = normalizedWordProperties(previous, patch, clip->fallbackLanguage());
+            if (wordPropertiesEqual(previous, next))
                 continue;
             changedNotes.append(note);
-            properties.append(normalized);
-            options.append({edit.replacePronunciation, edit.replacePronunciationCandidates});
+            properties.append(next);
+            options.append({patch.replacePronunciation, patch.replacePronunciationCandidates});
             changedIds.append(edit.noteId);
         }
         const auto affected = noteRefs(changedIds);
         if (validateOnly)
-            return AutomationResult<MutationResult>(
-                m_committer.preview(session, !changedNotes.isEmpty(), affected));
+            return m_committer.preview(session, !changedNotes.isEmpty(), affected);
         if (changedNotes.isEmpty())
-            return AutomationResult<MutationResult>(m_committer.unchanged(session));
+            return m_committer.unchanged(session);
         auto actions = std::make_unique<NoteActions>();
-        actions->editNotesWordProperties(
-            changedNotes, properties, static_cast<SingingClip *>(clipResult.get().clip), options);
+        actions->editNotesWordProperties(changedNotes, properties, clip, options);
         return m_committer.commit(session, std::move(actions), affected, {}, noteFields(clipId));
     }
 
@@ -1322,10 +1352,6 @@ namespace Automation {
     AutomationResult<MutationResult> NoteAutomationFacade::patchWordProperties(
         const OperationId &operationId, const CommandContext &context, const ClipId clipId,
         QList<NoteWordPatchDto> edits) {
-        std::sort(edits.begin(), edits.end(),
-                  [](const NoteWordPatchDto &left, const NoteWordPatchDto &right) {
-                      return left.noteId.value() < right.noteId.value();
-                  });
         const bool readsPrediction =
             std::any_of(edits.cbegin(), edits.cend(), [](const auto &edit) {
                 return edit.phonemes || edit.pronunciation || edit.pronunciationCandidates ||
@@ -1334,81 +1360,8 @@ namespace Automation {
         return m_dispatcher.dispatchDocumentCommand(
             operationId, context,
             [this, clipId, edits = std::move(edits)](DocumentSession &session,
-                                                     const bool validateOnly) {
-                QList<NoteId> ids;
-                ids.reserve(edits.size());
-                for (const auto &edit : edits)
-                    ids.append(edit.noteId);
-                if (hasDuplicateIds(ids)) {
-                    return AutomationResult<MutationResult>(AutomationError::invalidArgument(
-                        QStringLiteral("edits"), QStringLiteral("Note IDs must be unique")));
-                }
-                auto clipResult = m_objects.singingClip(session, clipId);
-                if (!clipResult)
-                    return AutomationResult<MutationResult>(clipResult.getError());
-
-                QList<Note *> changedNotes;
-                QList<Note::WordProperties> properties;
-                QList<WordPropertyEditOptions> options;
-                QList<NoteId> changedIds;
-                for (const auto &edit : edits) {
-                    auto resolved = m_objects.note(session, clipId, edit.noteId);
-                    if (!resolved)
-                        return AutomationResult<MutationResult>(resolved.getError());
-                    auto *note = resolved.get().note;
-                    const auto previous = Note::WordProperties::fromNote(*note);
-                    // The partial patch touches only the supplied fields, then
-                    // goes through the same cascade as a full word edit so a
-                    // language change keeps the manual phoneme layers.
-                    NoteWordEditDto patch;
-                    patch.noteId = edit.noteId;
-                    patch.lyric = edit.lyric.value_or(previous.lyric);
-                    patch.language = edit.language.value_or(previous.language);
-                    patch.pronunciation = edit.pronunciation.value_or(previous.pronunciation);
-                    if (edit.editedPronunciation)
-                        patch.pronunciation.edited = *edit.editedPronunciation;
-                    patch.pronunciationCandidates =
-                        edit.pronunciationCandidates.value_or(previous.pronCandidates);
-                    patch.phonemes = edit.phonemes.value_or(previous.phonemes);
-                    if (edit.resetEditedPhonemes) {
-                        patch.phonemes.nameSeq.edited.clear();
-                        patch.phonemes.offsetSeq.edited.clear();
-                    }
-                    if (edit.phonemeInput != PhonemeInputMode::Stored) {
-                        patch.phonemes.nameSeq.original = previous.phonemes.nameSeq.original;
-                        patch.phonemes.offsetSeq = previous.phonemes.offsetSeq;
-                        patch.phonemes.offsetSeq.edited.clear();
-                        PhonemeResolver resolver(*resolved.get().clip);
-                        if (auto error =
-                                resolver.resolve(patch.phonemes, edit.phonemeInput, patch.language,
-                                                 QStringLiteral("phonemes")))
-                            return AutomationResult<MutationResult>(*error);
-                    }
-                    patch.replacePronunciation = edit.pronunciation || edit.editedPronunciation;
-                    patch.replacePronunciationCandidates = edit.pronunciationCandidates.has_value();
-                    auto next = normalizedWordProperties(
-                        previous, patch,
-                        static_cast<SingingClip *>(clipResult.get().clip)->fallbackLanguage());
-                    if (wordPropertiesEqual(previous, next))
-                        continue;
-                    changedNotes.append(note);
-                    properties.append(next);
-                    options.append({patch.replacePronunciation, patch.replacePronunciationCandidates});
-                    changedIds.append(edit.noteId);
-                }
-                const auto affected = noteRefs(changedIds);
-                if (validateOnly) {
-                    return AutomationResult<MutationResult>(
-                        m_committer.preview(session, !changedNotes.isEmpty(), affected));
-                }
-                if (changedNotes.isEmpty())
-                    return AutomationResult<MutationResult>(m_committer.unchanged(session));
-                auto actions = std::make_unique<NoteActions>();
-                actions->editNotesWordProperties(changedNotes, properties,
-                                                 static_cast<SingingClip *>(clipResult.get().clip),
-                                                 options);
-                return m_committer.commit(session, std::move(actions), affected, {},
-                                          noteFields(clipId));
+                                                     const bool validateOnly) mutable {
+                return commitWordProperties(session, validateOnly, clipId, std::move(edits));
             },
             readsPrediction ? phonemeFields(clipId) : noteFields(clipId));
     }
