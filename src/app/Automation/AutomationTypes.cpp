@@ -108,10 +108,11 @@ namespace Automation {
         AutomationError error;
         error.code = AutomationErrorCode::RevisionConflict;
         error.documentId = documentId;
-        error.expectedRevision = expected;
+        error.baseRevision = expected;
         error.actualRevision = actual;
-        error.message =
-            QStringLiteral("Expected revision %1, actual revision is %2").arg(expected).arg(actual);
+        error.message = QStringLiteral("Base revision %1 conflicts with current revision %2")
+                            .arg(expected)
+                            .arg(actual);
         return error;
     }
 

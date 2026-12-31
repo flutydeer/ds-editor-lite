@@ -43,7 +43,7 @@ namespace ApplicationTest {
         const auto version = runtime.documentVersion();
         return {
             .documentId = version.documentId,
-            .expectedRevision = version.revision,
+            .baseRevision = version.revision,
             .windowId = *runtime.windowId(),
             .validateOnly = validateOnly,
             .source = Automation::InvocationSource::Test,

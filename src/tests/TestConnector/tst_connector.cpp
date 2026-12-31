@@ -3114,6 +3114,18 @@ namespace {
         expect(incompatibleCode == QStringLiteral("contract_incompatible"),
                "newer incompatible typed tools must fail before forwarding");
 
+        QJsonObject genericInfo;
+        runtime.callTool(QStringLiteral("editor.tools.invoke"),
+                         {
+                             {"name",      "application.get_info"},
+                             {"arguments", QJsonObject{}         }
+        },
+                         [&genericInfo](const DsConnector::ToolCallOutcome &outcome) {
+                             genericInfo = outcome.result.value("structuredContent").toObject();
+                         });
+        QVERIFY(waitUntil([&] { return !genericInfo.isEmpty(); }, 5000));
+        QCOMPARE(genericInfo.value("build_id").toString(), QStringLiteral("fake-build"));
+
         refreshCount = http.toolsListCount;
         http.applicationMinimumToolsetVersion = 1;
         http.editorToolsetVersion = 2;

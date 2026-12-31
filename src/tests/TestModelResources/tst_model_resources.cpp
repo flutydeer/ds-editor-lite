@@ -101,7 +101,7 @@ namespace {
                     return false;
                 }
                 arguments.insert(QStringLiteral("document_id"), documentId);
-                arguments.insert(QStringLiteral("expected_revision"),
+                arguments.insert(QStringLiteral("base_revision"),
                                  document.value(QStringLiteral("revision")));
                 if (call(operation, arguments, result))
                     return true;

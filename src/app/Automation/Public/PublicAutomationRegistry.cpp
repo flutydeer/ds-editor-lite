@@ -589,7 +589,7 @@ namespace Automation {
                     {
                                documentId(arguments),
                                static_cast<Revision>(
-                            arguments.value(QStringLiteral("expected_revision")).toInteger()),
+                            arguments.value(QStringLiteral("base_revision")).toInteger()),
                                },
                 .validateOnly = arguments.value(QStringLiteral("validate_only")).toBool(false),
                 .idempotencyKey = arguments.value(QStringLiteral("idempotency_key")).toString(),
@@ -616,9 +616,9 @@ namespace Automation {
                 context.expected.documentId = DocumentId::fromString(
                     arguments.value(QStringLiteral("current_document_id")).toString());
             }
-            if (arguments.contains(QStringLiteral("expected_revision"))) {
+            if (arguments.contains(QStringLiteral("base_revision"))) {
                 context.expected.revision = static_cast<Revision>(
-                    arguments.value(QStringLiteral("expected_revision")).toInteger());
+                    arguments.value(QStringLiteral("base_revision")).toInteger());
             }
             return context;
         }
@@ -2179,7 +2179,7 @@ namespace Automation {
                             ? DocumentId::fromString(
                                   arguments.value(QStringLiteral("current_document_id")).toString())
                             : documentId(arguments);
-        if (replacement && id.isNull() && arguments.contains(QStringLiteral("expected_revision")))
+        if (replacement && id.isNull() && arguments.contains(QStringLiteral("base_revision")))
             return reject(AutomationError::invalidArgument(
                 QStringLiteral("current_document_id"),
                 QStringLiteral("An explicit replacement target is required")));
@@ -2200,12 +2200,12 @@ namespace Automation {
             if (!id.isNull() && target->documentVersion().documentId != id)
                 return reject(
                     AutomationError::documentChanged(id, target->documentVersion().documentId));
-            if (!id.isNull() && arguments.contains(QStringLiteral("expected_revision")) &&
+            if (!id.isNull() && arguments.contains(QStringLiteral("base_revision")) &&
                 target->documentVersion().revision !=
                     static_cast<Revision>(
-                        arguments.value(QStringLiteral("expected_revision")).toInteger()))
+                        arguments.value(QStringLiteral("base_revision")).toInteger()))
                 return reject(AutomationError::revisionConflict(
-                    id, arguments.value(QStringLiteral("expected_revision")).toInteger(),
+                    id, arguments.value(QStringLiteral("base_revision")).toInteger(),
                     target->documentVersion().revision));
             CoreRuntime *existing = nullptr;
             if (operationId == ToolNames::documents_open && m_hostServices.findOpenPath) {

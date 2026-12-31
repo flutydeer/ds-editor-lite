@@ -365,7 +365,7 @@ void ApplicationWorkflowTests::audioExportRespectsRangeMixAndMute() {
     const auto editMix = [&](const QString &operation, QJsonObject arguments) {
         const auto version = runtime().documentVersion();
         arguments.insert(QStringLiteral("document_id"), version.documentId.toString());
-        arguments.insert(QStringLiteral("expected_revision"), qint64(version.revision));
+        arguments.insert(QStringLiteral("base_revision"), qint64(version.revision));
         return registry.invoke(operation, arguments);
     };
     const auto capabilities = registry.invoke(
@@ -1261,13 +1261,12 @@ void ApplicationWorkflowTests::controlledPlaybackLoopsAndBuffers() {
         playbackController->setPlaybackStartGuard([] { return false; });
         AudioSettings::setPlayheadBehavior(playheadBehavior);
     });
-    const auto loop =
-        registry.invoke(QStringLiteral("playback.set_loop"),
-                        {
-                            {"document_id",       version.documentId.toString()        },
-                            {"expected_revision", static_cast<qint64>(version.revision)},
-                            {"start",             480                                  },
-                            {"end",               720                                  }
+    const auto loop = registry.invoke(QStringLiteral("playback.set_loop"),
+                                      {
+                                          {"document_id",   version.documentId.toString()        },
+                                          {"base_revision", static_cast<qint64>(version.revision)},
+                                          {"start",         480                                  },
+                                          {"end",           720                                  }
     });
     QVERIFY2(loop, qPrintable(loop ? QString{} : loop.getError().message));
     QCOMPARE(loop.get()
@@ -1344,7 +1343,10 @@ void ApplicationWorkflowTests::controlledPlaybackLoopsAndBuffers() {
     const auto *loopUndo = HistoryManager::instance()->nextUndoEntry();
     const auto disabled = invokePlayback(
         QStringLiteral("playback.set_loop_enabled"),
-        {{"expected_revision", static_cast<qint64>(loopVersion.revision)}, {"enabled", false}});
+        {
+            {"base_revision", static_cast<qint64>(loopVersion.revision)},
+            {"enabled",       false                                    }
+    });
     QVERIFY2(disabled, qPrintable(disabled ? QString{} : disabled.getError().message));
     const auto disabledLoop = disabled.get()
                                   .value(QStringLiteral("playback"))
@@ -1360,7 +1362,7 @@ void ApplicationWorkflowTests::controlledPlaybackLoopsAndBuffers() {
     const auto cleared = invokePlayback(
         QStringLiteral("playback.clear_loop"),
         {
-            {"expected_revision", static_cast<qint64>(runtime().documentVersion().revision)}
+            {"base_revision", static_cast<qint64>(runtime().documentVersion().revision)}
     });
     QVERIFY2(cleared, qPrintable(cleared ? QString{} : cleared.getError().message));
     const auto clearedLoop = cleared.get()

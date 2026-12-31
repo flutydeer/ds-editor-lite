@@ -501,7 +501,7 @@ void AutomationRuntimeTests::controlledDispatcherCommitBoundary() {
         QVERIFY2(
             (!staleCommit &&
              staleCommit.getError().code == Automation::AutomationErrorCode::RevisionConflict &&
-             staleCommit.getError().expectedRevision == base.revision &&
+             staleCommit.getError().baseRevision == base.revision &&
              staleCommit.getError().actualRevision == base.revision + 1),
             "the real dispatcher must recheck revision at final commit, after validation");
         auto taskError = staleCommit.getError();
@@ -782,7 +782,7 @@ void AutomationRuntimeTests::revisionAndObjectDeletion() {
                   terminal.get().state == Automation::AutomationTaskState::Failed &&
                   terminal.get().error &&
                   terminal.get().error->code == Automation::AutomationErrorCode::RevisionConflict &&
-                  terminal.get().error->expectedRevision == base.revision &&
+                  terminal.get().error->baseRevision == base.revision &&
                   terminal.get().error->actualRevision == base.revision + 1 &&
                   fixture.runtime().documentVersion().revision == base.revision + 1 &&
                   allObserverStatesAre(observer, Automation::AutomationTaskState::Failed)),

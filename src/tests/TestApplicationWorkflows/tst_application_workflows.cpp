@@ -361,10 +361,10 @@ void ApplicationWorkflowTests::publicSpeakerMixPresetsResolveAndPreserveAppliedV
         const auto version = runtime().documentVersion();
         return invoke(QStringLiteral("speaker_mix.presets.apply"),
                       {
-                          {"document_id",       version.documentId.toString()        },
-                          {"expected_revision", static_cast<qint64>(version.revision)},
-                          {"preset_id",         id                                   },
-                          {"target",            destination                          },
+                          {"document_id",   version.documentId.toString()        },
+                          {"base_revision", static_cast<qint64>(version.revision)},
+                          {"preset_id",     id                                   },
+                          {"target",        destination                          },
         });
     };
     const auto apply = [&] {
@@ -397,9 +397,9 @@ void ApplicationWorkflowTests::publicSpeakerMixPresetsResolveAndPreserveAppliedV
     const auto inherited =
         invoke(QStringLiteral("clips.use_track_voice"),
                {
-                   {"document_id",       inheritVersion.documentId.toString()        },
-                   {"expected_revision", static_cast<qint64>(inheritVersion.revision)},
-                   {"clip_id",           clip->id()                                  },
+                   {"document_id",   inheritVersion.documentId.toString()        },
+                   {"base_revision", static_cast<qint64>(inheritVersion.revision)},
+                   {"clip_id",       clip->id()                                  },
     });
     QVERIFY2(inherited, qPrintable(inherited ? QString{} : inherited.getError().message));
     QCOMPARE(inherited.get().value("previous").toObject().value("revision").toInteger(),
@@ -831,13 +831,13 @@ void ApplicationWorkflowTests::publicParameterTransformsUseCapabilitiesAndPreser
     const auto drawn =
         registry.invoke(QStringLiteral("parameters.draw"),
                         {
-                            {"document_id",       document.toString()                     },
-                            {"expected_revision", static_cast<qint64>(beforeDraw.revision)},
-                            {"clip_id",           clipId.value()                          },
-                            {"name",              available.value(QStringLiteral("name")) },
-                            {"local_start",       curve.localStart                        },
-                            {"step",              curve.step                              },
-                            {"values",            values                                  }
+                            {"document_id",   document.toString()                     },
+                            {"base_revision", static_cast<qint64>(beforeDraw.revision)},
+                            {"clip_id",       clipId.value()                          },
+                            {"name",          available.value(QStringLiteral("name")) },
+                            {"local_start",   curve.localStart                        },
+                            {"step",          curve.step                              },
+                            {"values",        values                                  }
     });
     QVERIFY2(drawn, qPrintable(drawn ? QString{} : drawn.getError().message));
     QCOMPARE(runtime().documentVersion().revision, beforeDraw.revision + 1);
@@ -857,14 +857,14 @@ void ApplicationWorkflowTests::publicParameterTransformsUseCapabilitiesAndPreser
     const auto before = runtime().documentVersion();
     const auto beforeModel = TestSupport::projectSnapshot(*context->m_appModel);
     QJsonObject request{
-        {"document_id",       document.toString()                 },
-        {"expected_revision", static_cast<qint64>(before.revision)},
-        {"clip_id",           clipId.value()                      },
-        {"local_start",       modulatePitch ? 600 : 480           },
-        {"local_end",         modulatePitch ? 840 : 960           },
-        {"transition_start",  modulatePitch ? 540 : 240           },
-        {"transition_end",    modulatePitch ? 900 : 1200          },
-        {"factor",            0.0                                 },
+        {"document_id",      document.toString()                 },
+        {"base_revision",    static_cast<qint64>(before.revision)},
+        {"clip_id",          clipId.value()                      },
+        {"local_start",      modulatePitch ? 600 : 480           },
+        {"local_end",        modulatePitch ? 840 : 960           },
+        {"transition_start", modulatePitch ? 540 : 240           },
+        {"transition_end",   modulatePitch ? 900 : 1200          },
+        {"factor",           0.0                                 },
     };
     if (!modulatePitch)
         request.insert(QStringLiteral("name"), parameterName);

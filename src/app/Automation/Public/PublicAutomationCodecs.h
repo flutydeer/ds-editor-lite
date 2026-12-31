@@ -69,9 +69,9 @@ namespace Automation {
             result.insert(QStringLiteral("task_id"), error.taskId->toString());
         if (error.documentId)
             result.insert(QStringLiteral("document_id"), error.documentId->toString());
-        if (error.expectedRevision) {
-            result.insert(QStringLiteral("expected_revision"),
-                          static_cast<qint64>(*error.expectedRevision));
+        if (error.baseRevision) {
+            result.insert(QStringLiteral("base_revision"),
+                          static_cast<qint64>(*error.baseRevision));
         }
         if (error.actualRevision) {
             result.insert(QStringLiteral("actual_revision"),

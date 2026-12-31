@@ -471,11 +471,11 @@ void ApplicationWorkflowTests::publicInferenceStatusAssociatesTasksWithTheirScop
     const auto missingSinger = registry.invoke(
         QStringLiteral("inference.start"),
         {
-            {"document_id",       documentId.toString()                                              },
-            {"expected_revision", static_cast<qint64>(beforeSinger.revision)                         },
-            {"scope",             QJsonObject{{"kind", "clip"}, {"clip_ids", QJsonArray{clip->id()}}}},
-            {"stages",            QJsonArray{"duration", "pitch", "variance", "acoustic"}            },
-            {"options",           QJsonObject{}                                                      }
+            {"document_id",   documentId.toString()                                              },
+            {"base_revision", static_cast<qint64>(beforeSinger.revision)                         },
+            {"scope",         QJsonObject{{"kind", "clip"}, {"clip_ids", QJsonArray{clip->id()}}}},
+            {"stages",        QJsonArray{"duration", "pitch", "variance", "acoustic"}            },
+            {"options",       QJsonObject{}                                                      }
     },
         invocation);
     QVERIFY(!missingSinger);
@@ -622,13 +622,13 @@ void ApplicationWorkflowTests::publicInferenceStatusAssociatesTasksWithTheirScop
     QVERIFY(!options.value(QStringLiteral("provider_id")).toString().isEmpty());
     QVERIFY(!options.value(QStringLiteral("model_id")).toString().isEmpty());
     const QJsonObject request{
-        {QStringLiteral("document_id"),       documentId.toString()                                        },
-        {QStringLiteral("expected_revision"),
+        {QStringLiteral("document_id"),   documentId.toString()                                            },
+        {QStringLiteral("base_revision"),
          static_cast<qint64>(runtime().documentVersion().revision)                                         },
-        {QStringLiteral("scope"),             trackScope                                                   },
-        {QStringLiteral("stages"),            QJsonArray{QStringLiteral("pitch"), QStringLiteral("variance"),
+        {QStringLiteral("scope"),         trackScope                                                       },
+        {QStringLiteral("stages"),        QJsonArray{QStringLiteral("pitch"), QStringLiteral("variance"),
                                               QStringLiteral("acoustic")}},
-        {QStringLiteral("options"),           options                                                      }
+        {QStringLiteral("options"),       options                                                          }
     };
     auto invalidRequest = request;
     invalidRequest.insert(
@@ -794,7 +794,7 @@ void ApplicationWorkflowTests::publicInferenceStatusAssociatesTasksWithTheirScop
                     completionCancelError = result.getError().message;
             });
     auto completionRequest = request;
-    completionRequest.insert(QStringLiteral("expected_revision"),
+    completionRequest.insert(QStringLiteral("base_revision"),
                              static_cast<qint64>(runtime().documentVersion().revision));
     const auto completionAccepted =
         registry.invoke(QStringLiteral("inference.start"), completionRequest, invocation);
@@ -814,7 +814,7 @@ void ApplicationWorkflowTests::publicInferenceStatusAssociatesTasksWithTheirScop
     disconnect(taskManager, nullptr, &completionObservation, nullptr);
 
     auto retryRequest = request;
-    retryRequest.insert(QStringLiteral("expected_revision"),
+    retryRequest.insert(QStringLiteral("base_revision"),
                         static_cast<qint64>(runtime().documentVersion().revision));
     const auto retry = registry.invoke(QStringLiteral("inference.start"), retryRequest, invocation);
     QVERIFY2(retry, qPrintable(retry ? QString{} : retry.getError().message));
@@ -854,11 +854,11 @@ void ApplicationWorkflowTests::publicInferenceStatusAssociatesTasksWithTheirScop
         const auto reset =
             registry.invoke(QStringLiteral("inference.reset_stage"),
                             {
-                                {QStringLiteral("document_id"),       documentId.toString()},
-                                {QStringLiteral("expected_revision"),
-                                 static_cast<qint64>(runtime().documentVersion().revision) },
-                                {QStringLiteral("scope"),             scope                },
-                                {QStringLiteral("stage"),             resetStage           }
+                                {QStringLiteral("document_id"),   documentId.toString()   },
+                                {QStringLiteral("base_revision"),
+                                 static_cast<qint64>(runtime().documentVersion().revision)},
+                                {QStringLiteral("scope"),         scope                   },
+                                {QStringLiteral("stage"),         resetStage              }
         },
                             invocation);
         QVERIFY2(reset, qPrintable(reset ? QString{} : reset.getError().message));
@@ -902,7 +902,7 @@ void ApplicationWorkflowTests::publicInferenceStatusAssociatesTasksWithTheirScop
         auto repeatedRequest = request;
         repeatedRequest.insert(QStringLiteral("scope"), scope);
         repeatedRequest.insert(QStringLiteral("stages"), restartedStages);
-        repeatedRequest.insert(QStringLiteral("expected_revision"),
+        repeatedRequest.insert(QStringLiteral("base_revision"),
                                static_cast<qint64>(runtime().documentVersion().revision));
         const auto repeated =
             registry.invoke(QStringLiteral("inference.start"), repeatedRequest, invocation);

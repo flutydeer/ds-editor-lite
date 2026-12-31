@@ -14,7 +14,7 @@
 
 namespace AutomationWire {
 
-    inline constexpr quint64 PublicToolsetVersion = 3;
+    inline constexpr quint64 PublicToolsetVersion = 4;
 
     enum class OperationKind {
         Query,

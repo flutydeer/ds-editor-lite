@@ -138,11 +138,11 @@ namespace Automation {
                 if (session.lifecycleState() != DocumentLifecycleState::Active)
                     return decorateError(AutomationError::documentBusy(session.documentId()),
                                          operationId);
-                if (context.expectedRevision && session.revision() != *context.expectedRevision) {
-                    return decorateError(
-                        AutomationError::revisionConflict(
-                            session.documentId(), *context.expectedRevision, session.revision()),
-                        operationId);
+                if (context.baseRevision && session.revision() != *context.baseRevision) {
+                    return decorateError(AutomationError::revisionConflict(session.documentId(),
+                                                                           *context.baseRevision,
+                                                                           session.revision()),
+                                         operationId);
                 }
 
                 const auto validated = m_windowContext.validateWindow(context.windowId);

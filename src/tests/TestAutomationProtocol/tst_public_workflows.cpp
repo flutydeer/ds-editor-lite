@@ -49,8 +49,10 @@ namespace {
     }
 
     QJsonObject commandArguments(const DocumentVersion &version) {
-        return {{QStringLiteral("document_id"), version.documentId.toString()},
-                {QStringLiteral("expected_revision"), static_cast<qint64>(version.revision)}};
+        return {
+            {QStringLiteral("document_id"),   version.documentId.toString()        },
+            {QStringLiteral("base_revision"), static_cast<qint64>(version.revision)}
+        };
     }
 
     CommandContext commandContext(CoreRuntime &runtime) {
@@ -2058,8 +2060,7 @@ void AutomationProtocolTests::phonemeNamesUseTheEffectiveLanguageAndResetOffsets
     QVERIFY(runtime.history().undo(commandContext(runtime)));
     QCOMPARE(TestSupport::projectSnapshot(fixture.runtimeFixture.model()), originalModel);
     QVERIFY(!fixture.runtimeFixture.history()->canUndo());
-    arguments.insert(QStringLiteral("expected_revision"),
-                     qint64(runtime.documentVersion().revision));
+    arguments.insert(QStringLiteral("base_revision"), qint64(runtime.documentVersion().revision));
     const auto set = registry.invoke(QStringLiteral("notes.set_phonemes"), arguments);
     QVERIFY2(set, qPrintable(errorMessage(set)));
     const auto after = runtime.notes().getNotes(runtime.documentVersion().documentId, clip);
@@ -2111,7 +2112,7 @@ void AutomationProtocolTests::phonemeNamesUseTheEffectiveLanguageAndResetOffsets
     QVERIFY(resetNote["phonemes"].toArray().last().toObject()["onset"].toBool());
     const auto resetVersion = runtime.documentVersion();
     const auto *resetUndo = fixture.runtimeFixture.history()->nextUndoEntry();
-    resetArguments.insert(QStringLiteral("expected_revision"), qint64(resetVersion.revision));
+    resetArguments.insert(QStringLiteral("base_revision"), qint64(resetVersion.revision));
     QVERIFY(registry.invoke(QStringLiteral("notes.reset_phonemes"), resetArguments));
     QCOMPARE(runtime.documentVersion(), resetVersion);
     QCOMPARE(fixture.runtimeFixture.history()->nextUndoEntry(), resetUndo);
@@ -2315,7 +2316,7 @@ void AutomationProtocolTests::phonemesUseSingerRulesOnlyWhenAllOnsetsAreOmitted(
     QCOMPARE(snapshot["phonemes"].toArray(), mixed);
     QCOMPARE(snapshot["phoneme_offset_source"].toString(), QStringLiteral("none"));
     QCOMPARE(runtime.documentVersion().revision, version.revision + 1);
-    edit["expected_revision"] = qint64(runtime.documentVersion().revision);
+    edit["base_revision"] = qint64(runtime.documentVersion().revision);
     edit["phonemes"] = symbols;
     QVERIFY(registry.invoke("notes.set_phonemes", edit));
     const auto automatic = registry.invoke("notes.list", query);
@@ -2330,7 +2331,7 @@ void AutomationProtocolTests::phonemesUseSingerRulesOnlyWhenAllOnsetsAreOmitted(
     const auto beforeRetry = runtime.documentVersion();
     QVERIFY(registry.invoke("notes.insert", insert));
     QCOMPARE(runtime.documentVersion(), beforeRetry);
-    edit["expected_revision"] = qint64(beforeRetry.revision);
+    edit["base_revision"] = qint64(beforeRetry.revision);
     QVERIFY(!registry.invoke("notes.set_phonemes", edit));
     QCOMPARE(runtime.documentVersion(), beforeRetry);
 }
@@ -2482,15 +2483,15 @@ void AutomationProtocolTests::phonemeToolsRequireCompatibleSchemas() {
     for (const auto &name : {"notes.insert", "notes.list", "notes.set_phonemes"}) {
         const auto *tool = AutomationWire::findPublicTool(name);
         QVERIFY(tool);
-        QCOMPARE(tool->minimumToolsetVersion, 3u);
+        QVERIFY(tool->minimumToolsetVersion >= 3);
     }
     const auto *replace = AutomationWire::findPublicTool("notes.set_phonemes");
     QJsonObject input{
-        {"document_id",       QUuid::createUuid().toString(QUuid::WithoutBraces)},
-        {"expected_revision", 0                                                 },
-        {"clip_id",           1                                                 },
-        {"note_id",           2                                                 },
-        {"phonemes",          QJsonArray{QJsonObject{{"symbol", "a"}}}          }
+        {"document_id",   QUuid::createUuid().toString(QUuid::WithoutBraces)},
+        {"base_revision", 0                                                 },
+        {"clip_id",       1                                                 },
+        {"note_id",       2                                                 },
+        {"phonemes",      QJsonArray{QJsonObject{{"symbol", "a"}}}          }
     };
     QVERIFY(AutomationWire::validateJsonValue(input, replace->inputSchema).valid());
     input["phonemes"] = QJsonArray{

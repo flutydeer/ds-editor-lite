@@ -168,8 +168,8 @@ namespace {
 
     QJsonObject commandArguments(const Automation::DocumentVersion &document) {
         return {
-            {QStringLiteral("document_id"),       document.documentId.toString()        },
-            {QStringLiteral("expected_revision"), static_cast<qint64>(document.revision)},
+            {QStringLiteral("document_id"),   document.documentId.toString()        },
+            {QStringLiteral("base_revision"), static_cast<qint64>(document.revision)},
         };
     }
 
@@ -1266,13 +1266,13 @@ namespace {
             } else if (outcome == QStringLiteral("revoked")) {
                 QVERIFY(fileGuard.setConfiguredRoots({}));
             } else if (retire) {
-                const auto retired = registry.invoke(
-                    close ? "documents.close" : "documents.new",
-                    {
-                        {close ? "document_id" : "current_document_id",
-                         document.documentId.toString()                                                       },
-                        {"expected_revision",                           static_cast<qint64>(document.revision)},
-                        {"discard_changes",                             true                                  }
+                const auto retired =
+                    registry.invoke(close ? "documents.close" : "documents.new",
+                                    {
+                                        {close ? "document_id" : "current_document_id",
+                                         document.documentId.toString()                                                       },
+                                        {"base_revision",                               static_cast<qint64>(document.revision)},
+                                        {"discard_changes",                             true                                  }
                 });
                 QVERIFY2(retired, qPrintable(retired ? QString{} : retired.getError().message));
             }
@@ -1336,7 +1336,7 @@ namespace {
                 QStringLiteral("documents.new"),
                 {
                     {QStringLiteral("current_document_id"), current.documentId.toString()        },
-                    {QStringLiteral("expected_revision"),   static_cast<qint64>(current.revision)},
+                    {QStringLiteral("base_revision"),       static_cast<qint64>(current.revision)},
                     {QStringLiteral("template"),            QStringLiteral("empty")              }
             });
         };
@@ -1919,10 +1919,10 @@ namespace {
         const auto rejectedVoice = registry.invoke(
             QStringLiteral("tracks.set_voice"),
             {
-                {QStringLiteral("document_id"),       beforeAmbiguous.documentId.toString()},
-                {QStringLiteral("expected_revision"), qint64(beforeAmbiguous.revision)     },
-                {QStringLiteral("track_id"),          fixture.trackId.value()              },
-                {QStringLiteral("voice"),             ambiguousVoice                       }
+                {QStringLiteral("document_id"),   beforeAmbiguous.documentId.toString()},
+                {QStringLiteral("base_revision"), qint64(beforeAmbiguous.revision)     },
+                {QStringLiteral("track_id"),      fixture.trackId.value()              },
+                {QStringLiteral("voice"),         ambiguousVoice                       }
         });
         QVERIFY(!rejectedVoice);
         QCOMPARE(rejectedVoice.getError().code, Automation::AutomationErrorCode::InvalidArgument);
@@ -3413,6 +3413,30 @@ void AutomationProtocolTests::routing() {
         oldSchema.insert("properties", properties);
         QVERIFY(!AutomationWire::validateJsonValue(status.get(), oldSchema).valid());
         QVERIFY(contract->minimumToolsetVersion > 1);
+
+        for (const auto &tool : registry.contracts()) {
+            if (tool.inputSchema.value("properties").toObject().contains("base_revision"))
+                QVERIFY2(tool.minimumToolsetVersion >= 4, qPrintable(tool.operationId));
+        }
+        const auto *rename = AutomationWire::findPublicTool("tracks.rename");
+        QVERIFY(rename);
+        QJsonObject args{
+            {"document_id", QUuid::createUuid().toString(QUuid::WithoutBraces)},
+            {"track_id",    1                                                 },
+            {"name",        "Lead"                                            }
+        };
+        const auto accepts = [&] {
+            return AutomationWire::validateJsonValue(args, rename->inputSchema).valid();
+        };
+        QVERIFY(!accepts());
+        args.insert("base_revision", 0);
+        QVERIFY(accepts());
+        args.insert("base_revision", -1);
+        QVERIFY(!accepts());
+        args.insert("base_revision", 1.5);
+        QVERIFY(!accepts());
+        args.insert("base_revision", 9007199254740992.0);
+        QVERIFY(!accepts());
 
         const auto strictInput = registry.invoke(QStringLiteral("application.get_file_access"),
                                                  QJsonObject{

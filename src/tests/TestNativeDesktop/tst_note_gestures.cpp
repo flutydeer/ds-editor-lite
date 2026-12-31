@@ -211,7 +211,7 @@ void NativeDesktopTests::noteDrawingCommitsAndUndoUpdatesInteraction() {
     QVERIFY(runtime.windowId());
     const Automation::GuiDocumentCommandContext selectionContext{
         .documentId = runtime.documentVersion().documentId,
-        .expectedRevision = runtime.documentVersion().revision,
+        .baseRevision = runtime.documentVersion().revision,
         .windowId = *runtime.windowId(),
         .source = Automation::InvocationSource::Test};
     QVERIFY(

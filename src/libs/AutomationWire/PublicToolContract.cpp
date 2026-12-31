@@ -551,8 +551,13 @@ namespace AutomationWire {
                 name == QStringLiteral("task_id")) {
                 return uuidSchema();
             }
-            if (name == QStringLiteral("expected_revision")) {
-                return revisionSchema();
+            if (name == QStringLiteral("base_revision")) {
+                auto schema = revisionSchema();
+                schema.insert(
+                    QStringLiteral("description"),
+                    QStringLiteral("Document revision observed when reading the target. "
+                                   "On conflict, re-read the affected data before retrying."));
+                return schema;
             }
             if (name == QStringLiteral("track_id") || name == QStringLiteral("clip_id") ||
                 name == QStringLiteral("note_id") || name == QStringLiteral("curve_id") ||
@@ -1321,13 +1326,13 @@ namespace AutomationWire {
                 id.startsWith(QStringLiteral("playback.")) && kind == OperationKind::Command;
             if (lifecycle) {
                 add(QStringLiteral("current_document_id"), false);
-                add(QStringLiteral("expected_revision"), false);
+                add(QStringLiteral("base_revision"), false);
             } else if (documentQueryOperations().contains(id) ||
                        documentWriteOperations().contains(id) || playbackWrite) {
                 add(QStringLiteral("document_id"), true);
             }
             if (documentWriteOperations().contains(id)) {
-                add(QStringLiteral("expected_revision"), true);
+                add(QStringLiteral("base_revision"), true);
             }
             if (lifecycle || id == PublicToolNames::documents_close)
                 add(QStringLiteral("discard_changes"), false);
@@ -4149,13 +4154,12 @@ namespace AutomationWire {
                 return QStringLiteral(
                            "Apply %1 to the Edited parameter layer through the shared parameter "
                            "domain facade. Only Edited curves can be modified. The editor "
-                           "validates "
-                           "the expected revision and commits one atomic History entry.")
+                           "validates the base revision and commits one atomic History entry.")
                     .arg(action);
             }
             return QStringLiteral(
                        "Apply the GUI-equivalent %1 action through the shared %2 domain facade. "
-                       "The editor resolves GUI defaults, validates the expected revision, and "
+                       "The editor resolves GUI defaults, validates the base revision, and "
                        "commits the request as one atomic History entry.")
                 .arg(action, category);
         }

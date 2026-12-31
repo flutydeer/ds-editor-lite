@@ -126,9 +126,9 @@ void ApplicationWorkflowTests::publicAudioPathUpdatesPrepareCommitAndUndo() {
     const auto invoke = [&](const QString &operation, const QString &path = QString{}) {
         const auto version = runtime().documentVersion();
         QJsonObject arguments{
-            {QStringLiteral("document_id"),       version.documentId.toString()        },
-            {QStringLiteral("expected_revision"), static_cast<qint64>(version.revision)},
-            {QStringLiteral("clip_id"),           audio->id()                          },
+            {QStringLiteral("document_id"),   version.documentId.toString()        },
+            {QStringLiteral("base_revision"), static_cast<qint64>(version.revision)},
+            {QStringLiteral("clip_id"),       audio->id()                          },
         };
         if (!path.isEmpty())
             arguments.insert(QStringLiteral("path"), path);

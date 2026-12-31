@@ -138,7 +138,7 @@ namespace Automation {
 
     struct GuiDocumentCommandContext {
         DocumentId documentId;
-        std::optional<Revision> expectedRevision;
+        std::optional<Revision> baseRevision;
         WindowId windowId;
         bool validateOnly = false;
         InvocationSource source = InvocationSource::TrustedGui;
@@ -218,7 +218,7 @@ namespace Automation {
         std::optional<ObjectRef> object;
         std::optional<TaskId> taskId;
         std::optional<DocumentId> documentId;
-        std::optional<Revision> expectedRevision;
+        std::optional<Revision> baseRevision;
         std::optional<Revision> actualRevision;
 
         [[nodiscard]] static AutomationError invalidArgument(QString fieldPath, QString message);

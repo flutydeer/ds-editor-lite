@@ -85,7 +85,7 @@ Dispatcher 的幂等处理为显式 opt-in。只有工具支持且请求实际�
 
 瞬时播放命令不再公开或维护 playback state version，`play/pause/stop/seek` 以目标状态或位置
 执行并保留 `idempotentHint`；重复 pause 返回 `changed=false`。三个持久循环工具只校验文档
-revision。L3 的选择、定位、面板和视口命令不修改工程，也不要求 `expected_revision`；除
+revision。L3 的选择、定位、面板和视口命令不修改工程，也不要求 `base_revision`；除
 `clip_editor.parameters.swap` 外，目标状态类 GUI 命令均保留 `idempotentHint`。
 
 版本、准入和幂等实测结果：**通过**。版本与工具目录契约通过完整 CTest；真实 Editor 会话在

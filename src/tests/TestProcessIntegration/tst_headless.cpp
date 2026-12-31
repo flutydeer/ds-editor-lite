@@ -591,11 +591,11 @@ namespace {
                     QStringLiteral("seed-project"), QStringLiteral("documents.save_as"),
                     QJsonObject{
                         {QStringLiteral("document_id"),
-                         document.value(QStringLiteral("document_id"))                   },
-                        {QStringLiteral("expected_revision"),
-                         document.value(QStringLiteral("revision"))                      },
-                        {QStringLiteral("path"),              path                       },
-                        {QStringLiteral("overwrite_policy"),  QStringLiteral("overwrite")}
+                         document.value(QStringLiteral("document_id"))                  },
+                        {QStringLiteral("base_revision"),
+                         document.value(QStringLiteral("revision"))                     },
+                        {QStringLiteral("path"),             path                       },
+                        {QStringLiteral("overwrite_policy"), QStringLiteral("overwrite")}
             }),
                 error);
             if (!saved || saved->contains(QStringLiteral("error")) || !QFileInfo::exists(path))
@@ -778,15 +778,15 @@ namespace {
                 manager, nativeEndpoint,
                 nativeRequest(requestId, QStringLiteral("tracks.insert"),
                               QJsonObject{
-                                  {QStringLiteral("document_id"),       documentId      },
-                                  {QStringLiteral("expected_revision"), expectedRevision},
-                                  {QStringLiteral("index"),             0               },
+                                  {QStringLiteral("document_id"),   documentId      },
+                                  {QStringLiteral("base_revision"), expectedRevision},
+                                  {QStringLiteral("index"),         0               },
                                   {QStringLiteral("tracks"),
                                    QJsonArray{QJsonObject{
                                        {QStringLiteral("client_ref"), clientRef},
                                        {QStringLiteral("name"), QStringLiteral("Headless Track")},
                                        {QStringLiteral("color_index"), 0},
-                                   }}                                                   },
+                                   }}                                               },
             }),
                 exchangeError);
         };
@@ -805,14 +805,14 @@ namespace {
                             .arg(insertion ? compactJson(*insertion) : exchangeError));
         }
 
-        const auto undo = nativeExchange(
-            manager, nativeEndpoint,
-            nativeRequest(QStringLiteral("undo"), QStringLiteral("history.undo"),
-                          QJsonObject{
-                              {QStringLiteral("document_id"),       documentId      },
-                              {QStringLiteral("expected_revision"), insertedRevision},
+        const auto undo =
+            nativeExchange(manager, nativeEndpoint,
+                           nativeRequest(QStringLiteral("undo"), QStringLiteral("history.undo"),
+                                         QJsonObject{
+                                             {QStringLiteral("document_id"),   documentId      },
+                                             {QStringLiteral("base_revision"), insertedRevision},
         }),
-            exchangeError);
+                           exchangeError);
         const auto undoResult =
             undo ? undo->value(QStringLiteral("result")).toObject() : QJsonObject{};
         const auto undoneRevision = undoResult.value(QStringLiteral("current"))
@@ -847,8 +847,8 @@ namespace {
             nativeExchange(manager, nativeEndpoint,
                            nativeRequest(QStringLiteral("redo"), QStringLiteral("history.redo"),
                                          QJsonObject{
-                                             {QStringLiteral("document_id"),       documentId    },
-                                             {QStringLiteral("expected_revision"), undoneRevision},
+                                             {QStringLiteral("document_id"),   documentId    },
+                                             {QStringLiteral("base_revision"), undoneRevision},
         }),
                            exchangeError);
         const auto redoResult =
@@ -884,10 +884,10 @@ namespace {
             nativeRequest(QStringLiteral("save-startup-project"),
                           QStringLiteral("documents.save_as"),
                           QJsonObject{
-                              {QStringLiteral("document_id"),       documentId                 },
-                              {QStringLiteral("expected_revision"), redoneRevision             },
-                              {QStringLiteral("path"),              startupProjectPath         },
-                              {QStringLiteral("overwrite_policy"),  QStringLiteral("overwrite")},
+                              {QStringLiteral("document_id"),      documentId                 },
+                              {QStringLiteral("base_revision"),    redoneRevision             },
+                              {QStringLiteral("path"),             startupProjectPath         },
+                              {QStringLiteral("overwrite_policy"), QStringLiteral("overwrite")},
         }),
             exchangeError, 10000);
         if (!startupProjectSave || startupProjectSave->contains(QStringLiteral("error")) ||
@@ -1165,15 +1165,15 @@ namespace {
             manager, combinedNativeEndpoint,
             nativeRequest(QStringLiteral("task-track"), QStringLiteral("tracks.insert"),
                           QJsonObject{
-                              {QStringLiteral("document_id"),       combinedDocumentId},
-                              {QStringLiteral("expected_revision"), combinedRevision  },
-                              {QStringLiteral("index"),             0                 },
+                              {QStringLiteral("document_id"),   combinedDocumentId},
+                              {QStringLiteral("base_revision"), combinedRevision  },
+                              {QStringLiteral("index"),         0                 },
                               {QStringLiteral("tracks"),
                                QJsonArray{QJsonObject{
                                    {QStringLiteral("client_ref"), QStringLiteral("task-track")},
                                    {QStringLiteral("name"), QStringLiteral("Task Track")},
                                    {QStringLiteral("color_index"), 0},
-                               }}                                                     },
+                               }}                                                 },
         }),
             exchangeError);
         const auto taskTrackResult =
@@ -1204,12 +1204,12 @@ namespace {
             manager, combinedNativeEndpoint,
             nativeRequest(QStringLiteral("audio-import"), QStringLiteral("audio_clips.import"),
                           QJsonObject{
-                              {QStringLiteral("document_id"),       combinedDocumentId              },
-                              {QStringLiteral("expected_revision"), taskTrackRevision               },
-                              {QStringLiteral("track_id"),          taskTrackId                     },
-                              {QStringLiteral("start"),             0                               },
-                              {QStringLiteral("path"),              audioPath                       },
-                              {QStringLiteral("idempotency_key"),   QStringLiteral("headless-audio")},
+                              {QStringLiteral("document_id"),     combinedDocumentId              },
+                              {QStringLiteral("base_revision"),   taskTrackRevision               },
+                              {QStringLiteral("track_id"),        taskTrackId                     },
+                              {QStringLiteral("start"),           0                               },
+                              {QStringLiteral("path"),            audioPath                       },
+                              {QStringLiteral("idempotency_key"), QStringLiteral("headless-audio")},
         }),
             exchangeError, 10000);
         const auto audioTaskId = audioImport ? audioImport->value(QStringLiteral("result"))
@@ -1264,10 +1264,10 @@ namespace {
             manager, combinedNativeEndpoint,
             nativeRequest(QStringLiteral("save-round-trip"), QStringLiteral("documents.save_as"),
                           QJsonObject{
-                              {QStringLiteral("document_id"),       combinedDocumentId         },
-                              {QStringLiteral("expected_revision"), savedRevision              },
-                              {QStringLiteral("path"),              roundTripPath              },
-                              {QStringLiteral("overwrite_policy"),  QStringLiteral("overwrite")},
+                              {QStringLiteral("document_id"),      combinedDocumentId         },
+                              {QStringLiteral("base_revision"),    savedRevision              },
+                              {QStringLiteral("path"),             roundTripPath              },
+                              {QStringLiteral("overwrite_policy"), QStringLiteral("overwrite")},
         }),
             exchangeError, 10000);
         const auto saveResult =
@@ -1289,8 +1289,8 @@ namespace {
             manager, combinedNativeEndpoint,
             nativeRequest(QStringLiteral("close-before-reopen"), QStringLiteral("documents.close"),
                           QJsonObject{
-                              {QStringLiteral("document_id"),       combinedDocumentId},
-                              {QStringLiteral("expected_revision"), savedRevision     }
+                              {QStringLiteral("document_id"),   combinedDocumentId},
+                              {QStringLiteral("base_revision"), savedRevision     }
         }),
             exchangeError, 10000);
         if (!closedRoundTrip || closedRoundTrip->value("result").toObject().value(
@@ -1469,15 +1469,15 @@ namespace {
             nativeRequest(
                 QStringLiteral("signal-dirty-insert"), QStringLiteral("tracks.insert"),
                 QJsonObject{
-                    {QStringLiteral("document_id"),       signalDocumentId},
-                    {QStringLiteral("expected_revision"), signalRevision  },
-                    {QStringLiteral("index"),             0               },
+                    {QStringLiteral("document_id"),   signalDocumentId},
+                    {QStringLiteral("base_revision"), signalRevision  },
+                    {QStringLiteral("index"),         0               },
                     {QStringLiteral("tracks"),
                      QJsonArray{QJsonObject{
                          {QStringLiteral("client_ref"), QStringLiteral("signal-dirty-track")},
                          {QStringLiteral("name"), QStringLiteral("Signal Track")},
                          {QStringLiteral("color_index"), 0},
-                     }}                                                   },
+                     }}                                               },
         }),
             signalExchangeError);
         if (signalDocumentId.isEmpty() || signalRevision < 0 || !signalDirtyInsertion ||
@@ -1957,9 +1957,9 @@ void ProcessIntegrationTests::audioImportAndWaveExport() {
     const auto track = call(
         QStringLiteral("tracks.insert"),
         {
-            {QStringLiteral("document_id"),       documentId                                  },
-            {QStringLiteral("expected_revision"), version.value(QStringLiteral("revision"))   },
-            {QStringLiteral("index"),             0                                           },
+            {QStringLiteral("document_id"),   documentId                                      },
+            {QStringLiteral("base_revision"), version.value(QStringLiteral("revision"))       },
+            {QStringLiteral("index"),         0                                               },
             {QStringLiteral("tracks"),
              QJsonArray{QJsonObject{{QStringLiteral("client_ref"), QStringLiteral("audio")},
                                     {QStringLiteral("name"), QStringLiteral("Audio export")}}}}
@@ -2006,12 +2006,12 @@ void ProcessIntegrationTests::audioImportAndWaveExport() {
     const auto imported = call(
         QStringLiteral("audio_clips.import"),
         {
-            {QStringLiteral("document_id"),       documentId                                     },
-            {QStringLiteral("expected_revision"),
+            {QStringLiteral("document_id"),   documentId                                         },
+            {QStringLiteral("base_revision"),
              track->value(QStringLiteral("current")).toObject().value(QStringLiteral("revision"))},
-            {QStringLiteral("track_id"),          trackId                                        },
-            {QStringLiteral("start"),             0                                              },
-            {QStringLiteral("path"),              fixture.audioPath                              }
+            {QStringLiteral("track_id"),      trackId                                            },
+            {QStringLiteral("start"),         0                                                  },
+            {QStringLiteral("path"),          fixture.audioPath                                  }
     });
     QVERIFY2(imported, qPrintable(fixture.error));
     QVERIFY2(waitForTask(*imported), qPrintable(fixture.error));
@@ -2046,10 +2046,10 @@ void ProcessIntegrationTests::audioImportAndWaveExport() {
     if (gui) {
         auto edited = call("tracks.insert",
                            {
-                               {"document_id",       other.value("document_id")                         },
-                               {"expected_revision", other.value("revision")                            },
-                               {"index",             0                                                  },
-                               {"tracks",            QJsonArray{QJsonObject{{"name", "Other document"}}}}
+                               {"document_id",   other.value("document_id")                         },
+                               {"base_revision", other.value("revision")                            },
+                               {"index",         0                                                  },
+                               {"tracks",        QJsonArray{QJsonObject{{"name", "Other document"}}}}
         });
         QVERIFY2(edited, qPrintable(fixture.error));
     }
@@ -2087,7 +2087,7 @@ void ProcessIntegrationTests::audioImportAndWaveExport() {
              beforeExport->value(QStringLiteral("document")));
     if (gui) {
         auto close = afterExport->value("document").toObject();
-        close.insert("expected_revision", close.take("revision"));
+        close.insert("base_revision", close.take("revision"));
         close.insert("discard_changes", true);
         const auto closed = call("documents.close", close);
         QVERIFY2(closed, qPrintable(fixture.error));
@@ -2260,8 +2260,8 @@ void ProcessIntegrationTests::targetedDocumentLifecycle() {
     };
     const auto target = [](const QJsonObject &version) {
         return QJsonObject{
-            {"document_id",       version.value("document_id")},
-            {"expected_revision", version.value("revision")   }
+            {"document_id",   version.value("document_id")},
+            {"base_revision", version.value("revision")   }
         };
     };
     const auto get = [&](const QJsonValue &document) {
@@ -2284,9 +2284,13 @@ void ProcessIntegrationTests::targetedDocumentLifecycle() {
     const auto removed = call("documents.close", target(transient)).value("result").toObject();
     QCOMPARE(removed.value("closed_document_id"), id(transient));
 
-    const auto replaced = create({{"current_document_id", original},
-                                  {"expected_revision", initial.value("revision")}})
-                              .value("result").toObject();
+    const auto replaced =
+        create({
+                   {"current_document_id", original                 },
+                   {"base_revision",       initial.value("revision")}
+    })
+            .value("result")
+            .toObject();
     const auto replacement = replaced.value("current").toObject();
     QVERIFY(id(replacement).isString() && id(replacement) != original);
     QCOMPARE(id(replaced.value("previous").toObject()), original);
@@ -2300,7 +2304,7 @@ void ProcessIntegrationTests::targetedDocumentLifecycle() {
     save.insert("overwrite_policy", "overwrite");
     QVERIFY(call("documents.save_as", save).contains("result"));
     save.insert("document_id", id(replacement));
-    save.insert("expected_revision", replacement.value("revision"));
+    save.insert("base_revision", replacement.value("revision"));
     QVERIFY(call("documents.save_as", save).contains("error"));
     const auto duplicate = call("documents.open", {{"current_document_id", id(replacement)},
                                                     {"path", path}}).value("result").toObject();

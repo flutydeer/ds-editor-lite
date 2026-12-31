@@ -177,7 +177,7 @@ void ApplicationGuiTests::editorAutomationConfiguresTheVisibleWorkspaceWithoutEd
     const Automation::GuiCommandContext gui{.windowId = *runtime.windowId(),
                                             .source = Automation::InvocationSource::PublicMcp};
     const Automation::GuiDocumentCommandContext document{.documentId = before.documentId,
-                                                         .expectedRevision = before.revision,
+                                                         .baseRevision = before.revision,
                                                          .windowId = gui.windowId,
                                                          .source = gui.source};
     const auto quantize = appStatus->pianoRollQuantize.get();

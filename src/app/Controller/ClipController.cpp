@@ -81,7 +81,7 @@ namespace {
         Q_ASSERT(runtime.windowId());
         const auto version = runtime.documentVersion();
         return {.documentId = version.documentId,
-                .expectedRevision = version.revision,
+                .baseRevision = version.revision,
                 .windowId = *runtime.windowId(),
                 .source = Automation::InvocationSource::TrustedGui};
     }

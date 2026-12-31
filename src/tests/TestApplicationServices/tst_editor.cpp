@@ -378,12 +378,12 @@ void ApplicationServicesTests::editorSelectionRoutingErrors() {
     const auto context = guiDocumentContext(runtime);
     auto wrongDocumentContext = context;
     wrongDocumentContext.documentId = Automation::DocumentId::create();
-    wrongDocumentContext.expectedRevision = runtime.documentVersion().revision + 100;
+    wrongDocumentContext.baseRevision = runtime.documentVersion().revision + 100;
     wrongDocumentContext.windowId = Automation::WindowId::create();
     const auto wrongDocumentSelection =
         runtime.facade().setActiveClip(wrongDocumentContext, Automation::ClipId(999999));
     auto staleContext = context;
-    ++*staleContext.expectedRevision;
+    ++*staleContext.baseRevision;
     staleContext.windowId = Automation::WindowId::create();
     const auto staleSelection =
         runtime.facade().setActiveClip(staleContext, Automation::ClipId(999999));

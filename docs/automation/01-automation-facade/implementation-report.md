@@ -14,7 +14,7 @@ MCP、Headless 宿主和多文档产品行为不在 Facade 层实现。GUI、内
 | 能力 | 最终实现结果 |
 |---|---|
 | 运行时 | 建立 `CoreRuntime`，集中装配 Session、Resolver、Dispatcher、Committer、TaskManager 和各域 Facade |
-| 文档身份 | 生产运行时保持单 DocumentSession；所有文档请求显式携带 `document_id`，写操作携带 `expected_revision` |
+| 文档身份 | 生产运行时保持单 DocumentSession；所有文档请求显式携带 `document_id`，写操作携带 `base_revision` |
 | 窗口身份 | GUI-only operation 显式携带 `window_id`；当前由 SingleWindowContext 接受唯一有效窗口 |
 | 公共类型 | 建立强类型 Document/Window/Task/Operation/业务对象 ID、DTO、快照、MutationResult 和 AutomationError |
 | Operation ID | 207 个 operation ID 只在集中符号表定义；能力集合由 `OperationIds::all()` 返回，产品调用不散落字符串 |
@@ -38,7 +38,7 @@ MCP、Headless 宿主和多文档产品行为不在 Facade 层实现。GUI、内
 - GUI Save/Save As 在用户完成最后一次确认后立即解析同代当前 revision 并保存该状态；保存失败重试
   会重新解析，且绝不跨 DocumentId 换代。保存本身不轮换 DocumentId 和 revision，只更新路径、
   工程名和 History savepoint。
-- 公共 MCP 持久文档写操作继续严格使用调用方提供的 `expected_revision`，不自动重定位；GUI 文档
+- 公共 MCP 持久文档写操作继续严格使用调用方提供的 `base_revision`，不自动重定位；GUI 文档
   工作流 busy 时拒绝新的公共 MCP 持久写操作，但查询、任务取消、瞬时播放控制、可信 GUI 提交和
   内部派生写回仍可进入统一 Facade。已在 busy 前通过准入的异步任务可继续按原 generation/revision
   契约完成；工作流 busy 租约由开始时的 generation 持有并跨文档换代保持，直到原工作流释放。已
