@@ -159,7 +159,7 @@ Closed World Command，不提供 `force`、`validate_only`、幂等键或任意�
 - `playback.play/pause/stop/seek` 以目标状态或目标位置表达瞬时控制，不进入历史记录，也不要求调用方维护状态版本；重复调用同一目标是合法 no-op；
 - `playback.set_loop/set_loop_enabled/clear_loop` 修改工程持久循环状态，通过 `CommandCommitter` 各自形成一条历史记录，并推进文档 revision；Undo/Redo 使用同一 ActionSequence 恢复循环设置。
 
-持久循环只按工程文档 revision 校验并发编辑。播放头在播放期间持续变化不会使 pause、stop、seek 或循环编辑产生瞬时版本冲突。
+持久循环的范围和开关共用一份变更记录。播放头位置变化不影响文档版本，也不会使 pause、stop、seek 或循环编辑产生冲突。
 
 ### 5.5 格式、MIDI 与 LibreSVIP
 

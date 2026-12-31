@@ -91,6 +91,24 @@
 终态快照的 `error`。版本冲突包含 `base_revision` 和 `actual_revision`。能够确定影响范围时，
 还会返回 `object`、`field_path` 和 `changed_at`。
 
+例如轨道 7 在版本 42 改过名字，版本 43 又发生了无关修改。使用基准 40 再次改名时，
+错误详情会指出名称最后变更的版本。此时可以用 `tracks.get` 回读轨道 7，确认是否仍需改名。
+
+```json
+{
+  "code": "revision_conflict",
+  "message": "Base revision 40 conflicts with current revision 43",
+  "operation_id": "tracks.rename",
+  "document_id": "7e87b8c9-2627-433d-9247-10bb01917831",
+  "base_revision": 40,
+  "actual_revision": 43,
+  "reason": "target_changed",
+  "object": {"kind": "track", "id": 7},
+  "field_path": "name",
+  "changed_at": 42
+}
+```
+
 | 错误 | 建议处理 |
 | --- | --- |
 | `revision_conflict` | `target_changed` 时只回读目标及相关输入。`document_barrier` 表示期间发生结构、历史或其他不能局部判断的变化。`document_revision` 要求精确版本。`future_revision` 需要核对版本来源。`save_path_changed` 要求重新确认保存目标 |

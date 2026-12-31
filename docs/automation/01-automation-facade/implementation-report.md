@@ -14,7 +14,7 @@ MCP、Headless 宿主和多文档产品行为不在 Facade 层实现。GUI、内
 | 能力 | 最终实现结果 |
 |---|---|
 | 运行时 | 建立 `CoreRuntime`，集中装配 Session、Resolver、Dispatcher、Committer、TaskManager 和各域 Facade |
-| 文档身份 | 生产运行时保持单 DocumentSession；所有文档请求显式携带 `document_id`，写操作携带 `base_revision` |
+| 文档身份 | 每个 DocumentSession 独立维护文档版本和变更记录。针对已有工程的编辑用 `document_id` 定位目标，用 `base_revision` 指定读取基准 |
 | 窗口身份 | GUI-only operation 显式携带 `window_id`；当前由 SingleWindowContext 接受唯一有效窗口 |
 | 公共类型 | 建立强类型 Document/Window/Task/Operation/业务对象 ID、DTO、快照、MutationResult 和 AutomationError |
 | Operation ID | 207 个 operation ID 只在集中符号表定义；能力集合由 `OperationIds::all()` 返回，产品调用不散落字符串 |

@@ -142,7 +142,7 @@ Connector 桥接工具：6
 
 ### 5.2 同步 Command
 
-- 工程编辑执行前校验 document、base revision、对象 owner/type、动态值、File Guard 和 Admission；瞬时 GUI 与播放目标状态命令不要求客户端版本令牌。
+- 工程编辑需校验文档身份、`base_revision`、对象归属和类型、动态值、文件授权及准入条件。瞬时 GUI 与播放控制不要求客户端提供文档版本。
 - 成功结果含 previous/current、changed、affected/created objects、resolved values、presentation effects 与 warnings。
 - 合法 no-op 返回 `changed=false`，历史记录与 revision 保持原值。
 - `documents.save_as`、`documents.import_batch`、`audio_clips.import_batch`、三项复杂设置更新以及歌词规则 create/update 的 validate-only 执行完整校验，且不产生 ID、Task、文件写入、历史记录、revision 或业务通知；其他命令拒绝该额外字段。
