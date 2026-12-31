@@ -3767,7 +3767,8 @@ void AutomationProtocolTests::sharedEditingScenario() {
         registry,
         {.name = QStringLiteral("Shared Editing Scenario"), .version = QStringLiteral("1")});
 
-    // Share business inputs and state assertions; adapters only invoke and unwrap results.
+    QJsonObject wireError;
+    // Share business inputs and state assertions across adapters.
     const auto execute = [&](const QString &operation, const Automation::DocumentVersion &version,
                              const bool validateOnly) -> QString {
         if (adapter == QStringLiteral("facade")) {
@@ -3795,7 +3796,8 @@ void AutomationProtocolTests::sharedEditingScenario() {
                                 QStringLiteral("shared"));
             if (!response.contains(QStringLiteral("error")))
                 return {};
-            return nativeErrorData(response).value(QStringLiteral("code")).toString();
+            wireError = nativeErrorData(response);
+            return wireError.value(QStringLiteral("code")).toString();
         }
         AutomationWire::Mcp::RequestEnvelope request{
             .id = QStringLiteral("shared"),
@@ -3809,12 +3811,10 @@ void AutomationProtocolTests::sharedEditingScenario() {
         if (response.contains(QStringLiteral("error")))
             return QStringLiteral("protocol_error");
         const auto result = response.value(QStringLiteral("result")).toObject();
-        return result.value(QStringLiteral("isError")).toBool()
-                   ? result.value(QStringLiteral("structuredContent"))
-                         .toObject()
-                         .value(QStringLiteral("code"))
-                         .toString()
-                   : QString{};
+        if (!result.value(QStringLiteral("isError")).toBool())
+            return {};
+        wireError = result.value(QStringLiteral("structuredContent")).toObject();
+        return wireError.value(QStringLiteral("code")).toString();
     };
     const auto trackName = [&]() -> QString {
         const auto project = runtime.project().getProject(runtime.documentVersion().documentId);
@@ -3837,6 +3837,17 @@ void AutomationProtocolTests::sharedEditingScenario() {
     QCOMPARE(trackName(), QStringLiteral("After"));
     QCOMPARE(execute(QStringLiteral("tracks.rename"), initial, false),
              QStringLiteral("revision_conflict"));
+    if (adapter == QStringLiteral("native") || adapter == QStringLiteral("mcp")) {
+        QCOMPARE(wireError.value("base_revision").toInteger(-1),
+                 static_cast<qint64>(initial.revision));
+        QCOMPARE(wireError.value("actual_revision").toInteger(-1),
+                 static_cast<qint64>(initial.revision + 1));
+        QCOMPARE(wireError.value("reason").toString(), QStringLiteral("target_changed"));
+        QCOMPARE(wireError.value("field_path").toString(), QStringLiteral("name"));
+        QCOMPARE(wireError.value("object").toObject().value("id").toInt(-1), trackId.value());
+        QCOMPARE(wireError.value("changed_at").toInteger(-1),
+                 static_cast<qint64>(initial.revision + 1));
+    }
     QCOMPARE(trackName(), QStringLiteral("After"));
     QCOMPARE(execute(QStringLiteral("history.undo"), runtime.documentVersion(), false), QString{});
     QCOMPARE(trackName(), QStringLiteral("Before"));

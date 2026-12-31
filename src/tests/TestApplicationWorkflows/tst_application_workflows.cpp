@@ -211,6 +211,7 @@ void ApplicationWorkflowTests::pitchPredictionAllowsManualPronunciation() {
     result.clipId = clipId;
     result.pieceId = PieceId(piece->id());
     result.pitchResult.values = {60.0, 60.1, 60.2};
+    result.pitchSmoothKernelSize = 0;
     const auto prediction = runtime().inference().applyMutation(commandContext(), result);
     QVERIFY2(prediction, qPrintable(prediction ? QString{} : prediction.getError().message));
     QVERIFY(runtime().documentVersion().revision > base.expected.revision);
