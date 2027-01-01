@@ -11,6 +11,13 @@ function(write_include_paths source binary output)
     file(GLOB_RECURSE paths RELATIVE "${source}" "${source}/*")
     execute_process(COMMAND "${ci_CMAKE_MAKE_PROGRAM}" -C "${binary}" -t targets all
         OUTPUT_VARIABLE targets COMMAND_ERROR_IS_FATAL ANY)
+
+    # These resource types are never included by C++. Keep actual build outputs,
+    # including generated C++ sources, even when their inputs are resources.
+    set(resource_suffix "[.](qml|qss|json|svg)")
+    list(FILTER paths EXCLUDE REGEX "${resource_suffix}$")
+    string(REPLACE "\n" ";" targets "${targets}")
+    list(FILTER targets EXCLUDE REGEX "${resource_suffix}: phony\r?$")
     string(SHA256 digest "${paths}\n${targets}")
     file(WRITE "${output}" "${digest}\n")
 endfunction()
@@ -26,22 +33,42 @@ cmake_minimum_required(VERSION 3.25)
 project(CacheProbe LANGUAGES CXX)
 add_library(probe OBJECT probe.cpp)
 target_include_directories(probe PRIVATE overrides defaults)
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/colors.json")
+    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS colors.json)
+endif()
 ]=])
 file(WRITE "${src}/probe.cpp" "#include \"api.h\"\nint probe() { return VALUE; }\n")
 file(WRITE "${src}/api.h" "#include <value.h>\n")
 file(WRITE "${src}/defaults/value.h" "#define VALUE 1\n")
-file(REMOVE "${src}/overrides/value.h")
-execute_process(COMMAND "${CMAKE_COMMAND}" --fresh -S "${src}" -B "${out}" -G Ninja
-    "-DCMAKE_MAKE_PROGRAM=${ci_CMAKE_MAKE_PROGRAM}"
-    "-DCMAKE_CXX_COMPILER=${ci_CMAKE_CXX_COMPILER}"
-    "-DCMAKE_CXX_COMPILER_LAUNCHER=${ci_CMAKE_CXX_COMPILER_LAUNCHER}"
-    "-DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=${ci_CMAKE_MSVC_DEBUG_INFORMATION_FORMAT}"
-    -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY -DCMAKE_BUILD_TYPE=Debug
-    COMMAND_ERROR_IS_FATAL ANY)
+set(resources "${src}/Panel.qml" "${src}/panel.qss" "${src}/colors.json" "${src}/icon.svg")
+file(REMOVE "${src}/overrides/value.h" ${resources})
+
+function(configure_probe)
+    execute_process(COMMAND "${CMAKE_COMMAND}" --fresh -S "${src}" -B "${out}" -G Ninja
+        "-DCMAKE_MAKE_PROGRAM=${ci_CMAKE_MAKE_PROGRAM}"
+        "-DCMAKE_CXX_COMPILER=${ci_CMAKE_CXX_COMPILER}"
+        "-DCMAKE_CXX_COMPILER_LAUNCHER=${ci_CMAKE_CXX_COMPILER_LAUNCHER}"
+        "-DCMAKE_MSVC_DEBUG_INFORMATION_FORMAT=${ci_CMAKE_MSVC_DEBUG_INFORMATION_FORMAT}"
+        -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY -DCMAKE_BUILD_TYPE=Debug
+        COMMAND_ERROR_IS_FATAL ANY)
+    write_include_paths("${src}" "${out}" "$ENV{CCACHE_EXTRAFILES}")
+endfunction()
 
 set(build "${CMAKE_COMMAND}" --build "${out}")
-write_include_paths("${src}" "${out}" "$ENV{CCACHE_EXTRAFILES}")
+configure_probe()
 execute_process(COMMAND ${build} COMMAND_ERROR_IS_FATAL ANY)
+
+# A theme input also appears in Ninja's target list as a phony dependency of build.ninja.
+file(READ "$ENV{CCACHE_EXTRAFILES}" original)
+foreach(resource IN LISTS resources)
+    file(WRITE "${resource}" "")
+endforeach()
+configure_probe()
+file(READ "$ENV{CCACHE_EXTRAFILES}" updated)
+if(NOT original STREQUAL updated)
+    message(FATAL_ERROR "Adding UI resources invalidated the compiler cache")
+endif()
+
 execute_process(COMMAND ccache --zero-stats COMMAND_ERROR_IS_FATAL ANY)
 execute_process(COMMAND ${build} --clean-first COMMAND_ERROR_IS_FATAL ANY)
 execute_process(COMMAND ccache --print-stats OUTPUT_VARIABLE stats COMMAND_ERROR_IS_FATAL ANY)
@@ -68,4 +95,4 @@ write_include_paths("${src}" "${out}" "$ENV{CCACHE_EXTRAFILES}")
 expect_recompile(new_override --clean-first)
 
 write_include_paths("${CMAKE_CURRENT_BINARY_DIR}/src" "${build_dir}" "${ci}/include-paths.txt")
-message(STATUS "Verified cache reuse, transitive dependencies and include precedence")
+message(STATUS "Verified cache reuse across UI changes, header tracking and include precedence")

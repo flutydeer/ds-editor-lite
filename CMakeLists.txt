@@ -28,6 +28,9 @@ option(LITE_ENABLE_FILE_LOG "Enable file logging (used by packaged builds)" OFF)
 option(LITE_ENABLE_CUDA "Enable CUDA execution provider (off for DML-only builds)"
     OFF)
 option(LITE_INSTALL "Install the project" OFF)
+if(APPLE)
+    option(LITE_MACOS_CI_DEPLOY "Optimize deployment in fresh macOS CI test builds" OFF)
+endif()
 
 # ----------------------------------
 # CMake Settings
