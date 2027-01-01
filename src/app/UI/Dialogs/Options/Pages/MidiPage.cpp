@@ -11,6 +11,7 @@
 #include "UI/Dialogs/Options/AppOptionsDialog.h"
 #include "UI/Utils/AppColorPalette.h"
 #include <lite/GUI/Theme/ThemeManager.h>
+#include <QPointer>
 #include <QQuickItem>
 
 MidiPage::MidiPage(AppOptionsDialog *host)
@@ -98,11 +99,13 @@ bool MidiPage::commit(Setting::Key key, const QVariant &value) {
         const auto id = value.toString();
         if (id.isEmpty())
             return false;
-        if (!AudioSystem::midiSystem()->setDeviceId(id)) {
-            emit labelsChanged();
-            return fail(tr("Cannot open MIDI device %1").arg(MidiPortList::nameOf(id)),
-                        AppOptionsDialog::tr("MIDI"));
-        }
+        AudioSystem::midiSystem()->requestDevice(id, [page = QPointer(this), id](bool opened) {
+            if (!page || opened)
+                return;
+            emit page->valuesChanged();
+            page->fail(tr("Cannot open MIDI device %1").arg(MidiPortList::nameOf(id)),
+                       AppOptionsDialog::tr("MIDI"));
+        });
     } else {
         preview(key, value.toDouble());
     }

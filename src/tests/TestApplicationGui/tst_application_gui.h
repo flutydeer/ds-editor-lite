@@ -317,6 +317,9 @@ private slots:
     void audioDeviceChoicesApplyThroughThePage();
     void audioSettingsSaveFailureRestoresRuntimeAndAllowsRetry();
     void midiAutoPickFallsBackToAnotherPort();
+    void midiBlockedDriverDoesNotHoldShutdown_data();
+    void midiBlockedDriverDoesNotHoldShutdown();
+    void midiPendingSelectionUsesFreshPorts();
     void midiPageSynthInputsPersistWithoutPlayback();
     void midiEnvelopeCurveHandleDrags();
     void midiEnvelopeCurvePlayheadFollowsTheCurve();

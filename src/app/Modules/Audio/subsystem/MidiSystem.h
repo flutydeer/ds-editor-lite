@@ -1,26 +1,26 @@
 #ifndef MIDISYSTEM_H
 #define MIDISYSTEM_H
 
-#include <atomic>
+#include <functional>
 #include <memory>
-#include <optional>
 
 #include <QObject>
 #include <QString>
 #include <QStringList>
 
-#include <TalcsMidi/MidiMessageListener.h>
-
 #include <Modules/Audio/AudioSettings.h>
 #include <Modules/Audio/utils/MidiPortList.h>
 
+class MidiInputBackend;
+class MidiInputWorker;
+struct MidiInputState;
+class QThread;
 class QTimer;
 
 namespace talcs {
 
     class MixerAudioSource;
 
-    class MidiInputDevice;
     class MidiMessageIntegrator;
     class MidiNoteSynthesizer;
 }
@@ -29,25 +29,22 @@ class MidiSystem : public QObject {
     Q_OBJECT
 public:
     explicit MidiSystem(QObject *parent = nullptr);
+    MidiSystem(std::unique_ptr<MidiInputBackend> backend, QObject *parent);
     ~MidiSystem() override;
 
-    bool initialize();
-    /// The port names of the current enumeration, or nothing when the
-    /// enumeration failed, which is not the same as having no port.
-    static std::optional<QStringList> availableDevices();
+    void initialize();
 
-    talcs::MidiInputDevice *device() const;
     bool isDeviceReady() const;
     /// The port this system keeps open. It is remembered while the port is
     /// unplugged, so the device is reopened once the port comes back.
     QString deviceId() const;
-    bool setDeviceId(const QString &deviceId);
+    /// Switch after a fresh poll. Only the latest request receives a completion.
+    void requestDevice(const QString &deviceId, std::function<void(bool)> finished = {});
     QString deviceErrorString() const;
     /// The ports seen by the last poll.
     MidiPortList ports() const;
 
-    /// Re-enumerates the ports now. The periodic poll runs this every
-    /// MidiSystem::refreshIntervalMsec.
+    /// Starts a poll unless one is already in flight.
     void refreshDevices();
 
     talcs::MidiMessageIntegrator *integrator() const;
@@ -87,35 +84,21 @@ signals:
     void deviceChanged();
 
 private:
-    /// Reports errors raised by the device on its own thread.
-    class ErrorListener : public talcs::MidiMessageListener {
-    public:
-        explicit ErrorListener(MidiSystem *system);
-
-        /// Marks the device this listener is attached to.
-        void setGeneration(quint64 generation);
-
-    protected:
-        void processError(const QString &errorString) override;
-
-    private:
-        MidiSystem *m_system;
-        /// Read on the device thread, written when a device is attached.
-        std::atomic<quint64> m_generation{0};
-    };
-
-    std::unique_ptr<talcs::MidiInputDevice> m_device;
-    std::unique_ptr<talcs::MidiMessageIntegrator> m_integrator;
+    void publishInput(const MidiInputState &state);
+    std::unique_ptr<MidiInputBackend> m_backend;
+    QThread *m_inputThread = nullptr;
+    MidiInputWorker *m_worker = nullptr;
+    bool m_refreshing = false;
+    bool m_ready = false;
+    QString m_pendingId;
+    std::function<void(bool)> m_selectionFinished;
+    std::shared_ptr<talcs::MidiMessageIntegrator> m_integrator;
     talcs::MidiNoteSynthesizer *m_synthesizer;
     std::unique_ptr<talcs::MixerAudioSource> m_synthesizerMixer;
-    std::unique_ptr<ErrorListener> m_errorListener;
     QTimer *m_refreshTimer = nullptr;
     MidiPortList m_ports;
     QString m_deviceId;
     QString m_error;
-    /// Tells an error raised by a former device from one raised by the
-    /// device that is open now.
-    quint64 m_deviceGeneration = 0;
 
     /// The values the input synthesizer plays with. Kept in milliseconds so a
     /// sample-rate change can rebuild the durations from what is sounding
@@ -130,19 +113,6 @@ private:
     };
 
     mutable SynthesizerConfig m_config;
-
-protected:
-    /// Enumerates the ports. Exposed for tests that need a failing poll.
-    virtual std::optional<QStringList> enumeratePorts();
-
-private:
-    void attachDevice();
-    void handleDeviceError(const QString &errorString, quint64 generation);
-    /// Enumerates the ports and publishes the list. Returns whether it changed.
-    bool refreshPorts();
-    /// Drops the open device, which stops the notes it keeps sounding.
-    void releaseDevice();
-    void dropDevice();
 
     /// Pushes m_config into the synthesizer, at sampleRate when given.
     void pushConfig(double sampleRate = {}) const;

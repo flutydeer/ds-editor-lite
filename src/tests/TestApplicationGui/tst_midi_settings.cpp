@@ -8,6 +8,7 @@
 #include "Automation/CoreRuntime.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "Modules/Audio/AudioSystem.h"
+#include "Modules/Audio/subsystem/MidiInputWorker.h"
 #include "Modules/Audio/subsystem/MidiSystem.h"
 #include "Modules/Audio/subsystem/OutputSystem.h"
 #include "Modules/Audio/utils/MidiInputNoteMonitor.h"
@@ -32,12 +33,15 @@
 #include <QKeySequence>
 #include <QLocale>
 #include <QScopeGuard>
+#include <QSemaphore>
 #include <QSignalSpy>
 #include <QtTest/QTest>
 #include <QTimer>
 #include <QTouchEvent>
 
+#include <atomic>
 #include <cmath>
+#include <functional>
 #include <memory>
 
 using TestSupport::openOptionsPage;
@@ -87,27 +91,48 @@ namespace {
         talcs::MidiMessageIntegrator &m_integrator;
     };
 
-    /// A MIDI system whose port enumeration the test drives.
-    class PortPollingSystem final : public MidiSystem {
+    class TestMidiInput final : public MidiInputBackend {
     public:
-        using MidiSystem::MidiSystem;
+        std::function<std::optional<QStringList>()> poll;
+        std::function<bool(int, const QString &)> accept;
+        std::function<void()> disconnect;
 
-        /// Makes the polls fail the way a backend error does.
-        void failPolls(bool fail) {
-            m_failPolls = fail;
+        std::optional<QStringList> enumerate() override {
+            return poll();
         }
 
-        QStringList polledNames;
+        bool open(int index, const QString &name, talcs::MidiMessageListener *,
+                  QString &) override {
+            if (!accept(index, name))
+                return false;
+            m_open = true;
+            return true;
+        }
 
-    protected:
-        std::optional<QStringList> enumeratePorts() override {
-            if (m_failPolls)
-                return std::nullopt;
-            return polledNames;
+        bool isReady() const override {
+            return m_open;
+        }
+
+        void close() override {
+            if (m_open && disconnect)
+                disconnect();
+            m_open = false;
         }
 
     private:
-        bool m_failPolls = false;
+        bool m_open = false;
+    };
+
+    struct DriverGate {
+        QSemaphore entered;
+        QSemaphore resume;
+        std::atomic_bool timedOut = false;
+
+        void block() {
+            entered.release();
+            if (!resume.tryAcquire(1, 5000))
+                timedOut = true;
+        }
     };
 }
 
@@ -567,41 +592,152 @@ void ApplicationGuiTests::midiEnvelopeCurvePlayheadFollowsTheCurve() {
 }
 
 void ApplicationGuiTests::midiAutoPickFallsBackToAnotherPort() {
-    PortPollingSystem system;
-    // Neither port can be opened: the names do not match any real device, and
-    // a system without MIDI hardware cannot open them at all.
-    system.polledNames = {QStringLiteral("Missing Port A"), QStringLiteral("Missing Port B")};
-    QSignalSpy deviceChanged(&system, &MidiSystem::deviceChanged);
+    const auto original = AudioSettings::midiDeviceId();
+    const auto restore = qScopeGuard([&] { AudioSettings::setMidiDeviceId(original); });
+    auto driver = std::make_unique<TestMidiInput>();
+    driver->poll = [] { return QStringList{"Busy", "Keyboard"}; };
+    driver->accept = [](int index, const QString &name) {
+        return index == 1 && name == QStringLiteral("Keyboard");
+    };
+    MidiSystem system(std::move(driver), nullptr);
     system.refreshDevices();
-    // Every port is tried, so a busy first port does not leave MIDI dead while
-    // another device would have worked.
-    QCOMPARE(deviceChanged.count(), 2);
-    QVERIFY(system.deviceId().isEmpty());
-    QVERIFY(!system.isDeviceReady());
+    QTRY_VERIFY(system.isDeviceReady());
+    QCOMPARE(MidiPortList::nameOf(system.deviceId()), QStringLiteral("Keyboard"));
+    QCOMPARE(AudioSettings::midiDeviceId(), system.deviceId());
+}
+
+void ApplicationGuiTests::midiBlockedDriverDoesNotHoldShutdown_data() {
+    QTest::addColumn<QString>("operation");
+    QTest::newRow("enumerate") << QStringLiteral("enumerate");
+    QTest::newRow("open") << QStringLiteral("open");
+    QTest::newRow("close") << QStringLiteral("close");
+}
+
+void ApplicationGuiTests::midiBlockedDriverDoesNotHoldShutdown() {
+    QFETCH(QString, operation);
+    const auto original = AudioSettings::midiDeviceId();
+    const auto restore = qScopeGuard([&] { AudioSettings::setMidiDeviceId(original); });
+    auto gate = std::make_shared<DriverGate>();
+    const std::weak_ptr<DriverGate> lifetime = gate;
+    const auto release = qScopeGuard([&] {
+        if (gate)
+            gate->resume.release();
+    });
+    auto driver = std::make_unique<TestMidiInput>();
+    driver->poll = [gate, operation] {
+        if (operation == "enumerate")
+            gate->block();
+        return QStringList{"Keyboard"};
+    };
+    driver->accept = [gate, operation](int, const QString &) {
+        if (operation == "open")
+            gate->block();
+        return true;
+    };
+    if (operation == "close")
+        driver->disconnect = [gate] { gate->block(); };
+    auto system = std::make_unique<MidiSystem>(std::move(driver), nullptr);
+    system->refreshDevices();
+    if (operation == "close") {
+        QTRY_VERIFY(system->isDeviceReady());
+    } else {
+        QTRY_VERIFY_WITH_TIMEOUT(gate->entered.available(), 2000);
+        for (int i = 0; i < 10; ++i)
+            system->refreshDevices();
+        QVERIFY(!system->isDeviceReady());
+    }
+    const auto saved = AudioSettings::midiDeviceId();
+    system.reset();
+    QTRY_VERIFY_WITH_TIMEOUT(gate->entered.available(), 2000);
+    bool responsive = false;
+    QObject receiver;
+    QTimer::singleShot(0, &receiver, [&] { responsive = true; });
+    QTRY_VERIFY_WITH_TIMEOUT(responsive, 1000);
+    QVERIFY(!gate->timedOut);
+    QCOMPARE(gate->entered.available(), 1);
+    gate->resume.release();
+    gate.reset();
+    QTRY_VERIFY_WITH_TIMEOUT(lifetime.expired(), 2000);
+    QCOMPARE(AudioSettings::midiDeviceId(), saved);
+}
+
+void ApplicationGuiTests::midiPendingSelectionUsesFreshPorts() {
+    const auto original = AudioSettings::midiDeviceId();
+    const auto restore = qScopeGuard([&] { AudioSettings::setMidiDeviceId(original); });
+    const auto gate = std::make_shared<DriverGate>();
+    const auto release = qScopeGuard([gate] { gate->resume.release(); });
+    auto driver = std::make_unique<TestMidiInput>();
+    driver->poll = [gate, poll = 0]() mutable {
+        if (++poll == 2)
+            gate->block();
+        return poll < 3 ? QStringList{"A", "B", "C"} : QStringList{"C", "B", "A"};
+    };
+    driver->accept = [](int index, const QString &name) {
+        return index == 0 && (name == "A" || name == "C");
+    };
+    MidiSystem system(std::move(driver), nullptr);
+    system.refreshDevices();
+    QTRY_VERIFY(system.isDeviceReady());
+    const auto ids = system.ports().ids();
+    QCOMPARE(ids.size(), 3);
+    system.refreshDevices();
+    QTRY_VERIFY_WITH_TIMEOUT(gate->entered.available(), 2000);
+    bool superseded = false;
+    system.requestDevice(ids.at(1), [&](bool) { superseded = true; });
+    std::optional<bool> selected;
+    system.requestDevice(ids.at(2), [&](bool success) { selected = success; });
+    QCOMPARE(AudioSettings::midiDeviceId(), ids.at(0));
+    gate->resume.release();
+    QTRY_VERIFY(selected.has_value());
+    QVERIFY(*selected && !superseded && !gate->timedOut);
+    QCOMPARE(system.deviceId(), ids.at(2));
+    QCOMPARE(AudioSettings::midiDeviceId(), ids.at(2));
 }
 
 void ApplicationGuiTests::midiPollFailureKeepsTheKnownPorts() {
-    PortPollingSystem system;
+    const auto original = AudioSettings::midiDeviceId();
+    const auto restore = qScopeGuard([&] { AudioSettings::setMidiDeviceId(original); });
+    auto driver = std::make_unique<TestMidiInput>();
+    driver->poll = [poll = 0]() mutable -> std::optional<QStringList> {
+        switch (++poll) {
+            case 1:
+                return QStringList{"A", "B"};
+            case 2:
+                return std::nullopt;
+            case 3:
+                return QStringList{};
+            default:
+                return QStringList{"B", "A"};
+        }
+    };
+    driver->accept = [](int, const QString &) { return true; };
+    MidiSystem system(std::move(driver), nullptr);
     QSignalSpy devicesChanged(&system, &MidiSystem::devicesChanged);
-    system.polledNames = {QStringLiteral("Unavailable Port")};
     system.refreshDevices();
-    QCOMPARE(system.ports().ids().size(), 1);
+    QTRY_VERIFY(system.isDeviceReady());
+    const auto known = system.ports();
+    QCOMPARE(known.ids().size(), 2);
     QCOMPARE(devicesChanged.count(), 1);
 
-    // A failed poll reports nothing, which is not the same as reporting that
-    // no port exists: the device a performer plays must stay open.
-    system.failPolls(true);
-    system.refreshDevices();
-    QCOMPARE(system.ports().ids().size(), 1);
+    // A failed query must not open B by its cached index or disconnect A.
+    std::optional<bool> selected;
+    system.requestDevice(known.ids().at(1), [&](bool success) { selected = success; });
+    QTRY_VERIFY(selected.has_value());
+    QVERIFY(!*selected);
+    QCOMPARE(system.ports(), known);
+    QVERIFY(system.isDeviceReady());
+    QCOMPARE(system.deviceId(), known.ids().first());
+    QCOMPARE(AudioSettings::midiDeviceId(), system.deviceId());
     QCOMPARE(devicesChanged.count(), 1);
 
-    // The next poll that works publishes what it found.
-    system.failPolls(false);
-    system.polledNames = {QStringLiteral("Another Port")};
+    // An empty successful poll disconnects the keyboard. A later poll can reopen it.
     system.refreshDevices();
-    QCOMPARE(system.ports().ids().size(), 1);
-    QCOMPARE(MidiPortList::nameOf(system.ports().ids().at(0)), QStringLiteral("Another Port"));
-    QCOMPARE(devicesChanged.count(), 2);
+    QTRY_VERIFY(system.ports().isEmpty());
+    QVERIFY(!system.isDeviceReady());
+    system.refreshDevices();
+    QTRY_VERIFY(system.isDeviceReady());
+    QCOMPARE(system.deviceId(), known.ids().first());
+    QCOMPARE(system.ports().ids().last(), system.deviceId());
 }
 
 void ApplicationGuiTests::midiPortIdentitySurvivesReenumeration() {
