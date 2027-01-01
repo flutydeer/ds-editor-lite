@@ -1,6 +1,6 @@
 # Windows 安装包
 
-本目录提供 DS Editor Lite Windows x64 DirectML 内测安装包的唯一构建入口。
+本目录提供 DS Editor Lite Windows x64 DirectML 安装包和便携版的构建入口。
 
 ## 前置条件
 
@@ -65,8 +65,8 @@ C:\Program Files\OpenVPI\DS Editor Lite
 ## 便携版（zip）
 
 `package-dml-portable` preset（RelWithDebInfo）配合
-`packaging\windows\build-portable.ps1` 产出解压即用的便携 zip，内置 PDB
-符号，崩溃可追踪。
+`packaging\windows\build-portable.ps1` 一次产出运行包和独立的调试符号包。
+运行包不含 PDB，可直接解压运行。符号包只含 PDB，用于排查崩溃和调试。
 
 ```powershell
 .\packaging\windows\build-portable.ps1
@@ -80,20 +80,44 @@ C:\Program Files\OpenVPI\DS Editor Lite
 
 特性：
 
-- RelWithDebInfo，优化 + 调试符号；MSVC `/Zi` 的 PDB 直接产出在 `out\bin`。
-- 必须经 CMake install 到 staging（**不从 build 输出目录直接打包**），再压缩
-  staging 的 `bin` 树。install 自带 app 与 Qt 的 PDB（`LITE_INSTALL_PDB` +
-  windeployqt `--pdb`）、插件及其运行时的 PDB（vcpkg 侧 `vcpkg_copy_pdbs`
-  覆盖插件目录；ort/DirectML 运行时的 PDB 由 install 层按配置从
-  `share/onnxruntime-builds/pdb/<flavor>` 补齐，Release 安装包则不带任何
-  PDB）；脚本随后从 `vcpkg\installed\x64-windows\bin` 按名补齐
-  各 vcpkg 依赖的 PDB（此逻辑刻意留在打包脚本里，不进 CMake，保持构建系统
-  不感知 vcpkg）。
-- zip 会校验 DsEditorLite.exe 与至少一个 PDB 存在，否则报错退出。
-- 文件名为 `DsEditorLite-<yyyyMMdd-HHmm>-win-x64-dml-portable.zip`（时间戳，**不含版本号**）。
+- 运行包基于 CMake install 后的 staging 生成，包含程序、Qt 运行时、插件、
+  资源和 app-local MSVC 运行库。脚本先校验 exe、Qt 平台插件目录、资源目录
+  和 DirectML/CUDA 运行时，再把 `stage\bin` 重命名为应用名，作为 zip 的
+  唯一顶层目录。
+- 默认和 `-EnableCuda` 都会同时生成两个包。运行包压缩 staging 的运行时目录，
+  并在其中写入 `build-info.txt`。符号包只收集 PDB，保持相对目录结构，不包含
+  exe、DLL、资源或其他文件。
+- PDB 来自安装后的应用、Qt 和插件副本（`windeployqt --pdb`、`LITE_INSTALL_PDB`、
+  插件的 `vcpkg_copy_pdbs` 和 onnxruntime 符号）。脚本还会从
+  `vcpkg\installed\x64-windows\bin` 按名补齐缺失的 vcpkg 依赖 PDB，并在打包前
+  断言应用 PDB 存在、运行包不含 PDB、符号包不含其他文件。
+- 排查崩溃时，将符号包解压到运行包目录，或在调试器中把符号包解压后的根目录
+  加入符号路径。符号包不能单独运行。
+- 产物文件名包含产品版本、flavour 和构建标识，例如
+  `DsEditorLite-<version>-win-x64-dml-portable-<sha>.zip` 和
+  `DsEditorLite-<version>-win-x64-dml-debug-symbols-<sha>.zip`。工作区有未提交
+  改动时构建标识带 `-dirty` 后缀，没有 git 信息时回退为时间戳。每个 zip 旁边
+  还会写一个 `.sha256` 文件。
 - 建议用 **pwsh**（PowerShell 7）运行；从 git-bash 调 Windows PowerShell 5.1
   会出现 `Get-FileHash is not recognized` 环境问题。
-- 产物目录：`dist\portable\`，脚本输出路径、大小与 SHA-256。
+- 便携版是免安装运行，不是数据便携。配置、日志、自动恢复和崩溃 dump 仍写入
+  `%APPDATA%\OpenVPI\DS Editor Lite`，并与安装版共用数据目录和单实例锁。
+- 产物目录：`dist\portable\`。脚本会输出两个包的路径、大小与 SHA-256。
+
+## CI 便携版产物
+
+`.github/workflows/windows-portable.yml` 只构建 Windows x64 DirectML 便携版，
+不构建安装包，也不创建 GitHub Release。
+
+- `push` 到 `main` 或手动触发时构建。PR 只有在改动打包脚本、工作流、CMake 配置、
+  依赖清单或 vcpkg overlay 时构建。
+- 成功后上传两个 Actions artifact：`windows-x64-dml-portable` 和
+  `windows-x64-dml-debug-symbols`，均保留 30 天。产物只使用 Actions artifact
+  分发，用户需登录 GitHub 后从最新成功的 `main` 构建下载。
+- GitHub 会在 artifact 下载时再包一层 zip，解开后才是便携 zip、符号 zip 及
+  各自的 `.sha256` 文件。
+- 构建复用现有测试工作流的 Qt 版本、vcpkg 二进制缓存和 ccache 配置，但使用
+  独立的 ccache key。
 
 ## 产品元数据
 
@@ -127,8 +151,9 @@ CUDA 包时，才在任一脚本上追加 `-EnableCuda`：
   configure 追加 `-D LITE_ENABLE_CUDA=ON`；staging 校验断言 staging 内容与
   flavor 一致（多出或缺失 `runtimes/onnx/cuda` 都会报错，带修复指引）。
 - 产物命名区分 flavor：`DsEditorLite-<version>-win-x64-cuda-internal.exe`、
-  `DsEditorLite-<timestamp>-win-x64-cuda-portable.zip`；AppId 与产品元数据
-  与 DML 包共用，不随 flavor 变化。
+  `DsEditorLite-<version>-win-x64-cuda-portable-<sha>.zip` 和
+  `DsEditorLite-<version>-win-x64-cuda-debug-symbols-<sha>.zip`。AppId 与
+  产品元数据与 DML 包共用，不随 flavor 变化。
 - 体积代价：cuda 运行时约 290MB（`onnxruntime_providers_cuda.dll` 一项 275MB）。
 - 运行机器需 NVIDIA GPU、支持 CUDA 12 的驱动，以及系统级 CUDA 12 / cuDNN 9
   运行库（ort 的 cuda 资产不自带）。

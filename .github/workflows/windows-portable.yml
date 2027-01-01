@@ -1,0 +1,160 @@
+name: Windows Portable
+
+on:
+  pull_request:
+    paths:
+      - '.github/workflows/windows-portable.yml'
+      - 'CMakeLists.txt'
+      - 'CMakePresets.json'
+      - '**/CMakeLists.txt'
+      - 'cmake/**'
+      - 'packaging/**'
+      - 'scripts/ci/**'
+      - 'scripts/vcpkg-manifest/**'
+      - 'scripts/vcpkg-project/**'
+      - 'scripts/vcpkg'
+      - 'scripts/vcpkg/**'
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: windows-portable-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  package:
+    name: Windows x64 DirectML portable
+    runs-on: windows-latest
+    timeout-minutes: 120
+    env:
+      QT_VERSION: '6.11.2'
+      CCACHE_VERSION: '4.14.4'
+      CCACHE_DIR: '${{ github.workspace }}/build/ci/ccache'
+      CCACHE_MAXSIZE: '1G'
+      CCACHE_COMPILERCHECK: content
+      CMAKE_BUILD_PARALLEL_LEVEL: '4'
+      VCPKG_MAX_CONCURRENCY: '2'
+      VCPKG_BINARY_SOURCES: 'clear;files,${{ github.workspace }}/build/ci/vcpkg-cache,readwrite'
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          submodules: recursive
+      - name: Prepare directories
+        run: New-Item -ItemType Directory -Force -Path build/ci/vcpkg-cache | Out-Null
+      - name: Qt
+        uses: jurplel/install-qt-action@v4
+        with:
+          version: ${{ env.QT_VERSION }}
+          arch: win64_msvc2022_64
+          # Qt 6.11 changed the Windows repository layout after aqt 3.3 was released.
+          aqtsource: 'git+https://github.com/miurahr/aqtinstall.git@8c3695d4a4e1ceabf6a74dc6c79681656dc6b74b'
+          modules: 'qt5compat qtshadertools qtscxml qthttpserver qtwebsockets'
+          cache: true
+      - name: Dependency cache environment
+        id: cache-environment
+        run: |
+          "image=$env:ImageOS-$env:ImageVersion" >> $env:GITHUB_OUTPUT
+      - name: Restore dependency packages
+        id: packages
+        uses: actions/cache/restore@v6
+        with:
+          path: build/ci/vcpkg-cache
+          key: x64-windows-qt${{ env.QT_VERSION }}-${{ steps.cache-environment.outputs.image }}-${{ hashFiles('scripts/ci/bootstrap-vcpkg.py', 'scripts/vcpkg-manifest/**', 'scripts/vcpkg-project/ports/**', 'scripts/vcpkg/ports/**', 'scripts/vcpkg/triplets/**') }}
+          restore-keys: |
+            x64-windows-qt${{ env.QT_VERSION }}-${{ steps.cache-environment.outputs.image }}-
+            x64-windows-qt${{ env.QT_VERSION }}-
+      - name: Build dependencies
+        id: dependencies
+        run: python scripts/ci/bootstrap-vcpkg.py --triplet x64-windows
+      - name: Save dependency packages
+        if: steps.packages.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: build/ci/vcpkg-cache
+          key: ${{ steps.packages.outputs.cache-primary-key }}
+      - name: Preserve completed packages after dependency failure
+        if: failure() && steps.dependencies.outcome == 'failure'
+        uses: actions/cache/save@v6
+        with:
+          path: build/ci/vcpkg-cache
+          key: ${{ steps.packages.outputs.cache-primary-key }}-partial-${{ github.run_id }}-${{ github.run_attempt }}
+      - name: Set up compiler cache
+        working-directory: ${{ runner.temp }}
+        run: |
+          $package = "ccache-$env:CCACHE_VERSION-windows-x86_64"
+          $archive = "$package.zip"
+          curl.exe -fsSL --retry 3 --retry-all-errors -o $archive "https://github.com/ccache/ccache/releases/download/v$env:CCACHE_VERSION/$archive"
+          if ($LASTEXITCODE -ne 0) {
+            throw "Failed to download ccache."
+          }
+          $checksum = & cmake -E sha256sum $archive
+          if (($checksum -split '\s+')[0] -ne 'e3084bd3660319dd27d561edb95e33a926b11ca1617985ea50ed8a2ec24fe80e') {
+            throw "Unexpected SHA-256 for $archive"
+          }
+          & cmake -E tar xf $archive
+          if ($LASTEXITCODE -ne 0) {
+            throw "Failed to extract ccache."
+          }
+          & "./$package/ccache" --version
+          if ($LASTEXITCODE -ne 0) {
+            throw "ccache is not runnable."
+          }
+          Add-Content -LiteralPath $env:GITHUB_PATH -Value "$env:RUNNER_TEMP/$package"
+          foreach ($lang in @('C', 'CXX', 'OBJCXX')) {
+            $line = 'CMAKE_{0}_COMPILER_LAUNCHER=ccache;namespace=$<TARGET_PROPERTY:NAME>' -f $lang
+            Add-Content -LiteralPath $env:GITHUB_ENV -Value $line -Encoding utf8
+          }
+      - name: Restore compiler cache
+        id: compiler-cache
+        uses: actions/cache/restore@v6
+        with:
+          path: build/ci/ccache
+          key: windows-portable-dml-qt${{ env.QT_VERSION }}-${{ github.sha }}
+          restore-keys: |
+            windows-portable-dml-qt${{ env.QT_VERSION }}-
+      - name: Configure
+        env:
+          CCACHE_DISABLE: '1'
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File .agents/skills/scripts/run-cmake-preset.ps1 -Mode Configure -Preset package-dml-portable -QtDir "$env:QT_ROOT_DIR"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Build
+        run: |
+          powershell.exe -NoProfile -ExecutionPolicy Bypass -File .agents/skills/scripts/run-cmake-preset.ps1 -Mode Build -Preset package-dml-portable -QtDir "$env:QT_ROOT_DIR"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Package portable archive and debug symbols
+        run: ./packaging/windows/build-portable.ps1 -NoBuild
+      - name: Save compiler cache
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && steps.compiler-cache.outputs.cache-hit != 'true'
+        uses: actions/cache/save@v6
+        with:
+          path: build/ci/ccache
+          key: ${{ steps.compiler-cache.outputs.cache-primary-key }}
+      - name: Upload portable package
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-x64-dml-portable
+          path: |
+            dist/portable/*-portable-*.zip
+            dist/portable/*-portable-*.zip.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30
+      - name: Upload debug symbols
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-x64-dml-debug-symbols
+          path: |
+            dist/portable/*-debug-symbols-*.zip
+            dist/portable/*-debug-symbols-*.zip.sha256
+          if-no-files-found: error
+          compression-level: 0
+          retention-days: 30

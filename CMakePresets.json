@@ -85,7 +85,7 @@
     {
       "name": "package-dml-portable",
       "displayName": "Package DML Portable RelWithDebInfo",
-      "description": "Configure a RelWithDebInfo build for the Windows x64 DML portable zip (portable version, PDB included).",
+      "description": "Configure a RelWithDebInfo build for the Windows x64 DML portable zip and its separate debug symbols archive.",
       "generator": "Ninja",
       "binaryDir": "${sourceDir}/build/PortableDmlRelease",
       "cacheVariables": {
@@ -152,7 +152,7 @@
     {
       "name": "package-dml-portable",
       "displayName": "Build Package DML Portable RelWithDebInfo",
-      "description": "Build the RelWithDebInfo editor and connector for the Windows x64 DML portable zip.",
+      "description": "Build the RelWithDebInfo editor and connector for the Windows x64 DML portable zip and debug symbols.",
       "configurePreset": "package-dml-portable",
       "targets": [
         "DsEditorLite",
