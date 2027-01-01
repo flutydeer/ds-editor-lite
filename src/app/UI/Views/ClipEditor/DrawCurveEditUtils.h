@@ -43,9 +43,11 @@ namespace DrawCurveEditUtils {
     [[nodiscard]] std::pair<int, int> strokeTickRange(int previousTick, int currentTick);
     [[nodiscard]] StrokeState beginStroke(const QList<DrawCurve *> &curves,
                                           const QPoint &mouseDownPosition);
-    bool updateStroke(QList<DrawCurve *> &curves, StrokeState &state,
-                      const QPoint &previousPosition, const QPoint &currentPosition,
-                      const ValueProvider &valueAtTick);
+    // A rejected update invalidates the entire stroke, including earlier preview events.
+    [[nodiscard]] std::optional<bool> updateStroke(QList<DrawCurve *> &curves, StrokeState &state,
+                                                   const QPoint &previousPosition,
+                                                   const QPoint &currentPosition,
+                                                   const ValueProvider &valueAtTick);
     [[nodiscard]] std::optional<int> generatedValueAt(const QList<DrawCurve *> &curves, int tick);
 }
 

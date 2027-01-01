@@ -3,6 +3,13 @@
 #include "Automation/Public/PublicAutomationHostAdapter.h"
 #include "Automation/Public/PublicAutomationRegistry.h"
 #include "Automation/ExtractionAutomationAdapter.h"
+#include "Automation/OperationIds.h"
+#include "Bootstrap/HeadlessOpenRequestQueue.h"
+#include "Controller/Tasks/AudioTaskResult.h"
+#include "Controller/Tasks/ComputeAudioHashTask.h"
+#include "Controller/Tasks/DecodeAudioTask.h"
+#include "Controller/Tasks/DocumentTaskCompletion.h"
+#include "UI/Window/DocumentWindowManager.h"
 #include "../TestSupport/ThreadPoolBarrier.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "Modules/Extractors/ExtractPitchTask.h"
@@ -29,12 +36,13 @@
 #include <limits>
 #include <memory>
 #include <optional>
+#include <stdexcept>
 #include <utility>
 
 using namespace Automation;
 
 namespace {
-    bool writeAudio(const QString &path) {
+    bool writeAudio(const QString &path, float sample = 0.125f) {
         QFile file(path);
         if (!file.open(QIODevice::WriteOnly))
             return false;
@@ -42,7 +50,7 @@ namespace {
         writer.setSampleRate(48000);
         writer.setChannelCount(1);
         writer.setFormat(talcs::AudioFormatIO::WAV | talcs::AudioFormatIO::FLOAT);
-        const QVector<float> samples(4800, 0.125f);
+        const QVector<float> samples(4800, sample);
         return writer.open(talcs::AbstractAudioFormatIO::Write) &&
                writer.write(samples.constData(), samples.size()) == samples.size();
     }
@@ -322,28 +330,33 @@ void ApplicationWorkflowTests::extractionPreparationRejectsMissingResourcesAndCh
 void ApplicationWorkflowTests::audioBatchFailurePolicy_data() {
     QTest::addColumn<bool>("bestEffort");
     QTest::addColumn<bool>("includeValid");
-    QTest::addColumn<bool>("removeSourceAfterAdmission");
+    QTest::addColumn<QString>("sourceChange");
     QTest::addColumn<bool>("decodedRangeOverflow");
-    QTest::newRow("atomic-preserves-project") << false << true << false << false;
-    QTest::newRow("best-effort-imports-decoded-audio") << true << true << false << false;
-    QTest::newRow("best-effort-no-decodable-audio") << true << false << false << false;
-    QTest::newRow("atomic-source-removed-after-admission") << false << true << true << false;
-    QTest::newRow("best-effort-source-removed-after-admission") << true << true << true << false;
-    QTest::newRow("atomic-decoded-range-out-of-bounds") << false << true << false << true;
-    QTest::newRow("best-effort-decoded-range-out-of-bounds") << true << true << false << true;
+    const auto remove = QStringLiteral("remove");
+    const auto replace = QStringLiteral("replace");
+    QTest::newRow("atomic-preserves-project") << false << true << QString{} << false;
+    QTest::newRow("best-effort-imports-decoded-audio") << true << true << QString{} << false;
+    QTest::newRow("best-effort-no-decodable-audio") << true << false << QString{} << false;
+    QTest::newRow("atomic-source-removed-after-admission") << false << true << remove << false;
+    QTest::newRow("best-effort-source-removed-after-admission") << true << true << remove << false;
+    QTest::newRow("atomic-source-replaced-after-hash") << false << true << replace << false;
+    QTest::newRow("best-effort-source-replaced-after-hash") << true << true << replace << false;
+    QTest::newRow("atomic-decoded-range-out-of-bounds") << false << true << QString{} << true;
+    QTest::newRow("best-effort-decoded-range-out-of-bounds") << true << true << QString{} << true;
 }
 
 void ApplicationWorkflowTests::audioBatchFailurePolicy() {
     QFETCH(bool, bestEffort);
     QFETCH(bool, includeValid);
-    QFETCH(bool, removeSourceAfterAdmission);
+    QFETCH(QString, sourceChange);
+    const auto removeSourceAfterAdmission = sourceChange == QStringLiteral("remove");
     QFETCH(bool, decodedRangeOverflow);
     QTemporaryDir files;
     QVERIFY(files.isValid());
     const auto validPath = files.filePath(QStringLiteral("phrase.wav"));
     const auto invalidPath = files.filePath(QStringLiteral("damaged.wav"));
     QVERIFY(writeAudio(validPath));
-    if (removeSourceAfterAdmission || decodedRangeOverflow) {
+    if (!sourceChange.isEmpty() || decodedRangeOverflow) {
         QVERIFY(writeAudio(invalidPath));
     } else {
         QFile invalid(invalidPath);
@@ -404,6 +417,15 @@ void ApplicationWorkflowTests::audioBatchFailurePolicy() {
     QVERIFY(!taskId.isNull());
     if (removeSourceAfterAdmission) {
         QVERIFY(QFile::remove(invalidPath));
+        workers->resume();
+    } else if (sourceChange == QStringLiteral("replace")) {
+        // Hold both decoders after the snapshot workers have released their input handles.
+        QVERIFY(QThreadPool::globalInstance()->waitForDone(5000));
+        workers = std::make_unique<TestSupport::ThreadPoolBarrier>();
+        QTRY_VERIFY_WITH_TIMEOUT(workers->ready(), 5000);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+        QVERIFY(QFile::rename(invalidPath, files.filePath(QStringLiteral("previous.wav"))));
+        QVERIFY(writeAudio(invalidPath, 0.75f));
         workers->resume();
     }
     QTRY_VERIFY_WITH_TIMEOUT(terminal(runtime(), {taskId, before}), 10000);
@@ -565,6 +587,193 @@ void ApplicationWorkflowTests::audioBatchCancellationReleasesRetry() {
     QCOMPARE(context->m_appModel->tracks().first()->clips().count(), beforeClips);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
     QCOMPARE(HistoryManager::instance()->nextUndoEntry(), beforeUndo);
+}
+
+void ApplicationWorkflowTests::closingSecondaryDocumentDrainsAudioImport_data() {
+    QTest::addColumn<bool>("decode");
+    QTest::newRow("during-hash") << false;
+    QTest::newRow("during-decode") << true;
+}
+
+void ApplicationWorkflowTests::closingSecondaryDocumentDrainsAudioImport() {
+    QFETCH(bool, decode);
+    QTemporaryDir files;
+    const auto path = files.filePath(QStringLiteral("secondary.wav"));
+    QVERIFY(files.isValid() && writeAudio(path));
+    DocumentWindowManager windows(*context);
+    windows.createDocument();
+    const auto original = runtime().documentVersion();
+    const auto model = TestSupport::projectSnapshot(*context->m_appModel);
+    auto &other = windows.createDocument();
+    const auto owner = other.context->services();
+    const QPointer<CoreRuntime> secondary(other.context->m_coreRuntime.get());
+    const auto version = secondary->documentVersion();
+    const auto track = TrackId(other.context->m_appModel->tracks().first()->id());
+    PublicAutomationHostServices services;
+    windows.configureAutomation(services);
+    QTRY_VERIFY(taskManager->tasks().isEmpty());
+
+    QPointer<ComputeAudioHashTask> hash;
+    QPointer<DecodeAudioTask> decoder;
+    QString directory;
+    QObject observer;
+    connect(taskManager, &TaskManager::taskChanged, &observer,
+            [&](TaskManager::TaskChangeType change, Task *task, qsizetype) {
+                if (change != TaskManager::Added || ObjectContext::of(task) != owner)
+                    return;
+                if (auto *worker = dynamic_cast<ComputeAudioHashTask *>(task)) {
+                    hash = worker;
+                    directory = QFileInfo(worker->snapshotPath).absolutePath();
+                } else if (auto *worker = dynamic_cast<DecodeAudioTask *>(task)) {
+                    decoder = worker;
+                }
+            });
+    std::unique_ptr<TestSupport::ThreadPoolBarrier> blocked;
+    if (!decode) {
+        blocked = std::make_unique<TestSupport::ThreadPoolBarrier>();
+        QTRY_VERIFY_WITH_TIMEOUT(blocked->ready(), 5000);
+    }
+    const auto result =
+        services.bindDocument(*secondary)
+            .importAudioClips({
+                .command = {.expected = version, .source = InvocationSource::Test},
+                .items = {audioItem(track, path, QStringLiteral("secondary"), 480)}
+    });
+    QVERIFY2(result, qPrintable(result ? QString{} : result.getError().message));
+    QVERIFY(hash && !directory.isEmpty());
+    if (decode) {
+        // The hash result is queued on the host thread. Occupy the pool before delivering it.
+        QVERIFY(QThreadPool::globalInstance()->waitForDone(5000));
+        blocked = std::make_unique<TestSupport::ThreadPoolBarrier>();
+        QTRY_VERIFY_WITH_TIMEOUT(blocked->ready() && decoder, 5000);
+        QVERIFY(QFileInfo::exists(decoder->path));
+    }
+    QVERIFY(other.context->hasPendingTasks());
+    QVERIFY(!context->hasPendingTasks());
+    QVERIFY(services.closeDocument(*secondary, true));
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+    QVERIFY(!services.findDocument(version.documentId));
+    QVERIFY(secondary && QFileInfo::exists(directory));
+    QVERIFY(decode ? decoder && decoder->terminated() : hash && hash->terminated());
+    blocked->resume();
+    QTRY_VERIFY_WITH_TIMEOUT(!secondary && !hash && !decoder, 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(!QFileInfo::exists(directory), 5000);
+    QVERIFY(runtime().automationTasks().list(version.documentId).isEmpty());
+    QCOMPARE(runtime().documentVersion(), original);
+    QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), model);
+    QVERIFY(
+        runtime().project().renameTrack(commandContext(), trackId, QStringLiteral("Still open")));
+}
+
+void ApplicationWorkflowTests::failedHeadlessOpensRetireOnlyUntouchedDocuments() {
+    QTemporaryDir files;
+    QVERIFY(files.isValid());
+    QStringList paths;
+    for (int i = 0; i < 3; ++i) {
+        QFile file(files.filePath(QStringLiteral("broken-%1.dspx").arg(i)));
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write("{"), 1);
+        paths.append(file.fileName());
+    }
+    DocumentWindowManager windows(*context);
+    windows.createDocument();
+    PublicAutomationHostServices services;
+    windows.configureAutomation(services);
+    const auto original = runtime().documentVersion();
+    const auto trackOpen = services.trackOpen;
+    QList<QPointer<CoreRuntime>> targets;
+    QList<DocumentId> ids;
+    services.trackOpen = [&](CoreRuntime &target, const QString &path, const TaskId &id) {
+        trackOpen(target, path, id);
+        targets.append(&target);
+        const auto version = target.documentVersion();
+        ids.append(version.documentId);
+        if (QFileInfo(path) == QFileInfo(paths.last())) {
+            const auto *entry = windows.find(version.documentId);
+            QVERIFY(entry);
+            const auto track = TrackId(entry->context->m_appModel->tracks().first()->id());
+            QVERIFY(target.project().renameTrack({.expected = version}, track,
+                                                 QStringLiteral("Edited during load")));
+        }
+    };
+    HeadlessOpenRequestQueue queue(runtime(), services);
+    QVERIFY(queue.take({.command = SingleInstanceCommand::OpenProjects, .paths = paths}).taken);
+    QTRY_COMPARE_WITH_TIMEOUT(targets.size(), paths.size(), 10000);
+    QTRY_VERIFY_WITH_TIMEOUT(!targets.at(0) && !targets.at(1) && taskManager->tasks().isEmpty(),
+                             10000);
+    QTRY_VERIFY_WITH_TIMEOUT(!services.findOpenPath(paths.last()), 5000);
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+    QCOMPARE(services.documentStatus().size(), 2);
+    QVERIFY(runtime().automationTasks().list(ids.at(0)).isEmpty());
+    QVERIFY(runtime().automationTasks().list(ids.at(1)).isEmpty());
+    QVERIFY(targets.last() && windows.find(ids.last()));
+    QCOMPARE(windows.find(ids.last())->context->m_appModel->tracks().first()->name(),
+             QStringLiteral("Edited during load"));
+    QCOMPARE(runtime().documentVersion(), original);
+    QVERIFY(services.closeDocument(*targets.last(), true));
+    QTRY_VERIFY(!targets.last());
+}
+
+void ApplicationWorkflowTests::audioWorkerFailureIsTerminal_data() {
+    QTest::addColumn<int>("mode");
+    QTest::newRow("standard-exception") << 0;
+    QTest::newRow("unknown-exception") << 1;
+    QTest::newRow("canceled") << 2;
+}
+
+void ApplicationWorkflowTests::audioWorkerFailureIsTerminal() {
+    QFETCH(int, mode);
+
+    struct Worker final : ComputeAudioHashTask {
+        void runTask() override {
+            if (isTerminateRequested())
+                return;
+            success = true;
+            if (standard)
+                throw std::runtime_error("audio worker failure");
+            throw 42;
+        }
+
+        bool standard = false;
+    };
+
+    const auto version = runtime().documentVersion();
+    auto *worker = new Worker;
+    worker->documentVersion = version;
+    worker->standard = mode == 0;
+    auto &tasks = runtime().automationTasks();
+    const auto operation = OperationIds::audio_clips::set_hash;
+    const auto cancel = DocumentTaskCompletion::cancellation(worker);
+    const auto id = tasks.createTask(operation, version, {}, cancel).taskId;
+    worker->automationTaskId = id;
+    QVERIFY(tasks.markRunning(id));
+    if (mode == 2)
+        QVERIFY(tasks.requestCancel(version.documentId, id));
+    else
+        QTest::ignoreMessage(QtCriticalMsg, QRegularExpression("Unhandled exception in task.*"));
+    const QPointer<Task> lifetime(worker);
+    int finished = 0;
+    QObject receiver;
+    DocumentTaskCompletion::start(worker, &receiver, [&](auto *done) {
+        ++finished;
+        QVERIFY(done->stopped());
+        if (mode != 2) {
+            QCOMPARE(done->status().runningStatus, TaskGlobal::Error);
+            QVERIFY(!done->exceptionMessage().isEmpty());
+            QCOMPARE(done->status().message, done->exceptionMessage());
+        }
+        QVERIFY(!AudioTaskResult(*done).available(runtime(), operation));
+    });
+    QTRY_VERIFY_WITH_TIMEOUT(!lifetime, 5000);
+    QCOMPARE(finished, 1);
+    const auto result = tasks.get(version.documentId, id);
+    QVERIFY(result);
+    QCOMPARE(result.get().state,
+             mode == 2 ? AutomationTaskState::Canceled : AutomationTaskState::Failed);
+    if (mode != 2) {
+        QVERIFY(result.get().error);
+        QCOMPARE(result.get().error->code, AutomationErrorCode::InternalError);
+    }
 }
 
 void ApplicationWorkflowTests::audioBatchValidationDoesNotStartTasks_data() {

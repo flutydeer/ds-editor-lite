@@ -14,6 +14,10 @@ private slots:
     void dynamicSpeakerKeyframesEditAndUndo();
     void speakerMixModeTransitionsPreserveTrackInheritance();
     void batchTrackOrderAndClipTrimming();
+    void editingNotesInASplitClipPreservesTheCut();
+    void discardedRedoBranchReleasesInsertedClipsAndNotes();
+    void closingDocumentReleasesDetachedEdits();
+    void removedNotesRetireTheirPiecesBeforeHistoryReleasesThem();
     void noteSearch_data();
     void noteSearch();
     void splitAtPreservesPhraseAndUndo();
@@ -44,11 +48,15 @@ private slots:
     void patchingTheLanguageKeepsManualPhonemes();
     void movingAClipFromAnUnresolvedRouteKeepsTheWordData();
     void setWordProperties();
+    void undoWordEditRestoresOffsetsAfterNormalization();
     void removeNotes();
     void curveTransforms_data();
     void curveTransforms();
     void parameterEditing();
     void traceOriginalParameterPreservesGapsAndAnchors();
+    void drawParametersPreserveTheirSampleOrigin_data();
+    void drawParametersPreserveTheirSampleOrigin();
+    void unsupportedCurveEditsLeaveProjectUnchanged();
     void drawAndErasePreserveOtherParameterCurves_data();
     void drawAndErasePreserveOtherParameterCurves();
     void nonAdjacentAnchorMergePreservesDocument();

@@ -36,7 +36,7 @@ namespace {
 
 AutoRecoverScheduler::AutoRecoverScheduler(AppContext *context, QObject *parent)
     : QObject(parent), m_context(context) {
-    m_sessionId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    m_sessionId = AutoRecover::newSessionId();
     m_armTimer.setSingleShot(true);
     m_idleTimer.setSingleShot(true);
     connect(&m_armTimer, &QTimer::timeout, this, &AutoRecoverScheduler::onArmTimeout);
@@ -85,13 +85,19 @@ void AutoRecoverScheduler::setTimings(const int firstSnapshotDelayMs, const int 
 }
 
 void AutoRecoverScheduler::discardBackup() {
+    const auto current = m_backupId;
+    const auto pending = m_pendingBackupId;
+    stopTrackingBackup();
+    AutoRecover::removeBackup(current);
+    AutoRecover::removeBackup(pending);
+}
+
+void AutoRecoverScheduler::stopTrackingBackup() {
     m_armTimer.stop();
     if (m_write != nullptr)
         m_write->requestDiscard();
-    AutoRecover::removeBackup(m_backupId);
-    AutoRecover::removeBackup(m_supersededBackupId);
     m_backupId.clear();
-    m_supersededBackupId.clear();
+    m_pendingBackupId.clear();
     m_firstSnapshotPending = true;
     m_backoffFactor = 1;
     // A document that is still dirty needs its backup back once the caller's reason for dropping
@@ -170,22 +176,8 @@ void AutoRecoverScheduler::onArmTimeout() {
     takeSnapshot();
 }
 
-void AutoRecoverScheduler::captureBaseline() {
-    m_baselinePath.clear();
-    m_hasBaseline = false;
-    const auto *runtime = m_context->m_coreRuntime.get();
-    if (runtime == nullptr)
-        return;
-    const auto &path = runtime->documentPath();
-    if (path.isEmpty())
-        return;
-    const QFileInfo file(path);
-    if (!file.isFile())
-        return;
-    m_baselinePath = path;
-    m_hasBaseline = true;
-    m_baselineSize = file.size();
-    m_baselineModifiedMs = file.lastModified().toMSecsSinceEpoch();
+void AutoRecoverScheduler::adoptBackup(const QString &backupId) {
+    m_backupId = backupId;
 }
 
 void AutoRecoverScheduler::takeSnapshot() {
@@ -193,10 +185,9 @@ void AutoRecoverScheduler::takeSnapshot() {
     if (runtime == nullptr)
         return;
     const auto path = runtime->documentPath();
-    // A fresh identity per snapshot: the previous backup stays readable until the new one is
-    // committed, so an interrupted write can never leave the document without any backup.
-    m_supersededBackupId = m_backupId;
-    m_backupId = QUuid::createUuid().toString(QUuid::WithoutBraces);
+    // If only the content was written, atomically replace that same unpublished file on retry.
+    if (m_pendingBackupId.isEmpty())
+        m_pendingBackupId = QUuid::createUuid().toString(QUuid::WithoutBraces);
 
     QElapsedTimer timer;
     timer.start();
@@ -211,17 +202,14 @@ void AutoRecoverScheduler::takeSnapshot() {
     m_encodeCostMs = static_cast<int>(timer.elapsed());
 
     AutoRecover::BackupMetadata metadata;
-    metadata.backupId = m_backupId;
+    metadata.backupId = m_pendingBackupId;
     metadata.originalPath = path;
     metadata.sessionId = m_sessionId;
     metadata.writtenAt = QDateTime::currentDateTime();
     metadata.appVersion = QString::fromLatin1(LiteProductMetadata::Version);
     metadata.contentSize = content.size();
-    if (m_hasBaseline && m_baselinePath == path) {
-        metadata.hasBaseline = true;
-        metadata.baselineSize = m_baselineSize;
-        metadata.baselineModifiedMs = m_baselineModifiedMs;
-    }
+    // Never sample the disk here: an external edit is not this document's save point.
+    metadata.setBaseline(runtime->documentFileVersion());
     if (!errors.empty())
         metadata.validationError = QStringLiteral("%1 serialization error(s)").arg(errors.size());
     if (const auto document =
@@ -247,19 +235,18 @@ void AutoRecoverScheduler::takeSnapshot() {
 void AutoRecoverScheduler::onWriteFinished(AutoRecoverWriteTask *task) {
     if (m_write == task)
         m_write = nullptr;
-    if (task->discarded()) {
+    if (task->discarded() || task->backupId() != m_pendingBackupId) {
         qCDebug(lcAutoRecoverScheduler) << "obsolete backup discarded after writing";
         return;
     }
     if (!task->success()) {
         qCWarning(lcAutoRecoverScheduler) << "failed to write recovery backup:" << task->error();
-        // The backup written earlier is still the best copy available.
-        m_backupId = m_supersededBackupId;
-        m_supersededBackupId.clear();
     } else {
         m_firstSnapshotPending = false;
-        AutoRecover::removeBackup(m_supersededBackupId);
-        m_supersededBackupId.clear();
+        const auto previous = m_backupId;
+        m_backupId = m_pendingBackupId;
+        m_pendingBackupId.clear();
+        AutoRecover::removeBackup(previous);
         emit backupWritten(task->backupId());
     }
 

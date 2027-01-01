@@ -423,7 +423,6 @@ namespace Automation {
 
                 std::vector<std::unique_ptr<Note>> ownedNotes;
                 ownedNotes.reserve(static_cast<size_t>(notes.size()));
-                QList<Note *> rawNotes;
                 QList<ObjectRef> affected;
                 QList<CreatedObjectRef> createdObjects;
                 QSet<Note *> suppliedTimings;
@@ -432,19 +431,14 @@ namespace Automation {
                     if (draft.phonemeInput != PhonemeInputMode::Stored &&
                         draft.phonemes.offsetSeq.isEdited())
                         suppliedTimings.insert(note.get());
-                    rawNotes.append(note.get());
                     affected.append({ObjectKind::Note, note->id()});
                     ownedNotes.push_back(std::move(note));
                 }
                 auto actions = std::make_unique<NoteActions>();
-                actions->insertNotes(rawNotes, clip, resolved.get().track, suppliedTimings);
-                auto result = m_committer.commit(session, std::move(actions), affected,
-                                                 std::move(createdObjects));
-                if (result) {
-                    for (auto &note : ownedNotes)
-                        note.release();
-                }
-                return result;
+                actions->insertNotes(std::move(ownedNotes), clip, resolved.get().track,
+                                     suppliedTimings);
+                return m_committer.commit(session, std::move(actions), affected,
+                                          std::move(createdObjects));
             });
     }
 
@@ -558,7 +552,6 @@ namespace Automation {
             });
 
         std::vector<std::unique_ptr<Note>> ownedNotes;
-        QList<Note *> rawNotes;
         QList<ObjectRef> affected;
         QList<CreatedObjectRef> createdObjects;
         ownedNotes.reserve(static_cast<size_t>(payload.notes.size()));
@@ -567,20 +560,18 @@ namespace Automation {
             draft.clientRef = QStringLiteral("duplicate_note_%1").arg(index);
             draft.localStart = static_cast<int>(static_cast<qint64>(draft.localStart) + delta);
             auto note = buildNote(draft, targetClip, &createdObjects);
-            rawNotes.append(note.get());
             affected.append({ObjectKind::Note, note->id()});
             ownedNotes.push_back(std::move(note));
         }
 
         auto actions = std::make_unique<NoteTransferActions>();
-        actions->insertNotes(rawNotes, targetClip, target.get().track);
+        actions->insertNotes(std::move(ownedNotes), targetClip, target.get().track);
         std::vector<std::unique_ptr<Curve>> ownedCurves;
         for (const auto &parameter : parameterReplacements.get()) {
             QList<Curve *> rawCurves;
             rawCurves.reserve(parameter.curves.size());
             for (const auto &draft : parameter.curves) {
                 auto curve = buildCurve(draft);
-                curve->Curve::setLocalStart(draft.localStart);
                 rawCurves.append(curve.get());
                 ownedCurves.push_back(std::move(curve));
             }
@@ -589,13 +580,7 @@ namespace Automation {
         if (!parameterReplacements.get().isEmpty())
             affected.append({ObjectKind::Clip, targetClipId.value()});
 
-        auto result =
-            m_committer.commit(session, std::move(actions), affected, std::move(createdObjects));
-        if (result) {
-            for (auto &note : ownedNotes)
-                note.release();
-        }
-        return result;
+        return m_committer.commit(session, std::move(actions), affected, std::move(createdObjects));
     }
 
     AutomationResult<MutationResult>
@@ -741,8 +726,7 @@ namespace Automation {
                     return AutomationResult<MutationResult>(m_committer.unchanged(session));
                 auto actions = std::make_unique<NoteActions>();
                 actions->editNotesStartAndLength(notes, safeDelta,
-                                                 static_cast<SingingClip *>(clipResult.get().clip),
-                                                 clipResult.get().track);
+                                                 static_cast<SingingClip *>(clipResult.get().clip));
                 return m_committer.commit(session, std::move(actions), affected);
             });
     }
@@ -884,17 +868,15 @@ namespace Automation {
                 auto note = buildNote(newNote, resolved.get().clip, &createdObjects);
                 const auto createdId = note->id();
                 auto actions = std::make_unique<NoteActions>();
-                actions->splitNote(resolved.get().note, note.get(), newLength, resolved.get().clip);
-                auto result = m_committer.commit(
+                actions->splitNote(resolved.get().note, std::move(note), newLength,
+                                   resolved.get().clip);
+                return m_committer.commit(
                     session, std::move(actions),
                     {
                         {ObjectKind::Note, noteId.value()},
                         {ObjectKind::Note, createdId     }
                 },
                     std::move(createdObjects));
-                if (result)
-                    note.release();
-                return result;
             });
     }
 
@@ -933,18 +915,15 @@ namespace Automation {
                 auto note = buildNote(draft, resolved.get().clip, &createdObjects);
                 const auto createdId = note->id();
                 auto actions = std::make_unique<NoteActions>();
-                actions->splitNote(resolved.get().note, note.get(), localPosition - originalStart,
-                                   resolved.get().clip);
-                auto result = m_committer.commit(
+                actions->splitNote(resolved.get().note, std::move(note),
+                                   localPosition - originalStart, resolved.get().clip);
+                return m_committer.commit(
                     session, std::move(actions),
                     {
                         {ObjectKind::Note, noteId.value()},
                         {ObjectKind::Note, createdId     }
                 },
                     std::move(createdObjects));
-                if (result)
-                    note.release();
-                return result;
             });
     }
 

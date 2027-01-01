@@ -106,6 +106,13 @@ namespace {
     }
 
     template <typename T>
+    bool hasClipTask(const TaskQueue<T> &queue, const int clipId) {
+        const auto matches = [clipId](const T *task) { return task->clipId() == clipId; };
+        return (queue.current && matches(queue.current)) ||
+               std::any_of(queue.pending.cbegin(), queue.pending.cend(), matches);
+    }
+
+    template <typename T>
     InferenceTaskContext buildClipTaskContext(const QString &taskType, const T &task) {
         InferenceTaskContext context;
         context.documentVersion = task.documentVersion();
@@ -119,15 +126,20 @@ namespace {
 
     Automation::InferenceMutationRequest
         pronunciationMutation(const InferenceTaskContext &context,
-                              const QList<PronunciationFetchResult> &pronunciations) {
+                              const QList<PronunciationFetchResult> &pronunciations,
+                              const QList<Note *> &notes, const QSet<int> &preserved) {
         Automation::InferenceMutationRequest request;
         request.kind = Automation::InferenceMutationKind::ApplyPronunciations;
         request.clipId = Automation::ClipId(context.clipId);
         for (qsizetype i = 0; i < pronunciations.count(); ++i) {
+            const auto *note = notes.at(i);
+            const bool keep =
+                preserved.contains(note->id()) && !note->pronunciation().original.isEmpty();
             request.pronunciations.append({
                 .noteId = Automation::NoteId(context.noteIds.at(i)),
-                .pronunciation = pronunciations.at(i).pronunciation,
-                .candidates = pronunciations.at(i).candidates,
+                .pronunciation =
+                    keep ? note->pronunciation().original : pronunciations.at(i).pronunciation,
+                .candidates = keep ? note->pronCandidates() : pronunciations.at(i).candidates,
             });
         }
         return request;
@@ -191,6 +203,26 @@ void InferController::restartPieceInference(InferPiece &piece) {
     d->createPipeline(piece, true);
 }
 
+bool InferController::canStartPieceInference(const InferPiece &piece) const {
+    Q_D(const InferController);
+    return piece.clip && d->canStartClipInference(*piece.clip);
+}
+
+InferPipeline *InferController::restartPieceInference(InferPiece &piece,
+                                                      Automation::InferenceStage firstStage) {
+    Q_D(InferController);
+    return d->createPipeline(piece, true, firstStage);
+}
+
+InferPipeline *InferController::currentPipeline(const InferPiece &piece) const {
+    Q_D(const InferController);
+    for (auto *pipeline : d->m_inferPipelines) {
+        if (&pipeline->piece() == &piece && !pipeline->stopped())
+            return pipeline;
+    }
+    return nullptr;
+}
+
 void InferController::cancelPieceInference(const int pieceId) {
     Q_D(InferController);
     // Install worker cleanup before removing states, and stop already queued stage transitions.
@@ -203,6 +235,12 @@ void InferController::cancelPieceInference(const int pieceId) {
         pipeline->stop();
         d->m_inferPipelines.removeOne(pipeline);
         pipeline->deleteLater();
+        if (piece && piece->audioPath.isEmpty() && piece->acousticInferStatus != Failed &&
+            !piece->state.get().endsWith(QStringLiteral(".Dropped"))) {
+            // With no pipeline, this stage is available for retry and no longer running.
+            piece->acousticInferStatus = Pending;
+            piece->state = piece->state.get().section(u'.', 0, 0) + QStringLiteral(".Awaiting");
+        }
         if (piece && piece->audioPath.isEmpty() &&
             playbackController->playbackStatus() == PlaybackGlobal::Playing) {
             if (!d->m_playbackRecoveryPieces.contains(piece))
@@ -317,6 +355,12 @@ bool InferController::finishCurrentInferAcousticCacheProbeTask(InferAcousticCach
     return d->m_inferAcousticCacheProbeTasks.onCurrentFinished(task);
 }
 
+void InferController::ensurePieceInference(InferPiece &piece) {
+    Q_D(InferController);
+    if (!currentPipeline(piece))
+        d->createPipeline(piece);
+}
+
 void InferController::startPendingAcousticInference(const QList<Track *> &tracks) {
     Q_D(InferController);
     const QSet<Track *> trackSet(tracks.cbegin(), tracks.cend());
@@ -333,10 +377,9 @@ void InferController::startPendingAcousticInference(const QList<Track *> &tracks
     }
 }
 
-void InferController::suspendPendingAcousticInference(const QList<Track *> &tracks) {
+void InferController::suspendPendingAcousticInference(const QSet<int> &pieceIds) {
     Q_D(InferController);
-    const QSet<Track *> trackSet(tracks.cbegin(), tracks.cend());
-    d->suspendPendingAcousticPipelines(trackSet);
+    d->suspendPendingAcousticPipelines(pieceIds);
 }
 
 void InferControllerPrivate::onModuleStatusChanged(const AppStatus::ModuleType module,
@@ -463,7 +506,7 @@ void InferControllerPrivate::refreshPlaybackWindow(const double pos) {
     }
 }
 
-void InferControllerPrivate::suspendPendingAcousticPipelines(const QSet<Track *> &tracks) {
+void InferControllerPrivate::suspendPendingAcousticPipelines(const QSet<int> &pieceIds) {
     // Keep the currently running acoustic task and let it finish naturally;
     // the other Running/Pending pipelines get playbackSuspended back to probe state.
     const auto currentPieceId =
@@ -471,21 +514,12 @@ void InferControllerPrivate::suspendPendingAcousticPipelines(const QSet<Track *>
     for (const auto pipeline : std::as_const(m_inferPipelines)) {
         if (pipeline->pieceId() == currentPieceId)
             continue; // let the current piece finish in TaskQueue
-        if (!tracks.isEmpty() && !tracks.contains(pipelineTrack(pipeline)))
+        if (!pieceIds.isEmpty() && !pieceIds.contains(pipeline->pieceId()))
             continue;
         const auto status = pipeline->piece().acousticInferStatus;
         if (status == Running || status == Pending)
             pipeline->notifyPlaybackSuspended();
     }
-}
-
-Track *InferControllerPrivate::pipelineTrack(const InferPipeline *pipeline) const {
-    Track *owningTrack = nullptr;
-    const auto clip =
-        dynamic_cast<SingingClip *>(appModel->findClipById(pipeline->clipId(), owningTrack));
-    if (!clip || !owningTrack)
-        return nullptr;
-    return owningTrack;
 }
 
 void InferControllerPrivate::handleStructureChanged(const Clip *changedClip) {
@@ -537,62 +571,78 @@ void InferControllerPrivate::handleTempoChanged() {
     if (ranges.isEmpty())
         return;
 
-    const auto &timeline = appModel->timeline();
     for (const auto track : appModel->tracks()) {
         for (const auto clip : track->clips()) {
             if (clip->clipType() != IClip::Singing)
                 continue;
-            const auto singingClip = static_cast<SingingClip *>(clip);
-            const int clipStart = singingClip->start() + singingClip->clipStart();
-            const int clipEnd = clipStart + singingClip->clipLen();
-            if (!intersectsTempoRanges(ranges, clipStart, clipEnd) ||
-                singingClip->pieces().isEmpty())
-                continue;
-
-            Automation::InferenceMutationRequest resegmentRequest;
-            resegmentRequest.kind = Automation::InferenceMutationKind::ResegmentClip;
-            resegmentRequest.clipId = Automation::ClipId(singingClip->id());
-            resegmentRequest.bumpClipInferenceRevision = false;
-            const auto resegment = InferenceAutomationBridge::executeCurrent(resegmentRequest);
-            if (!resegment) {
-                qWarning() << "Failed to resegment clip after tempo change:"
-                           << resegment.getError().message;
-                continue;
-            }
-
-            // Only surviving pieces that overlap an effective BPM change need
-            // their state machines restarted. Unrelated pieces keep their
-            // current result and in-flight state.
-            const auto pipelines = Linq::where(
-                m_inferPipelines, [singingClip, &ranges, &timeline](const InferPipeline *pipeline) {
-                    if (pipeline->clipId() != singingClip->id())
-                        return false;
-                    const auto &piece = pipeline->piece();
-                    const int start = singingClip->start() + piece.localStartTick(timeline);
-                    const int end = singingClip->start() + piece.localEndTick(timeline);
-                    return intersectsTempoRanges(ranges, start, end);
-                });
-            Automation::InferenceMutationRequest refreshRequest;
-            refreshRequest.kind = Automation::InferenceMutationKind::RefreshSpeakerMix;
-            refreshRequest.clipId = Automation::ClipId(singingClip->id());
-            for (const auto *pipeline : pipelines)
-                refreshRequest.pieceIds.append(Automation::PieceId(pipeline->pieceId()));
-            if (!pipelines.isEmpty()) {
-                const auto refreshed = InferenceAutomationBridge::executeCurrent(refreshRequest);
-                if (!refreshed) {
-                    qWarning() << "Failed to refresh inference speaker mix after tempo change:"
-                               << refreshed.getError().message;
-                    continue;
-                }
-            }
-            for (const auto pipeline : pipelines)
-                pipeline->onTimelineChanged();
-
-            for (const auto pieceId : resegment.get().sideEffects.addedPieces) {
-                if (auto *piece = singingClip->findPieceById(pieceId.value()))
-                    createPipeline(*piece);
-            }
+            if (intersectsTempoRanges(ranges, clip->start(), clip->start() + clip->length()))
+                refreshClipTiming(*static_cast<SingingClip *>(clip), ranges);
         }
+    }
+}
+
+void InferControllerPrivate::handleClipPropertyChanged(Clip *clip) {
+    if (clip->clipType() != IClip::Singing)
+        return;
+    const int previous = std::exchange(m_clipStartTicks[clip->id()], clip->start());
+    if (previous == clip->start())
+        return;
+    const auto &timeline = appModel->timeline();
+    const auto ranges = Timeline::tempoChangeRanges(timeline, timeline, previous, clip->start());
+    refreshClipTiming(*static_cast<SingingClip *>(clip), ranges);
+}
+
+void InferControllerPrivate::refreshClipTiming(SingingClip &clip,
+                                               const QList<TempoChangeRange> &ranges) {
+    if (clip.pieces().isEmpty())
+        return;
+    Automation::InferenceMutationRequest resegmentRequest;
+    resegmentRequest.kind = Automation::InferenceMutationKind::ResegmentClip;
+    resegmentRequest.clipId = Automation::ClipId(clip.id());
+    resegmentRequest.bumpClipInferenceRevision = false;
+    const auto resegment = InferenceAutomationBridge::executeCurrent(resegmentRequest);
+    if (!resegment) {
+        qWarning() << "Failed to resegment clip after timing change:"
+                   << resegment.getError().message;
+        return;
+    }
+
+    // Newly split pieces already use the current map. A surviving piece can keep its
+    // render only when its whole padded span has the same relative tempo profile.
+    const auto &timeline = appModel->timeline();
+    const auto &added = resegment.get().sideEffects.addedPieces;
+    Automation::InferenceMutationRequest refresh;
+    refresh.kind = Automation::InferenceMutationKind::RefreshSpeakerMix;
+    refresh.clipId = resegmentRequest.clipId;
+    for (const auto *piece : clip.pieces()) {
+        const auto id = Automation::PieceId(piece->id());
+        if (added.contains(id))
+            continue;
+        const auto start = clip.start() + piece->localStartTick(timeline);
+        const auto end = clip.start() + piece->localEndTick(timeline);
+        if (intersectsTempoRanges(ranges, start, end))
+            refresh.pieceIds.append(id);
+    }
+    if (!refresh.pieceIds.isEmpty()) {
+        const auto refreshed = InferenceAutomationBridge::executeCurrent(refresh);
+        if (!refreshed) {
+            qWarning() << "Failed to refresh inference speaker mix after timing change:"
+                       << refreshed.getError().message;
+            return;
+        }
+        for (const auto id : refresh.pieceIds) {
+            auto *piece = clip.findPieceById(id.value());
+            if (!piece)
+                continue;
+            if (auto *pipeline = q_ptr->currentPipeline(*piece))
+                pipeline->onTimelineChanged();
+            else
+                createPipeline(*piece);
+        }
+    }
+    for (const auto id : added) {
+        if (auto *piece = clip.findPieceById(id.value()))
+            createPipeline(*piece);
     }
 }
 
@@ -608,6 +658,7 @@ void InferControllerPrivate::handleTrackRemoved(Track *track) {
 
 void InferControllerPrivate::handleSingingClipInserted(SingingClip *clip) {
     ModelChangeHandler::handleSingingClipInserted(clip);
+    m_clipStartTicks.insert(clip->id(), clip->start());
 
     if (!clip->pieces().isEmpty()) {
         // Cross-track move: keep existing pipelines only when their singer/speaker context is
@@ -645,6 +696,7 @@ void InferControllerPrivate::handleSingingClipInserted(SingingClip *clip) {
 
 void InferControllerPrivate::handleSingingClipRemoved(SingingClip *clip) {
     ModelChangeHandler::handleSingingClipRemoved(clip);
+    m_clipStartTicks.remove(clip->id());
 
     if (appModel->findClipById(clip->id())) {
         // Cross-track move: inference pipelines continue running,
@@ -687,11 +739,15 @@ void InferControllerPrivate::handlePiecesChanged(const PieceList &newPieces,
 
 void InferControllerPrivate::handleNoteChanged(const SingingClip::NoteChangeType type,
                                                const QList<Note *> &notes, SingingClip *clip) {
+    if (type == SingingClip::EditedWordPropertyChange || type == SingingClip::Remove) {
+        auto preserved = m_preservedOriginalPronunciations.find(clip->id());
+        if (preserved != m_preservedOriginalPronunciations.end()) {
+            for (const auto *note : notes)
+                preserved->remove(note->id());
+        }
+    }
     switch (type) {
         case SingingClip::Remove:
-            for (const auto &piece : clip->findPiecesByNotes(notes))
-                piece->dirty = true;
-
             // If all notes are removed, clear all pieces directly
             if (clip->notes().count() <= 0) {
                 Automation::InferenceMutationRequest request;
@@ -716,12 +772,20 @@ void InferControllerPrivate::handleNoteChanged(const SingingClip::NoteChangeType
             ensureClipInferenceStarted(*clip);
             break;
         case SingingClip::EditedPronunciationOnly:
-            // User edited pronunciation after G2P has already run.
-            // Skip G2P and only re-run S2P to get the new phoneme sequence.
             for (const auto &piece : clip->findPiecesByNotes(notes)) {
                 piece->dirty = true;
             }
-            ensureClipInferenceStarted(*clip, ClipInferenceStartStage::Phoneme);
+            // A pronunciation edit invalidates the entire queued or deferred result. Finish
+            // G2P for its other notes, retaining any original the caller explicitly supplied.
+            if (hasPendingPronunciation(clip->id())) {
+                for (const auto *note : notes) {
+                    if (!note->pronunciation().original.isEmpty())
+                        m_preservedOriginalPronunciations[clip->id()].insert(note->id());
+                }
+                ensureClipInferenceStarted(*clip);
+            } else {
+                ensureClipInferenceStarted(*clip, ClipInferenceStartStage::Phoneme);
+            }
             break;
         default:
             break;
@@ -819,6 +883,7 @@ void InferControllerPrivate::handleVoiceContextChanged(const VoiceContextChange 
     const bool singerChanged = change.before.singer != change.after.singer;
     const bool speakerChanged = change.before.speaker != change.after.speaker;
     if (singerChanged || speakerChanged) {
+        m_preservedOriginalPronunciations.remove(clip->id());
         Automation::InferenceMutationRequest request;
         request.kind = Automation::InferenceMutationKind::InvalidateClip;
         request.clipId = Automation::ClipId(clip->id());
@@ -914,22 +979,46 @@ bool InferControllerPrivate::canStartClipInference(const SingingClip &clip) cons
            !clip.singerIdentifier().isEmpty();
 }
 
+bool InferController::hasPendingWordConversion(const int clipId) const {
+    Q_D(const InferController);
+    return d->hasPendingWordConversion(clipId);
+}
+
+bool InferControllerPrivate::hasPendingPronunciation(const int clipId) const {
+    return m_retryAllScheduled ||
+           m_scheduledClipStarts.value(clipId, ClipInferenceStartStage::Phoneme) ==
+               ClipInferenceStartStage::Pronunciation ||
+           m_pendingPronunciationApplies.contains(clipId) || hasClipTask(m_getPronTasks, clipId);
+}
+
+bool InferControllerPrivate::hasPendingWordConversion(const int clipId) const {
+    return m_scheduledClipStarts.contains(clipId) || hasPendingPronunciation(clipId) ||
+           m_pendingPhonemeNameApplies.contains(clipId) || hasClipTask(m_getPhoneTasks, clipId);
+}
+
 void InferControllerPrivate::ensureClipInferenceStarted(SingingClip &clip,
                                                         const ClipInferenceStartStage stage) {
+    const auto clipId = clip.id();
+    auto scheduled = m_scheduledClipStarts.find(clipId);
+    if (scheduled != m_scheduledClipStarts.end()) {
+        if (stage == ClipInferenceStartStage::Pronunciation)
+            *scheduled = stage;
+        return;
+    }
+    m_scheduledClipStarts.insert(clipId, stage);
     const QPointer<SingingClip> guardedClip(&clip);
     // Model signals run inside ActionSequence::execute(); defer until the committer advances
     // revision.
-    QTimer::singleShot(0, this, [this, guardedClip, stage] {
-        if (!guardedClip || appModel->findClipById(guardedClip->id()) != guardedClip)
+    QTimer::singleShot(0, this, [this, guardedClip, clipId] {
+        if (!guardedClip || appModel->findClipById(clipId) != guardedClip ||
+            !m_scheduledClipStarts.contains(clipId))
             return;
 
-        if (!canStartClipInference(*guardedClip))
-            return;
-
-        if (stage == ClipInferenceStartStage::Pronunciation)
+        if (m_scheduledClipStarts.take(clipId) == ClipInferenceStartStage::Pronunciation)
             createAndRunGetPronTask(*guardedClip);
         else
             createAndRunGetPhoneTask(*guardedClip);
+        emit q_ptr->wordConversionChanged();
     });
 }
 
@@ -939,8 +1028,11 @@ void InferControllerPrivate::scheduleRetryAllSingingClips() {
 
     m_retryAllScheduled = true;
     QTimer::singleShot(0, this, [this] {
+        if (!m_retryAllScheduled)
+            return;
         m_retryAllScheduled = false;
         retryAllSingingClips();
+        emit q_ptr->wordConversionChanged();
     });
 }
 
@@ -952,7 +1044,7 @@ void InferControllerPrivate::retryAllSingingClips() {
     for (const auto track : appModel->tracks()) {
         for (const auto clip : track->clips()) {
             if (clip->clipType() == IClip::Singing)
-                createAndRunGetPronTask(*static_cast<SingingClip *>(clip));
+                ensureClipInferenceStarted(*static_cast<SingingClip *>(clip));
         }
     }
 }
@@ -964,41 +1056,12 @@ void InferControllerPrivate::handleGetPronTaskFinished(GetPronunciationTask &tas
     const auto context = buildClipTaskContext("pronunciation", task);
     if (task.terminated()) {
         InferenceApplyGate::logDrop(context, "clip-task", "task-terminated");
-        m_getPronTasks.onCurrentFinished(&task);
-        return;
-    }
-
-    InferenceApplyGate::Options options;
-    options.phase = "clip-task";
-    options.expectedNoteCount = task.result.count();
-    options.requirePiece = false;
-    options.requireNotesInPiece = false;
-    options.checkSingerSpeaker = false;
-    options.checkEditSession = true;
-
-    InferenceTaskResolution resolution;
-    switch (InferenceApplyGate::resolve(context, resolution, options)) {
-        case InferenceApplyGate::Decision::Apply: {
-            const auto applied = InferenceAutomationBridge::executeAfterGate(
-                context.documentVersion, pronunciationMutation(context, task.result));
-            if (!applied) {
-                InferenceApplyGate::logDrop(
-                    context, "clip-task",
-                    InferenceAutomationBridge::dropReason(applied.getError()));
-                scheduleRetryAllSingingClips();
-                break;
-            }
-            if (!resolution.clip->singerInfo().isEmpty())
-                createAndRunGetPhoneTask(*resolution.clip);
-            break;
-        }
-        case InferenceApplyGate::Decision::Defer:
-            storePendingPronunciationApply(context, task.result);
-            break;
-        case InferenceApplyGate::Decision::Drop:
-            break;
+    } else if (tryApplyPronunciation(context, task.result, "clip-task") ==
+               PendingApplyResult::Deferred) {
+        storePendingPronunciationApply(context, task.result);
     }
     m_getPronTasks.onCurrentFinished(&task);
+    emit q_ptr->wordConversionChanged();
 }
 
 // TODO 任何音符改动，都会触发获取剪辑所有音符发音->获取剪辑所有音符音素名称
@@ -1013,43 +1076,12 @@ void InferControllerPrivate::handleGetPhoneTaskFinished(GetPhonemeNameTask &task
     const auto context = buildClipTaskContext("phoneme-name", task);
     if (task.terminated()) {
         InferenceApplyGate::logDrop(context, "clip-task", "task-terminated");
-        m_getPhoneTasks.onCurrentFinished(&task);
-        return;
-    }
-
-    InferenceApplyGate::Options options;
-    options.phase = "clip-task";
-    options.expectedNoteCount = task.result.count();
-    options.requirePiece = false;
-    options.requireNotesInPiece = false;
-    options.checkSingerSpeaker = false;
-    options.checkEditSession = true;
-
-    InferenceTaskResolution resolution;
-    switch (InferenceApplyGate::resolve(context, resolution, options)) {
-        case InferenceApplyGate::Decision::Apply: {
-            const auto applied = InferenceAutomationBridge::executeAfterGate(
-                context.documentVersion, phonemeNameMutation(context, task.result));
-            if (!applied) {
-                InferenceApplyGate::logDrop(
-                    context, "clip-task",
-                    InferenceAutomationBridge::dropReason(applied.getError()));
-                scheduleRetryAllSingingClips();
-                break;
-            }
-            for (const auto pieceId : applied.get().sideEffects.addedPieces) {
-                if (auto *piece = resolution.clip->findPieceById(pieceId.value()))
-                    createPipeline(*piece);
-            }
-            break;
-        }
-        case InferenceApplyGate::Decision::Defer:
-            storePendingPhonemeNameApply(context, task.result);
-            break;
-        case InferenceApplyGate::Decision::Drop:
-            break;
+    } else if (tryApplyPhonemeName(context, task.result, "clip-task") ==
+               PendingApplyResult::Deferred) {
+        storePendingPhonemeNameApply(context, task.result);
     }
     m_getPhoneTasks.onCurrentFinished(&task);
+    emit q_ptr->wordConversionChanged();
 }
 
 InferControllerPrivate::PendingApplyResult InferControllerPrivate::tryApplyPronunciation(
@@ -1066,18 +1098,23 @@ InferControllerPrivate::PendingApplyResult InferControllerPrivate::tryApplyPronu
     InferenceTaskResolution resolution;
     switch (InferenceApplyGate::resolve(context, resolution, options)) {
         case InferenceApplyGate::Decision::Apply: {
-            const auto applied = InferenceAutomationBridge::executeAfterGate(
-                context.documentVersion, pronunciationMutation(context, pronunciations));
+            const auto request =
+                pronunciationMutation(context, pronunciations, resolution.notes,
+                                      m_preservedOriginalPronunciations.value(context.clipId));
+            const auto applied =
+                InferenceAutomationBridge::executeAfterGate(context.documentVersion, request);
             if (!applied) {
                 InferenceApplyGate::logDrop(
                     context, phase, InferenceAutomationBridge::dropReason(applied.getError()));
-                scheduleRetryAllSingingClips();
+                if (applied.getError().code == Automation::AutomationErrorCode::RevisionConflict)
+                    ensureClipInferenceStarted(*resolution.clip);
                 return PendingApplyResult::Dropped;
             }
+            m_preservedOriginalPronunciations.remove(context.clipId);
             InferenceApplyGate::logDecision(context, phase, InferenceApplyGate::Decision::Apply,
                                             phase == "pending-flush" ? "edit-session-flush-apply"
                                                                      : "clip-task-apply",
-                                            resolution.clip->inferenceRevision());
+                                            resolution.clip->wordConversionRevision());
             if (!resolution.clip->singerInfo().isEmpty())
                 createAndRunGetPhoneTask(*resolution.clip);
             return PendingApplyResult::Applied;
@@ -1121,13 +1158,14 @@ InferControllerPrivate::PendingApplyResult
             if (!applied) {
                 InferenceApplyGate::logDrop(
                     context, phase, InferenceAutomationBridge::dropReason(applied.getError()));
-                scheduleRetryAllSingingClips();
+                if (applied.getError().code == Automation::AutomationErrorCode::RevisionConflict)
+                    ensureClipInferenceStarted(*resolution.clip, ClipInferenceStartStage::Phoneme);
                 return PendingApplyResult::Dropped;
             }
             InferenceApplyGate::logDecision(context, phase, InferenceApplyGate::Decision::Apply,
                                             phase == "pending-flush" ? "edit-session-flush-apply"
                                                                      : "clip-task-apply",
-                                            resolution.clip->inferenceRevision());
+                                            resolution.clip->wordConversionRevision());
             for (const auto pieceId : applied.get().sideEffects.addedPieces) {
                 if (auto *piece = resolution.clip->findPieceById(pieceId.value()))
                     createPipeline(*piece);
@@ -1195,9 +1233,14 @@ void InferControllerPrivate::flushPendingApplies(const EditSession &session,
         if (result != PendingApplyResult::Deferred)
             m_pendingPhonemeNameApplies.remove(clipId);
     }
+    if (!pronunciationKeys.isEmpty() || !phonemeNameKeys.isEmpty())
+        emit q_ptr->wordConversionChanged();
 }
 
 void InferControllerPrivate::clearAllPendingApplies(const QString &reason) {
+    m_scheduledClipStarts.clear();
+    m_preservedOriginalPronunciations.clear();
+    m_retryAllScheduled = false;
     for (const auto &pending : std::as_const(m_pendingPronunciationApplies)) {
         InferenceApplyGate::logDecision(pending.context, "pending-clear",
                                         InferenceApplyGate::Decision::Drop, reason);
@@ -1208,6 +1251,7 @@ void InferControllerPrivate::clearAllPendingApplies(const QString &reason) {
     }
     m_pendingPronunciationApplies.clear();
     m_pendingPhonemeNameApplies.clear();
+    emit q_ptr->wordConversionChanged();
 }
 
 void InferControllerPrivate::clearPendingForClip(const int clipId, const QString &reason) {
@@ -1241,7 +1285,7 @@ void InferControllerPrivate::createAndRunGetPronTask(const SingingClip &clip) {
     m_getPhoneTasks.cancelIf(pred);
 
     auto task = new GetPronunciationTask(InferenceAutomationBridge::currentDocumentVersion(),
-                                         clip.id(), clip.inferenceRevision(),
+                                         clip.id(), clip.wordConversionRevision(),
                                          buildNoteInferenceSnapshots(clip), clip.singerInfo());
     connect(
         task, &Task::finished, this, [task, this] { handleGetPronTaskFinished(*task); },
@@ -1263,7 +1307,7 @@ void InferControllerPrivate::createAndRunGetPhoneTask(const SingingClip &clip) {
     m_getPhoneTasks.cancelIf([clipId](const auto t) { return t->clipId() == clipId; });
 
     auto task = new GetPhonemeNameTask(InferenceAutomationBridge::currentDocumentVersion(),
-                                       clip.id(), clip.inferenceRevision(),
+                                       clip.id(), clip.wordConversionRevision(),
                                        buildNoteInferenceSnapshots(clip), clip.singerInfo());
     connect(
         task, &Task::finished, this, [task, this] { handleGetPhoneTaskFinished(*task); },
@@ -1275,11 +1319,12 @@ void InferControllerPrivate::createPipeline(InferPiece &piece, bool acousticInfe
     createPipeline(piece, acousticInferenceRequested, Automation::InferenceStage::Duration);
 }
 
-void InferControllerPrivate::createPipeline(InferPiece &piece, bool acousticInferenceRequested,
-                                            const Automation::InferenceStage firstStage) {
+InferPipeline *InferControllerPrivate::createPipeline(InferPiece &piece,
+                                                      bool acousticInferenceRequested,
+                                                      const Automation::InferenceStage firstStage) {
     Q_Q(InferController);
-    if (!piece.clip || !canStartClipInference(*piece.clip))
-        return;
+    if (!q->canStartPieceInference(piece))
+        return nullptr;
 
     // Keep one live state machine per piece. Dropped/final machines are removed before a fresh
     // one is allowed to observe later model events.
@@ -1295,6 +1340,7 @@ void InferControllerPrivate::createPipeline(InferPiece &piece, bool acousticInfe
                 handlePipelineDropped(pipeline, reason);
             });
     pipeline->run(firstStage);
+    return pipeline;
 }
 
 void InferControllerPrivate::handlePipelineDropped(InferPipeline *pipeline, const QString &reason) {
@@ -1348,12 +1394,15 @@ void InferControllerPrivate::cancelAllInferTasks() {
 
 void InferControllerPrivate::cancelClipRelatedTasks(const SingingClip *clip) {
     qInfo() << "Cancel singing-clip related tasks" << "clipId:" << clip->id();
+    m_scheduledClipStarts.remove(clip->id());
+    m_preservedOriginalPronunciations.remove(clip->id());
     clearPendingForClip(clip->id(), "pending-cleared-clip-removed");
     auto pred = L_PRED(t, t->clipId() == clip->id());
     m_getPronTasks.cancelIf(pred);
     m_getPhoneTasks.cancelIf(pred);
     for (const auto piece : clip->pieces())
         cancelPieceRelatedTasks(piece->id());
+    emit q_ptr->wordConversionChanged();
 }
 
 void InferControllerPrivate::cancelPieceRelatedTasks(int pieceId) {

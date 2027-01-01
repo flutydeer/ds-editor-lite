@@ -3,9 +3,13 @@
 
 #include <QVersionNumber>
 #include <stdcorelib/support/versionnumber.h>
+#include <optional>
 
 namespace VersionUtils {
-    stdc::VersionNumber qt_to_stdc(const QVersionNumber &version);
+    // Canonical keys use at least major.minor. Keep absent and unsupported versions distinct.
+    QVersionNumber normalized(const QVersionNumber &version);
+    QVersionNumber parse(const QString &text);
+    std::optional<stdc::VersionNumber> qt_to_stdc(const QVersionNumber &version);
     QVersionNumber stdc_to_qt(const stdc::VersionNumber &version);
 }
 

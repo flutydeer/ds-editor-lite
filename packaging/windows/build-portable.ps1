@@ -138,18 +138,15 @@ $ScriptDir = Split-Path -Parent $MyInvocation.MyCommand.Path
 $RepoRoot = [System.IO.Path]::GetFullPath((Join-Path $ScriptDir "..\.."))
 Set-Location $RepoRoot
 
-$ResolvedOutputDir = [System.IO.Path]::GetFullPath((Join-Path $RepoRoot $OutputDir))
-New-Item -ItemType Directory -Force -Path $ResolvedOutputDir | Out-Null
+. (Join-Path $ScriptDir "PackageStage.ps1")
+$ResolvedOutputDir = Resolve-RepoPath $OutputDir
+$BuildDir = Join-Path $RepoRoot "build\PortableDmlRelease"
 
-$MetadataPath = Join-Path $ResolvedOutputDir "product-metadata.json"
-$ProductMetadata = Get-ProductMetadata -DestinationPath $MetadataPath
-$ExecutableName = "$($ProductMetadata.executableBaseName).exe"
+Invoke-Step "Initialize Visual Studio and Qt environment" {
+    Initialize-BuildEnvironment
+}
 
 if (-not $NoBuild) {
-    Invoke-Step "Initialize Visual Studio and Qt environment" {
-        Initialize-BuildEnvironment
-    }
-
     Invoke-Step "Configure CMake preset package-dml-portable" {
         $configureArgs = @("--preset", "package-dml-portable")
         if ($EnableCuda) {
@@ -166,91 +163,58 @@ if (-not $NoBuild) {
     }
 }
 
-# The portable zip is produced from a real CMake install (not the raw build
-# output): `cmake --install` lays down the app, the deployed Qt runtime,
-# plugins, resources, and the app's + Qt's PDB symbols (windeployqt --pdb +
-# LITE_INSTALL_PDB). We then add the vcpkg dependencies' PDBs, which vcpkg's
-# applocal deploy does not copy, and zip the runnable `bin` tree.
-$BuildDir = Join-Path $RepoRoot "build\PortableDmlRelease"
-if (-not (Test-Path -LiteralPath (Join-Path $BuildDir "out\bin\$ExecutableName"))) {
-    throw "Build output not found in $BuildDir (run without -NoBuild first)."
-}
-
-$StageDir = Join-Path $ResolvedOutputDir "stage"
-$AppDir = Join-Path $StageDir "bin"
-
-Invoke-Step "Install to a clean staging tree" {
-    if (Test-Path -LiteralPath $StageDir) {
-        Remove-Item -LiteralPath $StageDir -Recurse -Force
+Invoke-PackageStage -Parent (Join-Path $RepoRoot "dist\stage\portable") -Body {
+    param($WorkDir)
+    $ProductMetadata = Get-ProductMetadata -DestinationPath (Join-Path $WorkDir "product-metadata.json")
+    $ExecutableName = "$($ProductMetadata.executableBaseName).exe"
+    $StageDir = Join-Path $WorkDir "install"
+    $AppDir = Join-Path $StageDir "bin"
+    Invoke-Step "Install to a clean staging tree" {
+        Invoke-Process "cmake" @("--install", $BuildDir, "--prefix", $StageDir)
+        Assert-PackageLayout -AppDir $AppDir -Metadata $ProductMetadata -EnableCuda:$EnableCuda
     }
-    Invoke-Process "cmake" @("--install", $BuildDir, "--prefix", $StageDir)
-    if (-not (Test-Path -LiteralPath (Join-Path $AppDir "$ExecutableName"))) {
-        throw "$ExecutableName not found after install in $AppDir"
-    }
-}
 
-# windeployqt (--pdb) and LITE_INSTALL_PDB already installed the Qt and app
-# PDBs. vcpkg ships each dependency's PDB next to its DLL but its applocal
-# deploy copies only the DLLs, so for every installed DLL pull the same-named
-# PDB from the vcpkg release bin. Kept here (packaging), not in CMake, so the
-# build system stays vcpkg-agnostic.
-Invoke-Step "Copy vcpkg dependency PDBs" {
-    $vcpkgBin = Join-Path $RepoRoot "vcpkg\installed\x64-windows\bin"
-    if (-not (Test-Path -LiteralPath $vcpkgBin -PathType Container)) {
-        throw "vcpkg release bin not found: $vcpkgBin"
-    }
-    $copied = 0
-    Get-ChildItem -LiteralPath $AppDir -Recurse -Filter "*.dll" | ForEach-Object {
-        $pdbName = [System.IO.Path]::GetFileNameWithoutExtension($_.Name) + ".pdb"
-        $src = Join-Path $vcpkgBin $pdbName
-        $dst = Join-Path $_.DirectoryName $pdbName
-        if ((Test-Path -LiteralPath $src -PathType Leaf) -and
-            -not (Test-Path -LiteralPath $dst -PathType Leaf)) {
-            Copy-Item -LiteralPath $src -Destination $dst
-            $copied++
+    # windeployqt (--pdb) and LITE_INSTALL_PDB already installed the Qt and app
+    # PDBs. vcpkg ships each dependency's PDB next to its DLL but its applocal
+    # deploy copies only the DLLs, so for every installed DLL pull the same-named
+    # PDB from the vcpkg release bin. Kept here (packaging), not in CMake, so the
+    # build system stays vcpkg-agnostic.
+    Invoke-Step "Copy vcpkg dependency PDBs" {
+        $vcpkgBin = Join-Path $RepoRoot "vcpkg\installed\x64-windows\bin"
+        if (-not (Test-Path -LiteralPath $vcpkgBin -PathType Container)) {
+            throw "vcpkg release bin not found: $vcpkgBin"
         }
+        $copied = 0
+        Get-ChildItem -LiteralPath $AppDir -Recurse -Filter "*.dll" | ForEach-Object {
+            $pdbName = [System.IO.Path]::GetFileNameWithoutExtension($_.Name) + ".pdb"
+            $src = Join-Path $vcpkgBin $pdbName
+            $dst = Join-Path $_.DirectoryName $pdbName
+            if ((Test-Path -LiteralPath $src -PathType Leaf) -and
+                -not (Test-Path -LiteralPath $dst -PathType Leaf)) {
+                Copy-Item -LiteralPath $src -Destination $dst
+                $copied++
+            }
+        }
+        Write-Host "Copied $copied vcpkg dependency PDB(s)."
     }
-    Write-Host "Copied $copied vcpkg dependency PDB(s)."
-}
 
-$PdbCount = (Get-ChildItem -LiteralPath $AppDir -Recurse -Filter "*.pdb").Count
-if ($PdbCount -eq 0) {
-    throw "No PDB symbols in the installed tree - build was not RelWithDebInfo?"
-}
-
-# Flavor assertion: the staging tree must agree with -EnableCuda. The CMake
-# runtime gate already enforces this at build/install time; this is the
-# packaging-boundary net so a stale vcpkg tree can never slip through.
-Invoke-Step "Validate staging flavor" {
-    $cudaRuntimeDir = Join-Path $AppDir "plugins\srt-driver\inferencedrivers\srt-onnxdriver\runtimes\onnx\cuda"
-    $cudaPresent = Test-Path -LiteralPath $cudaRuntimeDir
-    if ($EnableCuda -and -not $cudaPresent) {
-        throw ("CUDA staging is missing the ONNX Runtime cuda/ runtimes. " +
-            "Run vcpkg install with --x-feature=cuda12, then rebuild with -EnableCuda.")
+    $PdbCount = (Get-ChildItem -LiteralPath $AppDir -Recurse -Filter "*.pdb").Count
+    if ($PdbCount -eq 0) {
+        throw "No PDB symbols in the installed tree - build was not RelWithDebInfo?"
     }
-    if (-not $EnableCuda -and $cudaPresent) {
-        throw ("DML staging contains the ONNX Runtime cuda/ runtimes (vcpkg tree built " +
-            "with --x-feature=cuda12?). " +
-            "Rerun vcpkg install without the feature, then rebuild.")
+
+    $Timestamp = Get-Date -Format "yyyyMMdd-HHmm"
+    $flavor = if ($EnableCuda) { "cuda" } else { "dml" }
+    $ZipName = "$($ProductMetadata.executableBaseName)-$Timestamp-win-x64-$flavor-portable.zip"
+    $archive = Join-Path $WorkDir $ZipName
+    Invoke-Step "Package portable zip" {
+        Compress-Archive -Path (Join-Path $AppDir "*") -DestinationPath $archive -CompressionLevel Optimal
     }
+    $ZipPath = Publish-PackageFile -Source $archive -OutputDirectory $ResolvedOutputDir
+    $ZipSize = (Get-Item -LiteralPath $ZipPath).Length
+    $ZipHash = (Get-FileHash -LiteralPath $ZipPath -Algorithm SHA256).Hash
+    Write-Host ""
+    Write-Host "Portable zip created: $ZipPath" -ForegroundColor Green
+    Write-Host "Size: $([math]::Round($ZipSize / 1MB, 1)) MB"
+    Write-Host "SHA-256: $ZipHash"
 }
-
-$Timestamp = Get-Date -Format "yyyyMMdd-HHmm"
-$ZipBaseName = "DsEditorLite-$Timestamp-win-x64-$(if ($EnableCuda) { 'cuda' } else { 'dml' })-portable"
-$ZipPath = Join-Path $ResolvedOutputDir "$ZipBaseName.zip"
-
-Invoke-Step "Package portable zip" {
-    $tempZip = Join-Path $ResolvedOutputDir ".$ZipBaseName.tmp.zip"
-    if (Test-Path -LiteralPath $tempZip) {
-        Remove-Item -LiteralPath $tempZip -Force
-    }
-    Compress-Archive -Path (Join-Path $AppDir "*") -DestinationPath $tempZip -CompressionLevel Optimal
-    Move-Item -LiteralPath $tempZip -Destination $ZipPath -Force
-}
-
-$ZipSize = (Get-Item -LiteralPath $ZipPath).Length
-$ZipHash = (Get-FileHash -LiteralPath $ZipPath -Algorithm SHA256).Hash
-Write-Host ""
-Write-Host "Portable zip created: $ZipPath" -ForegroundColor Green
-Write-Host "Size: $([math]::Round($ZipSize / 1MB, 1)) MB"
-Write-Host "SHA-256: $ZipHash"

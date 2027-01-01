@@ -9,7 +9,7 @@
 - 安装和卸载界面使用 Inno Setup 7 的动态外观，自动跟随 Windows 深色或浅色主题。
 - 从微软官方获取 Visual C++ Redistributable x64 安装程序，保存在仓库外。
 
-默认（DML）安装包使用默认 vcpkg manifest，不启用 `cuda12` feature；CUDA 包通过
+默认（DML）安装包使用默认 vcpkg manifest，不启用 `cuda12` feature。CUDA 包通过
 `-EnableCuda` 由脚本统一追加该 feature（见下文「CUDA flavor」一节）。
 
 ## 构建
@@ -37,8 +37,12 @@ $env:VC_REDIST_X64 = "D:\SDK\VC_redist\VC_redist.x64.exe"
   -InnoSetupPath "C:\Program Files\Inno Setup 7\ISCC.exe"
 ```
 
-`-NoBuild` 复用已有 staging，仅重新生成安装包。`-SkipVcpkgInstall` 跳过 vcpkg
+`-NoBuild` 复用现有构建产物，仍会执行 CMake install 并校验安装内容。`-SkipVcpkgInstall` 跳过 vcpkg
 依赖同步，只有在本地依赖已经与 manifest 一致时才应使用。
+
+安装包和便携版每次都在暂存父目录下创建独立子目录，结束时只清理本次创建且归属标记
+完整的子目录。安装包可用 `-StageDir` 指定父目录。暂存路径和输出目录应避开目录联接
+和符号链接。若输出目录已有同名文件，脚本保留原文件并报告冲突，可改用其他输出目录。
 
 产物位置：
 
@@ -57,8 +61,9 @@ C:\Program Files\OpenVPI\DS Editor Lite
 1. 自动初始化 Visual Studio x64 和 Qt 环境。
 2. 从 `scripts\vcpkg-manifest` 安装默认 DML 依赖。
 3. 配置并构建 `package-dml-release` CMake preset。
-4. 通过 CMake install 写入 `dist\stage\dml`。
-5. 校验 Qt 插件、应用资源、FillLyric 配置、synthrt 插件和 G2P 数据。
+4. 通过 CMake install 写入 `dist\stage\dml` 下的独立暂存目录。
+5. 校验 Qt 插件、应用资源、FillLyric 配置、synthrt 插件和 G2P 数据。缺少
+   `windeployqt`、部署失败或必要的 QML 模块不完整时终止打包。
 6. 仅将 staging 的 `bin` 目录交给 Inno Setup 7，排除头文件、导入库和 CMake 包文件。
 7. 输出安装包路径和 SHA-256。
 

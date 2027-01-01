@@ -172,10 +172,9 @@ void PlaybackView::applyTimecodeFormat(const AppearanceOption::TimecodeFormat fo
     auto *option = appOptions->appearance();
     if (option->timecodeFormat == format)
         return;
-    option->timecodeFormat = format;
-    // The field already switched to the new readout; persisting is best effort,
-    // a failed write keeps the session's choice until the next save.
-    appOptions->saveAndNotify(AppOptionsGlobal::Appearance);
+    if (!appOptions->updateAndNotify(AppOptionsGlobal::Appearance,
+                                     [&] { option->timecodeFormat = format; }))
+        m_elTime->setFormat(option->timecodeFormat);
 }
 
 int PlaybackView::playheadTempoTick() const {

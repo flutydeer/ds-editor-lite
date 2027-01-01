@@ -86,6 +86,7 @@ public slots:
 
 signals:
     void dropped(const QString &reason, int pieceId, const QString &taskType);
+    void inputsInvalidated();
 
 private slots:
     // Inference options changed

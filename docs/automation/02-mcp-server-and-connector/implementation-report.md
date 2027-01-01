@@ -176,8 +176,9 @@ MIDI 路径拆为可复用的两段：
 
 `formats.inspect` 与 MIDI 文档导入复用 parser，交互式 GUI、批量导入和 headless session 复用 generator。同步检查最多读取 64 MiB 的单份文件快照，超限在解析前拒绝；MIDI 解析、LibreSVIP 转换和摘要都消费该快照，不重复打开原路径。异步文档打开、导入和批量导入在任务开始时检查当前读权限；带 plan digest 时加载已验证快照，提交阶段不再复算原路径摘要。MIDI capability/preview/start 则复用同一 converter 和公开 option Schema；导出支持 Tempo、拍号和歌词选项，先写同目录临时文件并在最终发布前复核文件授权、Task 取消和文档 generation。拒绝覆盖时，文档保存、MIDI 和音频均把完成的同目录暂存文件以拒绝已存在目标的重命名一次性发布；目标在检查后被其他进程创建也不会被替换，也不会向并发读取者暴露部分 MIDI 或 DSPX。批量音频逐项原子发布，后续目标失败不回滚已经完成的输出；允许覆盖时每个输出使用 `QSaveFile` 原子替换提交。
 
-`documents.save` 在公共 Registry 中只补齐当前文档路径；显式 `overwrite_policy` 保持调用值，省略
-时才采用当前路径保存的默认覆盖策略，避免把调用方要求的拒绝覆盖改写为覆盖。
+`documents.save` 从当前文档获取路径，默认校验打开、恢复或保存时记录的文件身份和内容。
+显式 `overwrite_policy=reject` 禁止覆盖已有文件，`overwrite` 只接受本次请求看到的版本。
+提交前会复核文件和其他文档的占用，冲突时保留外部文件及当前保存点。
 
 音频导出始终把渲染结果保留在暂存文件中，并在最终发布前检查取消状态与输出授权；等待推理或渲染期间发生同一工程的普通编辑时，已完成的暂存结果仍可发布，文档 generation 换代则取消任务。observer 覆盖渲染与 deferred publication 两个阶段；无法清理的暂存路径作为 warning 进入 Task mutation，并同步转发给调用方 observer。
 
@@ -187,7 +188,11 @@ LibreSVIP 转换抽取为共享 `LibreSVIPConverter`。GUI 转换 Task 与自动
 
 公开工具不再暴露聚合对象树式的 `project.get`。`documents.get` 在既有文档状态上增加工程长度、轨道总数与空轨/纯歌声/纯音频/混合轨分类，以及剪辑总数与歌声/音频分类统计；对象详情继续由轨道和剪辑域分页查询。L2 的 `documents.list_recent` 只读取应用最近项目记录并报告路径、文件名和存在状态，不打开文件、不切换文档。
 
-`parameters.get` 接受可选半开时间范围和 `max_points`。锚点曲线始终完整返回，点数上限不足以容纳稳定锚点身份时明确失败；采样曲线使用确定性步长降采样，并返回原始点数、实际点数和 `downsampled`。局部 `parameters.trace` 在把锚点转换为采样曲线前以 64 位整数计算总点数和可表示终点，超过公共曲线点数上限或无法落入模型时间轴时在分配与提交前拒绝。锚点拓扑操作也改为显式边界：`create_anchor_curve` 创建至少含两个锚点且不重叠的新曲线，`insert_anchors` 只写指定既有曲线，`merge_anchor_curves` 只显式合并相邻且不重叠的完整曲线；移动锚点不会隐式跨曲线合并。
+`parameters.get` 接受可选半开时间范围和 `max_points`。锚点曲线始终完整返回，点数上限不足以容纳稳定锚点身份时明确失败。采样曲线使用确定性步长降采样，并返回原始点数、实际点数和 `downsampled`。
+
+`parameters.trace` 只描摹 Original 自由采样曲线，保留完整锚点、区间外采样及原始数据空洞中的编辑值。重采样前以 64 位整数检查点数和可表示终点。任一交集无法用完整的 5 tick 采样间隔表示，或局部网格不兼容时，整次命令失败，文档修订与历史记录不变。具体区间规则见[公开工具矩阵](public-tool-matrix.md)。
+
+`create_anchor_curve` 创建至少含两个锚点且不重叠的新曲线，`insert_anchors` 只写指定既有曲线，`merge_anchor_curves` 只显式合并相邻且不重叠的完整曲线。移动锚点不会隐式跨曲线合并。
 
 Speaker Mix 预设并入 `speaker_mix` 域并开放在 L2。`presets.list/save/delete` 管理应用级预设，不改变文档 revision 或 History；`presets.apply` 把预设值作为一条文档历史记录应用到轨道或剪辑。查询快照携带可空来源预设和 dirty 标记，后续直接编辑混合会保留来源身份并标记已偏离预设。
 

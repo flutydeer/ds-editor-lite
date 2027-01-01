@@ -39,10 +39,12 @@ public:
     [[nodiscard]] double tempoAt(double tick) const;
     // The tick of the tempo point governing `tick` (the nearest point at or before it).
     [[nodiscard]] int nearestTickWithTempoTo(int tick) const;
-    // Effective tick ranges whose governing BPM differs between two maps.
-    // Redundant same-value points therefore produce no invalidation.
+    // Effective BPM differences in the after-map coordinates. Supplying both origins
+    // compares the same local ticks before and after moving a clip.
     [[nodiscard]] static QList<TempoChangeRange> tempoChangeRanges(const Timeline &before,
-                                                                   const Timeline &after);
+                                                                   const Timeline &after,
+                                                                   int beforeOrigin = 0,
+                                                                   int afterOrigin = 0);
 
     // --- time signature map (indexed by measure number) ---
     [[nodiscard]] const QList<TimeSignature> &timeSignatures() const;

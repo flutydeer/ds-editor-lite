@@ -148,6 +148,10 @@ public:
     /// Exact package directory for a versioned singer identifier.
     std::filesystem::path packageDirectory(const SingerIdentifier &identifier) const;
 
+    /// Resolve a version for APIs where numeric zero means an unspecified version.
+    srt::core::Expected<stdc::VersionNumber>
+        inferencePackageVersion(const SingerIdentifier &identifier) const;
+
     // === VoicebankSession (synthrt v2 chokepoint) ===
     //
     // VoicebankSession routes model and language requests by package version.

@@ -1,45 +1,22 @@
 #include "MidiSystem.h"
+#include "MidiInputWorker.h"
 
 #include <TalcsCore/NoteSynthesizer.h>
 #include <TalcsCore/MixerAudioSource.h>
 #include <TalcsCore/Decibels.h>
 #include <TalcsDevice/AudioDevice.h>
-#include <TalcsMidi/MidiInputDevice.h>
 #include <TalcsMidi/MidiMessageIntegrator.h>
 #include <TalcsMidi/MidiNoteSynthesizer.h>
 
-#include <QMetaObject>
+#include <QThread>
 #include <QTimer>
-
-#ifdef Q_OS_WIN
-#  include <Windows.h>
-#  include <mmsystem.h>
-#endif
 
 #include <Modules/Audio/AudioSystem.h>
 #include <Modules/Audio/subsystem/OutputSystem.h>
 #include <Modules/Audio/AudioSettings.h>
 #include <Modules/Audio/utils/AudioHelpers.h>
 
-#include <Model/AppOptions/AppOptions.h>
-
-#include <exception>
-
-namespace {
-    std::unique_ptr<talcs::MidiInputDevice> openMidiInput(const int index, QString *error) {
-        try {
-            auto device = std::make_unique<talcs::MidiInputDevice>(index);
-            if (device->open())
-                return device;
-            if (error)
-                *error = device->errorString();
-        } catch (const std::exception &e) {
-            if (error)
-                *error = QString::fromUtf8(e.what());
-        }
-        return {};
-    }
-}
+#include <utility>
 
 static qint64 msecToSample(const int msec, double sampleRate = {}) {
     const auto audioDevice = AudioSystem::outputSystem()->outputContext()->device();
@@ -49,22 +26,32 @@ static qint64 msecToSample(const int msec, double sampleRate = {}) {
     return AudioHelpers::msecToSample(msec, sampleRate);
 }
 
-MidiSystem::MidiSystem(QObject *parent) : QObject(parent) {
-    m_integrator = std::make_unique<talcs::MidiMessageIntegrator>();
+MidiSystem::MidiSystem(QObject *parent) : MidiSystem(nullptr, parent) {
+}
+
+MidiSystem::MidiSystem(std::unique_ptr<MidiInputBackend> backend, QObject *parent)
+    : QObject(parent), m_backend(std::move(backend)) {
+    m_integrator = std::make_shared<talcs::MidiMessageIntegrator>();
     m_synthesizer = new talcs::MidiNoteSynthesizer;
     m_integrator->setStream(m_synthesizer, true);
     m_synthesizerMixer = std::make_unique<talcs::MixerAudioSource>();
     m_synthesizerMixer->addSource(m_integrator.get());
-    m_errorListener = std::make_unique<ErrorListener>(this);
 }
 
 MidiSystem::~MidiSystem() {
     if (m_refreshTimer)
         m_refreshTimer->stop();
-    m_device.reset(); // due to delete order issue
+    if (m_inputThread) {
+        m_inputThread->requestInterruption();
+        QMetaObject::invokeMethod(m_worker, &MidiInputWorker::shutdown, Qt::QueuedConnection);
+        // A driver call can hang indefinitely. The worker owns its device and
+        // cleans up independently if it outlives the normal shutdown window.
+        if (m_inputThread->wait(100))
+            delete m_inputThread;
+    }
 }
 
-bool MidiSystem::initialize() {
+void MidiSystem::initialize() {
     AudioSystem::outputSystem()->outputContext()->preMixer()->addSource(m_synthesizerMixer.get());
     connect(AudioSystem::outputSystem()->outputContext(), &talcs::OutputContext::sampleRateChanged,
             this, &MidiSystem::updateRateOnSampleRateChange);
@@ -79,42 +66,21 @@ bool MidiSystem::initialize() {
 
     m_deviceId = AudioSettings::midiDeviceId();
     qDebug() << "Audio::MidiSystem: saved device id" << m_deviceId;
-    refreshDevices();
-    if (m_ports.isEmpty())
-        qWarning() << "Audio::MidiSystem: no MIDI input devices available";
-
     m_refreshTimer = new QTimer(this);
+    m_refreshTimer->setSingleShot(true);
     m_refreshTimer->setInterval(refreshIntervalMsec);
-    connect(m_refreshTimer, &QTimer::timeout, this, &MidiSystem::refreshDevices);
-    m_refreshTimer->start();
-    return isDeviceReady();
-}
-
-std::optional<QStringList> MidiSystem::availableDevices() {
-#ifdef Q_OS_WIN
-    // WinMM reports the empty device list through RtMidi's stderr warning, so
-    // skip the enumeration that would repeat it on every poll.
-    if (midiInGetNumDevs() == 0)
-        return QStringList();
-#endif
-    try {
-        return talcs::MidiInputDevice::devices();
-    } catch (const std::exception &error) {
-        qWarning() << "Audio::MidiSystem: cannot enumerate MIDI inputs:" << error.what();
-        return std::nullopt;
-    }
-}
-
-std::optional<QStringList> MidiSystem::enumeratePorts() {
-    return availableDevices();
-}
-
-talcs::MidiInputDevice *MidiSystem::device() const {
-    return m_device.get();
+    connect(m_refreshTimer, &QTimer::timeout, this, [this] {
+        if (m_refreshing) {
+            qWarning() << "Audio::MidiSystem: waiting for MIDI input driver, polling paused";
+            return;
+        }
+        refreshDevices();
+    });
+    refreshDevices();
 }
 
 bool MidiSystem::isDeviceReady() const {
-    return m_device && m_device->isOpen() && m_device->errorString().isEmpty();
+    return m_ready;
 }
 
 QString MidiSystem::deviceId() const {
@@ -129,128 +95,70 @@ MidiPortList MidiSystem::ports() const {
     return m_ports;
 }
 
-bool MidiSystem::setDeviceId(const QString &deviceId) {
-    if (m_deviceId == deviceId && isDeviceReady())
-        return true;
-    // The cached list may be one poll old, and an index taken from a stale list
-    // opens whichever port now sits at that position.
-    refreshPorts();
-    const auto index = m_ports.ids().indexOf(deviceId);
-    if (index < 0) {
-        m_error = tr("The MIDI input device is unavailable.");
-        emit deviceChanged();
-        return false;
+void MidiSystem::requestDevice(const QString &deviceId, std::function<void(bool)> finished) {
+    if (deviceId.isEmpty()) {
+        if (finished)
+            finished(false);
+        return;
     }
-
-    QString error;
-    auto dev = openMidiInput(index, &error);
-    if (!dev) {
-        qWarning() << "Audio::MidiSystem: cannot open MIDI input" << index << error;
-        m_error = error;
-        emit deviceChanged();
-        return false;
-    }
-    if (dev->name() != MidiPortList::nameOf(deviceId)) {
-        // The list changed between the refresh above and the open.
-        qWarning() << "Audio::MidiSystem: MIDI input changed while opening" << index << dev->name()
-                   << "instead of" << MidiPortList::nameOf(deviceId);
-        m_error = tr("The MIDI input device is unavailable.");
-        emit deviceChanged();
-        return false;
-    }
-    qDebug() << "Audio::MidiSystem: MIDI device opened" << dev->name();
-    m_device = std::move(dev);
-    m_deviceId = deviceId;
-    m_error.clear();
-    attachDevice();
-    if (AudioSettings::midiDeviceId() != deviceId)
-        AudioSettings::setMidiDeviceId(deviceId);
-    emit deviceChanged();
-    return true;
+    m_pendingId = deviceId;
+    m_selectionFinished = std::move(finished);
+    refreshDevices();
 }
 
 void MidiSystem::refreshDevices() {
-    const MidiPortList previous = m_ports;
-    refreshPorts();
-
-    // A fresh profile follows the first device that can be opened. Keeping a
-    // copy of the ids: opening a device re-enumerates the ports.
-    const auto ids = m_ports.ids();
-    if (m_deviceId.isEmpty() && !ids.isEmpty()) {
-        for (const auto &id : ids) {
-            if (setDeviceId(id))
-                break;
-        }
-    }
-
-    switch (m_ports.deviceAction(m_deviceId, isDeviceReady(), previous)) {
-        case MidiPortList::DeviceAction::Close:
-            releaseDevice();
-            break;
-        case MidiPortList::DeviceAction::Open:
-            // The port came back, or the device was released by another program.
-            setDeviceId(m_deviceId);
-            break;
-        case MidiPortList::DeviceAction::None:
-            break;
-    }
-}
-
-bool MidiSystem::refreshPorts() {
-    const auto names = enumeratePorts();
-    if (!names) // a failed poll says nothing about the ports
-        return false;
-    const MidiPortList ports(*names);
-    if (ports == m_ports)
-        return false;
-    m_ports = ports;
-    emit devicesChanged();
-    return true;
-}
-
-void MidiSystem::releaseDevice() {
-    // Closing reports the source as stopped, which silences its notes.
-    qDebug() << "Audio::MidiSystem: MIDI device lost" << m_deviceId
-             << MidiPortList::nameOf(m_deviceId);
-    dropDevice();
-}
-
-void MidiSystem::attachDevice() {
-    // An error queued by a former device must not be taken for this one.
-    ++m_deviceGeneration;
-    m_errorListener->setGeneration(m_deviceGeneration);
-    m_device->listener()->addFilter(m_integrator.get());
-    m_device->listener()->addFilter(m_errorListener.get());
-}
-
-void MidiSystem::handleDeviceError(const QString &errorString, const quint64 generation) {
-    if (!m_device || generation != m_deviceGeneration)
+    if (m_refreshing)
         return;
-    qWarning() << "Audio::MidiSystem: MIDI device error" << m_deviceId << errorString;
-    m_error = errorString;
-    dropDevice();
-}
-
-void MidiSystem::dropDevice() {
-    ++m_deviceGeneration;
-    m_device.reset();
-    emit deviceChanged();
-}
-
-MidiSystem::ErrorListener::ErrorListener(MidiSystem *system) : m_system(system) {
-}
-
-void MidiSystem::ErrorListener::setGeneration(const quint64 generation) {
-    m_generation.store(generation);
-}
-
-void MidiSystem::ErrorListener::processError(const QString &errorString) {
-    const auto error = errorString;
-    const auto generation = m_generation.load();
+    if (!m_inputThread) {
+        // Use a dedicated thread: a blocked MIDI driver must never occupy the
+        // global pool or hold up unrelated work when the application exits.
+        m_inputThread = new QThread;
+        m_inputThread->setObjectName(QStringLiteral("MIDI input"));
+        m_worker = new MidiInputWorker(std::move(m_backend), m_integrator, m_deviceId);
+        m_worker->moveToThread(m_inputThread);
+        connect(m_inputThread, &QThread::finished, m_worker, &QObject::deleteLater);
+        connect(m_inputThread, &QThread::finished, m_inputThread, &QObject::deleteLater);
+        connect(m_worker, &MidiInputWorker::refreshed, this, &MidiSystem::publishInput);
+        connect(m_worker, &MidiInputWorker::deviceLost, this, [this](const QString &error) {
+            m_ready = false;
+            m_error = error;
+            emit deviceChanged();
+        });
+        m_inputThread->start();
+    }
+    m_refreshing = true;
+    if (m_refreshTimer)
+        m_refreshTimer->start();
     QMetaObject::invokeMethod(
-        m_system,
-        [system = m_system, error, generation] { system->handleDeviceError(error, generation); },
+        m_worker, [worker = m_worker, id = std::exchange(m_pendingId, {})] { worker->refresh(id); },
         Qt::QueuedConnection);
+}
+
+void MidiSystem::publishInput(const MidiInputState &state) {
+    m_refreshing = false;
+    if (!m_pendingId.isEmpty()) {
+        // A newer selection supersedes this result, including its preference write.
+        refreshDevices();
+        return;
+    }
+    if (m_refreshTimer && !m_refreshTimer->isActive())
+        m_refreshTimer->start();
+    const auto finished = std::exchange(m_selectionFinished, {});
+    const bool portsChanged = m_ports != state.ports;
+    const bool inputChanged =
+        m_deviceId != state.deviceId || m_ready != state.ready || m_error != state.error;
+    m_ports = state.ports;
+    m_deviceId = state.deviceId;
+    m_ready = state.ready;
+    m_error = state.error;
+    if (inputChanged && m_ready && m_error.isEmpty() && AudioSettings::midiDeviceId() != m_deviceId)
+        AudioSettings::setMidiDeviceId(m_deviceId);
+    if (portsChanged)
+        emit devicesChanged();
+    if (inputChanged)
+        emit deviceChanged();
+    if (finished)
+        finished(state.ready && state.error.isEmpty());
 }
 
 talcs::MidiMessageIntegrator *MidiSystem::integrator() const {

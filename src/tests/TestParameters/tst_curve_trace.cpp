@@ -117,10 +117,11 @@ namespace {
         bool changed = false;
         for (qsizetype i = 1; i < points.size(); ++i) {
             const auto current = snapPoint(points.at(i));
+            std::optional<bool> update;
             if (tool == Tool::Eraser) {
                 const auto [start, end] =
                     DrawCurveEditUtils::strokeTickRange(previous.x(), current.x());
-                changed |= AppModelUtils::eraseDrawCurveRange(preview, start, end);
+                update = AppModelUtils::eraseDrawCurveRange(preview, start, end);
             } else {
                 const DrawCurveEditUtils::ValueProvider provider =
                     tool == Tool::Trace
@@ -130,9 +131,12 @@ namespace {
                               return std::optional<int>(
                                   qRound(MathUtils::linearValueAt(previous, current, tick)));
                           });
-                changed |=
+                update =
                     DrawCurveEditUtils::updateStroke(preview, state, previous, current, provider);
             }
+            if (!update)
+                return {false, snapshot(initial), {}};
+            changed |= *update;
             previous = current;
         }
         const auto replacement =
@@ -557,6 +561,85 @@ void ParametersTests::curveTraceImportedCurveGridAlignment() {
     DrawCurveList generated{curve(0, values)};
     const auto cleanup = qScopeGuard([&] { qDeleteAll(generated); });
     testImportedCurveGridAlignment(generated);
+}
+
+void ParametersTests::curveOverlayPreservesDifferentSamplePhases() {
+    DrawCurve source;
+    source.setLocalStart(123);
+    source.setValues({0, 10, 20, 30});
+    DrawCurve edit;
+    edit.setLocalStart(126);
+    edit.setValues({100, 120});
+    const auto merged = AppModelUtils::mergeCurves({&source}, {&edit});
+    const auto cleanup = qScopeGuard([&] { qDeleteAll(merged); });
+    QCOMPARE(merged.size(), 1);
+    QCOMPARE(merged.first()->localStart(), 123);
+    QCOMPARE(merged.first()->localEndTick(), 143);
+    QCOMPARE(merged.first()->step, 1);
+    QCOMPARE(merged.first()->values(),
+             (QList<int>{0,   2,   4,   100, 104, 108, 112, 116, 120, 120,
+                         120, 120, 120, 26,  28,  30,  30,  30,  30,  30}));
+    const auto projected = AppModelUtils::getResultCurve(source, {&edit});
+    QCOMPARE(projected.localStart(), 123);
+    QCOMPARE(projected.step, 5);
+    QCOMPARE(projected.values(), (QList<int>{0, 108, 120, 30}));
+
+    DrawCurve generated;
+    generated.setLocalStart(100);
+    generated.setValues({50, 55, 60, 65, 70});
+    const DrawCurveList initial{&source};
+    for (const auto tool : {Tool::Pencil, Tool::Trace}) {
+        const auto result = runStroke(tool,
+                                      {
+                                          {120, 70},
+                                          {110, 60}
+        },
+                                      {&generated}, initial);
+        QVERIFY(result.changed);
+        QCOMPARE(result.replacement.size(), 2);
+        QCOMPARE(result.replacement.first().end, 120);
+        QVERIFY(result.replacement.last() == snapshot(initial).first());
+    }
+}
+
+void ParametersTests::oversizedCurveGridLeavesStrokeUnchanged() {
+    DrawCurve first;
+    first.setValues({10, 20});
+    DrawCurve sparse;
+    sparse.setLocalStart(10);
+    sparse.step = 10'000'000;
+    sparse.setValues({30, 40});
+    const DrawCurveList initial{&first, &sparse};
+    const auto before = snapshot(initial);
+    for (const auto tool : {Tool::Pencil, Tool::Eraser}) {
+        const auto result = runStroke(tool,
+                                      {
+                                          {0,  100},
+                                          {15, 200}
+        },
+                                      {}, initial);
+        QVERIFY(!result.changed);
+        QVERIFY(result.preview == before);
+    }
+}
+
+void ParametersTests::erasingKeepsSurvivingSingleSamples() {
+    DrawCurve original;
+    original.setLocalStart(123);
+    original.setValues({10, 20, 30, 40, 50});
+    DrawCurveList preview;
+    AppModelUtils::copyCurves({&original}, preview);
+    const auto clearPreview = qScopeGuard([&] { qDeleteAll(preview); });
+    const auto erased = AppModelUtils::eraseDrawCurveRange(preview, 128, 143);
+    QVERIFY(erased && *erased);
+    const auto replacement = AnchorEditor::replaceDrawCurves({&original}, preview);
+    const auto clearReplacement = qScopeGuard([&] { qDeleteAll(replacement); });
+    const auto retained = snapshot(replacement);
+    QCOMPARE(retained.size(), 2);
+    QCOMPARE(retained.first().start, 123);
+    QCOMPARE(retained.first().values, QList<int>{10});
+    QCOMPARE(retained.last().start, 143);
+    QCOMPARE(retained.last().values, QList<int>{50});
 }
 
 void ParametersTests::curveTraceEraserRangeRegression_data() {

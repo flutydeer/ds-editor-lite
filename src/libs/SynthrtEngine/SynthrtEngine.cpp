@@ -677,7 +677,7 @@ srt::core::Expected<SingerIdentifier> SynthrtEngine::findSinger(const QString &s
     id.singerId = QString::fromUtf8(ref.singerId);
     id.packageId = QString::fromUtf8(ref.packageId);
     if (!ref.version.empty()) {
-        id.packageVersion = QVersionNumber::fromString(QString::fromUtf8(ref.version));
+        id.packageVersion = VersionUtils::parse(QString::fromUtf8(ref.version));
     }
     return id;
 }
@@ -688,8 +688,35 @@ std::filesystem::path SynthrtEngine::packageDirectory(const SingerIdentifier &id
         return {};
     }
     const auto version = VersionUtils::qt_to_stdc(identifier.packageVersion);
-    const auto *package = snapshot->findPackage(identifier.packageId.toStdString(), version);
+    if (!version)
+        return {};
+    const auto *package = snapshot->findPackage(identifier.packageId.toStdString(), *version);
     return package ? package->rootPath : std::filesystem::path{};
+}
+
+srt::core::Expected<stdc::VersionNumber>
+    SynthrtEngine::inferencePackageVersion(const SingerIdentifier &identifier) const {
+    if (identifier.packageVersion.isNull())
+        return stdc::VersionNumber{};
+    const auto version = VersionUtils::qt_to_stdc(identifier.packageVersion);
+    if (!version)
+        return srt::core::Error(srt::core::ErrorCode::PackageVersionConflict,
+                                "Unsupported package version");
+    // Numeric zero is a wildcard in the runtime. It can represent an explicit
+    // zero only if the requested package exists at that version alone.
+    if (version->isEmpty()) {
+        const auto snapshot = m_session.snapshot();
+        const auto id = identifier.packageId.toStdString();
+        if (!snapshot || !snapshot->findPackage(id, *version))
+            return srt::core::Error(srt::core::ErrorCode::G2pPackageNotFound,
+                                    "Package version 0.0 is not installed");
+        for (const auto &package : snapshot->packages) {
+            if (package.valid && package.packageId == id && package.version != *version)
+                return srt::core::Error(srt::core::ErrorCode::PackageVersionConflict,
+                                        "Package version 0.0 is ambiguous in the runtime");
+        }
+    }
+    return *version;
 }
 
 // === Language service ===
@@ -709,8 +736,10 @@ srt::core::Expected<srt::g2p::LanguageRoute>
     // Level=3: pass the real voicebank package version for precise route
     // resolution. An empty version would cause G2pVersionAmbiguous when
     // multiple versions of the same packageId exist.
-    const auto version = VersionUtils::qt_to_stdc(identifier.packageVersion);
-    return m_langSvc->resolveLanguageRoute(packageId, version, singerId, lang);
+    auto version = inferencePackageVersion(identifier);
+    if (!version)
+        return version.error();
+    return m_langSvc->resolveLanguageRoute(packageId, *version, singerId, lang);
 }
 
 const srt::g2p::LanguageService &SynthrtEngine::languageService() const noexcept {
@@ -721,8 +750,10 @@ srt::core::Expected<std::vector<srt::g2p::G2pRes>>
     SynthrtEngine::convertG2p(const SingerIdentifier &singer, const QString &language,
                               const std::vector<srt::g2p::G2pInput> &inputs) {
     const auto lang = toUtf8(language);
-    const auto version = VersionUtils::qt_to_stdc(singer.packageVersion);
-    auto ready = m_session.ensureLanguageReady(toUtf8(singer.packageId), version, lang);
+    auto version = inferencePackageVersion(singer);
+    if (!version)
+        return version.error();
+    auto ready = m_session.ensureLanguageReady(toUtf8(singer.packageId), *version, lang);
     if (!ready)
         return ready.error();
     // The process-wide G2P plugins reuse mutable buffers across documents and render jobs.
@@ -739,8 +770,10 @@ srt::core::Expected<std::shared_ptr<srt::s2p::LanguageResource>>
     const auto lang = toUtf8(languageId);
     // Level=3: pass the real voicebank package version for precise S2P
     // resource resolution (independent cache slot per version).
-    const auto version = VersionUtils::qt_to_stdc(identifier.packageVersion);
-    return m_langSvc->resolveS2pResource(packageId, version, singerId, lang);
+    auto version = inferencePackageVersion(identifier);
+    if (!version)
+        return version.error();
+    return m_langSvc->resolveS2pResource(packageId, *version, singerId, lang);
 }
 
 // === Runtime access ===

@@ -4,13 +4,11 @@
 #include "Automation/CoreRuntime.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
 
+#include "AudioGraph.h"
 #include "TrackInferenceHandler.h"
 #include <lite/ProjectModel/AppModel/AudioClip.h>
-#include <lite/ProjectModel/InferenceData/InferPiece.h>
-#include <lite/ProjectModel/AppModel/SingingClip.h>
 
 #include <QApplication>
-#include <QFile>
 #include <QFileInfo>
 #include <QPointer>
 
@@ -18,16 +16,11 @@
 #include <TalcsCore/PositionableMixerAudioSource.h>
 #include <TalcsCore/Decibels.h>
 #include <TalcsCore/TransportAudioSource.h>
-#include <TalcsFormat/FormatEntry.h>
-#include <TalcsFormat/FormatManager.h>
-#include <TalcsFormat/AudioFormatIO.h>
 #include <TalcsDevice/AbstractOutputContext.h>
 #include <TalcsDevice/AudioSourcePlayback.h>
 #include <TalcsDevice/AudioDevice.h>
 #include <TalcsDspx/DspxTrackContext.h>
 #include <TalcsDspx/DspxAudioClipContext.h>
-#include <TalcsWidgets/StandardFormatEntry.h>
-#include <TalcsWidgets/WavpackFormatEntry.h>
 
 #include <Modules/Audio/AudioSystem.h>
 #include <Modules/Audio/subsystem/OutputSystem.h>
@@ -40,42 +33,19 @@
 #include <lite/GUI/Controls/LevelMeterViewModel.h>
 #include "utils/PseudoSingerConfigNotifier.h"
 
-#include <Model/AppOptions/AppOptions.h>
-#include "Global/AppGlobal.h"
-#include "AppContext.h"
 #include "UI/Controls/LevelMeterManager.h"
 #include <QScopedValueRollback>
 
 #define DEVICE_LOCKER                                                                              \
     DeviceLocker locker(AudioSystem::outputSystem()->context()->device())
 
-class AudioFormatIOObject : public QObject, public talcs::AudioFormatIO {
-public:
-    explicit AudioFormatIOObject(QIODevice *stream = nullptr, QObject *parent = nullptr)
-        : QObject(parent), talcs::AudioFormatIO(stream) {
-    }
-
-    ~AudioFormatIOObject() override = default;
-};
-
 double AudioContext::timeConversionSampleRate() const {
     if (m_pendingOutputSampleRate > 0)
         return m_pendingOutputSampleRate;
     return preMixer()->isOpen() ? preMixer()->sampleRate() : 48000.0;
 }
-
 qint64 AudioContext::tickToSample(const double tick) const {
-    const auto sr = timeConversionSampleRate();
-    // Piecewise mapping over the tempo map: anchor on the governing tempo
-    // point and extrapolate linearly inside the segment. With a single tempo
-    // point this reduces exactly to the old constant-tempo formula.
-    const auto &timeline = m_model->timeline();
-    const int refTick =
-        timeline.nearestTickWithTempoTo(static_cast<int>(std::floor(qMax(0.0, tick))));
-    const auto tempo = timeline.tempoAt(refTick);
-    const auto refSamples = timeline.tickToMs(refTick) / 1000.0 * sr;
-    return static_cast<qint64>(refSamples + (tick - refTick) * 60.0 * sr / tempo /
-                                                AppGlobal::ticksPerQuarterNote);
+    return Audio::Graph::samplePosition(m_model->timeline(), tick, timeConversionSampleRate());
 }
 
 double AudioContext::sampleToTick(const qint64 sample) const {
@@ -91,11 +61,7 @@ AudioContext::AudioContext(QObject *parent) : DspxProjectContext(parent), m_mode
 
     setTimeConverter([this](int tick) { return tickToSample(tick); });
 
-    const auto formatManager = new talcs::FormatManager(this);
-    formatManager->addEntry(new talcs::StandardFormatEntry);
-    formatManager->addEntry(new talcs::WavpackFormatEntry);
-
-    setFormatManager(formatManager);
+    Audio::Graph::initializeFormats(*this);
 
     setBufferingReadAheadSize(AudioSettings::fileBufferingReadAheadSize());
 
@@ -118,7 +84,12 @@ AudioContext::AudioContext(QObject *parent) : DspxProjectContext(parent), m_mode
                                 4 * transport()->bufferSize()
                         ? m_transportStartSample
                         : positionSample;
-                playbackController->setPosition(sampleToTick(reported));
+                // A block can end exactly at the exclusive loop boundary. The transport
+                // wraps on its next read, but the playhead already belongs at the start.
+                const auto [loopStart, loopEnd] = transport()->loopingRange();
+                const bool wrap = playbackController->playbackStatus() == Playing &&
+                                  loopStart >= 0 && loopEnd > loopStart && reported == loopEnd;
+                playbackController->setPosition(sampleToTick(wrap ? loopStart : reported));
                 m_transportPositionFlag = true;
             });
 
@@ -273,43 +244,11 @@ AudioContext *AudioContext::instance() {
     return SingletonRegistry::instance<AudioContext>();
 }
 
-AudioContext::ExportInferenceStatus AudioContext::exportInferenceStatus() const {
-    return exportInferenceStatus(m_trackInferDict.keys());
-}
-
-AudioContext::ExportInferenceStatus
-    AudioContext::exportInferenceStatus(const QList<Track *> &tracks) const {
-    auto result = ExportInferenceStatus::Ready;
-    for (const auto track : tracks) {
-        for (const auto clip : track->clips()) {
-            if (clip->clipType() != Clip::Singing)
-                continue;
-            for (const auto piece : static_cast<SingingClip *>(clip)->pieces()) {
-                if (piece->acousticInferStatus == Failed)
-                    return ExportInferenceStatus::Failed;
-                if (piece->acousticInferStatus != Success)
-                    result = ExportInferenceStatus::Pending;
-            }
-        }
-    }
-    return result;
-}
-
-double AudioContext::exportInferenceProgress(const QList<Track *> &tracks) const {
-    int total = 0;
-    int succeeded = 0;
-    for (const auto track : tracks) {
-        for (const auto clip : track->clips()) {
-            if (clip->clipType() != Clip::Singing)
-                continue;
-            for (const auto piece : static_cast<SingingClip *>(clip)->pieces()) {
-                ++total;
-                if (piece->acousticInferStatus == Success)
-                    ++succeeded;
-            }
-        }
-    }
-    return total == 0 ? 1.0 : static_cast<double>(succeeded) / total;
+void AudioContext::setExporting(bool exporting) {
+    if (m_exporting == exporting)
+        return;
+    m_exporting = exporting;
+    emit exportingChanged(exporting);
 }
 
 Track *AudioContext::getTrackFromContext(const talcs::DspxTrackContext *trackContext) const {
@@ -348,11 +287,6 @@ void AudioContext::handleMasterPanSliderMoved(const double pan) const {
 
 void AudioContext::handleMasterGainSliderMoved(const double gain) const {
     masterControlMixer()->setGain(talcs::Decibels::decibelsToGain(gain));
-}
-
-void AudioContext::handleInferPieceFailed() {
-    if (auto *context = instance(); context && context->m_exporter)
-        context->m_exporter->cancel(true, tr("Inference failed"));
 }
 
 void AudioContext::resetDocumentScopedState() {
@@ -451,6 +385,9 @@ void AudioContext::handlePlaybackPositionChanged(const double positionTick) cons
     // clip's end). Only act while actually playing so that scrubbing the
     // playhead never fires a spurious stop.
     if (playbackController->playbackStatus() != PlaybackGlobal::Playing)
+        return;
+    const auto &loop = appStatus->loopSettings.get();
+    if (loop.enabled && loop.length > 0 && positionTick <= loop.end())
         return;
     const int projectEndTick = appModel->projectLengthInTicks();
     if (projectEndTick > 0 && positionTick >= projectEndTick)
@@ -601,17 +538,11 @@ void AudioContext::handleTrackMoved(const int from, const int to) {
 }
 
 void AudioContext::handleMasterControlChanged(const TrackControl &control) const {
-    masterControlMixer()->setGain(talcs::Decibels::decibelsToGain(control.gain()));
-    masterControlMixer()->setPan(static_cast<float>(control.pan()));
-    masterControlMixer()->setSilentFlags(control.mute() ? -1 : 0);
+    Audio::Graph::setControl(masterControlMixer(), control);
 }
 
 void AudioContext::handleTrackControlChanged(Track *track) const {
-    const auto trackContext = getContextFromTrack(track);
-    trackContext->controlMixer()->setGain(talcs::Decibels::decibelsToGain(track->control().gain()));
-    trackContext->controlMixer()->setPan(static_cast<float>(track->control().pan()));
-    trackContext->controlMixer()->setSilentFlags(track->control().mute() ? -1 : 0);
-    masterTrackMixer()->setSourceSolo(trackContext->controlMixer(), track->control().solo());
+    Audio::Graph::setTrackControl(getContextFromTrack(track), track->control());
 }
 
 void AudioContext::handleClipInserted(Track *track, const int id, AudioClip *audioClip) {
@@ -659,16 +590,10 @@ void AudioContext::handleClipPropertyChanged(AudioClip *audioClip, const bool fo
     if (!audioClipContext)
         return;
 
-    feedCompensatedPosition(audioClip, audioClipContext);
+    Audio::Graph::positionAudioClip(audioClipContext, *audioClip, m_model->timeline());
 
     audioClipContext->controlMixer()->setGain(talcs::Decibels::decibelsToGain(audioClip->gain()));
     audioClipContext->controlMixer()->setSilentFlags(shouldSilenceAudioClip(audioClip) ? -1 : 0);
-
-    const auto workspace = audioClip->workspace().value("diffscope.audio.formatData");
-    QVariant userData;
-    QDataStream o(QByteArray::fromBase64(workspace.value("userData").toString().toLatin1()));
-    o >> userData;
-    const auto entryClassName = workspace.value("entryClassName").toString();
 
     const bool shouldReloadSource =
         forceSourceReload || (!m_unloadableAudioClips.contains(audioClip) &&
@@ -680,8 +605,7 @@ void AudioContext::handleClipPropertyChanged(AudioClip *audioClip, const bool fo
             audioClipContext->controlMixer()->setSilentFlags(-1);
             return;
         }
-        auto *io = formatManager()->getFormatLoad(audioClip->path(), userData, entryClassName);
-        if (!io) {
+        if (!Audio::Graph::loadAudioClip(audioClipContext, *audioClip)) {
             m_unloadableAudioClips.insert(audioClip);
             audioClipContext->controlMixer()->setSilentFlags(-1);
             if (auto *runtime = AppContext::instance<Automation::CoreRuntime>()) {
@@ -692,7 +616,6 @@ void AudioContext::handleClipPropertyChanged(AudioClip *audioClip, const bool fo
                     Automation::audioAssetSnapshotDto(*audioClip), AudioClip::PathStatus::Missing);
             }
         } else {
-            audioClipContext->loadAudio(io);
             m_loadedContentPaths.insert(audioClip, audioClip->path());
             m_unloadableAudioClips.remove(audioClip);
             audioClipContext->controlMixer()->setSilentFlags(shouldSilenceAudioClip(audioClip) ? -1
@@ -707,49 +630,13 @@ bool AudioContext::shouldSilenceAudioClip(const AudioClip *audioClip) const {
            m_unloadableAudioClips.contains(audioClip);
 }
 
-void AudioContext::feedCompensatedPosition(const AudioClip *audioClip,
-                                           talcs::DspxAudioClipContext *audioClipContext) {
-    // talcs converts (clipStart, start + clipStart, start + clipStart + clipLen)
-    // through the project tempo map; under multi-tempo the raw model ticks would
-    // shift the material read offset. Feed a compensation triplet instead:
-    //   clipStart' = f⁻¹(trim)  — the tick whose absolute conversion equals the
-    //                             material trim offset
-    //   start'     = P − clipStart'  (never converted alone by talcs; may be
-    //                                 negative, stored without validation)
-    //   clipLen'   = f⁻¹(f(P) + playLength) − P
-    // where P is the visible start tick and f the absolute tick→time mapping.
-    // NOTE: this compensation must never be applied to singing clips —
-    // DspxNoteContext converts the singing clip's start tick ALONE.
-    const auto &timeline = appModel->timeline();
-    const int visibleStart = audioClip->start() + audioClip->clipStart();
-    if (!audioClip->hasRealTimeAnchor()) {
-        // Truth not established yet; raw ticks are still correct in this state
-        audioClipContext->setStart(audioClip->start());
-        audioClipContext->setClipStart(audioClip->clipStart());
-        audioClipContext->setClipLen(audioClip->clipLen());
-        audioClipContext->updatePosition();
-        return;
-    }
-    const int compClipStart = qMax(0, qRound(timeline.msToTick(audioClip->trimStartMs())));
-    const int compStart = visibleStart - compClipStart;
-    const double visibleMs = timeline.tickToMs(visibleStart);
-    const int compClipLen =
-        qMax(1, qRound(timeline.msToTick(visibleMs + audioClip->playLengthMs())) - visibleStart);
-    audioClipContext->setStart(compStart);
-    audioClipContext->setClipStart(compClipStart);
-    audioClipContext->setClipLen(compClipLen);
-    // The setters no-op on equal ticks even though the tempo map may have
-    // changed; recompute unconditionally
-    audioClipContext->updatePosition();
-}
-
 void AudioContext::handleTimeChanged() const {
     for (int i = 0; i < 4; i++)
         PseudoSingerConfigNotifier::notify(i);
     // The compensation triplet depends on the tempo map, so re-derive it
     // instead of just re-converting the stale ticks stored inside talcs
     for (auto it = m_audioClipModelDict.constBegin(); it != m_audioClipModelDict.constEnd(); ++it)
-        feedCompensatedPosition(it.key(), it.value());
+        Audio::Graph::positionAudioClip(it.value(), *it.key(), m_model->timeline());
     for (const auto *track : m_trackInferDict)
         track->updateTimeRanges();
 }
@@ -767,27 +654,4 @@ void AudioContext::updateSmoothedValue(std::shared_ptr<talcs::SmoothedFloat> &sm
         sm->setTargetValue(dBL);
     else
         sm->setCurrentAndTargetValue(dBL);
-}
-
-bool AudioContext::willStartCallback(AudioExporter *exporter) {
-    m_exporter = exporter;
-    playbackController->stop();
-    setBufferingReadAheadSize(0);
-    handleTimeChanged();
-    for (const auto trackInferenceHandler : m_trackInferDict.values()) {
-        trackInferenceHandler->setMode(talcs::DspxTrackInferenceContext::Export);
-    }
-    const bool isOK = exportInferenceStatus() != ExportInferenceStatus::Failed;
-    if (!isOK)
-        exporter->cancel(true, tr("Inference failed"));
-    return isOK;
-}
-
-void AudioContext::willFinishCallback(AudioExporter *exporter) {
-    setBufferingReadAheadSize(AudioSystem::outputSystem()->fileBufferingReadAheadSize());
-    handleTimeChanged();
-    for (const auto trackInferenceHandler : m_trackInferDict.values()) {
-        trackInferenceHandler->setMode(talcs::DspxTrackInferenceContext::Default);
-    }
-    m_exporter = nullptr;
 }

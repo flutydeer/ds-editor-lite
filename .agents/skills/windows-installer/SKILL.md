@@ -1,6 +1,6 @@
 ---
 name: windows-installer
-description: 为 DS Editor Lite 构建、检查或排查 Windows x64 DirectML/CUDA Inno Setup 7 安装包。用户要求 Windows 打包、生成安装器、检查打包依赖、复用 staging 重打包、构建 CUDA flavor 或诊断 build-installer.ps1 失败时使用。
+description: 为 DS Editor Lite 构建、检查或排查 Windows x64 DirectML/CUDA Inno Setup 7 安装包。用户要求 Windows 打包、生成安装器、检查打包依赖、复用已有构建重打包、构建 CUDA flavor 或诊断 build-installer.ps1 失败时使用。
 ---
 
 # DS Editor Lite Windows Installer
@@ -23,7 +23,7 @@ description: 为 DS Editor Lite 构建、检查或排查 Windows x64 DirectML/CU
 .\packaging\windows\build-installer.ps1
 ```
 
-5. 仅在当前 staging 已由同一源码和配置生成时使用 `-NoBuild`。仅在确认 manifest 依赖已同步时使用 `-SkipVcpkgInstall`。
+5. 仅在已有构建产物与目标源码和配置一致时使用 `-NoBuild`。脚本会重新安装到 `-StageDir` 下的独立子目录。输出重名时保留原文件，可另选 `-OutputDir`。仅在确认 manifest 依赖已同步时使用 `-SkipVcpkgInstall`。
 6. 等待脚本完全结束。成功后报告安装包绝对路径、大小和 SHA-256；失败时报告第一个实际错误及修复结果。
 7. 用户要求 CUDA 版安装包时追加 `-EnableCuda`（见下文「CUDA flavor」），不要手动拼 vcpkg feature 或 CMake 参数。
 

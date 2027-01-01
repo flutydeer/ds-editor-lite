@@ -15,8 +15,6 @@
 #include "Controller/PlaybackController.h"
 #include "Global/PlaybackGlobal.h"
 #include <lite/ProjectModel/AppModel/AudioClip.h>
-#include "AudioExporter.h"
-
 
 class TrackInferenceHandler;
 class AppModel;
@@ -25,29 +23,21 @@ namespace talcs {
     class DspxAudioClipContext;
 }
 
-class AudioContextAudioExporterListener;
+namespace Automation {
+    class AudioExportJobAdapter;
+}
 
-class AudioContext : public talcs::DspxProjectContext, public Audio::AudioExporterListener {
+class AudioContext : public talcs::DspxProjectContext {
     Q_OBJECT
 public:
-    enum class ExportInferenceStatus {
-        Ready,
-        Pending,
-        Failed,
-    };
-
     explicit AudioContext(QObject *parent = nullptr);
     ~AudioContext() override;
 
     static AudioContext *instance();
-    [[nodiscard]] bool isExporting() const { return m_exporter != nullptr; }
 
-    [[nodiscard]] ExportInferenceStatus exportInferenceStatus() const;
-    [[nodiscard]] ExportInferenceStatus exportInferenceStatus(const QList<Track *> &tracks) const;
-
-    // Ratio of succeeded singing pieces among all pieces of the given tracks, used to
-    // show inference progress while an export waits for pending pieces to render.
-    [[nodiscard]] double exportInferenceProgress(const QList<Track *> &tracks) const;
+    [[nodiscard]] bool isExporting() const {
+        return m_exporting;
+    }
 
     Track *getTrackFromContext(const talcs::DspxTrackContext *trackContext) const;
     AudioClip *getAudioClipFromContext(const talcs::DspxAudioClipContext *audioClipContext) const;
@@ -60,18 +50,22 @@ public:
     void handleMasterPanSliderMoved(double pan) const;
     void handleMasterGainSliderMoved(double gain) const;
 
-    static void handleInferPieceFailed();
-
     // Document replacement: stops the engine and drops the transport position reports
     // that the previous document (and this reset's own seek) keep producing. Without
     // it those reports write a stale block-aligned position back into the controller,
     // so the playhead leaves the reset position by one audio block.
     void resetDocumentScopedState();
 
+signals:
+    void exportingChanged(bool exporting);
+
 private:
+    friend class Automation::AudioExportJobAdapter;
+    void setExporting(bool exporting);
+
     AppModel *m_model;
     double m_pendingOutputSampleRate = 0.0;
-    AudioExporter *m_exporter = nullptr;
+    bool m_exporting = false;
     double timeConversionSampleRate() const;
     qint64 tickToSample(double tick) const;
     double sampleToTick(qint64 sample) const;
@@ -139,14 +133,8 @@ private:
 
     void handleClipPropertyChanged(AudioClip *audioClip, bool forceSourceReload = false);
     [[nodiscard]] bool shouldSilenceAudioClip(const AudioClip *audioClip) const;
-    static void feedCompensatedPosition(const AudioClip *audioClip,
-                                        talcs::DspxAudioClipContext *audioClipContext);
-
     void handleTimeChanged() const;
     void updateLoopingRange() const;
-
-    bool willStartCallback(AudioExporter *exporter) override;
-    void willFinishCallback(AudioExporter *exporter) override;
 
     static void updateSmoothedValue(std::shared_ptr<talcs::SmoothedFloat> &sm, float dBL);
 };

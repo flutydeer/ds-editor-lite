@@ -98,24 +98,30 @@ function(_lite_find_qt_deploy_tool _out)
     endif()
 
     cmake_path(GET _qmake PARENT_PATH _qt_bin_dir)
-    find_program(LITE_QT_DEPLOY_EXECUTABLE
-        NAMES windeployqt macdeployqt
-        HINTS "${_qt_bin_dir}"
-    )
+    if(WIN32)
+        # Never deploy a different SDK from PATH or a previous configuration.
+        set(_qt_deploy "${_qt_bin_dir}/windeployqt.exe")
+    else()
+        find_program(LITE_QT_DEPLOY_EXECUTABLE NAMES macdeployqt HINTS "${_qt_bin_dir}")
+        set(_qt_deploy "${LITE_QT_DEPLOY_EXECUTABLE}")
+    endif()
 
-    if(NOT LITE_QT_DEPLOY_EXECUTABLE)
+    if(NOT EXISTS "${_qt_deploy}" OR IS_DIRECTORY "${_qt_deploy}")
         message(WARNING "lite_deploy_application: can't locate the deployqt tool, "
             "skipping Qt deployment.")
         return()
     endif()
 
-    set(${_out} "${LITE_QT_DEPLOY_EXECUTABLE}" PARENT_SCOPE)
+    set(${_out} "${_qt_deploy}" PARENT_SCOPE)
 endfunction()
 
 function(lite_deploy_application _target)
     qm_import(Filesystem)
 
     _lite_find_qt_deploy_tool(_deploy_tool)
+    if(WIN32 AND LITE_INSTALL AND NOT _deploy_tool)
+        message(FATAL_ERROR "Windows installation requires windeployqt from the configured Qt SDK.")
+    endif()
     set(_qml_dir "${CMAKE_CURRENT_SOURCE_DIR}/UI")
     set(_gui_qml_dir "${CMAKE_CURRENT_SOURCE_DIR}/../libs/GUI/Utils")
 
@@ -442,25 +448,11 @@ function(lite_deploy_application _target)
         ")
 
         install(CODE "
-            execute_process(
-                COMMAND \"${_deploy_tool}\"
-                    --libdir \"\${CMAKE_INSTALL_PREFIX}/${LITE_INSTALL_RUNTIME_DIR}\"
-                    --plugindir \"\${CMAKE_INSTALL_PREFIX}/${LITE_INSTALL_RUNTIME_DIR}/plugins\"
-                    --translations zh_CN
-                    --qmldir \"${_qml_dir}\"
-                    --qmldir \"${_gui_qml_dir}\"
-                    --no-system-d3d-compiler
-                    --no-compiler-runtime
-                    --no-opengl-sw
-                    # --pdb only reaches symbol-carrying configs: this genex is
-                    # evaluated before the install step runs, so Release-family
-                    # installs never stage Qt PDBs (installer spec: no PDBs).
-                    $<$<OR:$<CONFIG:Debug>,$<CONFIG:RelWithDebInfo>>:--pdb>
-                    --force
-                    --verbose 0
-                    \"\${CMAKE_INSTALL_PREFIX}/${LITE_INSTALL_RUNTIME_DIR}/$<TARGET_FILE_NAME:${_target}>\"
-                WORKING_DIRECTORY \"\${CMAKE_INSTALL_PREFIX}/${LITE_INSTALL_RUNTIME_DIR}\"
-            )
+            include(\"${CMAKE_CURRENT_FUNCTION_LIST_DIR}/DeployQtWindows.cmake\")
+            lite_deploy_windows_qt(
+                \"${_deploy_tool}\"
+                \"\${CMAKE_INSTALL_PREFIX}/${LITE_INSTALL_RUNTIME_DIR}/$<TARGET_FILE_NAME:${_target}>\"
+                \"${_qml_dir}\" \"${_gui_qml_dir}\" \"$<CONFIG>\")
         ")
     endif()
 endfunction()

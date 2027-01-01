@@ -9,6 +9,9 @@
 
 #include <QPair>
 
+#include <memory>
+#include <vector>
+
 class SingingClip;
 class Track;
 
@@ -16,13 +19,12 @@ class NoteActions : public ActionSequence {
     Q_OBJECT
 
 public:
-    void insertNotes(const QList<Note *> &notes, SingingClip *clip, Track *track,
+    void insertNotes(std::vector<std::unique_ptr<Note>> notes, SingingClip *clip, Track *track,
                      const QSet<Note *> &suppliedTimings = {});
     void removeNotes(const QList<Note *> &notes, SingingClip *clip);
 
     // Resize from left
-    void editNotesStartAndLength(const QList<Note *> &notes, int delta, SingingClip *clip,
-                                 Track *track);
+    void editNotesStartAndLength(const QList<Note *> &notes, int delta, SingingClip *clip);
 
     // Resize from right
     void editNotesLength(const QList<Note *> &notes, int delta, SingingClip *clip, Track *track);
@@ -42,7 +44,8 @@ public:
     void resetPhonemeOffsets(const QList<Note *> &notes, SingingClip *clip);
 
     // Split note
-    void splitNote(Note *originalNote, Note *newNote, int newLength, SingingClip *clip);
+    void splitNote(Note *originalNote, std::unique_ptr<Note> newNote, int newLength,
+                   SingingClip *clip);
 
     // Quantize: set absolute start/length values (per-note, not a uniform delta)
     void quantizeNotes(const QList<Note *> &notes, const QList<QPair<int, int>> &newStartLengths,

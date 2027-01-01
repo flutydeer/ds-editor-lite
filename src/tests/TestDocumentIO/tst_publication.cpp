@@ -27,6 +27,7 @@
 #include <limits>
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 
 #include "ReplacementBlocker.h"
 
@@ -138,9 +139,9 @@ namespace {
 
         const auto result = Audio::Internal::publishAudioFiles(
             {
-                {target, temporary}
+                {target, Audio::Internal::AudioFileTarget::inspect(temporary)}
         },
-            true);
+            Audio::Internal::planAudioFiles({target}), true);
         expect(result.succeeded() && readFile(target) == QByteArrayLiteral("replacement") &&
                    !QFileInfo::exists(temporary),
                QStringLiteral("overwrite publication must replace the target atomically"));
@@ -160,9 +161,9 @@ namespace {
 
         const auto result = Audio::Internal::publishAudioFiles(
             {
-                {target, temporary}
+                {target, Audio::Internal::AudioFileTarget::inspect(temporary)}
         },
-            false);
+            Audio::Internal::planAudioFiles({target}), false);
         expect(!result.succeeded() && result.failedTarget == target &&
                    readFile(target) == QByteArrayLiteral("external") &&
                    QFileInfo::exists(temporary),
@@ -731,4 +732,75 @@ void DocumentIOTests::audioPublicationOverwrite() {
 
 void DocumentIOTests::audioPublicationNoClobber() {
     testAudioPublicationNoClobber();
+}
+
+void DocumentIOTests::audioPublicationRechecksEveryTargetBeforeReplacingAny() {
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto first = directory.filePath(QStringLiteral("a.wav"));
+    const auto second = directory.filePath(QStringLiteral("b.wav"));
+    const auto a = directory.filePath(QStringLiteral("a.exporting"));
+    const auto b = directory.filePath(QStringLiteral("b.exporting"));
+    QVERIFY(writeFile(first, "approved"));
+    QVERIFY(writeFile(a, "first mix"));
+    QVERIFY(writeFile(b, "second mix"));
+    const Audio::Internal::PendingAudioFiles files{
+        {first,  Audio::Internal::AudioFileTarget::inspect(a)},
+        {second, Audio::Internal::AudioFileTarget::inspect(b)}
+    };
+    const auto plan = Audio::Internal::planAudioFiles({first, second});
+    QVERIFY(plan.valid());
+    QVERIFY(writeFile(second, "late file"));
+    const auto conflict = Audio::Internal::publishAudioFiles(files, plan, true);
+    QCOMPARE(conflict.failedTarget, second);
+    QCOMPARE(readFile(first), QByteArrayLiteral("approved"));
+    QCOMPARE(readFile(second), QByteArrayLiteral("late file"));
+    QCOMPARE(readFile(a), QByteArrayLiteral("first mix"));
+    QCOMPARE(readFile(b), QByteArrayLiteral("second mix"));
+
+    const auto both = Audio::Internal::planAudioFiles({first, second});
+    QVERIFY(QFile::rename(second, directory.filePath(QStringLiteral("previous.wav"))));
+    QVERIFY(writeFile(second, "same size"));
+    const auto replaced = Audio::Internal::publishAudioFiles(files, both, true);
+    QCOMPARE(replaced.failedTarget, second);
+    QCOMPARE(readFile(first), QByteArrayLiteral("approved"));
+    QCOMPARE(readFile(second), QByteArrayLiteral("same size"));
+
+    QVERIFY(QFile::remove(second));
+    const auto moved = directory.filePath(QStringLiteral("moved.exporting"));
+    QVERIFY(QFile::rename(b, moved));
+    QCOMPARE(Audio::Internal::publishAudioFiles(files, plan, true).failedTarget, second);
+    QCOMPARE(readFile(first), QByteArrayLiteral("approved"));
+    QVERIFY(writeFile(b, "foreign file"));
+    QCOMPARE(Audio::Internal::publishAudioFiles(files, plan, true).failedTarget, second);
+    QCOMPARE(readFile(first), QByteArrayLiteral("approved"));
+    QCOMPARE(readFile(b), QByteArrayLiteral("foreign file"));
+    QVERIFY(QFile::remove(b));
+    QVERIFY(QFile::rename(moved, b));
+    QVERIFY(Audio::Internal::publishAudioFiles(files, plan, true).succeeded());
+    QCOMPARE(readFile(first), QByteArrayLiteral("first mix"));
+    QCOMPARE(readFile(second), QByteArrayLiteral("second mix"));
+}
+
+void DocumentIOTests::audioPublicationRejectsAliases() {
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto target = directory.filePath(QStringLiteral("Voice.wav"));
+    const auto alias = directory.filePath(QStringLiteral("./Voice.wav"));
+    QVERIFY(!Audio::Internal::planAudioFiles({target, alias}).valid());
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+    const auto differentCase = directory.filePath(QStringLiteral("voice.wav"));
+    QVERIFY(!Audio::Internal::planAudioFiles({target, differentCase}).valid());
+#endif
+    const auto hardLink = directory.filePath(QStringLiteral("duplicate.wav"));
+    QVERIFY(writeFile(target, "keep"));
+    std::error_code error;
+    std::filesystem::create_hard_link(QFileInfo(target).filesystemFilePath(),
+                                      QFileInfo(hardLink).filesystemFilePath(), error);
+    if (error)
+        QSKIP("The temporary directory does not support hard links");
+    const auto plan = Audio::Internal::planAudioFiles({target, hardLink});
+    QVERIFY(!plan.valid());
+    QVERIFY(plan.duplicates.contains(target));
+    QVERIFY(plan.duplicates.contains(hardLink));
 }

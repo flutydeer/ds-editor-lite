@@ -142,6 +142,35 @@ void MusicTimeTests::musicTimelineTempoQueries() {
     QCOMPARE((timeline.nearestTickWithTempoTo(5000)), (3840));
 }
 
+void MusicTimeTests::tempoDifferencesFollowTheMovedClip() {
+    const Timeline timeline({
+        {0,    120.0},
+        {960,  60.0 },
+        {1440, 120.0}
+    });
+    const auto affects = [&](int from, int to, int localStart, int localEnd) {
+        for (const auto &range : Timeline::tempoChangeRanges(timeline, timeline, from, to)) {
+            if (range.intersects(to + localStart, to + localEnd))
+                return true;
+        }
+        return false;
+    };
+    // The slow passage now covers the first beat and no longer covers the third.
+    QVERIFY(affects(0, 960, 0, 480));
+    QVERIFY(!affects(0, 960, 480, 960));
+    QVERIFY(affects(0, 960, 960, 1440));
+    QVERIFY(!affects(0, 960, 1440, 1920));
+    QVERIFY(affects(960, 0, 0, 480));
+    QVERIFY(affects(960, 0, 960, 1440));
+    // Moving the tempo points by the same amount retains every relative time.
+    const Timeline translated({
+        {0,    120.0},
+        {1440, 60.0 },
+        {1920, 120.0}
+    });
+    QVERIFY(Timeline::tempoChangeRanges(timeline, translated, 0, 480).isEmpty());
+}
+
 void MusicTimeTests::musicTimelineBarTickMapping() {
     const auto timeline = threeMeterTimeline();
     // 4/4 bars are 1920 ticks, 3/4 bars 1440 ticks, 6/8 bars 6 * 240 = 1440 ticks.

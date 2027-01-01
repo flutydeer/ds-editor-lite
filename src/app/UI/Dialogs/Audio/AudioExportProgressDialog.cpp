@@ -13,20 +13,25 @@
 
 namespace Audio::Internal {
 
-    AudioExportProgressDialog::AudioExportProgressDialog(AudioExporter *exporter, WindowDialogs::Owner parent)
+    AudioExportProgressDialog::AudioExportProgressDialog(AudioExporter *exporter,
+                                                         WindowDialogs::Owner parent)
         : AudioExportFormWindow(parent), m_phase(tr("Preparing...")),
-          m_sourceCount(qMax(1, exporter->config().source().size())) {
+          m_sourceCount(qMax(1, exporter->dryRun().size())) {
         const SingletonRegistry::Scope scope(ObjectContext::of(this));
         m_projectName = documentWorkflowController->projectName();
         setTitle(WindowFrameUtils::composeWindowTitle(m_projectName, tr("Export Audio")));
         setHeading(tr("Export Audio"));
         setMinimumWidth(420);
-        setProjectModal();
+        // Preparation waits for resolver and decoder results. The renderer itself
+        // reserves the document once those results have been applied.
+        setProjectModal(ProjectModality::InputOnly);
         setShowWithoutActivating();
 
         setFormMargins({12, 12, 12, 0});
         auto *form = setExportFormSource(QUrl(QStringLiteral("qrc:/ui/export/ExportProgress.qml")),
                                          {{"exporter", QVariant::fromValue(this)}});
+        if (!sceneReady())
+            return;
         refreshActions();
         // A layout change grows the window only if the current height cannot fit the new minimum.
         connect(form, &QQuickItem::implicitHeightChanged, this,
@@ -67,7 +72,6 @@ namespace Audio::Internal {
                 [this](const double ratio) {
                     if (m_isProgressing)
                         return;
-                    setPhase(tr("Running inference..."));
                     setProgress(ratio * 100.0);
                 });
         connect(exporter, &AudioExporter::clippingDetected, this,
@@ -161,7 +165,7 @@ namespace Audio::Internal {
         const bool visible = isVisible();
         if (visible)
             hide();
-        setProjectModal(false);
+        setProjectModal(ProjectModality::NonModal);
 
         refreshActions();
         if (visible)

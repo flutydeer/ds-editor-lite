@@ -11,6 +11,7 @@
 #include <lite/GUI/Theme/ThemeDefinition.h>
 #include <lite/ThemeToken.h>
 #include <array>
+#include <functional>
 
 class IAnimatable;
 
@@ -31,6 +32,8 @@ public:
     bool initialize(const QString &themeId, const QString &themeMode);
     bool applyTheme(const QString &themeId, const QString &variantId);
     bool applyThemeSelection(const QString &themeId, const QString &themeMode);
+    [[nodiscard]] std::function<void()> prepareThemeSelection(const QString &themeId,
+                                                              const QString &themeMode);
     bool reloadCurrentTheme();
 
     // --- Query ---

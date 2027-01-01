@@ -1,15 +1,14 @@
 #include "TrackInferenceHandler.h"
 
+#include <QSet>
 #include <TalcsDevice/AudioDevice.h>
 
-#include "AudioContext.h"
+#include "AudioGraph.h"
 #include <lite/ProjectModel/InferenceData/InferPiece.h>
 #include "dspx/DspxInferencePieceContext.h"
 #include "dspx/DspxSingingClipInferenceContext.h"
 
-#include <filesystem>
 #include <TalcsDspx/DspxTrackContext.h>
-#include <TalcsCore/Decibels.h>
 #include <TalcsCore/AudioSourceClipSeries.h>
 #include <TalcsFormat/FormatManager.h>
 #include <TalcsFormat/AudioFormatInputSource.h>
@@ -27,10 +26,7 @@
     DeviceLocker locker(AudioSystem::outputSystem()->context()->device())
 
 TrackInferenceHandler::TrackInferenceHandler(talcs::DspxTrackContext *trackContext, Track *track)
-    : DspxTrackInferenceContext(trackContext), m_track(track), m_trackContext(trackContext) {
-
-    trackContext->trackMixer()->addSource(clipSeries());
-
+    : DspxTrackInferenceContext(trackContext) {
     for (const auto clip : track->clips()) {
         if (clip->clipType() != IClip::Singing)
             continue;
@@ -52,8 +48,7 @@ TrackInferenceHandler::TrackInferenceHandler(talcs::DspxTrackContext *trackConte
     });
 }
 
-TrackInferenceHandler::~TrackInferenceHandler() {
-}
+TrackInferenceHandler::~TrackInferenceHandler() = default;
 
 void TrackInferenceHandler::handleSingingClipInserted(SingingClip *clip) {
     const auto singingClipInferenceContext = addSingingClip(clip->id());
@@ -96,15 +91,7 @@ void TrackInferenceHandler::handleSingingClipRemoved(SingingClip *clip) {
 }
 
 void TrackInferenceHandler::handleSingingClipPropertyChanged(SingingClip *clip) const {
-    const auto singingClipInferenceContext = m_singingClipModelDict.value(clip);
-    singingClipInferenceContext->setStart(clip->start());
-    singingClipInferenceContext->setClipStart(clip->clipStart());
-    singingClipInferenceContext->setClipLen(clip->clipLen());
-
-    singingClipInferenceContext->controlMixer()->setGain(
-        talcs::Decibels::decibelsToGain(clip->gain()));
-    singingClipInferenceContext->controlMixer()->setSilentFlags(clip->mute() ? -1 : 0);
-
+    Audio::Graph::setSingingClip(m_singingClipModelDict.value(clip), *clip);
     syncInferPiecePositions(clip);
 }
 
@@ -169,14 +156,13 @@ void TrackInferenceHandler::handleInferPieceStatusChange(const int clipId, const
 
     switch (status) {
         case Success: {
-            auto *io =
-                AudioContext::instance()->formatManager()->getFormatLoad(piece->audioPath, {});
+            auto *io = projectContext()->formatManager()->getFormatLoad(piece->audioPath, {});
             std::unique_ptr<talcs::PositionableAudioSource> contentSrc;
             if (io)
                 contentSrc = std::make_unique<talcs::AudioFormatInputSource>(io, true);
             else
                 contentSrc = std::make_unique<talcs::AudioSourceClipSeries>();
-            auto *bufSrc = AudioContext::instance()->makeBufferable(contentSrc.get(), 2);
+            auto *bufSrc = projectContext()->makeBufferable(contentSrc.get(), 2);
             {
                 DEVICE_LOCKER;
                 inferencePieceContext->determineWithSources(std::move(contentSrc), bufSrc);
@@ -188,7 +174,6 @@ void TrackInferenceHandler::handleInferPieceStatusChange(const int clipId, const
             if (inferencePieceContext->isDetermined())
                 inferencePieceContext->reset();
             inferencePieceContext->determine();
-            AudioContext::instance()->handleInferPieceFailed();
             break;
         }
         case Pending:
@@ -207,10 +192,7 @@ void TrackInferenceHandler::syncInferPiecePosition(const InferPiece *inferPiece)
     if (!inferencePieceContext)
         return;
 
-    const auto start = inferPiece->localStartTick(appModel->timeline());
-    const auto end = inferPiece->localEndTick(appModel->timeline());
-    inferencePieceContext->setPos(start);
-    inferencePieceContext->setLength(end - start);
+    Audio::Graph::positionPiece(inferencePieceContext, *inferPiece, appModel->timeline());
 }
 
 void TrackInferenceHandler::syncInferPiecePositions(SingingClip *clip) const {

@@ -1375,6 +1375,11 @@ namespace {
         QVERIFY(savedDocument);
         QVERIFY(savedDocument.get().saved);
 
+        const auto unchanged = registry.invoke(QStringLiteral("documents.save"),
+                                               commandArguments(runtime.documentVersion()));
+        QVERIFY2(unchanged, qPrintable(unchanged ? QString{} : unchanged.getError().message));
+        QCOMPARE(saveCount, savesBeforePathChoice + 2);
+
         QFile external(path);
         QVERIFY(external.open(QIODevice::WriteOnly | QIODevice::Truncate));
         QCOMPARE(external.write("external"), qint64{8});
@@ -1397,10 +1402,24 @@ namespace {
         QCOMPARE(TestSupport::projectSnapshot(fixture.model()), beforeModel);
         QCOMPARE(fixture.history()->nextUndoEntry(), beforeUndo);
 
-        const auto defaultSaved = registry.invoke(QStringLiteral("documents.save"),
-                                                  commandArguments(runtime.documentVersion()));
-        QVERIFY2(defaultSaved,
-                 qPrintable(defaultSaved ? QString{} : defaultSaved.getError().message));
+        const auto conflict = registry.invoke(QStringLiteral("documents.save"),
+                                              commandArguments(runtime.documentVersion()));
+        QVERIFY(!conflict);
+        QCOMPARE(conflict.getError().code, Automation::AutomationErrorCode::OverwriteDenied);
+        QCOMPARE(conflict.getError().fieldPath, QStringLiteral("overwrite_policy"));
+        QCOMPARE(saveCount, savesBeforeReject);
+        QVERIFY(preserved.open(QIODevice::ReadOnly));
+        QCOMPARE(preserved.readAll(), QByteArrayLiteral("external"));
+        preserved.close();
+
+        const auto confirmed =
+            registry.invoke(QStringLiteral("documents.save"),
+                            mergeCommandArguments(runtime.documentVersion(),
+                                                  {
+                                                      {QStringLiteral("overwrite_policy"),
+                                                       QStringLiteral("overwrite")}
+        }));
+        QVERIFY2(confirmed, qPrintable(confirmed ? QString{} : confirmed.getError().message));
         QCOMPARE(saveCount, savesBeforeReject + 1);
         QFile overwritten(path);
         QVERIFY(overwritten.open(QIODevice::ReadOnly));
@@ -1888,6 +1907,10 @@ namespace {
         }
 
         const auto exactVoice = voiceSelection(sameIdNewerSinger, sameIdNewerSpeaker);
+        auto aliasedVoice = exactVoice;
+        auto aliasedSinger = exactVoice.value(QStringLiteral("singer")).toObject();
+        aliasedSinger.insert(QStringLiteral("package_version"), QStringLiteral("2.0.0"));
+        aliasedVoice.insert(QStringLiteral("singer"), aliasedSinger);
         auto ambiguousVoice = exactVoice;
         ambiguousVoice.remove(QStringLiteral("speaker"));
         const auto beforeAmbiguous = runtime.documentVersion();
@@ -1907,12 +1930,11 @@ namespace {
         QCOMPARE(runtime.documentVersion(), beforeAmbiguous);
         QCOMPARE(TestSupport::projectSnapshot(testRuntime.model()), beforeAmbiguousModel);
         QCOMPARE(testRuntime.history()->nextUndoEntry(), beforeAmbiguousUndo);
-        const auto described = invokeSchemaValid(
-            registry, QStringLiteral("voices.describe"),
-            QJsonObject{
-                {QStringLiteral("singer"), exactVoice.value(QStringLiteral("singer")).toObject()}
+        const auto described = invokeSchemaValid(registry, QStringLiteral("voices.describe"),
+                                                 QJsonObject{
+                                                     {QStringLiteral("singer"), aliasedSinger}
         },
-            QStringLiteral("versioned voices.describe"));
+                                                 QStringLiteral("versioned voices.describe"));
         const auto describedSnapshot =
             described ? described->value(QStringLiteral("snapshot")).toObject() : QJsonObject{};
         expect(described &&
@@ -1993,10 +2015,11 @@ namespace {
             expect(englishReady && !chineseReady,
                    QStringLiteral("voices.describe must derive readiness from the route "
                                   "projection"));
-        }        invokeChangedOnce(registry, runtime, QStringLiteral("tracks.set_voice"),
+        }
+        invokeChangedOnce(registry, runtime, QStringLiteral("tracks.set_voice"),
                           QJsonObject{
                               {QStringLiteral("track_id"), fixture.trackId.value()},
-                              {QStringLiteral("voice"),    exactVoice             }
+                              {QStringLiteral("voice"),    aliasedVoice           }
         },
                           QStringLiteral("track-set-versioned-voice"),
                           QStringLiteral("tracks.set_voice with an exact package version"));
@@ -3250,14 +3273,9 @@ void AutomationProtocolTests::routing() {
 
     int documentSaveCount = 0;
     Automation::DocumentRuntimeServices documentServices;
-    documentServices.saveProject = [&documentSaveCount](const QString &path, AppModel *,
-                                                        QString &error) {
-        QFile file(path);
-        if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate) ||
-            file.write("registry-save") != 13) {
-            error = QStringLiteral("Registry save fixture could not be written");
-            return false;
-        }
+    documentServices.serializeProject = [&documentSaveCount](const QString &, const AppModel *,
+                                                             QByteArray &content, QString &) {
+        content = QByteArrayLiteral("registry-save");
         ++documentSaveCount;
         return true;
     };

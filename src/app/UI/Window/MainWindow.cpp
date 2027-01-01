@@ -56,6 +56,7 @@
 #include <lite/GUI/Utils/WindowFrameUtils.h>
 
 #include <QGuiApplication>
+#include <QDir>
 #include <QFileInfo>
 #include <QMouseEvent>
 #include <QMimeData>
@@ -229,7 +230,9 @@ MainWindow::~MainWindow() {
     m_detachedPlacement.reset();
     m_detachedWindow.reset();
 #ifdef Q_OS_WIN
-    ShutdownBlockReasonDestroy(reinterpret_cast<HWND>(this->winId()));
+    // winId() would create a new native window after close() destroyed the old one.
+    if (handle())
+        ShutdownBlockReasonDestroy(reinterpret_cast<HWND>(winId()));
 #endif
 }
 
@@ -251,6 +254,11 @@ void MainWindow::updateLogWindowVisible() {
         // Create lazily on first use; keep instance (and its history) when hidden
         if (!m_logWindow)
             m_logWindow = std::make_unique<LogWindow>(this);
+        if (!m_logWindow->rootObject()) {
+            m_logWindow.reset();
+            Toast::show(tr("Could not open the log viewer. Check the installation and try again."));
+            return;
+        }
         m_logWindow->show();
         m_logWindow->raise();
     } else if (m_logWindow) {
@@ -426,6 +434,24 @@ SaveDecision MainWindow::askCloseDecision(const QString &progress, bool applicat
     dialog.addButton(tr("Cancel"), int(SaveDecision::Cancel), DialogCommand::RejectRole);
     const int result = dialog.exec();
     return result < 0 ? SaveDecision::Cancel : static_cast<SaveDecision>(result);
+}
+
+FileConflictDecision MainWindow::askDocumentFileConflict(const QString &path) {
+    const auto *manager = DocumentWindowManager::instance();
+    MessageDialog dialog(tr("File changed on disk"),
+                         tr("The file %1 has changed or was deleted. Overwriting it may discard "
+                            "changes made outside the editor.")
+                             .arg(QDir::toNativeSeparators(path)),
+                         documentWorkflowOwner());
+    if (!manager || !manager->terminating())
+        dialog.setProjectModal();
+    dialog.addAccentButton(tr("Save As..."), int(FileConflictDecision::SaveAs),
+                           DialogCommand::AcceptRole);
+    dialog.addButton(tr("Overwrite"), int(FileConflictDecision::Overwrite),
+                     DialogCommand::DestructiveRole);
+    dialog.addButton(tr("Cancel"), int(FileConflictDecision::Cancel), DialogCommand::RejectRole);
+    const int result = dialog.exec();
+    return result < 0 ? FileConflictDecision::Cancel : static_cast<FileConflictDecision>(result);
 }
 
 QString MainWindow::chooseDocumentSavePath(const QString &suggestedPath) {

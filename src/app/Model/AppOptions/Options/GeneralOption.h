@@ -52,12 +52,12 @@ public:
     Property<ParamInfo::Name> defaultBackgroundParam = ParamInfo::Tension;
 
 private:
-    const QString defaultSingingLanguageKey = "defaultSingLanguage";
-    const QString uiLanguageKey = "uiLanguage";
-    const QString defaultLyricsKey = "defaultLyrics";
-    const QString packageSearchPathsKey = "packageSearchPaths";
-    const QString recentProjectFilesKey = "recentProjectFiles";
-    const QString speakerMixPresetsKey = "speakerMixPresets";
+    inline static const QString defaultSingingLanguageKey = "defaultSingLanguage";
+    inline static const QString uiLanguageKey = "uiLanguage";
+    inline static const QString defaultLyricsKey = "defaultLyrics";
+    inline static const QString packageSearchPathsKey = "packageSearchPaths";
+    inline static const QString recentProjectFilesKey = "recentProjectFiles";
+    inline static const QString speakerMixPresetsKey = "speakerMixPresets";
 };
 
 

@@ -9,6 +9,7 @@
 #include <lite/ProjectModel/AppModel/Track.h>
 #include <lite/ProjectModel/Voice/LanguageCompatibility.h>
 #include <lite/PackageManager/PackageManager.h>
+#include <lite/Support/VersionUtils.h>
 
 #include <limits>
 
@@ -44,8 +45,7 @@ namespace {
         SingerIdentifier identifier;
         identifier.singerId = identifierObj["singerId"].toString();
         identifier.packageId = identifierObj["packageId"].toString();
-        identifier.packageVersion =
-            QVersionNumber::fromString(identifierObj["packageVersion"].toString());
+        identifier.packageVersion = VersionUtils::parse(identifierObj["packageVersion"].toString());
         if (identifier.isEmpty())
             return {};
 

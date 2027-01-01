@@ -602,25 +602,18 @@ namespace Automation {
 
                 std::vector<std::unique_ptr<Clip>> ownedClips;
                 ownedClips.reserve(static_cast<size_t>(clips.size()));
-                QList<Clip *> rawClips;
                 QList<ObjectRef> affected;
                 QList<CreatedObjectRef> createdObjects;
                 for (int index = 0; index < clips.size(); ++index) {
                     auto clip = buildClip(clips.at(index).clip, tracks.at(index),
                                           session.model()->timeline(), &createdObjects);
-                    rawClips.append(clip.get());
                     affected.append({ObjectKind::Clip, clip->id()});
                     ownedClips.push_back(std::move(clip));
                 }
                 auto actions = std::make_unique<ClipActions>();
-                actions->insertClips(rawClips, tracks);
-                auto result = m_committer.commit(session, std::move(actions), affected,
-                                                 std::move(createdObjects));
-                if (result) {
-                    for (auto &clip : ownedClips)
-                        clip.release();
-                }
-                return result;
+                actions->insertClips(std::move(ownedClips), tracks);
+                return m_committer.commit(session, std::move(actions), affected,
+                                          std::move(createdObjects));
             });
     }
 
@@ -678,11 +671,9 @@ namespace Automation {
                 if (!changed)
                     return AutomationResult<MutationResult>(m_committer.unchanged(session));
 
-                QList<BatchImportActions::Item> actionsItems;
+                std::vector<BatchImportActions::Item> actionsItems;
                 QList<ObjectRef> affected;
                 QList<CreatedObjectRef> createdObjects;
-                std::vector<std::unique_ptr<Track>> ownedTracks;
-                std::vector<std::unique_ptr<Clip>> ownedClips;
                 for (int index = 0; index < batch.items.size(); ++index) {
                     const auto &item = batch.items.at(index);
                     if (item.existingTrackId) {
@@ -691,8 +682,7 @@ namespace Automation {
                             auto clip =
                                 buildClip(clipDraft, targetTrack, batch.timeline, &createdObjects);
                             affected.append({ObjectKind::Clip, clip->id()});
-                            actionsItems.append({clip.get(), targetTrack, nullptr});
-                            ownedClips.push_back(std::move(clip));
+                            actionsItems.push_back({std::move(clip), targetTrack, nullptr});
                         }
                         continue;
                     }
@@ -707,23 +697,15 @@ namespace Automation {
                         affected.append({ObjectKind::Clip, clip->id()});
                         track->insertClip(clip.release());
                     }
-                    actionsItems.append({nullptr, nullptr, track.get()});
-                    ownedTracks.push_back(std::move(track));
+                    actionsItems.push_back({nullptr, nullptr, std::move(track)});
                 }
 
                 auto actions = std::unique_ptr<BatchImportActions>(BatchImportActions::build(
                     model->timeline().tempos(), batch.timeline.tempos(),
                     model->timeline().timeSignatures(), batch.timeline.timeSignatures(),
-                    actionsItems, model));
-                auto result = m_committer.commit(session, std::move(actions), affected,
-                                                 std::move(createdObjects));
-                if (result) {
-                    for (auto &track : ownedTracks)
-                        track.release();
-                    for (auto &clip : ownedClips)
-                        clip.release();
-                }
-                return result;
+                    std::move(actionsItems), model));
+                return m_committer.commit(session, std::move(actions), affected,
+                                          std::move(createdObjects));
             });
     }
 
@@ -840,7 +822,6 @@ namespace Automation {
                     return AutomationResult<MutationResult>(m_committer.preview(session, true));
 
                 QList<Track *> targets;
-                QList<Clip *> rawClips;
                 QList<ObjectRef> affected;
                 QList<CreatedObjectRef> createdObjects;
                 std::vector<std::unique_ptr<Clip>> owned;
@@ -854,19 +835,13 @@ namespace Automation {
                     auto clip = buildClip(draft, target, session.model()->timeline(),
                                           &createdObjects);
                     targets.append(target);
-                    rawClips.append(clip.get());
                     affected.append({ObjectKind::Clip, clip->id()});
                     owned.push_back(std::move(clip));
                 }
                 auto actions = std::make_unique<ClipActions>();
-                actions->insertClips(rawClips, targets);
-                auto result = m_committer.commit(session, std::move(actions), affected,
-                                                 std::move(createdObjects));
-                if (result) {
-                    for (auto &clip : owned)
-                        clip.release();
-                }
-                return result;
+                actions->insertClips(std::move(owned), targets);
+                return m_committer.commit(session, std::move(actions), affected,
+                                          std::move(createdObjects));
             });
     }
 
@@ -915,7 +890,6 @@ namespace Automation {
                     return AutomationResult<MutationResult>(m_committer.preview(session, true));
 
                 QList<Track *> copiedTracks;
-                QList<Clip *> rawClips;
                 QList<ObjectRef> affected;
                 QList<CreatedObjectRef> createdObjects;
                 std::vector<std::unique_ptr<Clip>> owned;
@@ -927,19 +901,13 @@ namespace Automation {
                     auto clip = buildClip(draft, item.target, session.model()->timeline(),
                                           &createdObjects);
                     copiedTracks.append(item.target);
-                    rawClips.append(clip.get());
                     affected.append({ObjectKind::Clip, clip->id()});
                     owned.push_back(std::move(clip));
                 }
                 auto actions = std::make_unique<ClipActions>();
-                actions->insertClips(rawClips, copiedTracks);
-                auto result = m_committer.commit(session, std::move(actions), affected,
-                                                 std::move(createdObjects));
-                if (result) {
-                    for (auto &clip : owned)
-                        clip.release();
-                }
-                return result;
+                actions->insertClips(std::move(owned), copiedTracks);
+                return m_committer.commit(session, std::move(actions), affected,
+                                          std::move(createdObjects));
             });
     }
 
@@ -1352,17 +1320,14 @@ namespace Automation {
                     buildClip(draft, resolved.get().track, session.model()->timeline(),
                               &createdObjects);
 
-                auto actions = std::make_unique<ClipActions>();
-                actions->splitClip(previous, next, clip, newClip.get(), resolved.get().track);
                 const QList<ObjectRef> affected{
                     {ObjectKind::Clip, clipId.value()},
                     {ObjectKind::Clip, newClip->id()}
                 };
-                auto result = m_committer.commit(session, std::move(actions), affected,
-                                                 std::move(createdObjects));
-                if (result)
-                    newClip.release();
-                return result;
+                auto actions = std::make_unique<ClipActions>();
+                actions->splitClip(previous, next, clip, std::move(newClip), resolved.get().track);
+                return m_committer.commit(session, std::move(actions), affected,
+                                          std::move(createdObjects));
             });
     }
 

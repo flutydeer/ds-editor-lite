@@ -698,6 +698,7 @@ namespace Automation {
             std::function<AutomationResult<AutomationUnit>(const SettingsSnapshotDto &)>;
         using RestartFieldResolver =
             std::function<QStringList(const SettingsSnapshotDto &, const SettingsSnapshotDto &)>;
+        using RuntimeChange = std::function<bool(const SettingsSnapshotDto &)>;
 
         template <typename T, typename Getter, typename Validator, typename Apply>
         AutomationResult<ApplicationMutationResult>
@@ -707,10 +708,12 @@ namespace Automation {
             updateGeneralState(const OperationId &operationId,
                                const ApplicationCommandContext &context, GeneralMutation mutation,
                                std::optional<AutomationError> validationError = std::nullopt);
-        AutomationResult<SettingsMutationResultDto> updatePublicSettings(
-            const OperationId &operationId, const ApplicationCommandContext &context,
-            PublicSettingsMutation mutation, PublicSettingsValidator validator,
-            PublicSettingsApply apply, RestartFieldResolver restartFields = {});
+        AutomationResult<SettingsMutationResultDto>
+            updatePublicSettings(const OperationId &operationId,
+                                 const ApplicationCommandContext &context,
+                                 PublicSettingsMutation mutation, PublicSettingsValidator validator,
+                                 PublicSettingsApply apply, RestartFieldResolver restartFields = {},
+                                 RuntimeChange runtimeChange = {});
         AutomationResult<AutomationUnit>
             validateFillLyricTarget(const FillLyricSettingsDto &target) const;
 

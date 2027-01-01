@@ -8,6 +8,7 @@
 #include <optional>
 
 class DrawCurve;
+struct DrawCurveSampleBudget;
 class ParamProperties;
 
 namespace CurveTransform {
@@ -78,6 +79,8 @@ namespace CurveTransform {
         void updateTransform(double verticalLogicalPixelDelta);
 
         [[nodiscard]] QList<DrawCurve *> buildEditedPreview() const;
+        [[nodiscard]] std::optional<QList<DrawCurve *>>
+            tryBuildEditedPreview(DrawCurveSampleBudget budget) const;
         [[nodiscard]] bool hasEffectiveChange() const;
 
     private:

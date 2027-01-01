@@ -4,6 +4,7 @@
 #include "Automation/CoreRuntime.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
 #include "Modules/Audio/AudioSettings.h"
+#include "Modules/Audio/AudioFilePublisher.h"
 
 #include <QState>
 #include <QStateMachine>
@@ -11,6 +12,8 @@
 #include <lite/GUI/Controls/Toast.h>
 #include <lite/Support/ObjectContext.h>
 #include <lite/Support/ShellUtils.h>
+#include <lite/ProjectModel/AppModel/AppModel.h>
+#include <lite/ProjectModel/AppModel/Track.h>
 
 namespace Audio::Internal {
 
@@ -97,17 +100,41 @@ namespace Audio::Internal {
     void AudioExportDialog::runExport() {
         if (m_warningExecution || m_progressDialog)
             return;
+        const SingletonRegistry::Scope scope(ObjectContext::of(this));
+        const auto *runtime = AppContext::instance<Automation::CoreRuntime>();
+        if (!runtime || runtime->documentVersion().documentId != m_documentId) {
+            reject();
+            return;
+        }
+        QList<Automation::TrackId> trackIds;
+        for (const auto *track : appModel->tracks())
+            trackIds.append(Automation::TrackId(track->id()));
+        if (trackIds != m_trackIds) {
+            Toast::show(tr("The tracks have changed. Reopen the export dialog."));
+            return;
+        }
+        const auto plan = m_audioExporter->prepareExport();
+        const auto warnings = m_audioExporter->warning();
+        emit previewChanged();
+        if (!plan.valid()) {
+            const auto errors = AudioExporter::warningText(
+                warnings & (AudioExporter::W_NoFile | AudioExporter::W_DuplicatedFile));
+            Toast::show(errors.isEmpty() ? tr("Please check the export file name and directory.")
+                                         : errors.first());
+            return;
+        }
         m_warningExecution = std::make_unique<WindowDialogs::DialogExecution>(this);
-        confirmExportWarnings(m_audioExporter->warning());
+        confirmExportWarnings(warnings, plan);
     }
 
-    void AudioExportDialog::confirmExportWarnings(AudioExporter::Warning remaining) {
+    void AudioExportDialog::confirmExportWarnings(AudioExporter::Warning remaining,
+                                                  const AudioFilePlan &plan) {
         const SingletonRegistry::Scope scope(ObjectContext::of(this));
         const auto ignored = AudioSettings::audioExporterIgnoredWarningFlag();
         for (const auto flag : {AudioExporter::W_LossyFormat, AudioExporter::W_UnrecognizedTemplate,
-                                AudioExporter::W_NoFile, AudioExporter::W_WillOverwrite,
-                                AudioExporter::W_DuplicatedFile}) {
-            if (!remaining.testFlag(flag) || (ignored & flag))
+                                AudioExporter::W_WillOverwrite}) {
+            const bool canIgnore = flag != AudioExporter::W_WillOverwrite;
+            if (!remaining.testFlag(flag) || (canIgnore && (ignored & flag)))
                 continue;
             remaining.setFlag(flag, false);
             const auto message = AudioExporter::warningText(flag).first() + "\n\n" +
@@ -118,15 +145,15 @@ namespace Audio::Internal {
             constexpr int proceed = 0;
             dialog->addAccentButton(tr("Continue"), proceed, DialogCommand::AcceptRole);
             dialog->addButton(tr("Cancel"), 1, DialogCommand::RejectRole);
-            const bool canIgnore = flag == AudioExporter::W_LossyFormat ||
-                                   flag == AudioExporter::W_UnrecognizedTemplate;
             if (canIgnore)
                 dialog->addCheckBox(tr("Don't ask again"));
+            else
+                dialog->setDetailedText(plan.existing.join(QLatin1Char('\n')));
             connect(this, &QWindow::visibleChanged, dialog, [dialog](bool visible) {
                 if (!visible)
                     dialog->reject();
             });
-            auto chosen = [this, dialog, flag, remaining, canIgnore](int choice) {
+            auto chosen = [this, dialog, flag, remaining, canIgnore, plan](int choice) {
                 dialog->deleteLater();
                 if (choice != proceed || !isVisible()) {
                     m_warningExecution.reset();
@@ -136,7 +163,7 @@ namespace Audio::Internal {
                 if (canIgnore && dialog->isCheckBoxChecked())
                     AudioSettings::setAudioExporterIgnoredWarningFlag(
                         AudioSettings::audioExporterIgnoredWarningFlag() | flag);
-                confirmExportWarnings(remaining);
+                confirmExportWarnings(remaining, plan);
             };
             // Let the button release and native sheet dismissal finish before continuing.
             connect(dialog, &MessageDialog::buttonChosen, dialog, std::move(chosen),
@@ -145,15 +172,20 @@ namespace Audio::Internal {
             return;
         }
         m_warningExecution.reset();
-        startExport();
+        startExport(plan);
     }
 
-    void AudioExportDialog::startExport() {
+    void AudioExportDialog::startExport(const AudioFilePlan &plan) {
         const QPointer<AudioExportDialog> guard(this);
-        m_exportedFiles = m_audioExporter->dryRun();
+        m_exportedFiles = plan.paths;
         m_exportOutcome = ExportOutcome::None;
         auto *owner = transientParent() ? transientParent() : this;
         const auto progressDialog = new AudioExportProgressDialog(m_audioExporter, owner);
+        if (!progressDialog->sceneReady()) {
+            progressDialog->showSceneError();
+            delete progressDialog;
+            return;
+        }
         m_progressDialog = progressDialog;
 
         ObjectContext::connect(progressDialog, &AudioExportProgressDialog::cancelRequested, this,
@@ -169,7 +201,7 @@ namespace Audio::Internal {
         if (!guard || !m_progressDialog)
             return;
         progressDialog->show();
-        m_audioExporter->start([this, progress = m_progressDialog](AudioExporter::Result ret) {
+        auto finished = [this, progress = m_progressDialog](AudioExporter::Result ret) {
             m_audioExporter->cleanUp();
             saveExporterSettings();
             if (ret == AudioExporter::R_Ok)
@@ -195,7 +227,8 @@ namespace Audio::Internal {
                     emit exportFailed();
                     break;
             }
-        });
+        };
+        m_audioExporter->startWithPlan(std::move(finished), &plan);
     }
 
     void AudioExportDialog::handleProgressDismissed() {

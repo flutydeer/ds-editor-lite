@@ -61,6 +61,11 @@ public:
     quint64 inferenceRevision() const;
     quint64 bumpInferenceRevision();
 
+    // G2P and S2P depend on the ordered words and voice, not render parameters or tempo.
+    [[nodiscard]] quint64 wordConversionRevision() const {
+        return m_wordConversionRevision;
+    }
+
     // Route language an unspecified note resolves to under the current singer.
     QString fallbackLanguage() const;
 
@@ -125,6 +130,7 @@ private:
     OverlappableSerialList<Note> m_notes;
     PieceList m_pieces;
     quint64 m_inferenceRevision = 0;
+    quint64 m_wordConversionRevision = 0;
 
     QHash<int, NoteInferenceErrorInfo> m_noteInferenceErrors;
     QHash<int, NoteInferenceErrorInfo> m_sliceErrors;

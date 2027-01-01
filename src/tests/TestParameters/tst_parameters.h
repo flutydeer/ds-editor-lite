@@ -27,6 +27,9 @@ private slots:
     void curveTraceExistingCurveOverwrite();
     void curveTraceImportedCurveGridAlignment_data();
     void curveTraceImportedCurveGridAlignment();
+    void curveOverlayPreservesDifferentSamplePhases();
+    void oversizedCurveGridLeavesStrokeUnchanged();
+    void erasingKeepsSurvivingSingleSamples();
     void curveTraceEraserRangeRegression_data();
     void curveTraceEraserRangeRegression();
     void curveTraceGeneratedGapsStaySeparate();
@@ -58,6 +61,11 @@ private slots:
     void anchorEditControllerProvisionalAnchorExitDiscardsWithoutPublishing();
     void anchorEditControllerCreateClearsOverlappingPreview();
     void anchorEditControllerDragCancelRestoresSnapshot();
+    void anchorGroupDragKeepsSpacingAtLeftEdge();
+    void anchorGroupDragReplacesOnlyStationaryNodesAcrossCurves();
+    void anchorGroupDragUsesOriginalDestinationBounds();
+    void anchorDragCannotEraseTheOnlyRemainingPoint();
+    void anchorDeleteDuringDragCancelsWithoutPublishing();
     void anchorEditControllerSelectionDeleteAndInterpolation();
     void anchorEditControllerSwitchingAwayFromProvisionalAllowsCommit();
     void anchorEditControllerDeleteToOneRemovesWholeCurve();

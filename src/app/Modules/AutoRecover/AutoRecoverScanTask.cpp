@@ -2,8 +2,10 @@
 
 #include <utility>
 
-AutoRecoverScanTask::AutoRecoverScanTask(QSet<QString> openPaths, const int retentionDays)
-    : m_openPaths(std::move(openPaths)), m_retentionDays(retentionDays) {
+AutoRecoverScanTask::AutoRecoverScanTask(QSet<QString> openPaths, QSet<QString> ownedBackupIds,
+                                         const int retentionDays)
+    : m_openPaths(std::move(openPaths)), m_ownedBackupIds(std::move(ownedBackupIds)),
+      m_retentionDays(retentionDays) {
 }
 
 AutoRecover::ScanReport AutoRecoverScanTask::takeReport() {
@@ -11,5 +13,6 @@ AutoRecover::ScanReport AutoRecoverScanTask::takeReport() {
 }
 
 void AutoRecoverScanTask::runTask() {
-    m_report = AutoRecover::scan(m_openPaths, m_retentionDays);
+    m_report =
+        AutoRecover::scan(m_openPaths, m_retentionDays, AutoRecover::kQuotaBytes, m_ownedBackupIds);
 }

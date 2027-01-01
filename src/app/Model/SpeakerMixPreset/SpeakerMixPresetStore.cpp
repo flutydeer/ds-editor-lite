@@ -13,8 +13,7 @@ namespace {
     using namespace SpeakerMixModel;
 
     bool matchesSinger(const SpeakerMixPreset &preset, const SingerIdentifier &identifier) {
-        return preset.singerId == identifier.singerId && preset.packageId == identifier.packageId &&
-               preset.packageVersion == identifier.packageVersion;
+        return preset.singerIdentifier() == identifier;
     }
 
     SpeakerInfo speakerById(const SingerInfo &singerInfo, const QString &id) {

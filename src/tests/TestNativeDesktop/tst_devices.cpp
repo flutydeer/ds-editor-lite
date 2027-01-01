@@ -24,7 +24,6 @@
 #include <TalcsCore/TransportAudioSource.h>
 #include <TalcsDevice/AudioDriver.h>
 #include <TalcsDevice/AudioDriverManager.h>
-#include <TalcsMidi/MidiInputDevice.h>
 #include <TalcsMidi/MidiMessageIntegrator.h>
 #include <TalcsMidi/MidiMessageListener.h>
 #include <rtmidi/RtMidi.h>
@@ -472,17 +471,16 @@ void NativeDesktopTests::configuredMidiLoopbackFeedsLiveSynthesizer() {
              "Both MIDI loopback port names are required");
     GuiDocumentFixture fixture;
     QVERIFY2(fixture.initialize(), qPrintable(fixture.error));
-    const auto portNames = MidiSystem::availableDevices();
-    QVERIFY2(portNames, "MIDI port enumeration failed");
-    const MidiPortList ports(*portNames);
+    auto *midi = AudioSystem::midiSystem();
+    midi->refreshDevices();
+    QTRY_VERIFY_WITH_TIMEOUT(midi->ports().names().contains(inputName), 5000);
+    const auto ports = midi->ports();
     const auto inputIndex = ports.names().indexOf(inputName);
     QVERIFY2(inputIndex >= 0,
              qPrintable(QStringLiteral("Configured MIDI input is unavailable: %1").arg(inputName)));
     const auto inputId = ports.ids().at(inputIndex);
-    auto *midi = AudioSystem::midiSystem();
-    QVERIFY2(midi->setDeviceId(inputId), qPrintable(inputName));
-    QVERIFY(midi->device() && midi->device()->isOpen());
-    QCOMPARE(midi->device()->name(), inputName);
+    midi->requestDevice(inputId);
+    QTRY_VERIFY_WITH_TIMEOUT(midi->isDeviceReady() && midi->deviceId() == inputId, 5000);
     AppOptions reopened;
     QCOMPARE(reopened.audio()->obj.value(QStringLiteral("midiDeviceId")).toString(), inputId);
     midi->setGenerator(talcs::NoteSynthesizer::Sine);
@@ -493,11 +491,10 @@ void NativeDesktopTests::configuredMidiLoopbackFeedsLiveSynthesizer() {
     auto *integrator = midi->integrator();
     QVERIFY(integrator->open(256, 48000));
     MidiReceipt received;
-    midi->device()->listener()->addFilter(&received);
+    integrator->addFilter(&received);
     const auto detach = qScopeGuard([&] {
-        midi->device()->listener()->removeFilter(&received);
+        integrator->removeFilter(&received);
         integrator->close();
-        midi->device()->close();
     });
     try {
         RtMidiOut sender;

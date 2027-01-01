@@ -99,8 +99,8 @@ public slots:
     static void scheduleHashUpdate(const AudioClip *clip);
 
 private:
-    void handleDecodeAudioTaskFinished(DecodeAudioTask *task);
-    void handleComputeAudioHashTaskFinished(ComputeAudioHashTask *task);
+    struct AudioImport;
+    void insertPreparedAudio(const AudioImport &item, bool newTrack = false);
 
     QPointer<QWindow> m_presentationWindow;
 };

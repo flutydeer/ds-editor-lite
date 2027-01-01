@@ -13,9 +13,11 @@ class GetInstalledPackagesTask final : public Task {
  public:
     explicit GetInstalledPackagesTask(QStringList searchPaths);
 
-    Expected<GetInstalledPackagesResult, GetInstalledPackagesError> result;
+    Expected<GetInstalledPackagesResult, GetInstalledPackagesError> result =
+        GetInstalledPackagesError{GetInstalledPackagesErrorType::Unknown,
+                                  QStringLiteral("Package scan did not complete")};
 
- private:
+private:
     void runTask() override;
 
     QStringList m_searchPaths;

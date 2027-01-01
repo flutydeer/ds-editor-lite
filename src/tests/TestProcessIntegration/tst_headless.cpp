@@ -1303,51 +1303,42 @@ namespace {
                               {QStringLiteral("path"), roundTripPath},
         }),
             exchangeError, 10000);
-        const auto openTaskId = opened ? opened->value(QStringLiteral("result"))
-                                             .toObject()
-                                             .value(QStringLiteral("task_id"))
-                                             .toString()
-                                       : QString{};
-        if (openTaskId.isEmpty()) {
-            return fail(QStringLiteral("Headless documents.open did not create a task: %1")
-                            .arg(opened ? compactJson(*opened) : exchangeError));
+        const auto receipt =
+            opened ? opened->value(QStringLiteral("result")).toObject() : QJsonObject{};
+        const auto openTaskId = receipt.value("task_id").toString();
+        const auto admitted = receipt.value("document").toObject().value("document_id").toString();
+        if (openTaskId.isEmpty() || admitted.isEmpty()) {
+            return fail(
+                QStringLiteral("Headless documents.open did not return a task and document: %1")
+                    .arg(opened ? compactJson(*opened) : exchangeError));
         }
 
         QJsonObject openTask;
-        for (int attempt = 0; attempt < 100; ++attempt) {
-            const auto currentStatus =
-                nativeExchange(manager, combinedNativeEndpoint,
-                               nativeRequest(QStringLiteral("open-status-%1").arg(attempt),
-                                             QStringLiteral("application.get_status")),
-                               exchangeError, 5000);
-            const auto currentDocuments = currentStatus
-                                              ? currentStatus->value(QStringLiteral("result"))
-                                                    .toObject()
-                                                    .value(QStringLiteral("documents"))
-                                                    .toArray()
-                                              : QJsonArray{};
-            for (const auto &document : currentDocuments) {
-                const auto currentDocumentId = document.toObject().value("document_id").toString();
-                const auto taskResponse = nativeExchange(
-                    manager, combinedNativeEndpoint,
-                    nativeRequest(QStringLiteral("open-task-%1").arg(attempt),
-                                  QStringLiteral("tasks.get"),
-                                  QJsonObject{
-                                      {QStringLiteral("scope"),       QStringLiteral("document")},
-                                      {QStringLiteral("document_id"), currentDocumentId         },
-                                      {QStringLiteral("task_id"),     openTaskId                },
+        int attempt = 0;
+        const auto terminal = QTest::qWaitFor(
+            [&] {
+                const auto taskResponse =
+                    nativeExchange(manager, combinedNativeEndpoint,
+                                   nativeRequest(QStringLiteral("open-task-%1").arg(++attempt),
+                                                 QStringLiteral("tasks.get"),
+                                                 QJsonObject{
+                                                     {"scope",       "document"},
+                                                     {"document_id", admitted  },
+                                                     {"task_id",     openTaskId}
                 }),
-                    exchangeError, 5000);
-                if (taskResponse && !taskResponse->contains(QStringLiteral("error"))) {
-                    openTask = taskResponse->value(QStringLiteral("result")).toObject();
-                    break;
+                                   exchangeError, 5000);
+                if (!taskResponse || taskResponse->contains("error")) {
+                    openTask = taskResponse.value_or(QJsonObject{});
+                    return true;
                 }
-            }
-            const auto state = openTask.value(QStringLiteral("state")).toString();
-            if (state == QStringLiteral("succeeded") || state == QStringLiteral("failed") ||
-                state == QStringLiteral("canceled"))
-                break;
-            QThread::msleep(50);
+                openTask = taskResponse->value("result").toObject();
+                const auto state = openTask.value("state");
+                return state == "succeeded" || state == "failed" || state == "canceled";
+            },
+            10000);
+        if (!terminal || openTask.value("state") != "succeeded") {
+            return fail(QStringLiteral("Headless open did not succeed: %1")
+                            .arg(openTask.isEmpty() ? exchangeError : compactJson(openTask)));
         }
         const auto openMutation = openTask.value(QStringLiteral("result")).toObject();
         const auto openedDocument = openMutation.value(QStringLiteral("current")).toObject();
@@ -1368,9 +1359,9 @@ namespace {
                                           : QJsonObject{};
         const auto reopenedStatistics =
             reopenedSnapshot.value(QStringLiteral("statistics")).toObject();
-        if (openTask.value(QStringLiteral("state")) != QStringLiteral("succeeded") ||
-            !openMutation.value(QStringLiteral("previous")).isNull() ||
-            openedDocumentId.isEmpty() || openedDocumentId == combinedDocumentId ||
+        if (!openMutation.value(QStringLiteral("previous")).isNull() ||
+            openedDocumentId.isEmpty() || openedDocumentId == admitted ||
+            openedDocumentId == combinedDocumentId ||
             openedDocument.value(QStringLiteral("revision")).toInteger(-1) != 0 ||
             !reopenedDocument || reopenedDocument->contains(QStringLiteral("error")) ||
             QFileInfo(reopenedSnapshot.value(QStringLiteral("path")).toString())

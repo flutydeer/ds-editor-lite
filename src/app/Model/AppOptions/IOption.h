@@ -6,7 +6,7 @@ public:                                                                         
     FieldType FieldName = DefaultValue;                                                            \
                                                                                                    \
 private:                                                                                           \
-    const QString FieldName##Key = #FieldName;                                                     \
+    inline static const QString FieldName##Key = #FieldName;                                       \
     void load_##FieldName(const QJsonObject &obj) {                                                \
         if (obj.contains(FieldName##Key))                                                          \
             FieldName = obj[FieldName##Key].toVariant().value<FieldType>();                        \

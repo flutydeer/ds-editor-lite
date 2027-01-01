@@ -4,6 +4,7 @@
 #include "DialogCommand.h"
 #include "DialogSummary.h"
 #include <QMargins>
+#include <QPointer>
 #include <optional>
 
 class QuickFormDialog : public QuickDialogWindow {
@@ -69,7 +70,7 @@ private:
     int bottomMargin() const { return m_margins.bottom(); }
     void finish(int result);
 
-    QQuickItem *m_formPane = nullptr;
+    QPointer<QQuickItem> m_formPane;
     int m_footerHeight = 0;
     QSize m_contentMinimum{0, 0};
     QQuickItem *m_form = nullptr;

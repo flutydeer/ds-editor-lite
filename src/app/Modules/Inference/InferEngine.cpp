@@ -84,11 +84,11 @@ void InferEngine::startInitialization() {
     std::call_once(m_initFlag, [this] {
         // Capture all GUI-owned inputs here, on the application thread, before
         // the task starts. The worker reads only this immutable snapshot.
-        const auto *inference = appOptions->inference();
-        m_initInput.executionProvider = inference->executionProvider;
-        m_initInput.selectedGpuIndex = inference->selectedGpuIndex;
-        m_initInput.selectedGpuId = inference->selectedGpuId;
-        m_initInput.packageSearchPaths = appOptions->general()->packageSearchPaths;
+        const auto &settings = appOptions->runtimeSettings();
+        m_initInput.executionProvider = settings.executionProvider;
+        m_initInput.selectedGpuIndex = settings.selectedGpuIndex;
+        m_initInput.selectedGpuId = settings.selectedGpuId;
+        m_initInput.packageSearchPaths = settings.packageSearchPaths;
         m_initInput.generation = 1;
 
         const auto initTask = new InitInferEngineTask;
@@ -194,22 +194,25 @@ bool InferEngine::initialize(QString &error) {
         // and AppStatus are owned by the application thread.
         QMetaObject::invokeMethod(
             qApp,
-            [unavailableProvider = persistedProvider, ep,
-             expectedGpuId = m_initInput.selectedGpuId] {
+            [unavailableProvider = persistedProvider, ep, expectedGpuId = m_initInput.selectedGpuId,
+             expectedGpuIndex = m_initInput.selectedGpuIndex] {
+                appOptions->useFallbackExecutionProvider(ep);
                 // The fallback is computed from the startup snapshot. If the
                 // user changed the provider or GPU while initialization was
                 // running, their newer choice wins: an old callback must never
                 // overwrite it. The diagnostic is published in that case only.
                 auto *inference = appOptions->inference();
                 if (inference->executionProvider != unavailableProvider ||
-                    inference->selectedGpuId != expectedGpuId) {
+                    inference->selectedGpuId != expectedGpuId ||
+                    inference->selectedGpuIndex != expectedGpuIndex) {
                     appStatus->unavailableExecutionProvider = unavailableProvider;
                     return;
                 }
-                inference->executionProvider = ep;
-                inference->selectedGpuIndex = -1;
-                inference->selectedGpuId.clear();
-                appOptions->saveAndNotify(AppOptionsGlobal::Inference);
+                appOptions->updateAndNotify(AppOptionsGlobal::Inference, [&] {
+                    inference->executionProvider = ep;
+                    inference->selectedGpuIndex = -1;
+                    inference->selectedGpuId.clear();
+                });
                 appStatus->unavailableExecutionProvider = unavailableProvider;
             },
             Qt::QueuedConnection);
@@ -321,7 +324,13 @@ std::shared_ptr<ds::session::ModelSetHandle>
     }
     const std::lock_guard packageLock(voicebankPackageMutex);
     return m_singerSessions.acquire(identifier, [&identifier] {
-        auto &session = SynthrtEngine::instance().session();
+        auto &engine = SynthrtEngine::instance();
+        if (auto version = engine.inferencePackageVersion(identifier); !version) {
+            qWarning() << "Invalid singer package version:" << identifier
+                       << QString::fromUtf8(version.error().message());
+            return std::shared_ptr<ds::session::ModelSetHandle>{};
+        }
+        auto &session = engine.session();
         auto exp = session.ensureModelSet(identifier);
         if (!exp) {
             if (exp.error().code() != srt::core::ErrorCode::StaleModelSet) {
@@ -455,12 +464,12 @@ void InferEngine::releaseDeselectedSingerSessionsAsync(SingerSessionHandleList h
         // A superseded selection must not submit a fresh unload. Work already
         // started is not forcibly terminated; active handles still protect
         // their users, and a later maintenance pass re-acquires what is needed.
-        QHash<QString, QList<stdc::VersionNumber>> selectedVersions;
+        QHash<QString, QList<QVersionNumber>> selectedVersions;
         {
             std::lock_guard selectionLock(m_singerSessionSelectionMutex);
             for (const auto &identifier : std::as_const(m_latestSingerSelection))
                 selectedVersions[identifier.packageId].append(
-                    VersionUtils::qt_to_stdc(identifier.packageVersion));
+                    VersionUtils::normalized(identifier.packageVersion));
         }
         const std::lock_guard packageLock(voicebankPackageMutex);
         auto &session = SynthrtEngine::instance().session();
@@ -477,8 +486,9 @@ void InferEngine::releaseDeselectedSingerSessionsAsync(SingerSessionHandleList h
                 break;
             const auto selected = selectedVersions.value(group.key());
             const auto isSelected = [&selected](const ds::session::LoadedVoicebankInfo *loaded) {
+                const auto loadedVersion = VersionUtils::stdc_to_qt(loaded->version);
                 return std::any_of(selected.cbegin(), selected.cend(), [&](const auto &version) {
-                    return version.isEmpty() || version == loaded->version;
+                    return version.isNull() || version == loadedVersion;
                 });
             };
             if (std::all_of(group->cbegin(), group->cend(), isSelected))

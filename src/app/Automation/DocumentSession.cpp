@@ -2,10 +2,8 @@
 
 namespace Automation {
 
-    DocumentSession::DocumentSession(AppModel *model, HistoryManager *historyManager,
-                                     std::function<bool()> modelInUse)
-        : m_model(model), m_historyManager(historyManager), m_documentId(DocumentId::create()),
-          m_modelInUse(std::move(modelInUse)) {
+    DocumentSession::DocumentSession(AppModel *model, HistoryManager *historyManager)
+        : m_model(model), m_historyManager(historyManager), m_documentId(DocumentId::create()) {
     }
 
     DocumentVersion DocumentSession::version() const {
@@ -32,6 +30,10 @@ namespace Automation {
         return m_path;
     }
 
+    const FileSystem::FileVersion &DocumentSession::fileVersion() const {
+        return m_fileVersion;
+    }
+
     const QString &DocumentSession::projectName() const {
         return m_projectName;
     }
@@ -45,12 +47,14 @@ namespace Automation {
     }
 
     bool DocumentSession::modelInUse() const {
-        return m_modelInUse && m_modelInUse();
+        return !m_modelUsers.isEmpty();
     }
 
-    void DocumentSession::setPathAndProjectName(QString path, QString projectName) {
+    void DocumentSession::setPathAndProjectName(QString path, QString projectName,
+                                                FileSystem::FileVersion fileVersion) {
         m_path = std::move(path);
         m_projectName = std::move(projectName);
+        m_fileVersion = std::move(fileVersion);
     }
 
     void DocumentSession::setLifecycleState(const DocumentLifecycleState state) {
@@ -64,18 +68,61 @@ namespace Automation {
 
     void DocumentSession::setBusy(const bool busy) {
         m_busy = busy;
+        scheduleIdleResults();
+    }
+
+    void DocumentSession::setModelUseDepth(const DocumentModelUse reason, const qsizetype depth) {
+        if (depth > 0)
+            m_modelUsers.insert(reason, depth);
+        else
+            m_modelUsers.remove(reason);
+        scheduleIdleResults();
+    }
+
+    void DocumentSession::whenIdle(const DocumentId &documentId, QObject *receiver,
+                                   std::function<void()> apply) {
+        if (m_closingCommitted || m_documentId != documentId || !receiver)
+            return;
+        if (!isBusy() && m_pendingResults.isEmpty()) {
+            apply();
+            return;
+        }
+        m_pendingResults.append({receiver, std::move(apply)});
+        scheduleIdleResults();
+    }
+
+    void DocumentSession::scheduleIdleResults() {
+        if (isBusy() || m_drainScheduled || m_pendingResults.isEmpty())
+            return;
+        // Let the releasing workflow, modal scope or exporter finish its own cleanup first.
+        m_drainScheduled = true;
+        QMetaObject::invokeMethod(
+            this,
+            [this] {
+                const QPointer<DocumentSession> guard(this);
+                while (guard && !isBusy() && !m_pendingResults.isEmpty()) {
+                    auto result = m_pendingResults.takeFirst();
+                    if (result.receiver)
+                        result.apply();
+                }
+                if (guard)
+                    m_drainScheduled = false;
+            },
+            Qt::QueuedConnection);
     }
 
     void DocumentSession::commitClosing() {
         m_closingCommitted = true;
+        m_pendingResults.clear();
         m_lifecycleState = DocumentLifecycleState::Closing;
     }
 
-    DocumentVersion DocumentSession::replaceGeneration(QString path, QString projectName) {
+    DocumentVersion DocumentSession::replaceGeneration(QString path, QString projectName,
+                                                       FileSystem::FileVersion fileVersion) {
+        m_pendingResults.clear();
         m_documentId = DocumentId::create();
         m_revision = 0;
-        m_path = std::move(path);
-        m_projectName = std::move(projectName);
+        setPathAndProjectName(std::move(path), std::move(projectName), std::move(fileVersion));
         if (!m_closingCommitted)
             m_lifecycleState = DocumentLifecycleState::Active;
         // 工作流 busy 由外层操作持有，文档换代时必须保留。

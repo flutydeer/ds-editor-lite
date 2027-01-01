@@ -53,7 +53,7 @@ void DspxLoadSession::onCancel() {
 }
 
 Task *DspxLoadSession::createParseTask() {
-    return new OpenDspxProjectTask(m_filePath, m_requestId);
+    return new OpenDspxProjectTask(m_filePath, m_requestId, m_sourcePath);
 }
 
 bool DspxLoadSession::shouldPublishProgress() const {
@@ -98,6 +98,7 @@ void DspxLoadSession::handleParseResult(Task *task) {
     payload.model = resultModel.takeProjectData();
     payload.loopSettings = loopSettings;
     payload.sourceKind = ProjectSourceKind::Native;
+    payload.sourceVersion = parseTask->sourceVersion();
     payload.sourcePath = m_filePath;
     payload.displayName = QFileInfo(m_filePath).fileName();
     finishWithResult(std::move(payload));

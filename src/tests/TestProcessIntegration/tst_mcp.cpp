@@ -382,6 +382,42 @@ namespace {
             });
             return result && refresh() && checkDocument({}, false);
         };
+        const auto waitForOpen =
+            [&](const QJsonObject &receipt,
+                const QJsonValue &replacement = {}) -> std::optional<QJsonObject> {
+            const auto taskId = receipt.value("task_id").toString();
+            const auto admitted = receipt.value("document")
+                                      .toObject()
+                                      .value("document_id")
+                                      .toString(replacement.toString());
+            if (admitted.isEmpty() || taskId.isEmpty()) {
+                fail(QStringLiteral("Missing open receipt: %1").arg(compactJson(receipt)));
+                return std::nullopt;
+            }
+            std::optional<QJsonObject> task;
+            const auto finished = QTest::qWaitFor(
+                [&] {
+                    task = call(
+                        "tasks.get",
+                        {
+                            {"scope",       "document"},
+                            {"document_id", admitted  },
+                            {"task_id",     taskId    }
+                    });
+                    if (!task)
+                        return true;
+                    const auto state = task->value("state");
+                    return state == "succeeded" || state == "failed" || state == "canceled";
+                },
+                10000);
+            if (!task)
+                return std::nullopt;
+            if (!finished || task->value("state") != "succeeded") {
+                fail(QStringLiteral("Lifecycle open did not succeed: %1").arg(compactJson(*task)));
+                return std::nullopt;
+            }
+            return task->value("result").toObject();
+        };
         const auto open = [&](const QString &path, bool discardChanges = false) {
             if (!refresh())
                 return false;
@@ -396,32 +432,13 @@ namespace {
             });
             if (!started)
                 return false;
-            const auto taskId = started->value("task_id").toString();
-            for (int attempt = 0; attempt < 100; ++attempt) {
-                if (!refresh())
-                    return false;
-                const auto task = connectorToolContent(
-                    connector, requestId++, QStringLiteral("tasks.get"),
-                    {
-                        {QStringLiteral("scope"),       QStringLiteral("document")   },
-                        {QStringLiteral("document_id"), document.value("document_id")},
-                        {QStringLiteral("task_id"),     taskId                       }
-                },
-                    5000, error);
-                if (!task) {
-                    if (error.contains(QStringLiteral("document_changed")))
-                        continue;
-                    return fail(error);
-                }
-                const auto state = task->value("state").toString();
-                if (state == QStringLiteral("succeeded"))
-                    return document.value("document_id") != previous;
-                if (state == QStringLiteral("failed") || state == QStringLiteral("canceled"))
-                    return fail(
-                        QStringLiteral("Lifecycle open task failed: %1").arg(compactJson(*task)));
-                QThread::msleep(50);
-            }
-            return fail(QStringLiteral("Lifecycle open task timed out"));
+            const auto mutation = waitForOpen(*started, previous);
+            if (!mutation)
+                return false;
+            const auto current = mutation->value("current").toObject().value("document_id");
+            // The task can complete between a status snapshot and the next task query.
+            return current.isString() && current != previous && refresh() &&
+                   document.value("document_id") == current;
         };
 
         if (!refresh())
@@ -544,36 +561,14 @@ namespace {
             const auto started = call("documents.open", options);
             if (!started)
                 return false;
-            QJsonObject loaded;
-            const bool completed = waitUntil(
-                [&] {
-                    const auto status = call("application.get_status");
-                    if (!status)
-                        return false;
-                    for (const auto &entry : status->value("documents").toArray()) {
-                        const auto id = entry.toObject().value("document_id");
-                        if (id == source.value("document_id"))
-                            continue;
-                        const auto task =
-                            connectorToolContent(connector, requestId++, "tasks.get",
-                                                 {
-                                                     {"scope",       "document"               },
-                                                     {"document_id", id                       },
-                                                     {"task_id",     started->value("task_id")}
-                        },
-                                                 5000, error);
-                        if (task && task->value("state") == "succeeded") {
-                            const auto result = task->value("result").toObject();
-                            loaded = result.value("current").toObject();
-                            return result.value("previous").isNull() &&
-                                   loaded.value("document_id") == id;
-                        }
-                    }
-                    return false;
-                },
-                10000);
+            const auto mutation = waitForOpen(*started);
+            if (!mutation)
+                return false;
+            const auto loaded = mutation->value("current").toObject();
             const auto original = snapshot();
-            if (!completed || !original || original->value("document").toObject() != source ||
+            if (!mutation->value("previous").isNull() || !loaded.value("document_id").isString() ||
+                loaded.value("document_id") == source.value("document_id") || !original ||
+                original->value("document").toObject() != source ||
                 !original->value("snapshot").toObject().value("dirty").toBool() ||
                 !closeProject(loaded))
                 return fail(

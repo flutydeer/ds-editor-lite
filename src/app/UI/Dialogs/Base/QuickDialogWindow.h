@@ -19,10 +19,18 @@ class QuickDialogWindow : public QQuickView, private IAnimatable {
     Q_PROPERTY(double motionScale READ motionScale NOTIFY motionScaleChanged)
 public:
     enum class Frame { Application, Native };
+    enum class ProjectModality { NonModal, InputOnly, Exclusive };
     explicit QuickDialogWindow(WindowDialogs::Owner owner = {});
     ~QuickDialogWindow() override;
-    QQuickItem *bodyItem() const { return m_body; }
-    void setProjectModal(bool enabled = true);
+    QQuickItem *bodyItem() const { return m_body;
+    }
+
+    bool sceneReady() const {
+        return rootObject() && m_bodyPane && m_failedSource.isEmpty();
+    }
+
+    void showSceneError() const;
+    void setProjectModal(ProjectModality mode = ProjectModality::Exclusive);
     void setShowWithoutActivating();
     Q_INVOKABLE void attachFrame(QQuickItem *pane, QQuickItem *titleBar, QQuickItem *systemArea);
 
@@ -34,6 +42,7 @@ signals:
 protected:
     QuickDialogWindow(QQmlEngine &engine, WindowDialogs::Owner owner, Frame frame = Frame::Application);
     QQuickItem *setBodySource(const QUrl &source, const QVariantMap &properties = {});
+    QQuickItem *loadDialogItem(QQuickItem *pane, const QUrl &source, const QVariantMap &properties);
     qreal titleBarHeight() const;
     int focusedCommand(int fallback) const;
     bool runModal();
@@ -47,6 +56,7 @@ protected:
 private:
     void initialize(WindowDialogs::Owner owner, Frame frame);
     void initializeScene();
+    void ensureModalScope();
     void installCustomFrame();
     double motionScale() const { return animationEnabled() ? animationTimeScale() : 0.; }
     void updateAppearance();
@@ -57,9 +67,10 @@ private:
     QQuickItem *m_systemArea = nullptr;
     bool m_frameActive = false;
     QQuickItem *m_body = nullptr;
+    QUrl m_failedSource;
     bool m_nativeFrame = true;
     bool m_placed = false;
-    bool m_projectModal = false;
+    ProjectModality m_projectModality = ProjectModality::NonModal;
     QEventLoop *m_modalLoop = nullptr;
     std::unique_ptr<WindowDialogs::ProjectModalScope> m_modalScope;
 };

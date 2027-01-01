@@ -564,7 +564,7 @@ void ParametersTests::curveTransformMismatchedSamplePhasesAreAligned() {
     MouthOpeningParamProperties properties;
     auto original = curve(0, QList<int>(6, 100));
     auto edited = curve(0, {200, 300, 400, 500});
-    edited.Curve::setLocalStart(2);
+    edited.setLocalStart(2);
 
     Config config;
     config.kind = Kind::Scale;
@@ -581,6 +581,7 @@ void ParametersTests::curveTransformMismatchedSamplePhasesAreAligned() {
              "calculation snapshots share the five-tick lattice");
     QVERIFY2((valueAt(preview, 2) == 200 && valueAt(preview, 15) == 460),
              "off-lattice edited samples outside the target are preserved");
+    QVERIFY(!session.hasEffectiveChange());
     qDeleteAll(preview);
     preview.clear();
 }

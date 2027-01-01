@@ -793,12 +793,13 @@ namespace Automation {
     AutomationResult<SettingsMutationResultDto> SettingsAutomationFacade::updatePublicSettings(
         const OperationId &operationId, const ApplicationCommandContext &context,
         PublicSettingsMutation mutation, PublicSettingsValidator validator,
-        PublicSettingsApply apply, RestartFieldResolver restartFields) {
+        PublicSettingsApply apply, RestartFieldResolver restartFields,
+        RuntimeChange runtimeChange) {
         return m_dispatcher.dispatchApplicationCommand<SettingsMutationResultDto>(
             operationId, context,
             [this, mutation = std::move(mutation), validator = std::move(validator),
-             apply = std::move(apply),
-             restartFields = std::move(restartFields)](const bool validateOnly) {
+             apply = std::move(apply), restartFields = std::move(restartFields),
+             runtimeChange = std::move(runtimeChange)](const bool validateOnly) {
                 if (!m_services.snapshot || !apply)
                     return AutomationResult<SettingsMutationResultDto>(unavailable());
                 const auto current = m_services.snapshot();
@@ -813,7 +814,7 @@ namespace Automation {
                     if (!validation)
                         return AutomationResult<SettingsMutationResultDto>(validation.getError());
                 }
-                const auto changed = current != target;
+                const auto changed = current != target || (runtimeChange && runtimeChange(target));
                 auto restart =
                     restartFields && changed ? restartFields(current, target) : QStringList{};
                 if (!validateOnly && changed) {
@@ -1008,6 +1009,16 @@ namespace Automation {
                 if (!m_services.applyAudio)
                     return AutomationResult<AutomationUnit>(unavailable());
                 return persisted(m_services.applyAudio(target.audio));
+            },
+            {},
+            [this, patch](const SettingsSnapshotDto &target) {
+                // The configured driver may have failed to open or fallen back to another one.
+                if (!patch.driverName || !m_services.applyAudioDevice ||
+                    !m_services.publicSnapshot || target.audio.driverName.isEmpty())
+                    return false;
+                const auto device = m_services.publicSnapshot().audioDevice;
+                return device && (device->effective.driverName != target.audio.driverName ||
+                                  device->effective.deviceName.isEmpty());
             });
     }
 
@@ -1083,13 +1094,22 @@ namespace Automation {
                     return AutomationResult<AutomationUnit>(unavailable());
                 return persisted(m_services.applyInference(target.inference));
             },
-            [](const SettingsSnapshotDto &before, const SettingsSnapshotDto &after) {
+            [this](const SettingsSnapshotDto &before, const SettingsSnapshotDto &after) {
+                auto active = publicComputeValue(before.inference);
+                if (m_services.publicSnapshot) {
+                    const auto snapshot = m_services.publicSnapshot();
+                    if (snapshot.computeDevice)
+                        active = snapshot.computeDevice->effective;
+                }
                 QStringList fields;
-                if (before.inference.executionProvider != after.inference.executionProvider)
+                if (before.inference.executionProvider != after.inference.executionProvider &&
+                    active.executionProvider != after.inference.executionProvider)
                     fields.append(QStringLiteral("execution_provider"));
-                if (before.inference.selectedGpuIndex != after.inference.selectedGpuIndex)
+                if (before.inference.selectedGpuIndex != after.inference.selectedGpuIndex &&
+                    active.gpuIndex != after.inference.selectedGpuIndex)
                     fields.append(QStringLiteral("gpu_index"));
-                if (before.inference.selectedGpuId != after.inference.selectedGpuId)
+                if (before.inference.selectedGpuId != after.inference.selectedGpuId &&
+                    active.gpuId != after.inference.selectedGpuId)
                     fields.append(QStringLiteral("gpu_id"));
                 return fields;
             });
@@ -1123,10 +1143,16 @@ namespace Automation {
                     return AutomationResult<AutomationUnit>(unavailable());
                 return persisted(m_services.applyInference(target.inference));
             },
-            [](const SettingsSnapshotDto &before, const SettingsSnapshotDto &after) {
-                return before.inference.runVocoderOnCpu != after.inference.runVocoderOnCpu
-                           ? QStringList{QStringLiteral("run_vocoder_on_cpu")}
-                           : QStringList{};
+            [this](const SettingsSnapshotDto &before, const SettingsSnapshotDto &after) {
+                if (before.inference.runVocoderOnCpu == after.inference.runVocoderOnCpu)
+                    return QStringList{};
+                if (m_services.publicSnapshot) {
+                    const auto snapshot = m_services.publicSnapshot();
+                    if (snapshot.render && snapshot.render->effective.runVocoderOnCpu ==
+                                               after.inference.runVocoderOnCpu)
+                        return QStringList{};
+                }
+                return QStringList{QStringLiteral("run_vocoder_on_cpu")};
             });
     }
 

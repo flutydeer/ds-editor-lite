@@ -75,25 +75,11 @@ bool FileDataPage::commit(Setting::Key key, const QVariant &value) {
         emit valuesChanged();
         return true;
     }
-    if (key == Key::AutoRecovery && !value.toBool() && appOptions->general()->autoRecoveryEnabled) {
-        const int pending = AutoRecover::storedBackupCount();
-        if (pending > 0) {
-            MessageDialog::confirmDestructive(
-                *m_host, tr("Disable automatic recovery"),
-                tr("Disabling automatic recovery deletes the %1 existing backup(s). Their "
-                   "unsaved content cannot be recovered.")
-                    .arg(pending),
-                tr("Disable and Delete"), [page = QPointer(this), key] {
-                    if (page)
-                        page->applyGeneral(key, false);
-                });
-            return false;
-        }
-    }
     return applyGeneral(key, value);
 }
 
-bool FileDataPage::applyGeneral(Setting::Key key, const QVariant &value) {
+bool FileDataPage::applyGeneral(Setting::Key key, const QVariant &value,
+                                const QSet<QString> &confirmedIds) {
     if (key == Key::PackagePaths) {
         auto *facade = settingsFacade();
         if (!facade)
@@ -118,11 +104,27 @@ bool FileDataPage::applyGeneral(Setting::Key key, const QVariant &value) {
         return false;
     const bool disabling =
         edit->original.general.autoRecoveryEnabled && !general.autoRecoveryEnabled;
+    if (disabling) {
+        const auto pending = AutoRecover::storedBackupIds();
+        // A document may have published a different snapshot while the prompt was open.
+        if (!confirmedIds.contains(pending)) {
+            MessageDialog::confirmDestructive(
+                *m_host, tr("Disable automatic recovery"),
+                tr("Disabling automatic recovery deletes the %1 existing backup(s). Their "
+                   "unsaved content cannot be recovered.")
+                    .arg(pending.size()),
+                tr("Disable and Delete"), [page = QPointer(this), key, pending] {
+                    if (page)
+                        page->applyGeneral(key, false, pending);
+                });
+            return false;
+        }
+    }
     const auto result = edit->facade.updateGeneral({}, general);
     if (!result)
         return fail(result.getError().message);
     if (disabling) {
-        const auto remaining = DocumentWindowManager::clearRecoveryBackups();
+        const auto remaining = DocumentWindowManager::clearRecoveryBackups(confirmedIds);
         if (!remaining.isEmpty())
             emit writeFailed(tr("Could not delete backups"), remaining.join(u'\n'), true);
     }

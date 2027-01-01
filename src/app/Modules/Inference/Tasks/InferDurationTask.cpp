@@ -129,7 +129,8 @@ void InferDurationTask::runTask() {
                 return;
             }
         } else {
-            qCritical() << "Task failed:" << errorMessage;
+            if (!executionInterrupted())
+                qCritical() << "Task failed:" << errorMessage;
             return;
         }
         JsonUtils::save(outputCachePath, model.serialize());
@@ -169,6 +170,8 @@ bool InferDurationTask::runInference(const GenericInferModel &model,
     }
     auto modelExp = m_activeInference.acquire(handle, ds::infer::StageKind::Duration);
     if (!modelExp) {
+        if (executionInterrupted())
+            return false;
         qCritical().noquote().nospace()
             << "inferDuration: failed to load duration model for " << identifier << ": "
             << QString::fromUtf8(modelExp.error().message());
@@ -207,8 +210,10 @@ bool InferDurationTask::runInference(const GenericInferModel &model,
         abort();
         return false;
     }
-    auto exp = inferenceDuration->start(input);
+    auto exp = activeInference.start(input);
     if (!exp) {
+        if (executionInterrupted())
+            return false;
         qCritical().noquote().nospace() << "inferDuration: Failed to start duration inference for "
                                         << identifier << ": " << exp.error().message();
         return false;
@@ -259,11 +264,6 @@ bool InferDurationTask::runInference(const GenericInferModel &model,
     outDuration = std::move(result->durations);
 
     return true;
-}
-
-void InferDurationTask::terminate() {
-    IInferTask::terminate();
-    m_activeInference.stop();
 }
 
 void InferDurationTask::abort() {

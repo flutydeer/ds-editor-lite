@@ -127,7 +127,8 @@ void InferAcousticTask::runTask() {
             return;
         }
         if (!runInference(cache.model, cache.outputCachePath, errorMessage)) {
-            qCritical() << "Task failed:" << errorMessage;
+            if (!executionInterrupted())
+                qCritical() << "Task failed:" << errorMessage;
             return;
         }
     }
@@ -182,6 +183,8 @@ bool InferAcousticTask::runInference(const GenericInferModel &model, const QStri
     {
         auto acousticExp = m_activeInference.acquire(handle, ds::infer::StageKind::Acoustic);
         if (!acousticExp) {
+            if (executionInterrupted())
+                return false;
             qCritical().noquote().nospace()
                 << "inferAcoustic: failed to load acoustic model for " << identifier << ": "
                 << QString::fromUtf8(acousticExp.error().message());
@@ -234,8 +237,10 @@ bool InferAcousticTask::runInference(const GenericInferModel &model, const QStri
             abort();
             return false;
         }
-        auto exp = inferenceAcoustic->start(input);
+        auto exp = activeInference.start(input);
         if (!exp) {
+            if (executionInterrupted())
+                return false;
             qCritical().noquote().nospace()
                 << "inferAcoustic: Failed to start acoustic inference for " << identifier << ": "
                 << exp.error().message();
@@ -275,6 +280,8 @@ bool InferAcousticTask::runInference(const GenericInferModel &model, const QStri
     {
         auto vocoderExp = m_activeInference.acquire(handle, ds::infer::StageKind::Vocoder);
         if (!vocoderExp) {
+            if (executionInterrupted())
+                return false;
             qCritical().noquote().nospace()
                 << "inferAcoustic: failed to load vocoder model for " << identifier << ": "
                 << QString::fromUtf8(vocoderExp.error().message());
@@ -317,8 +324,10 @@ bool InferAcousticTask::runInference(const GenericInferModel &model, const QStri
             abort();
             return false;
         }
-        auto exp = inferenceVocoder->start(vocoderInput);
+        auto exp = activeInference.start(vocoderInput);
         if (!exp) {
+            if (executionInterrupted())
+                return false;
             qCritical().noquote().nospace()
                 << "inferAcoustic: Failed to start vocoder inference for " << identifier << ": "
                 << exp.error().message();
@@ -366,11 +375,6 @@ bool InferAcousticTask::runInference(const GenericInferModel &model, const QStri
         }
     }
     return true;
-}
-
-void InferAcousticTask::terminate() {
-    IInferTask::terminate();
-    m_activeInference.stop();
 }
 
 void InferAcousticTask::abort() {

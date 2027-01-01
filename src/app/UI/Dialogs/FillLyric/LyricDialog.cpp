@@ -10,8 +10,8 @@
 #include "Modules/FillLyric/Views/SplitterConfigTab.h"
 #include "Modules/FillLyric/Views/TaggerConfigTab.h"
 #include "Modules/FillLyric/Views/RuleTestTab.h"
-#include "Modules/FillLyric/Utils/TextSplitter.h"
-#include "Modules/FillLyric/Utils/TextTagger.h"
+#include "Modules/FillLyric/Utils/LyricRuleSettings.h"
+#include <lite/GUI/Controls/Toast.h>
 #include <lite/SynthrtEngine/SynthrtEngine.h>
 #include <QScreen>
 
@@ -73,13 +73,12 @@ LyricDialog::LyricDialog(SingingClip *clip, const QList<Note *> &notes, SingerId
         shrinkWindowRight(m_lyricCompactWidth);
     }
 
-    // Apply saved Split/Tag config to engines
-    FillLyric::TextSplitter::setBuiltinEnabled(appOptions->fillLyric()->builtinSplitterEnabled);
-    FillLyric::TextSplitter::setCustomRules(appOptions->fillLyric()->customSplitterRules);
-    FillLyric::TextSplitter::setRuleOrder(appOptions->fillLyric()->splitterOrder);
-    FillLyric::TextTagger::setBuiltinEnabled(appOptions->fillLyric()->builtinTaggerEnabled);
-    FillLyric::TextTagger::setCustomRules(appOptions->fillLyric()->customTaggerRules);
-    FillLyric::TextTagger::setRuleOrder(appOptions->fillLyric()->taggerOrder);
+    // Keep the rule editor available to repair an invalid user configuration.
+    QString ruleError;
+    if (const auto publish = FillLyric::prepareRuleSettings(*appOptions->fillLyric(), &ruleError))
+        publish();
+    else
+        Toast::show(ruleError);
 
     m_lyricTab->setParent(this);
     setFormSource(QUrl(QStringLiteral("qrc:/ui/LyricDialogForm.qml")),

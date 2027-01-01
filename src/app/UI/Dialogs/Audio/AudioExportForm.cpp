@@ -43,8 +43,10 @@ namespace Audio::Internal {
         const SingletonRegistry::Scope scope(ObjectContext::of(this));
         if (auto *runtime = AppContext::instance<Automation::CoreRuntime>())
             m_documentId = runtime->documentVersion().documentId;
-        for (const auto *track : appModel->tracks())
+        for (const auto *track : appModel->tracks()) {
             m_trackNames.append(track->name());
+            m_trackIds.append(Automation::TrackId(track->id()));
+        }
         setTitle(advanced() ? tr("Export Audio (Advanced)") : tr("Export Audio"));
         loadConfiguration();
         if (advanced())
@@ -119,6 +121,8 @@ namespace Audio::Internal {
     }
 
     void AudioExportDialog::fitToContent() {
+        if (!sceneReady() || !formItem())
+            return;
         constexpr int horizontalReserve = 80;
         constexpr qreal maximumHeightFraction = 0.9;
         const auto *form = formItem();
@@ -488,23 +492,22 @@ namespace Audio::Internal {
             open->requestActivate();
             return;
         }
+        const SingletonRegistry::Scope scope(ObjectContext::of(this));
+        const auto plan = m_audioExporter->prepareExport();
+        emit previewChanged();
         auto *dialog = new AudioExportFormWindow(this, QuickDialogWindow::Frame::Native);
         dialog->QObject::setParent(this);
         dialog->setProjectModal();
         dialog->setTitle(tr("Dry Run"));
         dialog->setFormMargins({});
 
-        const auto paths = m_audioExporter->dryRun();
-        QHash<QString, int> occurrences;
-        for (const auto &path : paths)
-            ++occurrences[path];
         QList<ExportPreviewFile> files;
-        files.reserve(paths.size());
-        for (const auto &path : paths) {
+        files.reserve(plan.paths.size());
+        for (const auto &path : plan.paths) {
             AudioExporter::Warning warning{};
-            if (QFileInfo(path).isFile())
+            if (plan.targets.value(path).exists())
                 warning |= AudioExporter::W_WillOverwrite;
-            if (occurrences.value(path) > 1)
+            if (plan.duplicates.contains(path))
                 warning |= AudioExporter::W_DuplicatedFile;
             files.append(ExportPreviewFile{path, AudioExporter::warningText(warning).join('\n')});
         }

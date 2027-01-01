@@ -189,46 +189,53 @@ namespace InferControllerHelper {
         return {};
     }
 
+    namespace {
+        // These inputs have no predicted curve. Sample them over the final duration span.
+        constexpr ParamInfo::Name durationInputs[] = {ParamInfo::Expressiveness, ParamInfo::Gender,
+                                                      ParamInfo::Velocity, ParamInfo::ToneShift};
+
+        DrawCurve sampleInput(const ParamInfo::Name name, const InferPiece &piece,
+                              const Timeline &timeline, const DrawCurveList &edited) {
+            if (ParamInfo::hasOriginalParam(name))
+                return AppModelUtils::getResultCurve(*piece.getOriginalCurve(name), edited);
+            return AppModelUtils::getResultCurve(
+                {piece.localStartTick(timeline), piece.localEndTick(timeline)},
+                paramUtils->getPropertiesByName(name)->defaultValue, edited);
+        }
+    }
+
     QList<ParamInputUpdate> buildParamInputUpdates(const ParamInfo::Name name, SingingClip &clip,
                                                    const Timeline &timeline) {
+        if (clip.pieces().isEmpty())
+            return {};
         QList<ParamInputUpdate> result;
-        for (auto &piece : clip.pieces()) {
-            // 重新合并参数曲线，并与之前的缓存比较
-            const auto param = clip.params.getParamByName(name);
-            QList<DrawCurve *> ownedCurves;
-            auto editedCurves = getEditedCurvesIncludingAnchor(param, ownedCurves);
-            auto input = *piece->getInputCurve(name);
-            if (ParamInfo::hasOriginalParam(name)) {
-                auto original = *piece->getOriginalCurve(name);
-                if (auto resultCurve = AppModelUtils::getResultCurve(original, editedCurves);
-                    resultCurve != input) {
-                    result.append({piece, std::move(resultCurve)});
-                }
-            } else {
-                const auto baseValue = paramUtils->getPropertiesByName(name)->defaultValue;
-                if (auto resultCurve = AppModelUtils::getResultCurve(
-                        {piece->localStartTick(timeline), piece->localEndTick(timeline)}, baseValue,
-                        editedCurves);
-                    resultCurve != input) {
-                    result.append({piece, std::move(resultCurve)});
-                }
-            }
-            qDeleteAll(ownedCurves);
+        QList<DrawCurve *> owned;
+        const auto edited = getEditedCurvesIncludingAnchor(clip.params.getParamByName(name), owned);
+        for (auto *piece : clip.pieces()) {
+            auto input = sampleInput(name, *piece, timeline, edited);
+            if (input != *piece->getInputCurve(name))
+                result.append({piece, std::move(input)});
         }
+        qDeleteAll(owned);
         return result;
     }
 
-    QList<InferPiece *> getParamDirtyPiecesAndUpdateInput(const ParamInfo::Name name,
-                                                          SingingClip &clip,
-                                                          const Timeline &timeline) {
-        const auto updates = buildParamInputUpdates(name, clip, timeline);
-        QList<InferPiece *> result;
-        result.reserve(updates.count());
-        for (const auto &update : updates) {
-            update.piece->setInputCurve(name, update.input);
-            result.append(update.piece);
+    bool needsDurationInputs(const InferPiece &piece) {
+        for (const auto name : durationInputs) {
+            if (piece.getInputCurve(name)->isEmpty())
+                return true;
         }
-        return result;
+        return false;
+    }
+
+    void refreshDurationInputs(InferPiece &piece, const Timeline &timeline) {
+        for (const auto name : durationInputs) {
+            QList<DrawCurve *> owned;
+            const auto *param = piece.clip->params.getParamByName(name);
+            const auto edited = getEditedCurvesIncludingAnchor(param, owned);
+            piece.setInputCurve(name, sampleInput(name, piece, timeline, edited));
+            qDeleteAll(owned);
+        }
     }
 
     void updatePronunciation(const QList<Note *> &notes,

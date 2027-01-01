@@ -913,6 +913,7 @@ void ApplicationGuiTests::appearanceInputsPersistAcrossReopening() {
         QVERIFY(config.open(QIODevice::ReadOnly));
         QJsonParseError error;
         const auto saved = QJsonDocument::fromJson(config.readAll(), &error);
+        config.close();
         QCOMPARE(error.error, QJsonParseError::NoError);
         const auto appearance = saved.object().value(QStringLiteral("appearance")).toObject();
         QCOMPARE(appearance.value(QStringLiteral("animationEnabled")).toBool(), enabled);

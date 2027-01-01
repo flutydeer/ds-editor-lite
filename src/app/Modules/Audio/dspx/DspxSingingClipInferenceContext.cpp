@@ -7,7 +7,8 @@
 #include <TalcsCore/PositionableMixerAudioSource.h>
 #include <TalcsCore/FutureAudioSourceClipSeries.h>
 #include "DspxTrackInferenceContext_p.h"
-#include "Modules/Audio/AudioContext.h"
+#include <TalcsDspx/DspxProjectContext.h>
+#include <utility>
 
 namespace talcs {
     DspxSingingClipInferenceContext::DspxSingingClipInferenceContext(
@@ -18,7 +19,8 @@ namespace talcs {
         d->trackInferenceContext = trackInferenceContext;
         d->controlMixer = std::make_unique<PositionableMixerAudioSource>();
         d->pieceClipSeries = std::make_unique<FutureAudioSourceClipSeries>();
-        d->pieceClipSeries->setBufferingTarget(AudioContext::instance()->transport()); // TODO
+        d->pieceClipSeries->setBufferingTarget(
+            trackInferenceContext->projectContext()->transport());
         d->pieceClipSeries->setReadMode(trackInferenceContext->d_func()->computeReadMode());
         d->controlMixer->addSource(d->pieceClipSeries.get());
     }
@@ -40,6 +42,9 @@ namespace talcs {
         if (tick != d->startTick) {
             d->startTick = tick;
             updatePosition();
+            // A move can cross tempo points without changing any local piece ticks.
+            for (auto *piece : std::as_const(d->inferencePieceContexts))
+                piece->updatePosition();
         }
     }
 
@@ -77,11 +82,11 @@ namespace talcs {
     void DspxSingingClipInferenceContext::updatePosition() {
         Q_D(DspxSingingClipInferenceContext);
         const auto clipSeries = d->trackInferenceContext->d_func()->clipSeries.get();
-        const auto convertTime = AudioContext::instance()->timeConverter(); // TODO
-        const auto startSample = convertTime(d->clipStartTick);
-        clipSeries->setClipStartPos(d->clipView, startSample);
+        const auto convertTime = d->trackInferenceContext->projectContext()->timeConverter();
         const auto firstSample = convertTime(d->startTick + d->clipStartTick);
         const auto lastSample = convertTime(d->startTick + d->clipStartTick + d->clipLenTick);
+        // The inner series measures samples from the clip origin, even across tempo changes.
+        clipSeries->setClipStartPos(d->clipView, firstSample - convertTime(d->startTick));
         clipSeries->setClipRange(d->clipView, firstSample,
                                  qMax(static_cast<qint64>(1), lastSample - firstSample));
     }

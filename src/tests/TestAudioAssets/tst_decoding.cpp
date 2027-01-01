@@ -29,10 +29,8 @@
 
 #include <QCoreApplication>
 #include <QtTest>
-#include <QElapsedTimer>
 #include <QTemporaryDir>
 #include <QTextStream>
-#include <QThread>
 #include <QFile>
 #include <QCryptographicHash>
 #include <QPointer>
@@ -62,15 +60,11 @@ namespace {
     }
 
     bool drainTasks() {
-        QElapsedTimer timer;
-        timer.start();
-        do {
-            QCoreApplication::processEvents();
-            if (taskManager->tasks().isEmpty())
-                return true;
-            QThread::msleep(1);
-        } while (timer.elapsed() < 10000);
-        return expect(false, "audio resolution tasks must finish");
+        // Document replacement posts the first decode before registering it with TaskManager.
+        QCoreApplication::processEvents();
+        const bool idle = QTest::qWaitFor([] { return taskManager->tasks().isEmpty(); }, 10000);
+        QCoreApplication::sendPostedEvents(nullptr, QEvent::DeferredDelete);
+        return expect(idle, "audio resolution tasks must finish");
     }
 
     DocumentDraftDto missingAudioDocument(const QString &path) {
@@ -92,8 +86,7 @@ namespace {
     public:
         Fixture() {
             controller = applicationContext->m_audioDecodingController;
-            controller->setGuiServices(
-                nullptr, [this](const QString &message) { messages.append(message); });
+            controller->setNotifier([this](const QString &message) { messages.append(message); });
             notificationConnection = QObject::connect(
                 controller, &AudioDecodingController::resolveSessionFinished, controller,
                 [this](const QList<int> &missing, const QList<int> &unconfirmed, int) {
@@ -106,7 +99,7 @@ namespace {
             taskManager->wait();
             drainTasks();
             QObject::disconnect(notificationConnection);
-            controller->setGuiServices(nullptr, {});
+            controller->setNotifier({});
             const auto reset = runtime().documents().commitNewDocument(
                 command(InvocationSource::InternalAutomation),
                 DocumentAutomationFacade::newDocumentDraft(false));
@@ -692,7 +685,6 @@ void AudioAssetsTests::audioPreparationWaitsForTheSaveDecision() {
     const auto *historyBefore = fixture.history()->nextUndoEntry();
     SaveDecisionUi ui;
     workflow->setUi(&ui);
-    fixture.controller->setGuiServices(workflow);
     const auto restoreUi = qScopeGuard([&] { workflow->setUi(nullptr); });
     bool prompted = false;
     ui.decide = [&] {
@@ -701,8 +693,8 @@ void AudioAssetsTests::audioPreparationWaitsForTheSaveDecision() {
         worker.resume();
         const auto completed = QTest::qWaitFor([&] { return completionDelivered; }, 5000);
         expect(completed, "the audio worker must finish during the save decision");
-        expect(preparedTask && taskManager->tasks().contains(preparedTask),
-               "the completed task must remain owned until writeback resumes");
+        expect(QTest::qWaitFor([&] { return !preparedTask; }, 5000),
+               "the worker must release its audio resources before writeback resumes");
         expect(audio && audio->audioInfo().peakCache.isEmpty(),
                "the waveform must not be written while the workflow is busy");
         expect(audio && audio->path() == initialPath,

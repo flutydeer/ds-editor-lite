@@ -238,6 +238,8 @@ void ParamCurveLayer::discardAction() {
 }
 
 void ParamCurveLayer::commitAction() {
+    if (cancelRequested)
+        return;
     if (m_curveTransformKind) {
         // Curve transforms own their three-stage release lifecycle. The containing piano-roll
         // view commits its generic action before forwarding the release to the graphics scene.
@@ -497,7 +499,7 @@ void ParamCurveLayer::moveAt(const QPointF &position) {
     const auto [startTick, endTick] =
         DrawCurveEditUtils::strokeTickRange(m_prevPos.x(), curPos.x());
 
-    bool changed = false;
+    std::optional<bool> changed;
     if (m_editType == StrokeMode::Erase) {
         changed = AppModelUtils::eraseDrawCurveRange(m_drawCurvesEdited, startTick, endTick);
     } else {
@@ -514,7 +516,11 @@ void ParamCurveLayer::moveAt(const QPointF &position) {
                                                    curPos, valueAtTick);
     }
 
-    m_mouseMoved = m_mouseMoved || changed;
+    if (!changed) {
+        discardAction();
+        return;
+    }
+    m_mouseMoved = m_mouseMoved || *changed;
     m_prevPos = curPos;
     invalidateCurves();
 }

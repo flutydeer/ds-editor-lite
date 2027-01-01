@@ -26,6 +26,7 @@ class AppOptionsDialog final : public QuickDialogWindow {
     Q_PROPERTY(qreal animationScale READ animationScale NOTIFY animationScaleChanged)
     Q_PROPERTY(QFont controlFont READ controlFont NOTIFY appearanceChanged)
     Q_PROPERTY(QString automationError READ automationError NOTIFY automationErrorChanged)
+    Q_PROPERTY(QString settingsWarning READ settingsWarning NOTIFY pageNamesChanged)
     Q_PROPERTY(bool gpuRowVisible READ gpuRowVisible NOTIFY gpuRowVisibleChanged)
 public:
     explicit AppOptionsDialog(WindowDialogs::Owner owner = {}, OptionPageInputs inputs = {});
@@ -48,6 +49,8 @@ public:
     QFont controlFont() const;
     qreal animationScale() const;
     QString automationError() const;
+    QString settingsWarning() const;
+    Q_INVOKABLE void revealSettingsFile() const;
     bool gpuRowVisible() const;
 
 signals:

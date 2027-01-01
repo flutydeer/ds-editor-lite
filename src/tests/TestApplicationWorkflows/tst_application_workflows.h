@@ -24,6 +24,20 @@ private slots:
     void encodedAudioExportsProduceReadableFiles_data();
     void encodedAudioExportsProduceReadableFiles();
     void cancelingAudioExportPreservesExistingFilesAndMixer();
+    void audioExportNeverOverwritesWithoutConfirmation();
+    void exportWaitsForResolvedAudio_data();
+    void exportWaitsForResolvedAudio();
+    void exportRejectsUnrenderableVoice_data();
+    void exportRejectsUnrenderableVoice();
+    void exportRecoversCanceledInferenceAndIgnoresUnselectedFailures();
+    void exportWaitsForInitialWordConversion();
+    void trimmedVoiceUsesClipRelativeSamples_data();
+    void trimmedVoiceUsesClipRelativeSamples();
+    void trimmedVoiceRequiresOnlyAudiblePieces_data();
+    void trimmedVoiceRequiresOnlyAudiblePieces();
+    void offlineExportDoesNotShareThePlaybackGraph();
+    void playbackLoopOwnsTheProjectEnd_data();
+    void playbackLoopOwnsTheProjectEnd();
     void controlledPlaybackLoopsAndBuffers();
     void audioClipRangeChangesWaitForActiveReads_data();
     void audioClipRangeChangesWaitForActiveReads();
@@ -32,6 +46,15 @@ private slots:
     void customExportPresetPersistsAndProducesIntegerWave();
     void audioExportTemplatePreservesDotsInProjectName();
     void audioExportRejectsMp3BitrateTheSampleRateCannotEncode();
+    void jsonWriteFailurePreservesPreviousFile_data();
+    void jsonWriteFailurePreservesPreviousFile();
+    void unreadablePreferencesRemainProtectedUntilRestart_data();
+    void unreadablePreferencesRemainProtectedUntilRestart();
+    void legacyPreferencesKeepGeneratedPortAcrossRestarts();
+    void legacyThemeSurvivesUnrelatedPreferenceSave();
+    void preferencesPreserveExtensionsAndPublishOnlyCommittedChanges();
+    void speakerMixPresetEditsPreserveExtensionFields();
+    void documentsShareEffectiveSettingsAndPackageRootsUntilRestart();
 
     void initTestCase();
 
@@ -48,7 +71,12 @@ private slots:
     void projectBatchImportUsesRealLoaders_data();
 
     void projectBatchImportUsesRealLoaders();
+    void packageRefreshRecoversAfterFailedInitialization();
+    void packageRefreshReportsThrowingCommitGate();
     void packageRefreshPreservesCatalogAndReportsInvalidRoots();
+    void packageVersionsResolveConsistentlyAcrossCatalogAndDspx();
+    void packageRefreshPreservesEditedPronunciationAndTiming();
+    void failedPhonemeConversionKeepsTimingWithoutReusingGeneratedNames();
     void localizedPackageMetadataLoadsAndUpdatesWithTheVersion_data();
     void localizedPackageMetadataLoadsAndUpdatesWithTheVersion();
     void publicProjectLoadChecksPlansAndParserFailures();
@@ -66,6 +94,13 @@ private slots:
 
     void audioBatchCancellationReleasesRetry();
     void audioBatchCancellationReleasesRetry_data();
+    void closingSecondaryDocumentDrainsAudioImport_data();
+    void closingSecondaryDocumentDrainsAudioImport();
+    void failedHeadlessOpensRetireOnlyUntouchedDocuments();
+    void publicOpensKeepResultsAfterTemporaryDocumentsClose_data();
+    void publicOpensKeepResultsAfterTemporaryDocumentsClose();
+    void audioWorkerFailureIsTerminal_data();
+    void audioWorkerFailureIsTerminal();
     void audioBatchValidationDoesNotStartTasks_data();
     void audioBatchValidationDoesNotStartTasks();
     void audioBatchRejectsChangesBeforeCommit_data();
@@ -99,6 +134,13 @@ private slots:
     void voiceExportPreparationInterruptionsAllowRetry();
     void movingInheritedVoiceReusesOrRebuildsInference_data();
     void movingInheritedVoiceReusesOrRebuildsInference();
+    void toneShiftSurvivesResegmentationAndReopen();
+    void movingSingingClipsRespectsRelativeTempo_data();
+    void movingSingingClipsRespectsRelativeTempo();
+    void initialWordConversionSurvivesRenderEdits_data();
+    void initialWordConversionSurvivesRenderEdits();
+    void editingOnePronunciationKeepsInitialConversionForOtherNotes_data();
+    void editingOnePronunciationKeepsInitialConversionForOtherNotes();
 
     void unavailableInferenceProviderFallsBackAndExits();
     void availableGpuSelectionInitializesAndExits();
@@ -125,6 +167,15 @@ private slots:
     void publicParameterTransformsUseCapabilitiesAndPreserveOtherRanges_data();
     void publicParameterTransformsUseCapabilitiesAndPreserveOtherRanges();
     void publicInferenceStatusAssociatesTasksWithTheirScope();
+    void publicInferenceOwnsItsStageAndRejectsOverlappingRequests();
+    void publicInferenceResetsPreserveEachPiecesMissingPrerequisites();
+    void replacingAPublicInferenceRunCannotTransferOwnership_data();
+    void replacingAPublicInferenceRunCannotTransferOwnership();
+    void cancelingSharedInferenceIsIsolatedAcrossDocuments_data();
+    void cancelingSharedInferenceIsIsolatedAcrossDocuments();
+    void reservedInferenceRejectsAReplacedSingerSession();
+    void acousticInferenceRetriesOneUnrelatedCatalogChange_data();
+    void acousticInferenceRetriesOneUnrelatedCatalogChange();
 
     void offlineExportRestoresMixerState_data();
 

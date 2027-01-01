@@ -10,6 +10,8 @@
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/Clip.h>
 #include <lite/ProjectModel/AppModel/Track.h>
+#include <lite/ProjectModel/AppModel/AudioClip.h>
+#include <lite/ProjectConverters/DspxProjectConverter.h>
 
 #include <QCoreApplication>
 #include <QtTest>
@@ -17,6 +19,7 @@
 #include <QFile>
 #include <QIODevice>
 #include <QJsonDocument>
+#include <QSaveFile>
 #include <QStringList>
 #include <QTemporaryDir>
 #include <QTextStream>
@@ -35,7 +38,8 @@ namespace {
         bool saveSucceeds = true;
         int saveCalls = 0;
         QString lastSavePath;
-        QString lateSaveTarget;
+        std::function<void()> duringSerialize;
+        QString claimedPath;
         QByteArray lastSavedModel;
         QList<Automation::DocumentId> replacementNotifications;
         QList<Automation::DocumentCommitInfo> commits;
@@ -50,8 +54,8 @@ namespace {
             host.loopSettings = settings;
             host.trace.append(QStringLiteral("loop"));
         };
-        services.saveProject = [&host](const QString &path, AppModel *model,
-                                       QString &errorMessage) {
+        services.serializeProject = [&host](const QString &path, const AppModel *model,
+                                            QByteArray &content, QString &errorMessage) {
             ++host.saveCalls;
             host.lastSavePath = path;
             if (!host.saveSucceeds) {
@@ -60,21 +64,13 @@ namespace {
             }
             host.lastSavedModel =
                 QJsonDocument(TestSupport::projectSnapshot(*model)).toJson(QJsonDocument::Compact);
-            QFile staged(path);
-            if (!staged.open(QIODevice::WriteOnly) || staged.write("project") != 7) {
-                errorMessage = QStringLiteral("controlled staging failure");
-                return false;
-            }
-            staged.close();
-            if (host.lateSaveTarget.isEmpty())
-                return true;
-            QFile lateTarget(host.lateSaveTarget);
-            if (!lateTarget.open(QIODevice::WriteOnly | QIODevice::NewOnly) ||
-                lateTarget.write("external") != 8) {
-                errorMessage = QStringLiteral("controlled race fixture failure");
-                return false;
-            }
+            content = QByteArrayLiteral("project");
+            if (host.duringSerialize)
+                host.duringSerialize();
             return true;
+        };
+        services.pathOwnedByAnotherDocument = [&host](const QString &path) {
+            return !host.claimedPath.isEmpty() && host.claimedPath == path;
         };
         services.beforeReplaceGeneration = [&host](const Automation::DocumentId &documentId) {
             host.replacementNotifications.append(documentId);
@@ -407,6 +403,86 @@ void DocumentIOTests::newOpenAndImport() {
              "reject the old generation");
 }
 
+void DocumentIOTests::importedAudioKeepsItsWindowOnTheEffectiveTimeline_data() {
+    QTest::addColumn<bool>("importTempo");
+    QTest::addColumn<bool>("tempoChange");
+    QTest::addColumn<int>("expectedLength");
+    QTest::newRow("keep-slower-tempo") << false << false << 240;
+    QTest::newRow("cross-tempo-change") << false << true << 360;
+    QTest::newRow("adopt-source-tempo") << true << true << 480;
+}
+
+void DocumentIOTests::importedAudioKeepsItsWindowOnTheEffectiveTimeline() {
+    QFETCH(bool, importTempo);
+    QFETCH(bool, tempoChange);
+    QFETCH(int, expectedLength);
+    AutomationTestSupport::TestRuntime fixture;
+    auto &runtime = fixture.runtime();
+    auto &model = fixture.model();
+    Timeline destination({
+        {0, 60.0}
+    });
+    if (tempoChange)
+        destination.addTempo({600, 120.0});
+    model.setTimeline(destination);
+    const auto before = TestSupport::projectSnapshot(model);
+
+    Automation::DocumentDraftDto source;
+    source.timeline.setTempos({
+        {0, 120.0}
+    });
+    Automation::ClipDraftDto audio;
+    audio.type = Automation::ClipDraftDto::Type::Audio;
+    audio.audioPath = QStringLiteral("fixture.wav");
+    audio.properties.start = 240;
+    audio.properties.clipStart = 240;
+    audio.properties.clipLen = 480;
+    audio.properties.length = 1200;
+    Automation::ClipDraftDto singing;
+    singing.properties.start = 1920;
+    singing.properties.length = 960;
+    singing.properties.clipLen = 960;
+    Automation::TrackDraftDto track;
+    track.name = QStringLiteral("Imported");
+    track.clips = {audio, singing};
+    source.tracks = {track};
+    QVERIFY(runtime.documents().commitImportedDocument(commandContext(runtime), source, importTempo,
+                                                       false));
+
+    const auto verify = [&] {
+        QVERIFY(!model.tracks().isEmpty());
+        const auto clips = model.tracks().last()->clips().toList();
+        QCOMPARE(clips.size(), 2);
+        const auto *clip = dynamic_cast<const AudioClip *>(clips.first());
+        QVERIFY(clip);
+        QCOMPARE(clip->start() + clip->clipStart(), 480);
+        QCOMPARE(clip->clipLen(), expectedLength);
+        QCOMPARE(clip->trimStartMs(), 250.0);
+        QCOMPARE(clip->playLengthMs(), 500.0);
+        QCOMPARE(clip->materialLengthMs(), 1250.0);
+        QCOMPARE(clips.last()->start(), 1920);
+        QCOMPARE(clips.last()->clipLen(), 960);
+    };
+    verify();
+    QVERIFY(runtime.history().undo(commandContext(runtime)));
+    QCOMPARE(TestSupport::projectSnapshot(model), before);
+    QVERIFY(runtime.history().redo(commandContext(runtime)));
+    verify();
+
+    QTemporaryDir directory;
+    QVERIFY(directory.isValid());
+    const auto path = directory.filePath(QStringLiteral("imported.dspx"));
+    DspxProjectConverter converter;
+    QString error;
+    QVERIFY2(converter.save(path, &model, error), qPrintable(error));
+    AppModel reopened;
+    QVERIFY2(converter.load(path, &reopened, error, ImportMode::NewProject), qPrintable(error));
+    const auto draft = Automation::documentDraftDto(reopened.takeProjectData());
+    QVERIFY(runtime.documents().commitOpenedDocument(commandContext(runtime), draft, path,
+                                                     QStringLiteral("imported.dspx"), true));
+    verify();
+}
+
 void DocumentIOTests::commitObservers() {
     constexpr auto scenario = "document-commit-observers";
     LifecycleFixture fixture;
@@ -714,11 +790,15 @@ void DocumentIOTests::saveAndSaveAs() {
              "reject-overwrite save-as must publish a completed staging file once");
 
     const auto racedPath = directory.filePath(QStringLiteral("raced-save-as.dspx"));
-    fixture.host.lateSaveTarget = racedPath;
+    fixture.host.duringSerialize = [&] {
+        QFile file(racedPath);
+        QVERIFY(file.open(QIODevice::WriteOnly | QIODevice::NewOnly));
+        QCOMPARE(file.write("external"), 8);
+    };
     const auto beforeRace = captureState(fixture);
     const auto racedSave =
         runtime.documents().saveDocumentAs(commandContext(runtime), racedPath, false);
-    fixture.host.lateSaveTarget.clear();
+    fixture.host.duringSerialize = {};
     const auto afterRace = captureState(fixture);
     QFile racedTarget(racedPath);
     const auto racedReadable = racedTarget.open(QIODevice::ReadOnly);
@@ -728,6 +808,119 @@ void DocumentIOTests::saveAndSaveAs() {
               racedReadable && racedContents == "external" && beforeRace && afterRace &&
               sameState(*beforeRace, *afterRace)),
              "reject-overwrite save-as must not replace a target created during serialization");
+}
+
+void DocumentIOTests::projectConflictsPreserveBothVersions() {
+    LifecycleFixture fixture;
+    auto &runtime = fixture.runtime;
+    auto &documents = runtime.documents();
+    QTemporaryDir directory;
+    const auto path = directory.filePath(QStringLiteral("original.dspx"));
+    const auto other = directory.filePath(QStringLiteral("copy.dspx"));
+    QFile file(path);
+    const auto rewrite = [&](const QByteArray &content) {
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(content), content.size());
+        file.close();
+    };
+    const auto verifyContents = [&](const QByteArray &expected) {
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(file.readAll(), expected);
+        file.close();
+    };
+    rewrite("initial");
+    const auto draft = makeDocumentDraft(QStringLiteral("Original"), QStringLiteral("open"));
+    const auto input = FileSystem::FileVersion::read(path);
+    QVERIFY(documents.commitOpenedDocument(commandContext(runtime), draft, path,
+                                           QStringLiteral("original.dspx"), true, path, input));
+    QVERIFY(runtime.timeline().setTempo(commandContext(runtime), 960, 128.0));
+    const auto before = captureState(fixture);
+    QVERIFY(before && !before->document.saved);
+
+    // Same inode, byte count and timestamp. Only the digest distinguishes this edit.
+    const auto modified = QFileInfo(path).lastModified();
+    rewrite("changed");
+    QVERIFY(file.open(QIODevice::ReadWrite));
+    QVERIFY(file.setFileTime(modified, QFileDevice::FileModificationTime));
+    file.close();
+    QCOMPARE(QFileInfo(path).lastModified(), modified);
+    const auto context = commandContext(runtime);
+    const auto rejected = documents.saveDocument(context, path);
+    QVERIFY(!rejected);
+    QCOMPARE(rejected.getError().code, Automation::AutomationErrorCode::OverwriteDenied);
+    QVERIFY(!documents.saveDocumentAs(context, path, true));
+    verifyContents("changed");
+
+    const auto confirmed = FileSystem::FileVersion::read(path);
+    rewrite("revised");
+    QVERIFY(!documents.saveDocument(context, path, true, confirmed));
+    verifyContents("revised");
+    QVERIFY(file.remove());
+    QVERIFY(!documents.saveDocument(context, path));
+    QVERIFY(!file.exists());
+    const auto afterConflicts = captureState(fixture);
+    QVERIFY(afterConflicts && sameState(*before, *afterConflicts));
+
+    // Confirming recreation covers only an absent target, even if a replacement looks identical.
+    const auto missing = FileSystem::FileVersion::read(path);
+    rewrite("revised");
+    QVERIFY(!documents.saveDocument(context, path, true, missing));
+    QVERIFY(documents.saveDocument(context, path, true, FileSystem::FileVersion::read(path)));
+    verifyContents("project");
+    QVERIFY(fixture.history->isOnSavePoint());
+    QVERIFY(documents.saveDocument(context, path));
+
+    QSaveFile replacement(path);
+    QVERIFY(replacement.open(QIODevice::WriteOnly));
+    QCOMPARE(replacement.write("project"), 7);
+    QVERIFY(replacement.commit());
+    QVERIFY(!documents.saveDocument(context, path));
+    QVERIFY(documents.saveDocumentAs(context, other, false));
+    QCOMPARE(runtime.documentPath(), other);
+    QVERIFY(documents.saveDocument(context, other));
+    verifyContents("project");
+}
+
+void DocumentIOTests::saveRechecksTargetAndOwnershipAfterSerialization() {
+    LifecycleFixture fixture;
+    auto &runtime = fixture.runtime;
+    auto &documents = runtime.documents();
+    QTemporaryDir directory;
+    const auto path = directory.filePath(QStringLiteral("occupied.dspx"));
+    QFile file(path);
+    QVERIFY(file.open(QIODevice::WriteOnly));
+    QCOMPARE(file.write("initial"), 7);
+    file.close();
+    const auto draft = makeDocumentDraft(QStringLiteral("First"), QStringLiteral("first"));
+    QVERIFY(documents.commitNewDocument(commandContext(runtime), draft));
+    QVERIFY(runtime.timeline().setTempo(commandContext(runtime), 960, 128.0));
+    const auto context = commandContext(runtime);
+    const auto before = captureState(fixture);
+    QVERIFY(before);
+
+    const auto input = FileSystem::FileVersion::read(path);
+    fixture.host.duringSerialize = [&] {
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write("changed"), 7);
+        file.close();
+    };
+    const auto raced = documents.saveDocumentAs(context, path, true, input);
+    QVERIFY(!raced);
+    QCOMPARE(raced.getError().code, Automation::AutomationErrorCode::OverwriteDenied);
+    const auto latest = FileSystem::FileVersion::read(path);
+    fixture.host.duringSerialize = [&] { fixture.host.claimedPath = path; };
+    const auto occupied = documents.saveDocumentAs(context, path, true, latest);
+    QVERIFY(!occupied);
+    QCOMPARE(occupied.getError().fieldPath, QStringLiteral("path"));
+    const auto opened =
+        documents.commitOpenedDocument(context, draft, path, {}, true, path, latest);
+    QVERIFY(!opened);
+    QCOMPARE(opened.getError().code, Automation::AutomationErrorCode::OverwriteDenied);
+    QVERIFY(!documents.saveDocument(context, path, true, latest));
+    const auto after = captureState(fixture);
+    QVERIFY(after && sameState(*before, *after));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), QByteArrayLiteral("changed"));
 }
 
 void DocumentIOTests::generationCleanup() {

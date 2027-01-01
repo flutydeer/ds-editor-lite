@@ -5,7 +5,9 @@
 
 #include <TalcsFormat/FormatManager.h>
 #include <TalcsFormat/AudioFormatInputSource.h>
-#include "Modules/Audio/AudioContext.h"
+#include "DspxTrackInferenceContext.h"
+#include <TalcsDspx/DspxProjectContext.h>
+#include <TalcsCore/AudioSourceClipSeries.h>
 
 #include <TalcsCore/FutureAudioSource.h>
 #include <TalcsCore/BufferingAudioSource.h>
@@ -60,7 +62,9 @@ namespace talcs {
     void DspxInferencePieceContext::updatePosition() {
         Q_D(DspxInferencePieceContext);
         const auto clipSeries = d->singingClipInferenceContext->d_func()->pieceClipSeries.get();
-        const auto convertTime = AudioContext::instance()->timeConverter();
+        const auto convertTime = d->singingClipInferenceContext->trackInferenceContext()
+                                     ->projectContext()
+                                     ->timeConverter();
         clipSeries->setClipStartPos(d->clipView, 0);
         const auto clipPositionSample = convertTime(d->singingClipInferenceContext->start());
         const auto firstSample =
@@ -75,13 +79,16 @@ namespace talcs {
     bool DspxInferencePieceContext::determine(const QString &audioFilePath) {
         Q_D(DspxInferencePieceContext);
         d->bufSrc.reset();
-        auto io = AudioContext::instance()->formatManager()->getFormatLoad(audioFilePath, {});
+        auto *project = d->singingClipInferenceContext->trackInferenceContext()->projectContext();
+        auto *io = audioFilePath.isEmpty()
+                       ? nullptr
+                       : project->formatManager()->getFormatLoad(audioFilePath, {});
         if (!io) {
             d->contentSrc = std::make_unique<AudioSourceClipSeries>();
         } else {
             d->contentSrc = std::make_unique<AudioFormatInputSource>(io, true);
         }
-        d->bufSrc.reset(AudioContext::instance()->makeBufferable(d->contentSrc.get(), 2));
+        d->bufSrc.reset(project->makeBufferable(d->contentSrc.get(), 2));
         d->promise.addResult(d->bufSrc.get());
         d->promise.finish();
         return static_cast<bool>(io);

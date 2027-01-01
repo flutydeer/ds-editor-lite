@@ -89,16 +89,15 @@ namespace AutomationAsyncFileTests {
             return result;
         }
 
-        Automation::AudioExportBackendResult
-            waitUntilReady(const Automation::AudioExportObserver &) override {
+        void prepare(std::function<void(double)>, PreparationFinished finished) override {
             ++m_state->waitUntilReadyCount;
             if (m_state->waitUntilReadyHook)
                 m_state->waitUntilReadyHook();
-            return {.state = m_state->readinessState,
-                    .errorMessage =
-                        m_state->readinessState == Automation::AudioExportBackendState::Failed
-                            ? m_state->backendError
-                            : QString()};
+            finished({.state = m_state->readinessState,
+                      .errorMessage =
+                          m_state->readinessState == Automation::AudioExportBackendState::Failed
+                              ? m_state->backendError
+                              : QString()});
         }
 
         Automation::AudioExportBackendResult
@@ -387,9 +386,11 @@ namespace AutomationAsyncFileTests {
             if (!enabled)
                 return {};
             Automation::DocumentRuntimeServices services;
-            services.saveProject = [this](const QString &path, AppModel *, QString &errorMessage) {
+            services.serializeProject = [this](const QString &path, const AppModel *,
+                                               QByteArray &content, QString &errorMessage) {
                 ++saveCount;
                 lastSavePath = path;
+                content = QByteArrayLiteral("project");
                 if (!saveSucceeds)
                     errorMessage = QStringLiteral("controlled save failure");
                 return saveSucceeds;

@@ -337,6 +337,12 @@ void ApplicationGuiTests::exportSourcesAndMixingUpdateFilePlan() {
     QCOMPARE(controls.exporter->dryRun(), collisions);
     QVERIFY(controls.exporter->warning() & AudioExporter::W_DuplicatedFile);
     inspectExportPlan(dialog, collisions, AudioExporter::W_DuplicatedFile);
+#if defined(Q_OS_WIN) || defined(Q_OS_MACOS)
+    second->setName(first->name().toLower());
+    inspectExportPlan(dialog,
+                      {output.filePath("stems_Lead.wav"), output.filePath("stems_lead.wav")},
+                      AudioExporter::W_DuplicatedFile);
+#endif
     second->setName(secondName);
     if (QTest::currentTestFailed())
         return;

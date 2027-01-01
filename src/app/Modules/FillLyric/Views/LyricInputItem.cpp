@@ -34,6 +34,10 @@ namespace FillLyric {
         installEditorQuickIcons(engine);
         auto *form = createEditorSceneItem(engine, *this, QUrl(QStringLiteral("qrc:/ui/LyricInputForm.qml")),
             {{"editor", QVariant::fromValue(this)}});
+        if (!form) {
+            setEnabled(false);
+            return;
+        }
         const auto fitTools = [this, form] { setImplicitWidth(qCeil(form->implicitWidth())); };
         connect(form, &QQuickItem::implicitWidthChanged, this, fitTools);
         fitTools();

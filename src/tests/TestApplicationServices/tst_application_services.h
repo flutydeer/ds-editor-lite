@@ -47,6 +47,7 @@ private slots:
     void computeDeviceSettingsMatchAvailableGpuIdentity_data();
     void computeDeviceSettingsMatchAvailableGpuIdentity();
     void packageVersionAndPathProjection();
+    void singerIdentifiersKeepVersionKeysConsistent();
     void packageRefreshPreviewAndResultProjection();
     void editorViewCommands_data();
     void editorViewCommands();

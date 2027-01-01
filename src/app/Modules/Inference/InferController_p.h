@@ -20,6 +20,7 @@
 #include <QList>
 #include <QPointer>
 #include <QHash>
+#include <QSet>
 #include <QStringList>
 
 class GetPronunciationTask;
@@ -50,6 +51,7 @@ protected:
     void handleModelChanged() override;
     void handleStructureChanged(const Clip *changedClip) override;
     void handleTempoChanged() override;
+    void handleClipPropertyChanged(Clip *clip) override;
     void handleTrackInserted(Track *track) override;
     void handleTrackRemoved(Track *track) override;
     void handleSingingClipInserted(SingingClip *clip) override;
@@ -71,6 +73,9 @@ public:
 
     bool allRequiredModulesReady() const;
     bool canStartClipInference(const SingingClip &clip) const;
+    bool hasPendingPronunciation(int clipId) const;
+    bool hasPendingWordConversion(int clipId) const;
+    void refreshClipTiming(SingingClip &clip, const QList<TempoChangeRange> &ranges);
     void ensureClipInferenceStarted(
         SingingClip &clip, ClipInferenceStartStage stage = ClipInferenceStartStage::Pronunciation);
     void scheduleRetryAllSingingClips();
@@ -80,8 +85,8 @@ public:
     void createAndRunGetPhoneTask(const SingingClip &clip);
 
     void createPipeline(InferPiece &piece, bool acousticInferenceRequested = false);
-    void createPipeline(InferPiece &piece, bool acousticInferenceRequested,
-                        Automation::InferenceStage firstStage);
+    InferPipeline *createPipeline(InferPiece &piece, bool acousticInferenceRequested,
+                                  Automation::InferenceStage firstStage);
     void handlePipelineDropped(InferPipeline *pipeline, const QString &reason);
 
     void reset();
@@ -118,8 +123,7 @@ public:
     void clearPendingForClip(int clipId, const QString &reason);
 
     void refreshPlaybackWindow(double pos);
-    void suspendPendingAcousticPipelines(const QSet<Track *> &tracks = {});
-    Track *pipelineTrack(const InferPipeline *pipeline) const;
+    void suspendPendingAcousticPipelines(const QSet<int> &pieceIds = {});
 
     AppStatus::EditObjectType m_lastEditObjectType = AppStatus::EditObjectType::None;
 
@@ -131,6 +135,9 @@ public:
     TaskQueue<InferAcousticTask> m_inferAcousticTasks;
     TaskQueue<InferAcousticCacheProbeTask> m_inferAcousticCacheProbeTasks;
 
+    QHash<int, int> m_clipStartTicks;
+    QHash<int, ClipInferenceStartStage> m_scheduledClipStarts;
+    QHash<int, QSet<int>> m_preservedOriginalPronunciations;
     QHash<int, PendingPronunciationApply> m_pendingPronunciationApplies;
     QHash<int, PendingPhonemeNameApply> m_pendingPhonemeNameApplies;
 

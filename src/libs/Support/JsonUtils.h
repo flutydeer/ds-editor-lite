@@ -7,11 +7,15 @@
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QJsonDocument>
+#include <QSaveFile>
 
 class JsonUtils {
 public:
+    enum class ReadResult { Success, ReadError, InvalidJson };
+    static ReadResult readObject(const QString &filename, QJsonObject &jsonObj);
     static bool load(const QString &filename, QJsonObject &jsonObj);
     static bool save(const QString &filename, const QJsonObject &jsonObj);
+    static bool save(QSaveFile &file, const QJsonObject &jsonObj);
 
     template <typename T>
     static QJsonArray serializeList(const QList<T> &list) {
@@ -67,43 +71,58 @@ public:
     static QStringList deserializeStringList(const QJsonArray &arr);
 };
 
-inline bool JsonUtils::load(const QString &filename, QJsonObject &jsonObj) {
-    {
-        QFile file(filename);
-        if (!file.open(QIODevice::ReadOnly)) {
-            Log::e("JsonUtils", "Failed to open file for reading: " + filename);
-            return false;
-        }
-
-        const auto data = file.readAll();
-        file.close();
-        QJsonParseError err;
-        const QJsonDocument json = QJsonDocument::fromJson(data, &err);
-        if (err.error != QJsonParseError::NoError) {
-            Log::e("JsonUtils", QString("Failed to parse json file: %1 error: %2")
-                                    .arg(filename, err.errorString()));
-            return false;
-        }
-        if (json.isObject())
-            jsonObj = json.object();
-        else {
-            Log::e("JsonUtils", "JSON is not an object: " + filename);
-            return false;
-        }
-        return true;
+inline JsonUtils::ReadResult JsonUtils::readObject(const QString &filename, QJsonObject &jsonObj) {
+    QFile file(filename);
+    if (!file.open(QIODevice::ReadOnly)) {
+        Log::e("JsonUtils", "Failed to open file for reading: " + filename);
+        return ReadResult::ReadError;
     }
+    const auto data = file.readAll();
+    if (file.error() != QFileDevice::NoError) {
+        Log::e("JsonUtils", "Failed to read file: " + filename);
+        return ReadResult::ReadError;
+    }
+    QJsonParseError error;
+    const auto json = QJsonDocument::fromJson(data, &error);
+    if (error.error != QJsonParseError::NoError) {
+        Log::e(
+            "JsonUtils",
+            QString("Failed to parse JSON file: %1 error: %2").arg(filename, error.errorString()));
+        return ReadResult::InvalidJson;
+    }
+    if (!json.isObject()) {
+        Log::e("JsonUtils", "JSON is not an object: " + filename);
+        return ReadResult::InvalidJson;
+    }
+    jsonObj = json.object();
+    return ReadResult::Success;
+}
+
+inline bool JsonUtils::load(const QString &filename, QJsonObject &jsonObj) {
+    return readObject(filename, jsonObj) == ReadResult::Success;
 }
 
 inline bool JsonUtils::save(const QString &filename, const QJsonObject &jsonObj) {
-    QFile file(filename);
+    QSaveFile file(filename);
+    return save(file, jsonObj);
+}
+
+inline bool JsonUtils::save(QSaveFile &file, const QJsonObject &jsonObj) {
+    file.setDirectWriteFallback(false);
     if (!file.open(QIODevice::WriteOnly)) {
-        Log::e("JsonUtils", "Failed to open file for writing: " + filename);
+        Log::e("JsonUtils", "Failed to open file for writing: " + file.fileName());
         return false;
     }
-
-    QJsonDocument doc;
-    doc.setObject(jsonObj);
-    file.write(doc.toJson());
+    const auto data = QJsonDocument(jsonObj).toJson();
+    if (file.write(data) != data.size()) {
+        file.cancelWriting();
+        Log::e("JsonUtils", "Incomplete JSON write: " + file.fileName());
+        return false;
+    }
+    if (!file.commit()) {
+        Log::e("JsonUtils", "Failed to commit JSON file: " + file.fileName());
+        return false;
+    }
     return true;
 }
 

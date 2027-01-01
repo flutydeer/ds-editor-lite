@@ -1,7 +1,27 @@
 #include "AppearanceOption.h"
 #include "GraphicsBackend.h"
 
-void AppearanceOption::load(const QJsonObject &object) {
+namespace {
+    bool isThemeMode(const QString &mode) {
+        return mode == QStringLiteral("system") || mode == QStringLiteral("light") ||
+               mode == QStringLiteral("dark");
+    }
+}
+
+void AppearanceOption::migrateLegacyTheme(QJsonObject &object) {
+    if (object.contains(themeModeKey))
+        return;
+    // Before theme families, themeId stored the appearance mode.
+    const auto mode = object.value(themeIdKey).toString().trimmed();
+    if (isThemeMode(mode)) {
+        object.insert(themeIdKey, QStringLiteral("lite"));
+        object.insert(themeModeKey, mode);
+    }
+}
+
+void AppearanceOption::load(const QJsonObject &stored) {
+    auto object = stored;
+    migrateLegacyTheme(object);
     if (object.contains(useNativeFrameKey))
         useNativeFrame = object.value(useNativeFrameKey).toBool();
     graphicsBackend = GraphicsBackends::fromId(object.value(graphicsBackendKey).toString())
@@ -12,29 +32,14 @@ void AppearanceOption::load(const QJsonObject &object) {
         animationEnabled = object.value(animationEnabledKey).toBool();
     if (object.contains(animationTimeScaleKey))
         animationTimeScale = object.value(animationTimeScaleKey).toDouble();
-    const bool hasThemeMode = object.contains(themeModeKey);
-    if (object.contains(themeIdKey)) {
-        const auto saved = object.value(themeIdKey).toString().trimmed();
-        // Before theme families, system/light/dark were stored in themeId.
-        // Move that preference to themeMode when upgrading an old config.
-        const bool legacyPreference =
-            !hasThemeMode && (saved == QStringLiteral("system") ||
-                              saved == QStringLiteral("light") || saved == QStringLiteral("dark"));
-        if (legacyPreference) {
-            themeId = QStringLiteral("lite");
-            themeMode = saved;
-        } else if (!saved.isEmpty() && !saved.contains(QLatin1Char('/')) &&
-                   !saved.contains(QLatin1Char('\\')) && saved != QStringLiteral(".") &&
-                   saved != QStringLiteral("..")) {
-            themeId = saved;
-        }
-    }
-    if (hasThemeMode) {
-        const auto savedMode = object.value(themeModeKey).toString().trimmed();
-        if (savedMode == QStringLiteral("system") || savedMode == QStringLiteral("light") ||
-            savedMode == QStringLiteral("dark"))
-            themeMode = savedMode;
-    }
+    const auto saved = object.value(themeIdKey).toString().trimmed();
+    if (!saved.isEmpty() && !saved.contains(QLatin1Char('/')) &&
+        !saved.contains(QLatin1Char('\\')) && saved != QStringLiteral(".") &&
+        saved != QStringLiteral(".."))
+        themeId = saved;
+    const auto savedMode = object.value(themeModeKey).toString().trimmed();
+    if (isThemeMode(savedMode))
+        themeMode = savedMode;
     if (object.contains(uiFontFamilyKey))
         uiFontFamily = object.value(uiFontFamilyKey).toString().trimmed();
     if (object.value(showGhostNotesKey).isBool())

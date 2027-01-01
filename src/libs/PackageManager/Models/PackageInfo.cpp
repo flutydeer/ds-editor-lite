@@ -1,11 +1,12 @@
 #include "PackageInfo.h"
+#include <lite/Support/VersionUtils.h>
 
 #include <utility>
 
 PackageInfoData::PackageInfoData(QString id, QVersionNumber version, QString vendor,
                                  QString description, QString license, QString readme, QString url,
                                  QString path, QList<SingerInfo> singers)
-    : id(std::move(id)), version(std::move(version)), vendor(std::move(vendor)),
+    : id(std::move(id)), version(VersionUtils::normalized(version)), vendor(std::move(vendor)),
       description(std::move(description)), license(std::move(license)), readme(std::move(readme)),
       url(std::move(url)), path(std::move(path)), singers(std::move(singers)) {
 }
@@ -142,7 +143,7 @@ void PackageInfo::setId(const QString &id) {
 }
 
 void PackageInfo::setVersion(const QVersionNumber &version) {
-    d->version = version;
+    d->version = VersionUtils::normalized(version);
 }
 
 void PackageInfo::setVendor(const QString &vendor) {

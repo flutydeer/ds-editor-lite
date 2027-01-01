@@ -2,6 +2,9 @@
 #include "Modules/Inference/Models/GenericInferModel.h"
 #include <lite/ProjectModel/InferenceData/InferSpeakerMix.h>
 
+#include <condition_variable>
+#include <mutex>
+#include <unordered_set>
 #include <utility>
 
 #include <QCoreApplication>
@@ -9,14 +12,12 @@
 namespace Co = srt::svs::Api::Common::L1;
 
 namespace {
-    // Serializes ModelSet::load() calls across tasks sharing the same ModelSet.
-    // ModelSet::load uses try_to_lock internally; without external serialization,
-    // parallel load() calls from different tasks (e.g. pitch + variance) would
-    // fail with "busy" errors. This restores the blocking behavior of the old
-    // SingerModelSession::acquire which used std::lock_guard on m_modelSetMutex.
-    // load() is fast when the slot is already cached (just a pointer return),
-    // so this does not become a bottleneck.
+    // ModelSet::load uses try_to_lock even for different stages of the same model set.
     std::mutex g_modelLoadMutex;
+    // Documents may receive the same stage instance. Only that instance is exclusive.
+    std::mutex g_executionMutex;
+    std::condition_variable g_stageAvailable;
+    std::unordered_set<const srt::svs::Inference *> g_claimedStages;
 
     bool mapSpeakerName(const std::string &speakerName,
                         const std::map<std::string, std::string> &speakerMapping,
@@ -35,80 +36,119 @@ namespace {
     }
 }
 
-ActiveInference::Handle::Handle(ActiveInference &owner, Model model, std::uint64_t generation)
-    : m_owner(&owner), m_model(std::move(model)), m_generation(generation) {
+struct ActiveInference::Execution {
+    std::shared_ptr<ds::session::ModelSetHandle> session;
+    Model model;
+    bool claimed = false;
+
+    ~Execution() {
+        if (!claimed)
+            return;
+        {
+            std::lock_guard lock(g_executionMutex);
+            g_claimedStages.erase(model.inference.get());
+        }
+        g_stageAvailable.notify_all();
+    }
+};
+
+ActiveInference::Handle::Handle(ActiveInference &owner, std::shared_ptr<Execution> execution)
+    : m_owner(owner), m_execution(std::move(execution)) {
 }
 
-ActiveInference::Handle::~Handle() {
-    if (m_owner)
-        m_owner->clear(m_generation);
+const ActiveInference::Model &ActiveInference::Handle::model() const noexcept {
+    return m_execution->model;
 }
 
-ActiveInference::Handle::Handle(Handle &&other) noexcept
-    : m_owner(std::exchange(other.m_owner, nullptr)), m_model(std::move(other.m_model)),
-      m_generation(other.m_generation) {
+srt::core::Error ActiveInference::recordError(srt::core::Error error) {
+    if (error.code() == srt::core::ErrorCode::StaleModelSet)
+        m_sessionReplaced.store(true, std::memory_order_release);
+    return error;
 }
 
-ActiveInference::Model &ActiveInference::Handle::model() noexcept {
-    return m_model;
+srt::core::Expected<srt::core::NO<srt::core::TaskResult>>
+    ActiveInference::Handle::start(const srt::core::NO<srt::core::TaskStartInput> &input) {
+    // ModelSet::start requires unloading before reuse. Guard the reusable slot directly,
+    // checking the session generation again after any queueing and input preparation.
+    if (m_execution->session->isStale()) {
+        return m_owner.recordError(
+            srt::core::Error(srt::core::ErrorCode::StaleModelSet, "Singer model was replaced"));
+    }
+    {
+        std::lock_guard lock(g_executionMutex);
+        if (m_owner.m_stopRequested)
+            return srt::core::Error(srt::core::ErrorCode::Aborted, "Inference canceled");
+        m_owner.m_running = m_execution;
+    }
+    auto result = m_execution->model.inference->start(input);
+    {
+        std::lock_guard lock(g_executionMutex);
+        m_owner.m_running.reset();
+    }
+    if (!result)
+        return m_owner.recordError(result.takeError());
+    return result;
 }
 
 srt::core::Expected<ActiveInference::Handle>
     ActiveInference::acquire(const std::shared_ptr<ds::session::ModelSetHandle> &handle,
                              ds::infer::StageKind kind) {
-    // B1b: build the {inference, importOptions} Model from the ModelSetHandle.
-    // handle->load(kind) lazily creates and initializes the Inference; the
-    // importOptions come from the bound StageSet's matching StageSpec. This
-    // mirrors the old SingerModelSession::acquire() implementation, preserving
-    // the exact Model shape the 4 DiffSinger tasks consume.
     if (!handle) {
         return srt::core::Error(srt::core::ErrorCode::InferenceNotInitialized,
                                 "ActiveInference::acquire: null ModelSetHandle");
     }
-    // Serialize load() across tasks: ModelSet::load uses try_to_lock internally,
-    // so parallel calls (e.g. pitch + variance sharing the same ModelSet) would
-    // fail with "busy". The old SingerModelSession::acquire serialized via
-    // std::lock_guard on m_modelSetMutex; we restore that here.
-    std::lock_guard loadLock(g_modelLoadMutex);
-    auto loadExp = handle->load(kind);
-    if (!loadExp)
-        return loadExp.takeError();
-
-    Model model;
-    model.inference = *loadExp;
-    if (const auto *stage = handle->stages().find(kind); stage) {
-        model.importOptions = stage->options;
-    }
-
-    srt::core::NO<srt::svs::Inference> inferenceToStop;
-    std::uint64_t generation;
+    auto execution = std::make_shared<Execution>();
+    execution->session = handle;
     {
-        std::lock_guard lock(m_mutex);
-        m_inference = model.inference;
-        generation = ++m_generation;
-        if (m_stopRequested)
-            inferenceToStop = m_inference;
+        std::lock_guard loadLock(g_modelLoadMutex);
+        {
+            std::lock_guard lock(g_executionMutex);
+            if (m_stopRequested)
+                return srt::core::Error(srt::core::ErrorCode::Aborted, "Inference canceled");
+        }
+        if (handle->isStale()) {
+            return recordError(
+                srt::core::Error(srt::core::ErrorCode::StaleModelSet, "Singer model was replaced"));
+        }
+        auto loaded = handle->load(kind);
+        if (!loaded)
+            return recordError(loaded.takeError());
+        execution->model.inference = loaded.take();
+        if (const auto *stage = handle->stages().find(kind))
+            execution->model.importOptions = stage->options;
     }
-    if (inferenceToStop)
-        inferenceToStop->stop();
-    return Handle(*this, std::move(model), generation);
+    const auto *stage = execution->model.inference.get();
+    std::unique_lock lock(g_executionMutex);
+    if (g_claimedStages.contains(stage)) {
+        m_waitingForStage = true;
+        g_stageAvailable.wait(lock,
+                              [&] { return m_stopRequested || !g_claimedStages.contains(stage); });
+        m_waitingForStage = false;
+    }
+    if (m_stopRequested)
+        return srt::core::Error(srt::core::ErrorCode::Aborted, "Inference canceled");
+    g_claimedStages.insert(stage);
+    execution->claimed = true;
+    return Handle(*this, std::move(execution));
 }
 
-void ActiveInference::clear(std::uint64_t generation) {
-    std::lock_guard lock(m_mutex);
-    if (m_generation == generation)
-        m_inference.reset();
+bool ActiveInference::waitingForStage() const {
+    std::lock_guard lock(g_executionMutex);
+    return m_waitingForStage;
 }
 
 void ActiveInference::stop() {
-    srt::core::NO<srt::svs::Inference> inference;
+    // Pin the claim until stop returns, even if the worker finishes in the meantime.
+    std::shared_ptr<Execution> execution;
     {
-        std::lock_guard lock(m_mutex);
-        m_stopRequested = true;
-        inference = m_inference;
+        std::lock_guard lock(g_executionMutex);
+        if (std::exchange(m_stopRequested, true))
+            return;
+        execution = m_running.lock();
     }
-    if (inference)
-        inference->stop();
+    g_stageAvailable.notify_all();
+    if (execution)
+        execution->model.inference->stop();
 }
 
 auto createParamInfo(const std::string_view tag) -> Co::InputParameterInfo {

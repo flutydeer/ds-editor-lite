@@ -79,22 +79,28 @@ void HeadlessOpenRequestQueue::dispatchNext() {
         };
         request.canonicalPath = path;
         request.newDocument = !initialDocument;
+        const auto created = request.command.expected;
         const auto accepted = m_services.bindDocument(*target).openDocument(request);
         if (!accepted) {
             if (!initialDocument)
-                m_services.discardCreatedDocument(*target);
+                m_services.trackCreatedDocument(*target, created);
             qWarning() << "Headless external project open was rejected:" << path
                        << accepted.getError().message;
             continue;
         }
-        if (accepted.get().validatedOnly || accepted.get().taskId.isNull())
+        if (accepted.get().validatedOnly || accepted.get().taskId.isNull()) {
+            if (!initialDocument)
+                m_services.trackCreatedDocument(*target, created);
             continue;
+        }
 
         m_busy = true;
         m_services.trackOpen(*target, path, accepted.get().taskId);
+        if (!initialDocument)
+            m_services.trackCreatedDocument(*target, created, accepted.get().taskId);
         const QPointer<HeadlessOpenRequestQueue> guard(this);
-        if (!m_runtime.automationTasks().addTerminalCallback(
-                accepted.get().taskId, [guard](const Automation::AutomationTaskSnapshot &snapshot) {
+        if (!target->automationTasks().addTerminalCallback(
+                accepted.get().taskId, [guard](const auto &snapshot) {
                     if (!guard)
                         return;
                     QMetaObject::invokeMethod(

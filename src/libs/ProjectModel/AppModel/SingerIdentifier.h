@@ -9,6 +9,7 @@
 #include <tuple>      // std::tie
 
 #include <diffsinger/Bank/SingerRef.h>
+#include <lite/Support/VersionUtils.h>
 
 struct SingerIdentifier {
     QString singerId;
@@ -17,7 +18,8 @@ struct SingerIdentifier {
 
     inline bool operator==(const SingerIdentifier &other) const {
         return singerId == other.singerId && packageId == other.packageId &&
-               packageVersion == other.packageVersion;
+               VersionUtils::normalized(packageVersion) ==
+                   VersionUtils::normalized(other.packageVersion);
     }
 
     inline bool operator!=(const SingerIdentifier &other) const {
@@ -25,8 +27,10 @@ struct SingerIdentifier {
     }
 
     inline bool operator<(const SingerIdentifier &other) const {
-        return std::tie(singerId, packageId, packageVersion) <
-               std::tie(other.singerId, other.packageId, other.packageVersion);
+        if (singerId != other.singerId || packageId != other.packageId)
+            return std::tie(singerId, packageId) < std::tie(other.singerId, other.packageId);
+        return VersionUtils::normalized(packageVersion) <
+               VersionUtils::normalized(other.packageVersion);
     }
 
     inline bool operator>(const SingerIdentifier &other) const {
@@ -45,15 +49,15 @@ struct SingerIdentifier {
         return singerId.isEmpty() && packageId.isEmpty() && packageVersion.isNull();
     }
 
-    /// Implicit conversion to synthrt's SingerRef.
-    /// Field mapping: packageId -> std::string, singerId -> std::string,
-    /// packageVersion.toString() -> std::string version (normalized).
-    /// Allows direct call: session.ensureModelSet(identifier)
+    /// A malformed version must never reach the backend as an unversioned lookup.
     operator ds::bank::SingerRef() const {
+        const auto version = VersionUtils::qt_to_stdc(packageVersion);
+        if (!packageVersion.isNull() && !version)
+            return {};
         return {
             packageId.toStdString(),
             singerId.toStdString(),
-            packageVersion.toString().toStdString(),
+            version ? version->toString() : std::string{},
         };
     }
 };
@@ -62,7 +66,8 @@ Q_DECLARE_TYPEINFO(SingerIdentifier, Q_RELOCATABLE_TYPE);
 
 // qHash for Qt containers
 inline size_t qHash(const SingerIdentifier &key, size_t seed = 0) noexcept {
-    return ::qHashMulti(seed, key.singerId, key.packageId, key.packageVersion);
+    return ::qHashMulti(seed, key.singerId, key.packageId,
+                        VersionUtils::normalized(key.packageVersion));
 }
 
 namespace std {

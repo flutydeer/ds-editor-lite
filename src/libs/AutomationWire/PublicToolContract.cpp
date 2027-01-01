@@ -3966,6 +3966,13 @@ namespace AutomationWire {
             }
 
             const auto action = humanTitle(operationId).toLower();
+            if (operationId == PublicToolNames::tasks_get) {
+                return QStringLiteral(
+                    "Read a task by scope and task_id. For documents.open use scope=document "
+                    "and keep the document_id from acceptance even if subsequent snapshots "
+                    "have a null document. Only tasks.get can look up a retained result after "
+                    "that document is replaced or closed.");
+            }
             if (kind == OperationKind::Query) {
                 return QStringLiteral(
                            "Read %1 from the authoritative %2 domain using explicit stable "
@@ -4032,21 +4039,41 @@ namespace AutomationWire {
             }
             if (operationId == PublicToolNames::documents_new ||
                 operationId == PublicToolNames::documents_open) {
-                return QStringLiteral(
-                           "Run the GUI-equivalent %1 lifecycle flow without modal prompts. "
-                           "Omit current_document_id or pass null to create a separate document "
-                           "(in a new window on GUI hosts). Pass a document ID to replace it. "
-                           "discard_changes defaults to false and only applies when replacing "
-                           "a target. Set it to true to discard that target's unsaved changes. "
-                           "Use current in the completed result to address the document.")
-                    .arg(action);
+                auto description =
+                    QStringLiteral(
+                        "Run the GUI-equivalent %1 lifecycle flow without modal prompts. "
+                        "Omit current_document_id or pass null to create a separate document "
+                        "(in a new window on GUI hosts). Pass a document ID to replace it. "
+                        "discard_changes defaults to false and only applies when replacing "
+                        "a target. Set it to true to discard that target's unsaved changes. ")
+                        .arg(action);
+                if (operationId == PublicToolNames::documents_open) {
+                    return description +
+                           QStringLiteral(
+                               "An open path reuses its document. Poll tasks.get with "
+                               "scope=document, "
+                               "task_id and the accepted document.document_id (use "
+                               "current_document_id "
+                               "if document is null). After success use result.current for edits. "
+                               "Failure or cancellation may close an untouched temporary "
+                               "document.");
+                }
+                return description +
+                       QStringLiteral(
+                           "Use current in the completed result to address the document.");
             }
-            if (operationId == PublicToolNames::documents_save ||
-                operationId == PublicToolNames::documents_save_as) {
+            if (operationId == PublicToolNames::documents_save) {
                 return QStringLiteral(
-                           "Run the GUI-equivalent %1 flow with explicit overwrite and path "
-                           "policy, update the save point, and return the resulting revision.")
-                    .arg(action);
+                    "Save the current project. By default an external change or deletion returns "
+                    "overwrite_denied. Use overwrite_policy=reject to forbid replacing any file "
+                    "or overwrite to accept its current version. A later change or another "
+                    "document holding the path still blocks publication.");
+            }
+            if (operationId == PublicToolNames::documents_save_as) {
+                return QStringLiteral(
+                    "Save to an authorized path and update the save point. Set overwrite_policy "
+                    "to reject or overwrite. Another document holding the path or a change "
+                    "during publication returns overwrite_denied.");
             }
             if (operationId == PublicToolNames::exports_midi_start ||
                 operationId == PublicToolNames::exports_audio_start) {
@@ -4066,12 +4093,27 @@ namespace AutomationWire {
             if (category == QStringLiteral("parameters")) {
                 if (operationId == PublicToolNames::parameters_trace) {
                     return QStringLiteral(
-                        "Trace original sampled curves into Edited, optionally within a clip-local "
-                        "half-open tick range. As in the GUI, overlapping Edited curves on a "
-                        "nonstandard sample grid are resampled as whole curves to the 5-tick grid, "
-                        "including portions outside the stroke range. Original-data gaps retain "
-                        "existing edited values on that grid. Preserve anchor curves. Without "
-                        "original sampled data this is a no-op. Commits one History step.");
+                        "Trace Original samples into Edited. Supply both clip-local bounds for "
+                        "[local_start, local_end) or omit both to trace all nonnegative samples. "
+                        "Each intersecting run starts its own 5-tick grid and must span whole "
+                        "cells. A single isolated sample does not create a new curve. "
+                        "Preserve complete anchors and samples outside the traced runs, "
+                        "including gaps. Incompatible grids or excessive resampling return "
+                        "invalid_argument without committing any run. No Original samples means "
+                        "no change. A change commits one History step.");
+                }
+                if (operationId == PublicToolNames::parameters_draw) {
+                    return QStringLiteral(
+                        "Draw into Edited at local_start + i * step. The first sample can start "
+                        "at any nonnegative integer tick. Use step 5 for DSPX v1. A partial edit "
+                        "that requires an incompatible grid or exceeds the resampling limit "
+                        "returns invalid_argument without changing the document.");
+                }
+                if (operationId == PublicToolNames::parameters_erase) {
+                    return QStringLiteral(
+                        "Erase Edited samples in the clip-local range [local_start, local_end). "
+                        "Preserve anchors and the remaining samples. An incompatible grid or "
+                        "excessive resampling returns invalid_argument without changes.");
                 }
                 if (isCurveTransformOperation(operationId)) {
                     QString description;

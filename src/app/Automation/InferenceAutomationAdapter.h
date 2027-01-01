@@ -3,8 +3,14 @@
 
 #include "InferenceAutomationFacade.h"
 
+#include <optional>
+
+class InferPiece;
+
 namespace Automation {
 
+    [[nodiscard]] std::optional<InferenceStage>
+        firstMissingInferenceResult(const InferPiece &piece);
     InferenceRuntimeServices createInferenceAutomationServices();
 
 } // namespace Automation

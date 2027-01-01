@@ -1,6 +1,7 @@
 #include "InferInputBase.h"
 
 #include <lite/Support/MathUtils.h>
+#include <lite/Support/VersionUtils.h>
 
 #include <QCryptographicHash>
 #include <QJsonDocument>
@@ -60,9 +61,9 @@ namespace {
 
     QJsonObject singerObject(const SingerIdentifier &identifier) {
         return {
-            {"singerId",       identifier.singerId                 },
-            {"packageId",      identifier.packageId                },
-            {"packageVersion", identifier.packageVersion.toString()},
+            {"singerId",       identifier.singerId                                           },
+            {"packageId",      identifier.packageId                                          },
+            {"packageVersion", VersionUtils::normalized(identifier.packageVersion).toString()},
         };
     }
 }

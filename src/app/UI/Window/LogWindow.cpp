@@ -222,9 +222,10 @@ LogWindow::LogWindow(QWindow *owner)
         {"rowTextTop", (rowHeight - lineMetrics.boundingRect().size().toSize().height()) / 2}
     });
     setSource(QUrl(QStringLiteral("qrc:/ui/LogViewer.qml")));
-    auto *view = rootObject();
-    if (!view)
-        qFatal("The log viewer could not be loaded");
+    if (!rootObject()) {
+        qWarning() << "The log viewer could not be loaded" << errors();
+        return;
+    }
     connect(ThemeManager::instance(), &ThemeManager::themeChanged, this, &LogWindow::updateTheme);
     resize(1280, 640);
     updateTheme();

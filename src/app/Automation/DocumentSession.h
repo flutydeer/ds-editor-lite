@@ -3,6 +3,10 @@
 
 #include "AutomationTypes.h"
 #include "IdempotencyStore.h"
+#include <lite/Support/FileTarget.h>
+#include <QHash>
+#include <QObject>
+#include <QPointer>
 #include <functional>
 
 class AppModel;
@@ -16,10 +20,11 @@ namespace Automation {
         Closing,
     };
 
-    class DocumentSession final {
+    enum class DocumentModelUse { Dialog, AudioExport };
+
+    class DocumentSession final : public QObject {
     public:
-        DocumentSession(AppModel *model, HistoryManager *historyManager,
-                        std::function<bool()> modelInUse = {});
+        DocumentSession(AppModel *model, HistoryManager *historyManager);
 
         [[nodiscard]] DocumentVersion version() const;
         [[nodiscard]] const DocumentId &documentId() const;
@@ -27,36 +32,51 @@ namespace Automation {
         [[nodiscard]] AppModel *model() const;
         [[nodiscard]] HistoryManager *history() const;
         [[nodiscard]] const QString &path() const;
+        [[nodiscard]] const FileSystem::FileVersion &fileVersion() const;
         [[nodiscard]] const QString &projectName() const;
         [[nodiscard]] DocumentLifecycleState lifecycleState() const;
         [[nodiscard]] bool isBusy() const;
         [[nodiscard]] bool modelInUse() const;
 
-        void setPathAndProjectName(QString path, QString projectName);
+        void setPathAndProjectName(QString path, QString projectName,
+                                   FileSystem::FileVersion fileVersion = {});
         void setLifecycleState(DocumentLifecycleState state);
         void setBusy(bool busy);
+        void setModelUseDepth(DocumentModelUse reason, qsizetype depth);
+        void whenIdle(const DocumentId &documentId, QObject *receiver, std::function<void()> apply);
 
         // Commits the document to Closing. Irreversible: later lifecycle updates from
         // an operation that was already in flight are ignored, so a replacement race
         // cannot reopen a document that is on its way out.
         void commitClosing();
 
-        DocumentVersion replaceGeneration(QString path, QString projectName);
+        DocumentVersion replaceGeneration(QString path, QString projectName,
+                                          FileSystem::FileVersion fileVersion = {});
         DocumentVersion advanceRevision();
 
         IdempotencyStore &idempotencyStore();
         const IdempotencyStore &idempotencyStore() const;
 
     private:
+        struct PendingResult {
+            QPointer<QObject> receiver;
+            std::function<void()> apply;
+        };
+
+        void scheduleIdleResults();
+
         AppModel *m_model;
         HistoryManager *m_historyManager;
         DocumentId m_documentId;
         Revision m_revision = 0;
         QString m_path;
+        FileSystem::FileVersion m_fileVersion;
         QString m_projectName;
         DocumentLifecycleState m_lifecycleState = DocumentLifecycleState::Active;
         bool m_busy = false;
-        std::function<bool()> m_modelInUse;
+        QHash<DocumentModelUse, qsizetype> m_modelUsers;
+        QList<PendingResult> m_pendingResults;
+        bool m_drainScheduled = false;
         bool m_closingCommitted = false;
         IdempotencyStore m_idempotencyStore;
     };

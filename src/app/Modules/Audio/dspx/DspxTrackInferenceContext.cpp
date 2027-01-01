@@ -3,6 +3,7 @@
 
 #include <TalcsCore/AudioSourceClipSeries.h>
 #include <TalcsCore/PositionableMixerAudioSource.h>
+#include <TalcsDspx/DspxTrackContext.h>
 #include "DspxSingingClipInferenceContext.h"
 #include "DspxSingingClipInferenceContext_p.h"
 
@@ -19,14 +20,21 @@ namespace talcs {
         }
     };
 
-    DspxTrackInferenceContext::DspxTrackInferenceContext(QObject *parent)
-        : QObject(parent), d_ptr(new DspxTrackInferenceContextPrivate) {
+    DspxTrackInferenceContext::DspxTrackInferenceContext(DspxTrackContext *track)
+        : QObject(track), d_ptr(new DspxTrackInferenceContextPrivate) {
         Q_D(DspxTrackInferenceContext);
         d->q_ptr = this;
+        d->project = track->projectContext();
         d->clipSeries = std::make_unique<DspxTrackInferenceContextAudioSourceClipSeries>();
+        track->trackMixer()->addSource(d->clipSeries.get());
     }
 
     DspxTrackInferenceContext::~DspxTrackInferenceContext() = default;
+
+    DspxProjectContext *DspxTrackInferenceContext::projectContext() const {
+        Q_D(const DspxTrackInferenceContext);
+        return d->project;
+    }
 
     AudioSourceClipSeries *DspxTrackInferenceContext::clipSeries() const {
         Q_D(const DspxTrackInferenceContext);

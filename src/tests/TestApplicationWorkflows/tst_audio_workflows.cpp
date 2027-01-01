@@ -7,17 +7,21 @@
 #include <lite/ProjectModel/AppModel/Note.h>
 #include <lite/ProjectModel/AppModel/SingingClip.h>
 #include <lite/ProjectModel/AppModel/Track.h>
+#include <lite/ProjectModel/InferenceData/InferPiece.h>
 
 #include "Modules/Audio/AudioContext.h"
 #include "Modules/Audio/AudioExporter.h"
 #include "Modules/Audio/AudioSettings.h"
+#include "Controller/AudioDecodingController.h"
 #include "Controller/PlaybackController.h"
 #include "Controller/Tasks/DecodeAudioTask.h"
 #include "Modules/Import/AudioFilePreparer.h"
+#include "Modules/Inference/InferController.h"
 #include "Model/AppOptions/AppOptions.h"
 #include "Automation/Public/PublicAutomationRegistry.h"
 #include "Automation/Public/PublicAutomationHostAdapter.h"
 #include "../TestSupport/ProcessFixture.h"
+#include "../TestSupport/ThreadPoolBarrier.h"
 
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/Track.h>
@@ -38,6 +42,7 @@
 #include <QPromise>
 #include <QScopeGuard>
 #include <QSemaphore>
+#include <QCryptographicHash>
 #include <QtTest>
 
 #include <algorithm>
@@ -95,6 +100,27 @@ namespace {
         writer.setFormat(talcs::AudioFormatIO::WAV | talcs::AudioFormatIO::FLOAT);
         return writer.open(talcs::AbstractAudioFormatIO::Write) &&
                writer.write(samples.constData(), samples.size()) == samples.size();
+    }
+
+    QVector<float> readMonoWave(const QString &path) {
+        QFile file(path);
+        if (!file.open(QIODevice::ReadOnly))
+            return {};
+        talcs::AudioFormatIO decoder(&file);
+        if (!decoder.open(talcs::AbstractAudioFormatIO::Read) || decoder.channelCount() != 1)
+            return {};
+        QVector<float> samples(decoder.length());
+        if (decoder.read(samples.data(), samples.size()) != samples.size())
+            return {};
+        return samples;
+    }
+
+    qint64 readPlaybackBlock(AudioContext *audio, talcs::AudioBuffer &buffer, qint64 length) {
+        qint64 frames = 0;
+        std::thread callback([&] { frames = audio->preMixer()->read({&buffer, 0, length}); });
+        callback.join();
+        QCoreApplication::sendPostedEvents(audio, QEvent::MetaCall);
+        return frames;
     }
 
     Automation::TrackDraftDto audioTrack(const QString &name, const QString &path) {
@@ -679,9 +705,46 @@ void ApplicationWorkflowTests::separatedAudioExportRejectsCollisionsAndKeepsTrac
     const auto rejected = registry.invoke(QStringLiteral("exports.audio.start"), arguments);
     QVERIFY(!rejected);
     QCOMPARE(rejected.getError().code, Automation::AutomationErrorCode::InvalidArgument);
+    AudioExporter exporter(nullptr);
+    AudioExporterConfig config;
+    config.setFileDirectory(outputDirectory);
+    config.setFileName(QStringLiteral("${trackName}.wav"));
+    config.setMixingOption(AudioExporterConfig::MO_Separated);
+    exporter.setConfig(config);
+    QVERIFY(exporter.warning().testFlag(AudioExporter::W_DuplicatedFile));
+    QCOMPARE(exporter.exec(), AudioExporter::R_Fail);
+    config.setMixingOption(AudioExporterConfig::MO_Mixed);
+    config.setSourceOption(AudioExporterConfig::SO_Custom);
+    config.setFileName(QStringLiteral("empty.wav"));
+    exporter.setConfig(config);
+    QVERIFY(exporter.warning().testFlag(AudioExporter::W_NoFile));
+    QCOMPARE(exporter.exec(), AudioExporter::R_Fail);
     QVERIFY(QDir(outputDirectory).entryList(QDir::Files).isEmpty());
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), model);
     QCOMPARE(runtime().documentVersion(), version);
+
+#ifndef Q_OS_WIN
+    // QFile::link creates shortcuts on Windows, but symbolic links on Unix.
+    const auto alias = QDir(outputDirectory).filePath(QStringLiteral("alias.wav"));
+    QVERIFY(QFile::link(first, alias));
+    auto linked = arguments;
+    linked.insert(QStringLiteral("path"), alias);
+    const auto linkPreview = registry.invoke(QStringLiteral("exports.audio.preview"), linked);
+    QVERIFY(!linkPreview);
+    QCOMPARE(linkPreview.getError().code, Automation::AutomationErrorCode::InvalidArgument);
+    QVERIFY(QFile::remove(alias));
+
+    const auto nested = QDir(outputDirectory).filePath(QStringLiteral("nested"));
+    QVERIFY(QFile::link(files.path(), nested));
+    Automation::AudioExportConfigDto escaped;
+    escaped.fileDirectory = outputDirectory;
+    escaped.fileName = QStringLiteral("nested/${trackIndex}.wav");
+    escaped.mixingOption = AudioExporterConfig::MO_Separated;
+    const auto outside = runtime().audioExports().start(commandContext(), escaped, {});
+    QVERIFY(!outside);
+    QCOMPARE(outside.getError().code, Automation::AutomationErrorCode::InvalidArgument);
+    QVERIFY(QFile::remove(nested));
+#endif
 
     arguments.insert(
         QStringLiteral("path"),
@@ -853,6 +916,296 @@ void ApplicationWorkflowTests::encodedAudioExportsProduceReadableFiles() {
     QVERIFY(!audioInfo.peakCache.isEmpty() && !audioInfo.peakCacheMipmap.isEmpty());
     QCOMPARE(runtime().documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), original);
+}
+
+void ApplicationWorkflowTests::playbackLoopOwnsTheProjectEnd_data() {
+    QTest::addColumn<int>("lastBlock");
+    QTest::addColumn<int>("loopEnd");
+    QTest::newRow("one-frame-short") << 255 << 960;
+    QTest::newRow("boundary-aligned") << 256 << 960;
+    QTest::newRow("one-frame-past") << 257 << 960;
+    QTest::newRow("loop-includes-trailing-silence") << 256 << 1088;
+    QTest::newRow("ordinary-playback-stops") << 256 << 0;
+}
+
+void ApplicationWorkflowTests::playbackLoopOwnsTheProjectEnd() {
+    QFETCH(int, lastBlock);
+    QFETCH(int, loopEnd);
+    QTemporaryDir files;
+    QVERIFY(files.isValid());
+    const auto path = files.filePath(QStringLiteral("loop.wav"));
+    QVERIFY(writeAudio(path, QVector<float>(48000, 0.125f)));
+    auto document = Automation::DocumentAutomationFacade::newDocumentDraft(false);
+    document.timeline.setTempos({
+        {0, 120.0}
+    });
+    document.tracks = {audioTrack(QStringLiteral("Loop"), path)};
+    QVERIFY(runtime().documents().commitNewDocument(commandContext(), document));
+    auto *audio = AudioContext::instance();
+    auto *transport = audio->transport();
+    const auto readAhead = audio->bufferingReadAheadSize();
+    const auto restore = qScopeGuard([&] {
+        playbackController->stop();
+        audio->preMixer()->close();
+        audio->setBufferingReadAheadSize(readAhead);
+        playbackController->setPlaybackStartGuard([] { return false; });
+        runtime().documents().commitNewDocument(
+            commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false));
+    });
+    audio->setBufferingReadAheadSize(0);
+    QVERIFY(audio->preMixer()->open(512, 48000));
+    playbackController->setPlaybackStartGuard([] { return true; });
+    QCOMPARE(context->m_appModel->projectLengthInTicks(), 960);
+    if (loopEnd)
+        QVERIFY(runtime().playback().setLoop(commandContext(), {true, 832, loopEnd - 832}));
+    QVERIFY(runtime().playback().seek(commandContext(), 832));
+    QVERIFY(runtime().playback().play(commandContext()));
+    QTRY_COMPARE_WITH_TIMEOUT(transport->bufferingCounter(), 0, 5000);
+    // At 120 BPM this leaves 6400 frames until the last clip ends.
+    talcs::AudioBuffer buffer(2, 512);
+    for (int block = 0; block < 12; ++block)
+        QCOMPARE(readPlaybackBlock(audio, buffer, 512), qint64{512});
+    QCOMPARE(readPlaybackBlock(audio, buffer, lastBlock), qint64(lastBlock));
+    if (!loopEnd) {
+        QCOMPARE(playbackController->playbackStatus(), PlaybackGlobal::Stopped);
+        return;
+    }
+    QCOMPARE(playbackController->playbackStatus(), PlaybackGlobal::Playing);
+    QVERIFY(playbackController->position() < loopEnd);
+    if (loopEnd > 960) {
+        for (int block = 0; block < 12; ++block)
+            QCOMPARE(readPlaybackBlock(audio, buffer, 512), qint64{512});
+        QCOMPARE(readPlaybackBlock(audio, buffer, 256), qint64{256});
+    }
+    QCOMPARE(readPlaybackBlock(audio, buffer, 512), qint64{512});
+    QCOMPARE(playbackController->playbackStatus(), PlaybackGlobal::Playing);
+    QCOMPARE(transport->position(), qint64{41600 + 512 + lastBlock - 256});
+    QVERIFY(buffer.sample(0, 128) > 0.05f);
+}
+
+void ApplicationWorkflowTests::trimmedVoiceUsesClipRelativeSamples_data() {
+    QTest::addColumn<int>("start");
+    QTest::addColumn<int>("materialOffset");
+    QTest::addColumn<int>("visibleStart");
+    QTest::newRow("trim-after-tempo-change") << 1920 << 48000 << 144000;
+    QTest::newRow("trim-spans-tempo-change") << 1680 << 36000 << 120000;
+    QTest::newRow("trim-before-tempo-change") << 0 << 24000 << 24000;
+    QTest::newRow("negative-material-origin") << -240 << 24000 << 12000;
+}
+
+void ApplicationWorkflowTests::trimmedVoiceUsesClipRelativeSamples() {
+    QFETCH(int, start);
+    QFETCH(int, materialOffset);
+    QFETCH(int, visibleStart);
+    QTemporaryDir files;
+    QVERIFY(files.isValid());
+    auto document = Automation::DocumentAutomationFacade::newDocumentDraft(false);
+    document.timeline.setTempos({
+        {0,    120.0},
+        {1920, 60.0 }
+    });
+    auto track = Automation::trackDraftDto(*context->m_appModel->tracks().first());
+    auto &draft = track.clips.first();
+    draft.properties.start = start;
+    draft.properties.clipStart = 480;
+    draft.properties.clipLen = 480;
+    draft.notes.first().localStart = 0;
+    draft.notes.first().length = 960;
+    document.tracks = {track};
+    QVERIFY(runtime().documents().commitNewDocument(commandContext(), document));
+    auto *audio = AudioContext::instance();
+    const auto readAhead = audio->bufferingReadAheadSize();
+    const auto restore = qScopeGuard([&] {
+        playbackController->stop();
+        audio->preMixer()->close();
+        audio->setBufferingReadAheadSize(readAhead);
+        playbackController->setPlaybackStartGuard([] { return false; });
+        runtime().documents().commitNewDocument(
+            commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false));
+    });
+    auto *voice =
+        qobject_cast<SingingClip *>(*context->m_appModel->tracks().first()->clips().begin());
+    QVERIFY(voice);
+    voice->reSegment(document.timeline);
+    QCOMPARE(voice->pieces().size(), 1);
+    auto *rendered = voice->pieces().first();
+    rendered->paddingStartMs = 0;
+    QCOMPARE(rendered->localStartTick(document.timeline), 0);
+    QVector<float> signal(96000, 0.0f);
+    std::fill_n(signal.begin() + materialOffset + 64, 64, 0.75f);
+    rendered->audioPath = files.filePath(QStringLiteral("marker.wav"));
+    QVERIFY(writeAudio(rendered->audioPath, signal));
+    rendered->acousticInferStatus = Success;
+    audio->setBufferingReadAheadSize(0);
+    QVERIFY(audio->preMixer()->open(256, 48000));
+    playbackController->setPlaybackStartGuard([] { return true; });
+    QVERIFY(runtime().playback().seek(commandContext(), start + 480));
+    QVERIFY(runtime().playback().play(commandContext()));
+    QTRY_COMPARE_WITH_TIMEOUT(audio->transport()->bufferingCounter(), 0, 5000);
+    talcs::AudioBuffer buffer(2, 256);
+    QCOMPARE(readPlaybackBlock(audio, buffer, 256), qint64{256});
+    QVERIFY(std::abs(buffer.sample(0, 32)) < 1e-5f);
+    QVERIFY(buffer.sample(0, 96) > 0.1f);
+    QVERIFY(runtime().playback().stop(commandContext()));
+
+    Automation::AudioExportConfigDto config;
+    config.fileName = QStringLiteral("trimmed.wav");
+    config.fileDirectory = files.path();
+    config.sampleRate = 48000;
+    config.mono = true;
+    const auto accepted = runtime().audioExports().start(commandContext(), config, {});
+    QVERIFY(accepted);
+    const auto id = accepted.get().taskId;
+    const auto doc = accepted.get().document.documentId;
+    QTRY_VERIFY_WITH_TIMEOUT(exportFinished(runtime(), doc, id), 10000);
+    const auto task = runtime().tasks().getTask(doc, id);
+    QVERIFY(task);
+    QVERIFY2(task.get().state == Automation::AutomationTaskState::Succeeded,
+             qPrintable(task.get().error ? task.get().error->message : QString{}));
+    const auto samples = readMonoWave(files.filePath(config.fileName));
+    QVERIFY(samples.size() > visibleStart + 128);
+    const auto marker =
+        std::find_if(samples.cbegin(), samples.cend(), [](float sample) { return sample > 0.1f; });
+    QCOMPARE(std::distance(samples.cbegin(), marker), visibleStart + 64);
+}
+
+void ApplicationWorkflowTests::trimmedVoiceRequiresOnlyAudiblePieces_data() {
+    QTest::addColumn<int>("firstEnd");
+    QTest::addColumn<int>("lastStart");
+    QTest::addColumn<QString>("edgeState");
+    QTest::addColumn<bool>("succeeds");
+    QTest::newRow("hidden-failures") << 864 << 3120 << QStringLiteral("failed") << true;
+    QTest::newRow("hidden-missing-cache") << 864 << 3120 << QStringLiteral("missing") << true;
+    QTest::newRow("hidden-pending") << 864 << 3120 << QStringLiteral("pending") << true;
+    QTest::newRow("one-tick-tail") << 865 << 3120 << QStringLiteral("failed") << false;
+    QTest::newRow("leading-phoneme") << 864 << 2112 << QStringLiteral("missing") << false;
+    QTest::newRow("preserve-tail-and-lead") << 865 << 2112 << QStringLiteral("ready") << true;
+    QTest::newRow("dirty-hidden-piece") << 864 << 3120 << QStringLiteral("dirty") << false;
+    QTest::newRow("new-unsegmented-note") << 864 << 3120 << QStringLiteral("insert") << false;
+    QTest::newRow("untrimmed-unsegmented-note")
+        << 864 << 3120 << QStringLiteral("insert-full") << false;
+    QTest::newRow("trim-changed-at-ready") << 864 << 3120 << QStringLiteral("reveal") << false;
+}
+
+void ApplicationWorkflowTests::trimmedVoiceRequiresOnlyAudiblePieces() {
+    QFETCH(int, firstEnd);
+    QFETCH(int, lastStart);
+    QFETCH(QString, edgeState);
+    QFETCH(bool, succeeds);
+    QTemporaryDir files;
+    QVERIFY(files.isValid());
+    auto document = Automation::DocumentAutomationFacade::newDocumentDraft(false);
+    document.timeline.setTempos({
+        {0, 120.0}
+    });
+    auto track = Automation::trackDraftDto(*context->m_appModel->tracks().first());
+    auto &draft = track.clips.first();
+    draft.properties.length = 3840;
+    const bool fullClip = edgeState == QStringLiteral("insert-full");
+    draft.properties.clipStart = fullClip ? 0 : 960;
+    draft.properties.clipLen = fullClip ? draft.properties.length : 960;
+    // Trimmed clips expose [960, 1920). The first phrase extends 100 ms (96 ticks)
+    // past its note. The last phrase starts 300 ms (288 ticks) before its note.
+    Automation::NoteDraftDto middle;
+    middle.localStart = 1200;
+    middle.length = 240;
+    middle.keyIndex = 60;
+    middle.lyric = QStringLiteral("a");
+    middle.language = QStringLiteral("eng");
+    PhonemeName onset;
+    onset.name = middle.lyric;
+    onset.language = middle.language;
+    onset.isOnset = true;
+    middle.phonemes.nameSeq.original = {onset};
+    middle.phonemes.offsetSeq.original = {0};
+    auto first = middle;
+    first.localStart = 480;
+    first.length = firstEnd - first.localStart;
+    auto last = middle;
+    last.localStart = lastStart;
+    last.lyric = QStringLiteral("sa");
+    auto consonant = onset;
+    consonant.name = QStringLiteral("s");
+    consonant.isOnset = false;
+    last.phonemes.nameSeq.original = {consonant, onset};
+    last.phonemes.offsetSeq.original = {-300, 0};
+    draft.notes = {first, middle, last};
+    document.tracks = {track};
+    QVERIFY(runtime().documents().commitNewDocument(commandContext(), document));
+    const auto release = qScopeGuard([&] {
+        runtime().documents().commitNewDocument(
+            commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false));
+    });
+    auto *voice =
+        qobject_cast<SingingClip *>(*context->m_appModel->tracks().first()->clips().begin());
+    QVERIFY(voice);
+    voice->reSegment(document.timeline);
+    QCOMPARE(voice->pieces().size(), 3);
+    QCOMPARE(voice->pieces().first()->localEndTick(document.timeline), firstEnd + 96);
+    QCOMPARE(voice->pieces().last()->localStartTick(document.timeline), lastStart - 288);
+    const auto signal = files.filePath(QStringLiteral("signal.wav"));
+    QVERIFY(writeAudio(signal, QVector<float>(48000, 0.5f)));
+    auto *center = voice->pieces().at(1);
+    center->audioPath = signal;
+    center->acousticInferStatus = Success;
+    for (auto *edge : {voice->pieces().first(), voice->pieces().last()}) {
+        if (edgeState == QStringLiteral("pending"))
+            continue;
+        if (edgeState == QStringLiteral("failed") || edgeState == QStringLiteral("reveal")) {
+            edge->acousticInferStatus = Failed;
+            continue;
+        }
+        edge->audioPath = edgeState == QStringLiteral("missing")
+                              ? files.filePath(QStringLiteral("missing.wav"))
+                              : signal;
+        edge->acousticInferStatus = Success;
+        edge->dirty = edgeState == QStringLiteral("dirty");
+    }
+    const Automation::ClipId voiceId(voice->id());
+    if (fullClip || edgeState == QStringLiteral("insert")) {
+        auto added = middle;
+        added.localStart = 1680;
+        added.length = 96;
+        QVERIFY(runtime().notes().insertNotes(commandContext(), voiceId, {added}));
+    }
+    Automation::AudioExportObserver observer;
+    if (edgeState == QStringLiteral("reveal")) {
+        observer.inferenceProgress = [this, voiceId](double ratio) {
+            if (ratio == 1.0)
+                QVERIFY(runtime().project().resizeClipLeft(commandContext(), voiceId, 864));
+        };
+    }
+    Automation::AudioExportConfigDto config;
+    config.fileName = QStringLiteral("trim.wav");
+    config.fileDirectory = files.path();
+    config.sampleRate = 48000;
+    config.mono = true;
+    const auto accepted = runtime().audioExports().start(commandContext(), config, {}, observer);
+    QVERIFY(accepted);
+    const auto id = accepted.get().taskId;
+    const auto doc = accepted.get().document.documentId;
+    QTRY_VERIFY_WITH_TIMEOUT(exportFinished(runtime(), doc, id), 10000);
+    const auto task = runtime().tasks().getTask(doc, id);
+    QVERIFY(task);
+    const auto target = files.filePath(config.fileName);
+    if (!succeeds) {
+        if (edgeState == QStringLiteral("reveal"))
+            QCOMPARE(voice->clipStart(), 864);
+        QCOMPARE(task.get().state, Automation::AutomationTaskState::Failed);
+        QVERIFY(task.get().error && task.get().error->message.contains(voice->name()));
+        QVERIFY(!QFileInfo::exists(target));
+        return;
+    }
+    QVERIFY2(task.get().state == Automation::AutomationTaskState::Succeeded,
+             qPrintable(task.get().error ? task.get().error->message : QString{}));
+    const auto samples = readMonoWave(target);
+    QCOMPARE(samples.size(), 96000);
+    QVERIFY(samples.at(65000) > 0.1f);
+    if (edgeState == QStringLiteral("ready")) {
+        QVERIFY(std::abs(samples.at(47999)) < 1e-5f);
+        QVERIFY(samples.at(48025) > 0.1f);
+        QVERIFY(samples.at(94000) > 0.1f);
+    }
 }
 
 void ApplicationWorkflowTests::controlledPlaybackLoopsAndBuffers() {
@@ -1029,6 +1382,280 @@ void ApplicationWorkflowTests::controlledPlaybackLoopsAndBuffers() {
     QCOMPARE(HistoryManager::instance()->nextUndoEntry(), loopUndo);
 }
 
+void ApplicationWorkflowTests::exportWaitsForResolvedAudio_data() {
+    QTest::addColumn<bool>("available");
+    QTest::addColumn<bool>("muted");
+    QTest::addColumn<bool>("cascade");
+    QTest::newRow("resolve-and-decode") << true << false << false;
+    QTest::newRow("missing-file") << false << false << false;
+    QTest::newRow("explicitly-muted-missing-file") << false << true << false;
+    QTest::newRow("retry-missing-sibling") << true << false << true;
+    QTest::newRow("retry-mismatched-sibling") << false << false << true;
+}
+
+void ApplicationWorkflowTests::exportWaitsForResolvedAudio() {
+    QFETCH(bool, available);
+    QFETCH(bool, muted);
+    QFETCH(bool, cascade);
+    QTemporaryDir files;
+    QVERIFY(files.isValid());
+    const auto candidate = files.filePath(QStringLiteral("source.wav"));
+    auto track = audioTrack(QStringLiteral("Accompaniment"),
+                            files.filePath(QStringLiteral("old/source.wav")));
+    auto &draft = track.clips.first();
+    draft.properties.mute = muted;
+    draft.audioReferenceDirectory = cascade ? files.filePath(QStringLiteral("old")) : files.path();
+    if (available || cascade) {
+        QVERIFY(writeAudio(candidate, QVector<float>(48000, 0.25f)));
+        QFile source(candidate);
+        QVERIFY(source.open(QIODevice::ReadOnly));
+        draft.audioPathInfo.sha512 = QString::fromLatin1(
+            QCryptographicHash::hash(source.readAll(), QCryptographicHash::Sha512).toHex());
+        source.close();
+        if (!available)
+            QVERIFY(writeAudio(candidate, QVector<float>(48000, 0.5f)));
+    }
+    auto document = Automation::DocumentAutomationFacade::newDocumentDraft(false);
+    document.tracks = {track};
+    document.timeline.setTempos({
+        {0, 120.0}
+    });
+    AudioClip *missing = nullptr;
+    if (cascade) {
+        QVERIFY(runtime().documents().commitNewDocument(commandContext(), document));
+        missing =
+            qobject_cast<AudioClip *>(*context->m_appModel->tracks().first()->clips().begin());
+        QVERIFY(missing);
+        QTRY_COMPARE_WITH_TIMEOUT(missing->pathStatus(), AudioClip::PathStatus::Missing, 5000);
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
+    QTRY_COMPARE_WITH_TIMEOUT(QThreadPool::globalInstance()->activeThreadCount(), 0, 10000);
+    TestSupport::ThreadPoolBarrier barrier;
+    QTRY_VERIFY_WITH_TIMEOUT(barrier.ready(), 5000);
+    if (cascade) {
+        // A manual relink retries other files in the directory without changing their
+        // Missing placeholder. Export still needs to await either outcome of that retry.
+        audioDecodingController->resolveMissingClipsNear(
+            files.filePath(QStringLiteral("other.wav")));
+        QCOMPARE(audioDecodingController->loadState(missing),
+                 AppGlobal::AudioClipLoadState::Missing);
+    } else {
+        QVERIFY(runtime().documents().commitNewDocument(commandContext(), document));
+    }
+    QTRY_VERIFY_WITH_TIMEOUT(!taskManager->tasks().isEmpty(), 5000);
+    const auto release = qScopeGuard([&] {
+        barrier.resume();
+        runtime().documents().commitNewDocument(
+            commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false));
+    });
+    Automation::AudioExportConfigDto config;
+    config.fileName = QStringLiteral("delivery.wav");
+    config.fileDirectory = files.path();
+    config.sampleRate = 48000;
+    config.mono = true;
+    const auto target = files.filePath(config.fileName);
+    const auto waiting = std::make_shared<bool>(false);
+    Automation::AudioExportObserver observer;
+    observer.inferenceProgress = [waiting](double progress) { *waiting |= progress < 1.0; };
+    const auto accepted = runtime().audioExports().start(commandContext(), config, {}, observer);
+    QVERIFY(accepted);
+    const auto id = accepted.get().taskId;
+    const auto doc = accepted.get().document.documentId;
+    if (!muted) {
+        QTRY_VERIFY_WITH_TIMEOUT(*waiting || exportFinished(runtime(), doc, id), 5000);
+        QVERIFY(*waiting);
+        QVERIFY(!exportFinished(runtime(), doc, id));
+        QVERIFY(!QFileInfo::exists(target));
+    }
+    barrier.resume();
+    QTRY_VERIFY_WITH_TIMEOUT(exportFinished(runtime(), doc, id), 10000);
+    const auto task = runtime().tasks().getTask(doc, id);
+    QVERIFY(task);
+    if (!available && !muted) {
+        QCOMPARE(task.get().state, Automation::AutomationTaskState::Failed);
+        QVERIFY(task.get().error &&
+                task.get().error->message.contains(track.clips.first().properties.name));
+        QVERIFY(!QFileInfo::exists(target));
+        return;
+    }
+    QVERIFY2(task.get().state == Automation::AutomationTaskState::Succeeded,
+             qPrintable(task.get().error ? task.get().error->message : QString{}));
+    const auto samples = readMonoWave(target);
+    QCOMPARE(samples.size(), 48000);
+    if (muted)
+        QVERIFY(std::all_of(samples.cbegin(), samples.cend(), [](float s) { return s == 0.0f; }));
+    else
+        QVERIFY(samples.at(24000) > 0.1f);
+}
+
+void ApplicationWorkflowTests::exportRejectsUnrenderableVoice_data() {
+    QTest::addColumn<QString>("problem");
+    QTest::newRow("no-singer-for-pending-piece") << QStringLiteral("no-producer");
+    QTest::newRow("missing-render-cache") << QStringLiteral("missing");
+    QTest::newRow("stale-render-after-edit") << QStringLiteral("stale");
+}
+
+void ApplicationWorkflowTests::exportRejectsUnrenderableVoice() {
+    QFETCH(QString, problem);
+    QTemporaryDir files;
+    QVERIFY(files.isValid());
+    const auto release = qScopeGuard([&] {
+        runtime().documents().commitNewDocument(
+            commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false));
+    });
+    if (problem != QStringLiteral("no-producer")) {
+        piece->audioPath = files.filePath(QStringLiteral("render.wav"));
+        const bool stale = problem == QStringLiteral("stale");
+        if (stale)
+            QVERIFY(writeAudio(piece->audioPath, QVector<float>(48000, 0.25f)));
+        piece->acousticInferStatus = Success;
+        piece->dirty = stale;
+    }
+    Automation::AudioExportConfigDto config;
+    config.fileDirectory = files.path();
+    config.fileName = QStringLiteral("voice.wav");
+    config.sourceOption = AudioExporterConfig::SO_Custom;
+    config.sources = {0};
+    const auto accepted = runtime().audioExports().start(commandContext(), config, {});
+    QVERIFY(accepted);
+    const auto id = accepted.get().taskId;
+    const auto doc = accepted.get().document.documentId;
+    QTRY_VERIFY_WITH_TIMEOUT(exportFinished(runtime(), doc, id), 5000);
+    const auto task = runtime().tasks().getTask(doc, id);
+    QVERIFY(task);
+    QCOMPARE(task.get().state, Automation::AutomationTaskState::Failed);
+    QVERIFY(task.get().error && task.get().error->message.contains(clip->name()));
+    QVERIFY(!QFileInfo::exists(files.filePath(config.fileName)));
+}
+
+void ApplicationWorkflowTests::exportRecoversCanceledInferenceAndIgnoresUnselectedFailures() {
+    prepareVoicebankTarget();
+    if (QTest::currentTestFailed())
+        return;
+    const QPointer<InferPiece> target(piece);
+    inferController->startPendingAcousticInference();
+    QTRY_VERIFY_WITH_TIMEOUT(
+        target && target->acousticInferStatus == Success && taskManager->tasks().isEmpty(), 15000);
+    const auto services = Automation::createPublicAutomationHostServices(
+        runtime(), context->m_appModel, &SynthrtEngine::instance());
+    const auto started = services.startInference({
+        .command = commandContext(),
+        .scope = {{"kind", "clip"}, {"clip_ids", QJsonArray{clip->id()}}},
+        .stages = {QStringLiteral("acoustic")},
+    });
+    QVERIFY(started);
+    QVERIFY(runtime().tasks().cancelTask(commandContext(), started.get().taskId));
+    QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
+    QVERIFY(target && target->audioPath.isEmpty());
+    QCOMPARE(playbackController->playbackStatus(), PlaybackGlobal::Stopped);
+    otherClip->reSegment(context->m_appModel->timeline());
+    QVERIFY(!otherClip->pieces().isEmpty());
+    otherClip->pieces().first()->acousticInferStatus = Failed;
+
+    QTemporaryDir files;
+    QVERIFY(files.isValid());
+    Automation::AudioExportConfigDto config;
+    config.fileName = QStringLiteral("voice.wav");
+    config.fileDirectory = files.path();
+    config.sourceOption = AudioExporterConfig::SO_Custom;
+    config.sources = {0};
+    config.mono = true;
+    const auto accepted = runtime().audioExports().start(commandContext(), config, {});
+    QVERIFY(accepted);
+    const auto id = accepted.get().taskId;
+    const auto doc = accepted.get().document.documentId;
+    QTRY_VERIFY_WITH_TIMEOUT(exportFinished(runtime(), doc, id), 15000);
+    const auto task = runtime().tasks().getTask(doc, id);
+    QVERIFY(task);
+    QVERIFY2(task.get().state == Automation::AutomationTaskState::Succeeded,
+             qPrintable(task.get().error ? task.get().error->message : QString{}));
+    QVERIFY(target && target->acousticInferStatus == Success);
+    QVERIFY(!readMonoWave(files.filePath(config.fileName)).isEmpty());
+    QCOMPARE(runtime().tasks().getTask(doc, started.get().taskId).get().state,
+             Automation::AutomationTaskState::Canceled);
+    QCOMPARE(otherClip->pieces().first()->acousticInferStatus.get(), Failed);
+}
+
+void ApplicationWorkflowTests::exportWaitsForInitialWordConversion() {
+    prepareVoicebankTarget();
+    if (QTest::currentTestFailed())
+        return;
+    auto document = Automation::DocumentAutomationFacade::newDocumentDraft(false);
+    auto track = Automation::trackDraftDto(*context->m_appModel->tracks().first());
+    auto &word = track.clips.first().notes.first();
+    word.phonemes = {};
+    word.pronunciation = {};
+    word.workspace.clear(); // A copied note also carries its saved phonemes.
+    document.tracks = {track};
+    QTemporaryDir files;
+    QVERIFY(files.isValid());
+    QTRY_COMPARE_WITH_TIMEOUT(QThreadPool::globalInstance()->activeThreadCount(), 0, 10000);
+    TestSupport::ThreadPoolBarrier barrier;
+    QTRY_VERIFY_WITH_TIMEOUT(barrier.ready(), 5000);
+    QVERIFY(runtime().documents().commitNewDocument(commandContext(), document));
+    auto *voice =
+        qobject_cast<SingingClip *>(*context->m_appModel->tracks().first()->clips().begin());
+    QVERIFY(voice);
+    QTRY_VERIFY_WITH_TIMEOUT(!taskManager->tasks().isEmpty(), 5000);
+    QVERIFY(voice->pieces().isEmpty());
+    QCOMPARE(voice->notes().count(), 1);
+    QVERIFY((*voice->notes().begin())->phonemeNameSeq().result().isEmpty());
+    const auto waiting = std::make_shared<bool>(false);
+    Automation::AudioExportObserver observer;
+    observer.inferenceProgress = [waiting](double progress) { *waiting |= progress < 1.0; };
+    Automation::AudioExportConfigDto config;
+    config.fileName = QStringLiteral("voice.wav");
+    config.fileDirectory = files.path();
+    config.mono = true;
+    const auto accepted = runtime().audioExports().start(commandContext(), config, {}, observer);
+    QVERIFY(accepted);
+    const auto id = accepted.get().taskId;
+    const auto doc = accepted.get().document.documentId;
+    QTRY_VERIFY_WITH_TIMEOUT(*waiting || exportFinished(runtime(), doc, id), 5000);
+    QVERIFY(*waiting);
+    QVERIFY(!exportFinished(runtime(), doc, id));
+    QVERIFY(!QFileInfo::exists(files.filePath(config.fileName)));
+    barrier.resume();
+    QTRY_VERIFY_WITH_TIMEOUT(exportFinished(runtime(), doc, id), 15000);
+    const auto task = runtime().tasks().getTask(doc, id);
+    QVERIFY(task);
+    QVERIFY2(task.get().state == Automation::AutomationTaskState::Succeeded,
+             qPrintable(task.get().error ? task.get().error->message : QString{}));
+    QVERIFY(!voice->pieces().isEmpty());
+    QCOMPARE(voice->pieces().first()->acousticInferStatus.get(), Success);
+    QVERIFY(!readMonoWave(files.filePath(config.fileName)).isEmpty());
+}
+
+void ApplicationWorkflowTests::audioExportNeverOverwritesWithoutConfirmation() {
+    QTemporaryDir files;
+    QVERIFY(files.isValid());
+    const auto sourcePath = files.filePath(QStringLiteral("source.wav"));
+    QVERIFY(writeAudio(sourcePath, QVector<float>(48000, 0.125f)));
+    auto document = Automation::DocumentAutomationFacade::newDocumentDraft(false);
+    document.tracks = {audioTrack(QStringLiteral("Voice"), sourcePath)};
+    QVERIFY(runtime().documents().commitNewDocument(commandContext(), document));
+    const auto release = qScopeGuard([&] {
+        runtime().documents().commitNewDocument(
+            commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false));
+    });
+    AudioExporter exporter(nullptr);
+    AudioExporterConfig config;
+    config.setFileDirectory(files.path());
+    config.setFileName(QStringLiteral("delivery.wav"));
+    exporter.setConfig(config);
+    QVERIFY(!exporter.warning().testFlag(AudioExporter::W_WillOverwrite));
+    QFile output(files.filePath(config.fileName()));
+    QVERIFY(output.open(QIODevice::WriteOnly));
+    QCOMPARE(output.write("keep"), qint64{4});
+    output.close();
+    QCOMPARE(exporter.exec(), AudioExporter::R_Fail);
+    exporter.setConfig(config);
+    QVERIFY(exporter.warning().testFlag(AudioExporter::W_WillOverwrite));
+    QCOMPARE(exporter.exec(), AudioExporter::R_Fail);
+    QVERIFY(output.open(QIODevice::ReadOnly));
+    QCOMPARE(output.readAll(), QByteArrayLiteral("keep"));
+}
+
 void ApplicationWorkflowTests::cancelingAudioExportPreservesExistingFilesAndMixer() {
     QTemporaryDir files;
     QVERIFY(files.isValid());
@@ -1051,17 +1678,16 @@ void ApplicationWorkflowTests::cancelingAudioExportPreservesExistingFilesAndMixe
     auto *mixer = AudioContext::instance()->preMixer();
     QVERIFY(mixer->open(512, 48000));
     const auto closeMixer = qScopeGuard([mixer] { mixer->close(); });
-    AudioExporter exporter(nullptr);
-    AudioExporterConfig config;
-    config.setFileDirectory(files.path());
-    config.setFileName(QStringLiteral("delivery.wav"));
-    config.setFormatSampleRate(44100);
-    config.setFormatMono(true);
-    exporter.setConfig(config);
-    QVERIFY(exporter.warning().testFlag(AudioExporter::W_WillOverwrite));
+    Automation::AudioExportConfigDto config;
+    config.fileDirectory = files.path();
+    config.fileName = QStringLiteral("delivery.wav");
+    config.sampleRate = 44100;
+    config.mono = true;
     bool cancelRequested = false;
     bool temporaryOutputObserved = false;
-    connect(&exporter, &AudioExporter::progressChanged, &exporter, [&](const double progress, int) {
+    Automation::TaskId taskId;
+    Automation::AudioExportObserver observer;
+    observer.progress = [&](const double progress, int) {
         if (cancelRequested || progress <= 0.0 || progress >= 1.0)
             return;
         temporaryOutputObserved =
@@ -1069,13 +1695,19 @@ void ApplicationWorkflowTests::cancelingAudioExportPreservesExistingFilesAndMixe
                  .entryList({QStringLiteral("*.exporting")}, QDir::Files | QDir::Hidden)
                  .isEmpty();
         cancelRequested = true;
-        exporter.cancel();
-    });
-    const auto cleanup = qScopeGuard([&] { exporter.cleanUp(); });
-    const auto result = exporter.exec();
+        runtime().automationTasks().requestCancel(before.documentId, taskId);
+    };
+    const auto accepted = runtime().audioExports().start(commandContext(), config,
+                                                         {.allowOverwrite = true}, observer);
+    QVERIFY2(accepted, qPrintable(accepted ? QString{} : accepted.getError().message));
+    taskId = accepted.get().taskId;
+    QTRY_VERIFY_WITH_TIMEOUT(exportFinished(runtime(), before.documentId, taskId), 10000);
+    const auto result = runtime().tasks().getTask(before.documentId, taskId);
+    QVERIFY(result);
+    QVERIFY(runtime().audioExports().cleanup(commandContext(), taskId));
     QVERIFY(cancelRequested);
     QVERIFY(temporaryOutputObserved);
-    QCOMPARE(result, AudioExporter::R_Abort);
+    QCOMPARE(result.get().state, Automation::AutomationTaskState::Canceled);
     QFile output(outputPath);
     QVERIFY(output.open(QIODevice::ReadOnly));
     QCOMPARE(output.readAll(), originalContents);
@@ -1087,6 +1719,96 @@ void ApplicationWorkflowTests::cancelingAudioExportPreservesExistingFilesAndMixe
     QCOMPARE(mixer->sampleRate(), 48000.0);
     QCOMPARE(runtime().documentVersion(), before);
     QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), beforeModel);
+}
+
+void ApplicationWorkflowTests::offlineExportDoesNotShareThePlaybackGraph() {
+    QTemporaryDir files;
+    QVERIFY(files.isValid());
+    const auto path = files.filePath(QStringLiteral("pulses.wav"));
+    QVector<float> pulses(48000, 0);
+    std::fill_n(pulses.begin() + 9600, 1200, 0.25f);
+    std::fill_n(pulses.begin() + 38400, 1200, 0.75f);
+    QVERIFY(writeAudio(path, pulses));
+    auto document = Automation::DocumentAutomationFacade::newDocumentDraft(false);
+    document.timeline.setTempos({
+        {0, 120.0}
+    });
+    document.tracks = {audioTrack(QStringLiteral("Pulses"), path)};
+    QVERIFY(runtime().documents().commitNewDocument(commandContext(), document));
+    auto *audio = AudioContext::instance();
+    auto *mixer = audio->preMixer();
+    const auto readAhead = audio->bufferingReadAheadSize();
+    const auto release = qScopeGuard([&] {
+        playbackController->stop();
+        mixer->close();
+        audio->setBufferingReadAheadSize(readAhead);
+        playbackController->setPlaybackStartGuard([] { return false; });
+        runtime().documents().commitNewDocument(
+            commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false));
+    });
+    audio->setBufferingReadAheadSize(0);
+    QVERIFY(mixer->open(256, 48000));
+    playbackController->setPlaybackStartGuard([] { return true; });
+    Automation::AudioExportConfigDto config;
+    config.fileDirectory = files.path();
+    config.fileName = QStringLiteral("baseline.wav");
+    config.sampleRate = 44100;
+    config.mono = true;
+    const auto baseline = runtime().audioExports().start(commandContext(), config, {});
+    QVERIFY(baseline);
+    const auto doc = baseline.get().document.documentId;
+    QTRY_VERIFY_WITH_TIMEOUT(exportFinished(runtime(), doc, baseline.get().taskId), 10000);
+    const auto reference = readMonoWave(files.filePath(config.fileName));
+    QCOMPARE(reference.size(), 44100);
+    QVERIFY(reference.at(35500) > 0.1f);
+
+    QObject observer;
+    int resumed = 0;
+    connect(audio, &AudioContext::exportingChanged, &observer, [&](bool exporting) {
+        if (!exporting)
+            return;
+        QVERIFY(runtime().documentBusy(doc));
+        runtime().whenDocumentIdle(doc, &observer, [&] { ++resumed; });
+        QCOMPARE(resumed, 0);
+    });
+    bool changedPlayback = false;
+    Automation::AudioExportObserver progress;
+    progress.progress = [&, guard = QPointer<QObject>(&observer)](double ratio, int) {
+        if (!guard || changedPlayback || ratio <= 0 || ratio >= 1)
+            return;
+        changedPlayback = true;
+        QVERIFY(audio->isExporting());
+        QCOMPARE(resumed, 0);
+        QCOMPARE(mixer->bufferSize(), qint64{256});
+        QCOMPARE(mixer->sampleRate(), 48000.0);
+        // Reopen the live mixer as a device switch would, with no physical device required.
+        QVERIFY(mixer->open(128, 32000));
+        auto control = commandContext();
+        control.source = Automation::InvocationSource::PublicJsonRpc;
+        QVERIFY(runtime().playback().seek(control, 480));
+        QVERIFY(runtime().playback().play(control));
+        talcs::AudioBuffer block(2, 128);
+        QCOMPARE(readPlaybackBlock(audio, block, 128), qint64{128});
+        QVERIFY(runtime().playback().pause(control));
+        QCOMPARE(resumed, 0);
+    };
+    config.fileName = QStringLiteral("concurrent.wav");
+    const auto concurrent = runtime().audioExports().start(commandContext(), config, {}, progress);
+    QVERIFY(concurrent);
+    const auto id = concurrent.get().taskId;
+    QTRY_VERIFY_WITH_TIMEOUT(exportFinished(runtime(), doc, id), 10000);
+    const auto task = runtime().tasks().getTask(doc, id);
+    QVERIFY(task);
+    QVERIFY2(task.get().state == Automation::AutomationTaskState::Succeeded,
+             qPrintable(task.get().error ? task.get().error->message : QString{}));
+    QVERIFY(changedPlayback);
+    QVERIFY(!audio->isExporting());
+    QTRY_COMPARE_WITH_TIMEOUT(resumed, 1, 5000);
+    QCOMPARE(readMonoWave(files.filePath(config.fileName)), reference);
+    QCOMPARE(mixer->bufferSize(), qint64{128});
+    QCOMPARE(mixer->sampleRate(), 32000.0);
+    QCOMPARE(playbackController->playbackStatus(), PlaybackGlobal::Paused);
+    QVERIFY(playbackController->position() > 480.0);
 }
 
 void ApplicationWorkflowTests::offlineExportRestoresMixerState_data() {

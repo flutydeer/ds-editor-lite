@@ -111,6 +111,8 @@ open/activate dispatch，屏障后的请求暂存且不 ACK，ready 后再作为
 
 Headless 的 `documents.new/open` 省略 `current_document_id` 或传 `null` 时新建独立工程。传入 ID 时只替换该工程。替换有未保存改动的工程须传 `discard_changes: true`，默认值为 `false`。`documents.close` 关闭指定工程。关闭最后一个工程时返回新空白工程的 `current.document_id`。
 
+`documents.open` 复用已打开的路径或正在进行的加载。请保留受理时的 `document.document_id` 和 `task_id`，显式替换时若 `document` 为空则使用请求中的 `current_document_id`。即使临时工程因失败或取消被回收，仍可按这两个 ID 查询保留的终态。后续编辑使用成功结果的 `result.current`。详见[公开工具契约](../02-mcp-server-and-connector/public-tool-matrix.md)。
+
 `SingleWindowContext` 在 Headless 为 `std::nullopt`。实现和 codec 不允许使用 null UUID、全零
 UUID、固定 UUID、DocumentId 转换或任何 sentinel 代替窗口。
 

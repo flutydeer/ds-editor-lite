@@ -3,13 +3,13 @@
 
 #include "AudioExporter.h"
 #include "Automation/AutomationTypes.h"
+#include "AudioFilePublisher.h"
 
 #include <QHash>
 #include <QSharedData>
 
 namespace talcs {
     class DspxProjectAudioExporter;
-    class DspxProjectContext;
 }
 
 namespace Audio {
@@ -40,7 +40,6 @@ namespace Audio {
         Core::IProjectWindow *windowHandle;
         AppModel *model = nullptr;
         QString projectPath;
-        talcs::DspxProjectContext *context = nullptr;
         bool automationBackend = false;
         Automation::TaskId lastTaskId;
         Automation::DocumentId exportDocument;
@@ -48,9 +47,6 @@ namespace Audio {
         QString projectName() const;
         QString projectDirectory() const;
         QString trackName(int trackIndex) const;
-        talcs::DspxProjectContext *projectContext() const;
-        QPair<int, int> calculateRange() const;
-        QList<int> selectedSources() const;
 
         bool calculateTemplate(QString &templateString) const;
         bool calculateTemplate(QString &templateString, const QString &trackName,
@@ -60,10 +56,11 @@ namespace Audio {
 
         AudioExporter::Warning warning;
         QStringList fileList;
+        Automation::DocumentVersion previewVersion;
+        Internal::AudioFilePlan outputPlan;
         void updateFileListAndWarnings();
 
-        QStringList temporaryFileList;
-        QHash<QString, QString> pendingTemporaryFiles;
+        Internal::PendingAudioFiles pendingTemporaryFiles;
 
         talcs::DspxProjectAudioExporter *currentExporter = nullptr;
     };

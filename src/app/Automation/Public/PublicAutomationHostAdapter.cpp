@@ -1,16 +1,19 @@
 #include "PublicAutomationHostAdapter.h"
 
 #include "../CoreRuntime.h"
+#include "../InferenceAutomationAdapter.h"
 #include "../OperationIds.h"
 #include "Controller/DocumentWorkflow/IProjectLoadSession.h"
 #include "Controller/DocumentWorkflow/DocumentWorkflowPathUtils.h"
 #include "Controller/Tasks/ComputeAudioHashTask.h"
 #include "Controller/Tasks/DecodeAudioTask.h"
+#include "Controller/Tasks/DocumentTaskCompletion.h"
 #include "Modules/Import/AudioFilePreparer.h"
 #include "Modules/ProjectFormats/IProjectFormatHandler.h"
 #include "Modules/ProjectFormats/ProjectFormatRegistry.h"
 #include "Modules/Inference/InferController.h"
 #include "Modules/Inference/InferEngine.h"
+#include "Modules/Inference/InferPipeline.h"
 
 #include <lite/ProjectModel/AppModel/AppModel.h>
 #include <lite/ProjectModel/AppModel/AudioClip.h>
@@ -21,6 +24,8 @@
 #include <lite/AutomationWire/JsonSchema.h>
 #include <lite/AutomationWire/PublicToolContract.h>
 #include <lite/SynthrtEngine/SynthrtEngine.h>
+#include <lite/Support/VersionUtils.h>
+#include <lite/Support/FileTarget.h>
 #include <lite/History/HistoryManager.h>
 
 #include <QCoreApplication>
@@ -325,7 +330,8 @@ namespace Automation {
                         replace->sourceKind == ProjectSourceKind::Native
                             ? QFileInfo(m_path).fileName()
                             : QFileInfo(m_path).completeBaseName(),
-                        replace->sourceKind == ProjectSourceKind::Native, m_path);
+                        replace->sourceKind == ProjectSourceKind::Native, m_path,
+                        replace->sourceVersion);
                 } else if (auto *append = std::get_if<AppendProjectPayload>(&prepared)) {
                     auto draft = documentDraftDto(append->model);
                     if (m_mergeMode == QStringLiteral("replace")) {
@@ -559,6 +565,10 @@ namespace Automation {
                 const auto importTimeSignatures =
                     options.value(QStringLiteral("import_time_signatures")).toBool(true) &&
                     append->importTimeSignature;
+                // A batch selects one tempo map for all tracks. Capture each source's audio
+                // durations before its tracks are separated from that source timeline.
+                for (const auto &track : append->model.tracks)
+                    track->updateAudioClipTickCaches(append->model.timeline);
                 m_loadedItems.append({requestIndex, documentDraftDto(append->model), importTempo,
                                       importTimeSignatures});
                 advance();
@@ -765,10 +775,16 @@ namespace Automation {
                         QStringLiteral("No audio import items were supplied"));
                 }
 
+                const SingletonRegistry::Scope scope(ObjectContext::of(&m_runtime));
                 for (qsizetype index = 0; index < m_entries.size(); ++index) {
                     auto &entry = m_entries[index];
                     if (!entry.error.isEmpty())
                         continue;
+                    entry.source = FileSystem::FileTarget::resolve(entry.request.clip.audioPath);
+                    if (!entry.source.exists()) {
+                        entry.error = QStringLiteral("The source audio file is unavailable");
+                        continue;
+                    }
                     std::unique_ptr<DecodeAudioTask> probe(
                         AudioFilePreparer::createPrepareTask(entry.request.clip.audioPath));
                     if (!probe || !probe->io) {
@@ -781,7 +797,7 @@ namespace Automation {
                     if (m_command.validateOnly)
                         continue;
                     if (!m_snapshotDirectory)
-                        m_snapshotDirectory = std::make_unique<QTemporaryDir>();
+                        m_snapshotDirectory = std::make_shared<QTemporaryDir>();
                     if (!m_snapshotDirectory->isValid()) {
                         entry.error = QStringLiteral("Failed to create an audio snapshot");
                         continue;
@@ -790,9 +806,6 @@ namespace Automation {
                         QDir(m_snapshotDirectory->path())
                             .filePath(QStringLiteral("%1-%2").arg(index).arg(
                                 QFileInfo(entry.request.clip.audioPath).fileName()));
-                    entry.hashTask = new ComputeAudioHashTask;
-                    entry.hashTask->path = entry.request.clip.audioPath;
-                    entry.hashTask->snapshotPath = entry.snapshotPath;
                 }
 
                 if (m_command.validateOnly) {
@@ -850,24 +863,27 @@ namespace Automation {
 
                 m_remaining = 0;
                 for (auto &entry : m_entries) {
-                    if (entry.hashTask) {
-                        ++m_remaining;
-                        auto *hashTask = entry.hashTask;
-                        connect(
-                            hashTask, &Task::finished, this,
-                            [this, hashTask] { handleHashFinished(hashTask); },
-                            Qt::QueuedConnection);
-                        QThreadPool::globalInstance()->start(hashTask);
-                    }
+                    if (!entry.error.isEmpty())
+                        continue;
+                    ++m_remaining;
+                    entry.hashTask = new ComputeAudioHashTask;
+                    entry.hashTask->path = entry.request.clip.audioPath;
+                    entry.hashTask->snapshotPath = entry.snapshotPath;
                 }
+                // Register the full batch before publishing the first task to observers.
                 if (m_remaining == 0)
                     QTimer::singleShot(0, this, [this] { finishPreparation(); });
+                for (const auto &entry : std::as_const(m_entries)) {
+                    if (entry.hashTask)
+                        startWorker(entry.hashTask, &HeadlessAudioImportTask::handleHashFinished);
+                }
                 return accepted;
             }
 
         private:
             struct Entry {
                 ClipInsertDto request;
+                FileSystem::FileTarget source;
                 DecodeAudioTask *task = nullptr;
                 ComputeAudioHashTask *hashTask = nullptr;
                 std::optional<PreparedAudioItem> prepared;
@@ -889,7 +905,20 @@ namespace Automation {
                 return result;
             }
 
+            template <typename Worker>
+            void startWorker(Worker *worker, void (HeadlessAudioImportTask::*consume)(Worker *)) {
+                // Each worker retains the snapshot through destruction of its decoder, even if
+                // closing the document destroys the import coordinator before completion.
+                DocumentTaskCompletion::start(
+                    worker, this, [this, consume, directory = m_snapshotDirectory](Worker *done) {
+                        (this->*consume)(done);
+                    });
+            }
+
             void requestCancel() {
+                if (m_cancelRequested)
+                    return;
+                m_cancelRequested = true;
                 for (const auto &entry : std::as_const(m_entries)) {
                     if (entry.task)
                         entry.task->terminate();
@@ -905,7 +934,10 @@ namespace Automation {
                 if (found == m_entries.end())
                     return;
                 if (task->terminated()) {
+                    requestCancel();
                     found->error = QStringLiteral("Audio decoding was canceled");
+                } else if (!task->exceptionMessage().isEmpty()) {
+                    found->error = task->exceptionMessage();
                 } else if (!task->success) {
                     found->error = task->errorMessage.isEmpty()
                                        ? QStringLiteral("Audio decoding failed")
@@ -915,7 +947,6 @@ namespace Automation {
                     found->prepared->path = found->request.clip.audioPath;
                 }
                 found->task = nullptr;
-                task->deleteLater();
                 if (--m_remaining == 0)
                     finishPreparation();
             }
@@ -927,14 +958,18 @@ namespace Automation {
                 if (found == m_entries.end())
                     return;
                 if (task->terminated()) {
+                    requestCancel();
                     if (found->error.isEmpty())
                         found->error = QStringLiteral("Audio hashing was canceled");
+                } else if (!task->exceptionMessage().isEmpty()) {
+                    found->error = task->exceptionMessage();
                 } else if (!task->success || task->resultSha512.isEmpty()) {
                     if (found->error.isEmpty())
                         found->error = QStringLiteral("Failed to compute audio hash");
                 } else {
                     found->sha512 = task->resultSha512;
-                    if (!m_runtime.automationTasks().isCancellationRequested(m_taskId)) {
+                    if (!m_cancelRequested &&
+                        !m_runtime.automationTasks().isCancellationRequested(m_taskId)) {
                         found->task = AudioFilePreparer::createPrepareTask(
                             found->snapshotPath, nullptr, found->workspace);
                         if (!found->task || !found->task->io) {
@@ -943,17 +978,11 @@ namespace Automation {
                             found->error = QStringLiteral("Failed to open the audio snapshot");
                         } else {
                             ++m_remaining;
-                            auto *decodeTask = found->task;
-                            connect(
-                                decodeTask, &Task::finished, this,
-                                [this, decodeTask] { handleFinished(decodeTask); },
-                                Qt::QueuedConnection);
-                            QThreadPool::globalInstance()->start(decodeTask);
+                            startWorker(found->task, &HeadlessAudioImportTask::handleFinished);
                         }
                     }
                 }
                 found->hashTask = nullptr;
-                task->deleteLater();
                 if (--m_remaining == 0)
                     finishPreparation();
             }
@@ -1038,7 +1067,8 @@ namespace Automation {
             }
 
             void finishPreparation() {
-                if (m_runtime.automationTasks().isCancellationRequested(m_taskId)) {
+                if (m_cancelRequested ||
+                    m_runtime.automationTasks().isCancellationRequested(m_taskId)) {
                     m_runtime.automationTasks().cancel(m_taskId);
                     deleteLater();
                     return;
@@ -1067,6 +1097,11 @@ namespace Automation {
                     QString failure = entry.error;
                     if (failure.isEmpty() && !trackIds.contains(entry.request.trackId.value()))
                         failure = QStringLiteral("Target track does not exist");
+                    // Playback opens the original path, but the waveform and hash came from
+                    // the private snapshot. Never attach them to a different recording.
+                    if (failure.isEmpty() && FileSystem::FileTarget::resolve(
+                                                 entry.request.clip.audioPath) != entry.source)
+                        failure = QStringLiteral("The source audio file changed during import");
                     if (!failure.isEmpty()) {
                         if (m_failurePolicy == PublicBatchFailurePolicy::Atomic) {
                             m_runtime.automationTasks().fail(m_taskId, importError(failure, index));
@@ -1139,7 +1174,8 @@ namespace Automation {
             QString m_operationId;
             QByteArray m_requestFingerprint;
             QList<Entry> m_entries;
-            std::unique_ptr<QTemporaryDir> m_snapshotDirectory;
+            std::shared_ptr<QTemporaryDir> m_snapshotDirectory;
+            bool m_cancelRequested = false;
             TaskId m_taskId;
             qsizetype m_remaining = 0;
         };
@@ -1546,7 +1582,8 @@ namespace Automation {
                                           const QString &stage) {
             QSet<TaskId> result;
             for (const auto &task : tasks) {
-                if (task.operationId != OperationIds::inference::start)
+                if (task.operationId != OperationIds::inference::start ||
+                    AutomationTaskManager::isTerminal(task.state))
                     continue;
                 if (!task.metadata.value(QStringLiteral("piece_ids")).toArray().contains(pieceId))
                     continue;
@@ -1556,14 +1593,35 @@ namespace Automation {
                     })) {
                     continue;
                 }
-                if (task.state == AutomationTaskState::Queued ||
-                    task.state == AutomationTaskState::Running ||
-                    task.state == AutomationTaskState::CancelRequested ||
-                    task.state == AutomationTaskState::Committing) {
-                    result.insert(task.taskId);
-                }
+                result.insert(task.taskId);
             }
             return result;
+        }
+
+        std::optional<AutomationError> inferenceConflict(CoreRuntime &runtime,
+                                                         const QList<InferPiece *> &targets,
+                                                         const TaskId &owner = {}) {
+            QSet<int> ids;
+            for (const auto *piece : targets)
+                ids.insert(piece->id());
+            const auto tasks = runtime.automationTasks().list(runtime.documentVersion().documentId);
+            for (const auto &task : tasks) {
+                if (task.operationId != OperationIds::inference::start || task.taskId == owner ||
+                    AutomationTaskManager::isTerminal(task.state))
+                    continue;
+                const auto pieces = task.metadata.value(QStringLiteral("piece_ids")).toArray();
+                for (const auto &piece : pieces) {
+                    if (!ids.contains(piece.toInt()))
+                        continue;
+                    return AutomationError{
+                        .code = AutomationErrorCode::Busy,
+                        .message = QStringLiteral("An inference task already owns a target piece"),
+                        .fieldPath = QStringLiteral("scope"),
+                        .object = ObjectRef{ObjectKind::InferPiece, piece.toInt()},
+                    };
+                }
+            }
+            return std::nullopt;
         }
 
         QString pieceInferenceStageState(const InferPiece &piece, const QString &stage,
@@ -1571,8 +1629,14 @@ namespace Automation {
             const auto stages = InferenceAutomationFacade::supportedStages();
             const auto targetIndex = stages.indexOf(stage);
             const auto state = piece.state.get();
+            const auto resultState = [&] {
+                const auto missing = firstMissingInferenceResult(piece);
+                return missing && targetIndex >= static_cast<int>(*missing)
+                           ? QStringLiteral("stale")
+                           : QStringLiteral("ready");
+            };
             if (state == QStringLiteral("Ready"))
-                return QStringLiteral("ready");
+                return resultState();
             if (state.isEmpty() || state == QStringLiteral("Unknown"))
                 return QStringLiteral("idle");
 
@@ -1584,7 +1648,7 @@ namespace Automation {
                 return QStringLiteral("stale");
             }
             if (targetIndex < currentIndex)
-                return QStringLiteral("ready");
+                return resultState();
             if (targetIndex > currentIndex)
                 return hasActiveTask ? QStringLiteral("queued") : QStringLiteral("stale");
             if (state.endsWith(QStringLiteral(".Awaiting")))
@@ -1667,7 +1731,8 @@ namespace Automation {
         }
 
         AutomationResult<MutationResult> resetInference(CoreRuntime &runtime, AppModel *model,
-                                                        PublicInferenceResetRequest request) {
+                                                        PublicInferenceResetRequest request,
+                                                        const TaskId &owner = {}) {
             const auto stage = inferenceStage(request.stage);
             if (!stage) {
                 return AutomationError::invalidArgument(
@@ -1679,6 +1744,8 @@ namespace Automation {
             auto selected = inferencePieces(model, request.scope);
             if (!selected)
                 return selected.getError();
+            if (const auto conflict = inferenceConflict(runtime, selected.get(), owner))
+                return *conflict;
             for (auto *piece : selected.get()) {
                 mutation.pieceTargets.append({ClipId(piece->clipId()), PieceId(piece->id())});
             }
@@ -1708,7 +1775,7 @@ namespace Automation {
                 return {};
             return QStringLiteral("%1/%2@%3")
                 .arg(identifier.packageId, identifier.singerId,
-                     identifier.packageVersion.toString());
+                     VersionUtils::normalized(identifier.packageVersion).toString());
         }
 
         class HeadlessInferenceTask final : public QObject {
@@ -1724,6 +1791,7 @@ namespace Automation {
         private:
             void start();
             void requestCancel();
+            void cancelOwnedRuns();
             void handleState(const QString &state);
             bool validateTargets();
             void evaluate();
@@ -1735,6 +1803,8 @@ namespace Automation {
             AppModel *m_model = nullptr;
             PublicInferenceStartRequest m_request;
             QList<QPointer<InferPiece>> m_pieces;
+            QHash<int, QPointer<InferPipeline>> m_runs;
+            const SingletonRegistry::Context m_context = SingletonRegistry::current();
             QString m_earliestStage;
             TaskId m_taskId;
             MutationResult m_mutation;
@@ -1756,7 +1826,8 @@ namespace Automation {
                     QStringLiteral("The inference scope contains no singing pieces"));
             }
             for (auto *piece : selected.get()) {
-                if (!piece || inferenceModelId(*piece).isEmpty()) {
+                if (!piece || inferenceModelId(*piece).isEmpty() || !inferController ||
+                    !inferController->canStartPieceInference(*piece)) {
                     return inferenceError(
                         QStringLiteral("A target piece does not have a resolved singer model"),
                         QStringLiteral("scope"));
@@ -1788,11 +1859,29 @@ namespace Automation {
                     QStringLiteral("Inference stages must be a contiguous pipeline suffix"));
             }
             m_earliestStage = supported.at(earliest);
+            if (const auto conflict = inferenceConflict(m_runtime, selected.get()))
+                return *conflict;
+            if (earliest > 0) {
+                const auto prerequisite = supported.at(earliest - 1);
+                for (const auto *piece : selected.get()) {
+                    if (piece->dirty ||
+                        pieceInferenceStageState(*piece, prerequisite, false, nullptr) !=
+                            QStringLiteral("ready")) {
+                        return inferenceError(
+                            QStringLiteral("Complete the %1 stage before starting %2")
+                                .arg(prerequisite, m_earliestStage),
+                            QStringLiteral("stages"));
+                    }
+                }
+            }
 
-            auto settings = m_runtime.settings().getSettings();
+            auto settings =
+                m_runtime.settings().queryPublicSettings({QStringLiteral("compute_device")});
             if (!settings)
                 return settings.getError();
-            const auto &active = settings.get().inference;
+            if (!settings.get().computeDevice)
+                return inferenceError(QStringLiteral("Active inference device is unavailable"));
+            const auto &active = settings.get().computeDevice->effective;
             const auto provider = m_request.options.value(QStringLiteral("provider_id")).toString();
             if (!provider.isEmpty() && provider != active.executionProvider) {
                 return AutomationError::invalidArgument(
@@ -1800,7 +1889,7 @@ namespace Automation {
                     QStringLiteral("The requested inference provider is not active"));
             }
             const auto device = m_request.options.value(QStringLiteral("device_id")).toString();
-            if (!device.isEmpty() && device != active.selectedGpuId) {
+            if (!device.isEmpty() && device != active.gpuId) {
                 return AutomationError::invalidArgument(
                     QStringLiteral("options.device_id"),
                     QStringLiteral("The requested inference device is not active"));
@@ -1843,11 +1932,9 @@ namespace Automation {
             for (const auto &piece : std::as_const(m_pieces)) {
                 connect(piece, &InferPiece::stateChanged, this,
                         [this](const QString &state) { handleState(state); });
-                connect(piece, &QObject::destroyed, this, [this] {
-                    fail(inferenceError(
-                        QStringLiteral("An inference target was removed while running"),
-                        QStringLiteral("scope")));
-                });
+                connect(
+                    piece, &QObject::destroyed, this, [this] { validateTargets(); },
+                    Qt::QueuedConnection);
             }
             // Check after the complete edit so a cross-track move keeps its admitted targets.
             connect(HistoryManager::instance(), &HistoryManager::undoRedoChanged, this,
@@ -1865,34 +1952,68 @@ namespace Automation {
                 fail(inferenceError(QStringLiteral("The inference task could not start")));
                 return;
             }
-            auto reset = resetInference(m_runtime, m_model,
-                                        {m_request.command, m_request.scope, m_earliestStage});
+            auto reset =
+                resetInference(m_runtime, m_model,
+                               {m_request.command, m_request.scope, m_earliestStage}, m_taskId);
             if (!reset) {
                 fail(reset.getError());
                 return;
             }
             m_mutation = reset.get();
-            m_started = true;
+            const auto firstStage = inferenceStage(m_earliestStage).value();
             for (const auto &piece : std::as_const(m_pieces)) {
-                if (!piece) {
-                    fail(inferenceError(
-                        QStringLiteral("An inference target was removed while starting"),
-                        QStringLiteral("scope")));
+                if (m_finished)
+                    return;
+                auto *run =
+                    piece ? inferController->restartPieceInference(*piece, firstStage) : nullptr;
+                if (!run) {
+                    fail(inferenceError(QStringLiteral("An inference target could not be started"),
+                                        QStringLiteral("scope")));
                     return;
                 }
-                inferController->restartPieceInference(*piece);
+                m_runs.insert(piece->id(), run);
+                connect(
+                    run, &QObject::destroyed, this, [this] { validateTargets(); },
+                    Qt::QueuedConnection);
+                // A parameter edit can reuse this state machine with different input. Detach
+                // immediately, but let the edit finish before canceling any other owned runs.
+                connect(run, &InferPipeline::inputsInvalidated, this, [this, run] {
+                    if (m_finished || !m_runs.remove(run->pieceId()))
+                        return;
+                    run->clearAcousticInferenceRequest();
+                    QTimer::singleShot(0, this, [this] { validateTargets(); });
+                });
             }
+            m_started = true;
             evaluate();
+        }
+
+        void HeadlessInferenceTask::cancelOwnedRuns() {
+            const SingletonRegistry::Scope scope(m_context);
+            auto *controller = InferController::instance();
+            if (!controller)
+                return;
+            for (const auto &piece : std::as_const(m_pieces)) {
+                if (!piece)
+                    continue;
+                const auto run = m_runs.value(piece->id());
+                if (!run || controller->currentPipeline(*piece) != run)
+                    continue;
+                run->clearAcousticInferenceRequest();
+                // Leave completed pieces attached and let the controller recover stale drops.
+                const auto state = piece->state.get();
+                if (state == QStringLiteral("Ready") || state.endsWith(QStringLiteral(".Error")) ||
+                    state.endsWith(QStringLiteral(".Dropped")))
+                    continue;
+                controller->cancelPieceInference(piece->id());
+            }
         }
 
         void HeadlessInferenceTask::requestCancel() {
             if (m_finished)
                 return;
             m_finished = true;
-            for (const auto &piece : std::as_const(m_pieces)) {
-                if (piece)
-                    inferController->cancelPieceInference(piece->id());
-            }
+            cancelOwnedRuns();
             m_runtime.automationTasks().cancel(m_taskId);
             deleteLater();
         }
@@ -1906,16 +2027,21 @@ namespace Automation {
                     QStringLiteral("Inference pipeline failed in state %1").arg(state)));
                 return;
             }
-            evaluate();
+            if (state == QStringLiteral("Ready"))
+                evaluate();
         }
 
         bool HeadlessInferenceTask::validateTargets() {
             if (!m_started || m_finished)
                 return false;
+            const SingletonRegistry::Scope scope(m_context);
+            auto *controller = InferController::instance();
             for (const auto &piece : std::as_const(m_pieces)) {
-                if (!piece || m_model->findClipById(piece->clip->id()) != piece->clip) {
+                const auto *run = piece ? m_runs.value(piece->id()).data() : nullptr;
+                if (!controller || !piece || !run || controller->currentPipeline(*piece) != run ||
+                    m_model->findClipById(piece->clip->id()) != piece->clip) {
                     fail(inferenceError(
-                        QStringLiteral("An inference target was removed while running"),
+                        QStringLiteral("An inference target was removed or replaced while running"),
                         QStringLiteral("scope")));
                     return false;
                 }
@@ -1924,13 +2050,11 @@ namespace Automation {
         }
 
         void HeadlessInferenceTask::evaluate() {
-            if (!validateTargets())
-                return;
             const auto ready =
                 std::all_of(m_pieces.cbegin(), m_pieces.cend(), [](const auto &piece) {
                     return piece && piece->state.get() == QStringLiteral("Ready");
                 });
-            if (!ready)
+            if (!ready || !validateTargets())
                 return;
             const auto committing = m_runtime.automationTasks().beginCommitting(m_taskId);
             if (!committing || !committing.get()) {
@@ -1960,10 +2084,7 @@ namespace Automation {
             m_finished = true;
             error.operationId = OperationIds::inference::start;
             error.taskId = m_taskId;
-            for (const auto &piece : std::as_const(m_pieces)) {
-                if (piece)
-                    inferController->cancelPieceInference(piece->id());
-            }
+            cancelOwnedRuns();
             m_runtime.automationTasks().fail(m_taskId, std::move(error));
             deleteLater();
         }
@@ -2076,11 +2197,12 @@ namespace Automation {
             QJsonArray stages;
             for (const auto &stage : InferenceAutomationFacade::supportedStages())
                 stages.append(stage);
-            auto settings = runtime.settings().getSettings();
+            auto settings =
+                runtime.settings().queryPublicSettings({QStringLiteral("compute_device")});
             QJsonArray providers;
             QJsonArray devices;
-            if (settings) {
-                const auto &inference = settings.get().inference;
+            if (settings && settings.get().computeDevice) {
+                const auto &inference = settings.get().computeDevice->effective;
                 if (!inference.executionProvider.isEmpty()) {
                     providers.append(QJsonObject{
                         {QStringLiteral("id"),                 inference.executionProvider},
@@ -2089,12 +2211,12 @@ namespace Automation {
                         {QStringLiteral("unavailable_reason"), QString()                  },
                     });
                 }
-                if (!inference.selectedGpuId.isEmpty()) {
+                if (!inference.gpuId.isEmpty()) {
                     devices.append(QJsonObject{
-                        {QStringLiteral("id"),                 inference.selectedGpuId},
-                        {QStringLiteral("display_name"),       inference.selectedGpuId},
-                        {QStringLiteral("available"),          true                   },
-                        {QStringLiteral("unavailable_reason"), QString()              },
+                        {QStringLiteral("id"),                 inference.gpuId},
+                        {QStringLiteral("display_name"),       inference.gpuId},
+                        {QStringLiteral("available"),          true           },
+                        {QStringLiteral("unavailable_reason"), QString()      },
                     });
                 }
             }
@@ -2103,10 +2225,8 @@ namespace Automation {
             const auto engineReady = inferEngine->initialized();
             for (const auto *piece : pieces.get()) {
                 const auto &identifier = piece->identifier;
-                const auto id = QStringLiteral("%1/%2@%3")
-                                    .arg(identifier.packageId, identifier.singerId,
-                                         identifier.packageVersion.toString());
-                if (identifier.isEmpty() || modelIds.contains(id))
+                const auto id = inferenceModelId(*piece);
+                if (id.isEmpty() || modelIds.contains(id))
                     continue;
                 modelIds.insert(id);
                 models.append(QJsonObject{

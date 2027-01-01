@@ -62,6 +62,7 @@ private slots:
     void inlineTextEditingNavigatesCancelsAndUndoes();
     void pitchStrokePreviewsCancelAndCommit_data();
     void pitchStrokePreviewsCancelAndCommit();
+    void incompatiblePitchStrokeDiscardsTheWholePreview();
     void noteSplittingSnapsAndUndoRestoresThePhrase_data();
     void noteSplittingSnapsAndUndoRestoresThePhrase();
     void contextMenuTargetsRespectPronunciationAndSelection();

@@ -17,6 +17,7 @@
 
 #include <lite/GUI/Theme/ThemeManager.h>
 #include <lite/AutomationWire/PublicToolContract.h>
+#include <QMCore/qmsystem.h>
 
 #include "Pages/AutomationPage.h"
 #include "Pages/AudioPage.h"
@@ -132,6 +133,24 @@ qreal AppOptionsDialog::animationScale() const {
 
 QString AppOptionsDialog::automationError() const {
     return qApp->property(Automation::AutomationRuntimeStatus::ErrorProperty).toString();
+}
+
+QString AppOptionsDialog::settingsWarning() const {
+    switch (appOptions->loadStatus()) {
+        case AppOptions::LoadStatus::UnsupportedVersion:
+            return tr("These settings require a newer editor. To save changes, upgrade the editor "
+                      "or move the settings file aside and restart.");
+        case AppOptions::LoadStatus::Invalid:
+        case AppOptions::LoadStatus::Unreadable:
+            return tr("The settings file could not be read. To save changes, close the editor, "
+                      "repair or move the file, then restart.");
+        default:
+            return {};
+    }
+}
+
+void AppOptionsDialog::revealSettingsFile() const {
+    QM::reveal(appOptions->configPath());
 }
 
 bool AppOptionsDialog::gpuRowVisible() const {

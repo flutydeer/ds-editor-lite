@@ -2,6 +2,7 @@
 
 #include <QDir>
 #include <QFileInfo>
+#include <lite/Support/FileTarget.h>
 
 namespace DocumentWorkflowPathUtils {
     QString normalizedProjectPath(const QString &path) {
@@ -28,8 +29,13 @@ namespace DocumentWorkflowPathUtils {
             return true;
         if (lhs.isEmpty() || rhs.isEmpty())
             return false;
-        return QString::compare(projectIdentityPath(lhs), projectIdentityPath(rhs), sensitivity) ==
-               0;
+        const auto left = projectIdentityPath(lhs);
+        const auto right = projectIdentityPath(rhs);
+        if (QString::compare(left, right, sensitivity) == 0)
+            return true;
+        // Distinct directory entries may be hard links to one project.
+        return FileSystem::FileTarget::inspect(left).sameFile(
+            FileSystem::FileTarget::inspect(right));
     }
 
     QString suggestedSavePath(const QString &projectPath, const QString &lastProjectFolder,

@@ -6,6 +6,7 @@
 #include "AppContext.h"
 #include "Automation/CoreRuntime.h"
 #include "Automation/Public/PublicAutomationRegistry.h"
+#include "Model/AppOptions/AppOptions.h"
 #include "Utils/UiLanguageManager.h"
 
 #include <lite/GUI/Theme/ThemeIds.h>
@@ -19,6 +20,8 @@
 #include <QFileInfo>
 #include "UI/Utils/QuickMenu.h"
 #include <QScopeGuard>
+#include <QSignalSpy>
+#include <QStyleHints>
 #include <QtTest/QTest>
 
 void ApplicationGuiTests::publicUiSettingsPersistAndRollback_data() {
@@ -90,8 +93,19 @@ void ApplicationGuiTests::publicUiSettingsPersistAndRollback() {
     const auto config = appOptions->configPath();
     TestSupport::FileWriteBlocker writeFailure(config);
     QVERIFY(writeFailure.block());
+    QSignalSpy published(appOptions, &AppOptions::optionsChanged);
+    QSignalSpy themeChanges(themes, &ThemeManager::themeChanged);
+    QSignalSpy languageChanges(&languageManager, &UiLanguageManager::languageChanged);
     const auto failed = apply();
     QVERIFY(!failed);
+    if (theme) {
+        const auto scheme = QGuiApplication::styleHints()->colorScheme();
+        QVERIFY(!runtime.settings().updateTheme({}, {.themeMode = ThemeIds::systemModeId()}));
+        QCOMPARE(QGuiApplication::styleHints()->colorScheme(), scheme);
+    }
+    QVERIFY(published.isEmpty());
+    QVERIFY(themeChanges.isEmpty());
+    QVERIFY(languageChanges.isEmpty());
     QCOMPARE(failed.getError().fieldPath, field);
     const auto afterFailure = runtime.settings().getSettings();
     QVERIFY(afterFailure);
@@ -111,6 +125,7 @@ void ApplicationGuiTests::publicUiSettingsPersistAndRollback() {
     QVERIFY2(applied, qPrintable(applied ? QString{} : applied.getError().message));
     AppOptions stored;
     if (theme) {
+        QCOMPARE(themeChanges.size(), 1);
         QCOMPARE(stored.appearance()->themeId, targetThemeId);
         QCOMPARE(stored.appearance()->themeMode, target);
         QTRY_COMPARE(themes->currentThemeId(), targetThemeId);

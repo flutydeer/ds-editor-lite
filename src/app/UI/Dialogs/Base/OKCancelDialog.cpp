@@ -36,6 +36,8 @@ void OKCancelDialog::accept() {
 }
 
 void OKCancelDialog::fitToForm() {
+    if (!sceneReady() || !formItem())
+        return;
     const auto *form = formItem();
     const int width = minimumWidth();
     rootObject()->setWidth(width);

@@ -29,8 +29,8 @@ private:
     static void encodeGeometry(QJsonObject &object, const QString &key,
                                const QByteArray &geometry);
 
-    const QString m_mainWindowGeometryKey = "mainWindowGeometry";
-    const QString m_detachedPanelGeometryKey = "detachedPanelGeometry";
+    inline static const QString m_mainWindowGeometryKey = "mainWindowGeometry";
+    inline static const QString m_detachedPanelGeometryKey = "detachedPanelGeometry";
     QByteArray m_mainWindowGeometry;
     QByteArray m_detachedPanelGeometry;
 };

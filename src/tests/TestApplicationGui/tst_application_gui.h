@@ -32,6 +32,8 @@ private slots:
     void dialogMessagesWrap_data();
     void dialogMessagesWrap();
     void dialogButtonRolesFollowPlatformLayout_data();
+    void missingDialogFormRejectsAndCanBeRetried();
+    void missingDialogShellAndProgressKeepTheTaskAlive();
     void dialogButtonRolesFollowPlatformLayout();
     void dialogButtonResetPreservesOwnershipAndCallbacks();
     void messageDialogRolesPreserveResultAndDefault_data();
@@ -91,6 +93,7 @@ private slots:
     void trackAppendRowDoubleClickCreatesTrack();
     void parameterStrokeCommitsOnceAndUndoRestoresView_data();
     void parameterStrokeCommitsOnceAndUndoRestoresView();
+    void incompatibleParameterStrokeDiscardsTheWholePreview();
     void nativeClipEditorKeepsParameterEditsAcrossWindows();
     void parameterAnchorEditingPreviewsAndUsesTheContextMenu();
     void switchingToSpeakerMixCancelsTheCurveStroke();
@@ -120,6 +123,7 @@ private slots:
     void exportWarningCardShowsTheActiveWarnings();
     void canceledExportConfigurationDoesNotPersist();
     void exportPresetDialogsSaveOverwriteAndDeleteTheSelectedPreset();
+    void audioExportProgressAllowsPendingDecode();
     void audioExportProgressFollowsTheTaskOutcome_data();
     void audioExportProgressFollowsTheTaskOutcome();
     void appearanceInputsPersistAcrossReopening();
@@ -135,6 +139,14 @@ private slots:
     void generalPathInputsCanBeEditedReorderedAndDropped();
     void switchingUiLanguagePreservesSettingsAndTheOpenDocument();
     void optionsSearchGroupsResultsAndRevealsTheRow();
+    void disablingRecoveryConfirmsHiddenAndNewBackups();
+    void recoveryRetriesKeepOneUnpublishedSnapshotAndTheLastGoodCopy();
+    void recoveryWaitsForAllWindowsAfterStartupReplacement_data();
+    void recoveryWaitsForAllWindowsAfterStartupReplacement();
+    void recoveredDocumentKeepsItsBackupUntilHandover_data();
+    void recoveredDocumentKeepsItsBackupUntilHandover();
+    void recoveryDetachesWhenAnotherWindowClaimsTheFile();
+    void delayedRecoveryOnlyOffersPreviousSessions();
     void enablingRecoveryProtectsUnsavedWork();
     void undoToSavePointKeepsTheSavedFileBaseline();
     void automationAccessInputsPersistAndRejectMissingFolders();
@@ -270,10 +282,13 @@ private slots:
     void detachedMenuGlobalDialogsBlockAllProjects();
     void standaloneOptionsDialogBlocksBackgroundInteraction();
     void logWindowFiltersLiveMessagesAndCopiesDisplayedOrder();
-    void audioHashCompletionWaitsForTheSaveDecision_data();
-    void audioHashCompletionWaitsForTheSaveDecision();
+    void audioHashCompletionWaitsForDocumentIdle_data();
+    void audioHashCompletionWaitsForDocumentIdle();
+    void trackAudioImportRechecksDestination_data();
+    void trackAudioImportRechecksDestination();
     void newDocumentHonorsTheSaveDecision_data();
     void newDocumentHonorsTheSaveDecision();
+    void saveConflictRequiresACurrentChoice();
     void rejectedProjectInputAllowsTheNextRequest_data();
     void rejectedProjectInputAllowsTheNextRequest();
     void pendingProjectLoadCanCancelOrRequestExit_data();
@@ -302,6 +317,9 @@ private slots:
     void audioDeviceChoicesApplyThroughThePage();
     void audioSettingsSaveFailureRestoresRuntimeAndAllowsRetry();
     void midiAutoPickFallsBackToAnotherPort();
+    void midiBlockedDriverDoesNotHoldShutdown_data();
+    void midiBlockedDriverDoesNotHoldShutdown();
+    void midiPendingSelectionUsesFreshPorts();
     void midiPageSynthInputsPersistWithoutPlayback();
     void midiEnvelopeCurveHandleDrags();
     void midiEnvelopeCurvePlayheadFollowsTheCurve();

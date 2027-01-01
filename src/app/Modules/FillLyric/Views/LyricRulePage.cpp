@@ -19,6 +19,10 @@ namespace FillLyric {
         auto *form = dialog.setFormSource(QUrl(QStringLiteral("qrc:/ui/LyricRuleWarning.qml")),
             {{"dialog", QVariant::fromValue(&dialog)},
              {"message", message}});
+        if (!dialog.sceneReady()) {
+            dialog.showSceneError();
+            return;
+        }
         if (owner) {
             connect(owner, &QWindow::visibleChanged, &dialog, [&dialog](bool visible) {
                 if (!visible)

@@ -1,4 +1,5 @@
 #include "AutomationTaskManager.h"
+#include "OperationIds.h"
 
 #include <algorithm>
 #include <utility>
@@ -120,6 +121,38 @@ namespace Automation {
         } else
             it->terminal = std::move(callback);
         return true;
+    }
+
+    void AutomationTaskManager::observePublicOpen(const DocumentId &documentId,
+                                                  const TaskId &taskId) {
+        const QMutexLocker lock(&m_mutex);
+        auto record = m_records.find(taskId);
+        if (record == m_records.end() || !record->publicOpenAddress.isNull() ||
+            record->snapshot.operationId != OperationIds::documents::open ||
+            record->snapshot.baseDocument.documentId != documentId)
+            return;
+        record->publicOpenAddress = documentId;
+        if (isTerminal(record->snapshot.state))
+            retainOpenResultLocked(*record);
+    }
+
+    void AutomationTaskManager::retainOpenResultLocked(const Record &record) {
+        if (record.publicOpenAddress.isNull())
+            return;
+        m_completedOpens.append({record.publicOpenAddress, record.snapshot});
+        if (m_completedOpens.size() > MaximumRetainedDocumentTasks)
+            m_completedOpens.removeFirst();
+    }
+
+    std::optional<AutomationTaskSnapshot>
+        AutomationTaskManager::completedOpen(const DocumentId &documentId,
+                                             const TaskId &taskId) const {
+        const QMutexLocker lock(&m_mutex);
+        for (const auto &entry : m_completedOpens) {
+            if (entry.admittedDocument == documentId && entry.snapshot.taskId == taskId)
+                return entry.snapshot;
+        }
+        return std::nullopt;
     }
 
     AutomationResult<AutomationTaskSnapshot>
@@ -387,6 +420,7 @@ namespace Automation {
                     it->snapshot.state = AutomationTaskState::Canceled;
                     it->snapshot.cancelable = false;
                     it->snapshot.error.reset();
+                    retainOpenResultLocked(*it);
                     removedTasks.append({it->snapshot,
                                          shouldCancel ? std::move(it->cancel) : CancelCallback{},
                                          std::exchange(it->unsuccessful, {}),
@@ -420,6 +454,7 @@ namespace Automation {
                     it->snapshot.state = AutomationTaskState::Canceled;
                     it->snapshot.cancelable = false;
                     it->snapshot.error.reset();
+                    retainOpenResultLocked(*it);
                     removedTasks.append({it->snapshot,
                                          shouldCancel ? std::move(it->cancel) : CancelCallback{},
                                          std::exchange(it->unsuccessful, {}),
@@ -454,6 +489,7 @@ namespace Automation {
         const auto record = m_records.constFind(taskId);
         if (record == m_records.cend())
             return;
+        retainOpenResultLocked(*record);
         auto &order = m_terminalDocumentOrder[record->snapshot.baseDocument.documentId];
         order.append(taskId);
         while (order.size() > MaximumRetainedDocumentTasks)

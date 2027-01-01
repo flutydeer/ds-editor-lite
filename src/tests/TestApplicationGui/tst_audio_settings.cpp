@@ -84,10 +84,14 @@ void ApplicationGuiTests::audioDeviceChoicesApplyThroughThePage() {
     const auto previousRate = deviceContext->adoptedSampleRate();
     const bool previousMixerOpen = deviceContext->controlMixer()->isOpen();
     auto driver = std::make_unique<FixtureAudioDriver>(defaultDeviceAvailable);
+    auto fallback = std::make_unique<FixtureAudioDriver>(defaultDeviceAvailable,
+                                                         QStringLiteral("fixture-fallback"));
     const auto restore = qScopeGuard([&] {
         const auto removeDriver = qScopeGuard([&] {
             if (manager->driver(driver->name()) == driver.get())
                 QVERIFY(manager->removeDriver(driver.get()));
+            if (manager->driver(fallback->name()) == fallback.get())
+                QVERIFY(manager->removeDriver(fallback.get()));
         });
         deviceContext->setDriver({});
         deviceContext->setAdoptedBufferSize(previousBuffer);
@@ -113,6 +117,16 @@ void ApplicationGuiTests::audioDeviceChoicesApplyThroughThePage() {
         QCOMPARE(deviceContext->controlMixer()->isOpen(), previousMixerOpen);
     });
     QVERIFY(manager->addAudioDriver(driver.get()));
+    QVERIFY(manager->addAudioDriver(fallback.get()));
+    // Startup can use a fallback while the saved driver was unavailable.
+    QVERIFY(deviceContext->setDriver(fallback->name()));
+    auto configured = original.get().audio;
+    configured.driverName = driver->name();
+    configured.deviceName.clear();
+    configured.adoptedBufferSize = deviceContext->adoptedBufferSize();
+    configured.adoptedSampleRate = deviceContext->adoptedSampleRate();
+    QVERIFY(runtime.settings().updateAudio({}, configured));
+    QCOMPARE(deviceContext->driver(), fallback.get());
     const auto before = runtime.documentVersion();
     const auto *undo = historyManager->nextUndoEntry();
     {
@@ -128,14 +142,21 @@ void ApplicationGuiTests::audioDeviceChoicesApplyThroughThePage() {
         QVERIFY(drivers && devices && buffer && rate && controlPanel);
         const auto beforeDriver = runtime.settings().getSettings();
         QVERIFY(beforeDriver);
+        QCOMPARE(beforeDriver.get().audio.driverName, driver->name());
+        QCOMPARE(drivers->property("selectedValue").toString(), fallback->name());
+        const auto fallbackDevice = deviceContext->device()->name();
+        const auto fallbackSelection = devices->property("selectedValue");
         driver->available = false;
         chooseUnavailableValue(panel, drivers, driver->name());
         if (QTest::currentTestFailed())
             return;
-        QVERIFY(!deviceContext->driver());
-        QVERIFY(drivers->property("selectedValue").isNull());
-        QVERIFY(!devices->isEnabled() && !buffer->isEnabled() && !rate->isEnabled());
-        QVERIFY(!controlPanel->isEnabled());
+        QCOMPARE(deviceContext->driver(), fallback.get());
+        QVERIFY(deviceContext->device() && deviceContext->device()->isOpen());
+        QCOMPARE(deviceContext->device()->name(), fallbackDevice);
+        QCOMPARE(drivers->property("selectedValue").toString(), fallback->name());
+        QCOMPARE(devices->property("selectedValue"), fallbackSelection);
+        QVERIFY(devices->isEnabled() && buffer->isEnabled() && rate->isEnabled());
+        QVERIFY(controlPanel->isEnabled());
         const auto afterDriverFailure = runtime.settings().getSettings();
         QVERIFY(afterDriverFailure);
         QCOMPARE(afterDriverFailure.get().audio, beforeDriver.get().audio);
@@ -168,6 +189,16 @@ void ApplicationGuiTests::audioDeviceChoicesApplyThroughThePage() {
         const auto previousChoice = devices->property("selectedValue");
         const auto beforeDevice = runtime.settings().getSettings();
         QVERIFY(beforeDevice);
+        {
+            TestSupport::FileWriteBlocker blocked(appOptions->configPath());
+            QVERIFY(blocked.block());
+            QSignalSpy changes(deviceContext, &talcs::OutputContext::deviceChanged);
+            chooseUnavailableValue(panel, devices, QStringLiteral("Output B"));
+            QVERIFY(changes.isEmpty());
+            QCOMPARE(deviceContext->device(), previousOutput);
+            QCOMPARE(devices->property("selectedValue"), previousChoice);
+            QVERIFY(blocked.restore());
+        }
         driver->unavailableDevice = QStringLiteral("Output B");
         chooseUnavailableValue(panel, devices, driver->unavailableDevice);
         if (QTest::currentTestFailed())
@@ -244,8 +275,10 @@ void ApplicationGuiTests::audioSettingsSaveFailureRestoresRuntimeAndAllowsRetry(
     patch.pan = pan == -0.25f ? 0.25 : -0.25;
     patch.hotPlugNotificationMode = mode == talcs::OutputContext::None ? talcs::OutputContext::Omni
                                                                        : talcs::OutputContext::None;
+    QSignalSpy published(appOptions, &AppOptions::optionsChanged);
     const auto failed = runtime.settings().updateAudioDevice({}, patch);
     QVERIFY(!failed);
+    QVERIFY(published.isEmpty());
     QCOMPARE(failed.getError().code, Automation::AutomationErrorCode::HostCapabilityUnavailable);
     const auto rolledBack = runtime.settings().getSettings();
     QVERIFY(rolledBack);

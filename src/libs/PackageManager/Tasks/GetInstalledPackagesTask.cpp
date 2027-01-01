@@ -12,6 +12,22 @@ GetInstalledPackagesTask::GetInstalledPackagesTask(QStringList searchPaths)
 }
 
 void GetInstalledPackagesTask::runTask() {
-    // TODO 获取进度？
-    result = packageManager->refreshInstalledPackages(m_searchPaths);
+    bool canceled = isTerminateRequested();
+    if (!canceled) {
+        result = packageManager->refreshInstalledPackages(m_searchPaths, [&] {
+            canceled = isTerminateRequested();
+            return !canceled;
+        });
+    }
+    if (canceled) {
+        result = GetInstalledPackagesError{GetInstalledPackagesErrorType::Canceled,
+                                           QStringLiteral("Package scan canceled")};
+    }
+    if (!result) {
+        auto failure = status();
+        failure.runningStatus = canceled ? TaskGlobal::Warning : TaskGlobal::Error;
+        failure.isIndetermine = false;
+        failure.message = result.getError().message;
+        setStatus(failure);
+    }
 }

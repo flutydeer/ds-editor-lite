@@ -8,6 +8,7 @@ lite_add_test(${PROJECT_NAME} SOURCES
     tst_package_catalog.cpp
     tst_clip_inference.cpp
     tst_export_presets.cpp
+    tst_preferences.cpp
     tst_audio_path_update.cpp
     tst_inference_status.cpp
     ../TestSupport/ProcessFixture.cpp)

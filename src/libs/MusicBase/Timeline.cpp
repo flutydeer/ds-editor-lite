@@ -68,10 +68,16 @@ int Timeline::nearestTickWithTempoTo(const int tick) const {
     return m_tempos[tempoIndexAtTick(tick)].pos;
 }
 
-QList<TempoChangeRange> Timeline::tempoChangeRanges(const Timeline &before, const Timeline &after) {
+QList<TempoChangeRange> Timeline::tempoChangeRanges(const Timeline &before, const Timeline &after,
+                                                    const int beforeOrigin, const int afterOrigin) {
+    const auto displacement = qint64(afterOrigin) - beforeOrigin;
     QSet<int> breakpointSet;
-    for (const auto &tempo : before.tempos())
-        breakpointSet.insert(tempo.pos);
+    for (const auto &tempo : before.tempos()) {
+        const auto shifted =
+            std::clamp<qint64>(tempo.pos + displacement, std::numeric_limits<int>::min(),
+                               std::numeric_limits<int>::max());
+        breakpointSet.insert(static_cast<int>(shifted));
+    }
     for (const auto &tempo : after.tempos())
         breakpointSet.insert(tempo.pos);
 
@@ -83,7 +89,7 @@ QList<TempoChangeRange> Timeline::tempoChangeRanges(const Timeline &before, cons
         const int start = breakpoints.at(i);
         const int end =
             i + 1 < breakpoints.size() ? breakpoints.at(i + 1) : std::numeric_limits<int>::max();
-        if (before.tempoAt(start) == after.tempoAt(start))
+        if (before.tempoAt(start - displacement) == after.tempoAt(start))
             continue;
         if (!ranges.isEmpty() && ranges.last().endTick == start)
             ranges.last().endTick = end;

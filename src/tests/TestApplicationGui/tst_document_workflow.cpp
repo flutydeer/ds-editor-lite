@@ -6,16 +6,19 @@
 #include "Controller/DocumentWorkflow/IDocumentWorkflowUi.h"
 #include "Controller/Tasks/OpenDspxProjectTask.h"
 #include "Controller/Tasks/ComputeAudioHashTask.h"
+#include "Controller/Tasks/DecodeAudioTask.h"
 #include "Controller/TrackController.h"
 #include "Model/AppStatus/AppStatus.h"
 #include "UI/Dialogs/Base/ProgressDialog.h"
 #include "UI/Dialogs/Base/MessageDialog.h"
+#include "UI/Views/TrackEditor/TrackListModel.h"
 #include "../TestSupport/MainWindowFixture.h"
 #include "../TestSupport/WindowDialogs.h"
 #include "../TestSupport/ThreadPoolBarrier.h"
 #include "../TestSupport/WaveFixture.h"
 
 #include <lite/History/HistoryManager.h>
+#include <lite/GUI/Utils/WindowDialogs.h>
 #include <lite/ProjectConverters/DspxProjectConverter.h>
 #include <lite/ProjectModel/AppModel/Track.h>
 #include <lite/ProjectModel/AppModel/AudioClip.h>
@@ -25,6 +28,7 @@
 #include <QCryptographicHash>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonDocument>
 #include <QScopeGuard>
 #include <QSignalSpy>
 #include <QPointer>
@@ -51,6 +55,14 @@ namespace {
             return decisions.isEmpty() ? SaveDecision::Cancel : decisions.takeFirst();
         }
 
+        FileConflictDecision askDocumentFileConflict(const QString &path) override {
+            conflicts.append(path);
+            promptsWereBusy &= documentWorkflowController->busy();
+            if (duringConflict)
+                duringConflict();
+            return choices.isEmpty() ? FileConflictDecision::Cancel : choices.takeFirst();
+        }
+
         QString chooseDocumentSavePath(const QString &suggestion) override {
             suggestedPath = suggestion;
             ++pathCalls;
@@ -71,6 +83,8 @@ namespace {
         }
 
         QList<SaveDecision> decisions;
+        QList<FileConflictDecision> choices;
+        QStringList conflicts;
         QString savePath;
         QString suggestedPath;
         QList<ProjectOperationError> errors;
@@ -80,7 +94,61 @@ namespace {
         int metadataCalls = 0;
         bool promptsWereBusy = true;
         std::function<void()> duringPrompt;
+        std::function<void()> duringConflict;
     };
+}
+
+void ApplicationGuiTests::saveConflictRequiresACurrentChoice() {
+    QTemporaryDir directory;
+    const auto path = directory.filePath(QStringLiteral("original.dspx"));
+    auto &runtime = *context->m_coreRuntime;
+    QVERIFY(runtime.documents().saveDocument(commandContext(), path));
+    QVERIFY(runtime.timeline().setTempo(commandContext(), 960, 128.0));
+    auto *workflow = documentWorkflowController;
+    WorkflowPrompt prompt;
+    workflow->setUi(&prompt);
+    const auto clearUi = qScopeGuard([workflow] { workflow->setUi(nullptr); });
+    QFile file(path);
+    const auto rewrite = [&](const QByteArray &bytes) {
+        QVERIFY(file.open(QIODevice::WriteOnly));
+        QCOMPARE(file.write(bytes), bytes.size());
+        file.close();
+    };
+    rewrite("outside");
+    prompt.choices = {FileConflictDecision::Overwrite, FileConflictDecision::Cancel};
+    prompt.duringConflict = [&] {
+        if (prompt.conflicts.size() == 1)
+            rewrite("changed");
+    };
+    workflow->requestSave();
+    QTRY_VERIFY(!workflow->busy() && !prompt.conflicts.isEmpty());
+    QCOMPARE(prompt.conflicts, (QStringList{path, path}));
+    QVERIFY(prompt.errors.isEmpty() && prompt.promptsWereBusy);
+    QVERIFY(!historyManager->isOnSavePoint());
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), QByteArrayLiteral("changed"));
+    file.close();
+
+    prompt.duringConflict = {};
+    prompt.choices = {FileConflictDecision::Overwrite};
+    workflow->requestSave();
+    QTRY_VERIFY(!workflow->busy() && historyManager->isOnSavePoint());
+    QCOMPARE(runtime.documentPath(), path);
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QVERIFY(QJsonDocument::fromJson(file.readAll()).isObject());
+    file.close();
+
+    QVERIFY(runtime.timeline().setTempo(commandContext(), 960, 134.0));
+    rewrite("preserve");
+    prompt.choices = {FileConflictDecision::SaveAs};
+    prompt.savePath = directory.filePath(QStringLiteral("separate.dspx"));
+    workflow->requestSave();
+    QTRY_VERIFY(!workflow->busy() && runtime.documentPath() == prompt.savePath);
+    QVERIFY(historyManager->isOnSavePoint());
+    QVERIFY(prompt.errors.isEmpty());
+    QVERIFY(QFileInfo::exists(prompt.savePath));
+    QVERIFY(file.open(QIODevice::ReadOnly));
+    QCOMPARE(file.readAll(), QByteArrayLiteral("preserve"));
 }
 
 void ApplicationGuiTests::projectOpenWaitsForPackageMetadata_data() {
@@ -326,14 +394,20 @@ void ApplicationGuiTests::newDocumentHonorsTheSaveDecision() {
     }
 }
 
-void ApplicationGuiTests::audioHashCompletionWaitsForTheSaveDecision_data() {
+void ApplicationGuiTests::audioHashCompletionWaitsForDocumentIdle_data() {
     QTest::addColumn<bool>("replaceDocument");
-    QTest::newRow("cancel-new-applies-hash") << false;
-    QTest::newRow("discard-old-document-rejects-hash") << true;
+    QTest::addColumn<QString>("hold");
+    QTest::newRow("cancel-new-applies-hash") << false << QStringLiteral("decision");
+    QTest::newRow("discard-old-document-rejects-hash") << true << QStringLiteral("decision");
+    QTest::newRow("modal-only") << false << QStringLiteral("modal");
+    QTest::newRow("cancel-after-worker-exit") << false << QStringLiteral("cancel");
+    QTest::newRow("track-drag") << false << QStringLiteral("drag");
+    QTest::newRow("nested-and-reacquired") << false << QStringLiteral("nested");
 }
 
-void ApplicationGuiTests::audioHashCompletionWaitsForTheSaveDecision() {
+void ApplicationGuiTests::audioHashCompletionWaitsForDocumentIdle() {
     QFETCH(bool, replaceDocument);
+    QFETCH(QString, hold);
     QTemporaryDir directory;
     QVERIFY(directory.isValid());
     const auto path = directory.filePath(QStringLiteral("pending-hash.wav"));
@@ -396,25 +470,68 @@ void ApplicationGuiTests::audioHashCompletionWaitsForTheSaveDecision() {
             });
     TrackController::scheduleHashUpdate(audio);
     QVERIFY(hashTask && !taskId.isNull());
-    WorkflowPrompt prompt;
-    prompt.decisions = {replaceDocument ? SaveDecision::Discard : SaveDecision::Cancel};
-    prompt.duringPrompt = [&] {
-        QVERIFY(documentWorkflowController->busy());
+    const auto finishWorker = [&] {
+        QVERIFY(runtime.documentBusy(before.documentId));
         worker.resume();
-        QTRY_VERIFY_WITH_TIMEOUT(completionDelivered, 5000);
-        QVERIFY(hashTask && taskManager->tasks().contains(hashTask));
+        QTRY_VERIFY_WITH_TIMEOUT(completionDelivered && !hashTask, 5000);
+        QVERIFY(taskManager->tasks().isEmpty());
         QVERIFY(audio && audio->pathInfo().sha512.isEmpty());
         QCOMPARE(runtime.documentVersion(), before);
         QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), original);
         QCOMPARE(historyManager->nextUndoEntry(), beforeUndo);
     };
-    documentWorkflowController->setUi(&prompt);
-    documentWorkflowController->requestNew();
-    QTRY_VERIFY_WITH_TIMEOUT(prompt.decisionCalls == 1 && !documentWorkflowController->busy(),
-                             10000);
-    QVERIFY(prompt.errors.isEmpty() && prompt.promptsWereBusy);
+    if (hold == QStringLiteral("decision")) {
+        WorkflowPrompt prompt;
+        prompt.decisions = {replaceDocument ? SaveDecision::Discard : SaveDecision::Cancel};
+        prompt.duringPrompt = finishWorker;
+        documentWorkflowController->setUi(&prompt);
+        documentWorkflowController->requestNew();
+        QTRY_VERIFY_WITH_TIMEOUT(prompt.decisionCalls == 1 && !documentWorkflowController->busy(),
+                                 10000);
+        documentWorkflowController->setUi(nullptr);
+        QVERIFY(prompt.errors.isEmpty() && prompt.promptsWereBusy);
+    } else if (hold == QStringLiteral("drag")) {
+        TrackListModel tracks;
+        tracks.insert(
+            0, new TrackControlView(context->m_appModel->tracks().first(), nullptr, &tracks));
+        tracks.reorder()->setViewport({0, 0, 240, 180});
+        tracks.reorder()->begin({20, 20}, tracks.rowHeight(), nullptr);
+        QCOMPARE(tracks.dragRow(), 0);
+        finishWorker();
+        tracks.cancelReorder();
+    } else {
+        std::optional<WindowDialogs::DialogExecution> outer;
+        outer.emplace(&observations);
+        finishWorker();
+        if (hold == QStringLiteral("cancel"))
+            QVERIFY(runtime.automationTasks().requestCancel(before.documentId, taskId));
+        if (hold == QStringLiteral("nested")) {
+            WindowDialogs::DialogExecution inner(&observations);
+            outer.reset();
+            documentWorkflowController->setDecisionPending(true);
+            documentWorkflowController->setDecisionPending(false);
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+            QVERIFY(runtime.documentBusy(before.documentId));
+            QVERIFY(audio && audio->pathInfo().sha512.isEmpty());
+        }
+        if (hold == QStringLiteral("nested")) {
+            // Another modal interaction can start before the queued writeback is delivered.
+            WindowDialogs::DialogExecution next(&observations);
+            QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+            QVERIFY(audio && audio->pathInfo().sha512.isEmpty());
+        }
+    }
+    QVERIFY(!runtime.documentBusy(runtime.documentVersion().documentId));
     QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty() && !hashTask, 10000);
-    if (replaceDocument) {
+    if (hold == QStringLiteral("cancel")) {
+        const auto canceled = [&] {
+            const auto result = runtime.tasks().getTask(before.documentId, taskId);
+            return result && result.get().state == Automation::AutomationTaskState::Canceled;
+        };
+        QTRY_VERIFY_WITH_TIMEOUT(canceled(), 5000);
+        QVERIFY(audio && audio->pathInfo().sha512.isEmpty());
+        QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), original);
+    } else if (replaceDocument) {
         QVERIFY(!audio);
         QVERIFY(runtime.documentVersion().documentId != before.documentId);
         for (const auto *newTrack : context->m_appModel->tracks()) {
@@ -424,7 +541,7 @@ void ApplicationGuiTests::audioHashCompletionWaitsForTheSaveDecision() {
         QVERIFY(historyManager->isOnSavePoint() && !historyManager->canUndo());
     } else {
         QVERIFY(audio);
-        QCOMPARE(audio->pathInfo().sha512, expectedHash);
+        QTRY_COMPARE(audio->pathInfo().sha512, expectedHash);
         QCOMPARE(audio->audioInfo().frames, 4800);
         QCOMPARE(runtime.documentVersion(), before);
         QCOMPARE(historyManager->nextUndoEntry(), beforeUndo);
@@ -436,6 +553,100 @@ void ApplicationGuiTests::audioHashCompletionWaitsForTheSaveDecision() {
         QCOMPARE(audio->pathInfo().sha512, expectedHash);
         QVERIFY(!historyManager->canUndo());
     }
+}
+
+void ApplicationGuiTests::trackAudioImportRechecksDestination_data() {
+    QTest::addColumn<QString>("change");
+    QTest::newRow("unrelated-rename") << QStringLiteral("rename");
+    QTest::newRow("removed-target-new-track") << QStringLiteral("recover");
+    QTest::newRow("removed-target-cancel") << QStringLiteral("cancel");
+    QTest::newRow("document-replaced") << QStringLiteral("replace");
+}
+
+void ApplicationGuiTests::trackAudioImportRechecksDestination() {
+    QFETCH(QString, change);
+    QTemporaryDir files;
+    const auto path = files.filePath(QStringLiteral("prepared.wav"));
+    QVERIFY(files.isValid() && TestSupport::writeWave(path, QVector<float>(4800, 0.25f)));
+    auto &runtime = *context->m_coreRuntime;
+    const auto cleanup = qScopeGuard([&] {
+        QVERIFY(runtime.documents().commitNewDocument(
+            commandContext(), Automation::DocumentAutomationFacade::newDocumentDraft(false)));
+        QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 10000);
+    });
+    auto document = Automation::DocumentAutomationFacade::newDocumentDraft(false);
+    document.tracks = {{.name = QStringLiteral("Destination")}, {.name = QStringLiteral("Other")}};
+    QVERIFY(runtime.documents().commitNewDocument(commandContext(), document));
+    const auto &tracks = context->m_appModel->tracks();
+    const auto target = Automation::TrackId(tracks.first()->id());
+    const auto other = Automation::TrackId(tracks.last()->id());
+    QTRY_VERIFY(taskManager->tasks().isEmpty());
+    TestSupport::ThreadPoolBarrier blocked;
+    QTRY_VERIFY_WITH_TIMEOUT(blocked.ready(), 5000);
+    QObject observer;
+    int decodes = 0;
+    QPointer<DecodeAudioTask> decoder;
+    connect(taskManager, &TaskManager::taskChanged, &observer,
+            [&](TaskManager::TaskChangeType type, Task *task, qsizetype) {
+                auto *candidate = dynamic_cast<DecodeAudioTask *>(task);
+                if (type == TaskManager::Added && candidate && candidate->path == path) {
+                    decoder = candidate;
+                    ++decodes;
+                }
+            });
+    trackController->onAddAudioClip(path, nullptr, {}, target.value(), 480);
+    QVERIFY(decoder);
+    if (change == QStringLiteral("replace")) {
+        QVERIFY(runtime.documents().commitNewDocument(commandContext(), document));
+    } else if (change == QStringLiteral("rename")) {
+        QVERIFY(runtime.project().renameTrack(commandContext(), other, QStringLiteral("Edited")));
+    } else {
+        QVERIFY(runtime.project().removeTracks(commandContext(), {target}));
+    }
+    const auto before = runtime.documentVersion();
+    const auto model = TestSupport::projectSnapshot(*context->m_appModel);
+    const auto *undo = historyManager->nextUndoEntry();
+    bool prompted = false;
+    TestSupport::ModalDialogResponse<MessageDialog> recovery([&](MessageDialog &dialog) {
+        prompted = true;
+        QVERIFY(dialog.message().contains(QFileInfo(path).fileName()));
+        dialog.choose(change == QStringLiteral("recover") ? DialogCommand::Ok
+                                                          : DialogCommand::Cancel);
+    });
+    {
+        const WindowDialogs::DialogExecution modal(&observer);
+        blocked.resume();
+        QTRY_VERIFY_WITH_TIMEOUT(!decoder && taskManager->tasks().isEmpty(), 5000);
+        QVERIFY(!prompted);
+        QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), model);
+    }
+    const bool removed = change == QStringLiteral("recover") || change == QStringLiteral("cancel");
+    if (removed)
+        QTRY_VERIFY_WITH_TIMEOUT(prompted, 5000);
+    QCoreApplication::sendPostedEvents(nullptr, QEvent::MetaCall);
+    QTRY_VERIFY_WITH_TIMEOUT(taskManager->tasks().isEmpty(), 5000);
+    QCOMPARE(prompted, removed);
+    QCOMPARE(decodes, 1);
+    if (change == QStringLiteral("cancel") || change == QStringLiteral("replace")) {
+        QCOMPARE(runtime.documentVersion(), before);
+        QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), model);
+        QCOMPARE(historyManager->nextUndoEntry(), undo);
+        return;
+    }
+    QTRY_COMPARE_WITH_TIMEOUT(runtime.documentVersion().revision, before.revision + 1, 5000);
+    QCOMPARE(tracks.size(), 2);
+    const auto *destination = removed ? tracks.last() : tracks.first();
+    QCOMPARE(destination->clips().count(), 1);
+    const auto *audio = qobject_cast<AudioClip *>(*destination->clips().begin());
+    QVERIFY(audio);
+    QCOMPARE(audio->start(), 480);
+    QCOMPARE(audio->audioInfo().frames, 4800);
+    QTRY_VERIFY(!audio->pathInfo().sha512.isEmpty());
+    if (!removed)
+        QCOMPARE(tracks.last()->name(), QStringLiteral("Edited"));
+    QVERIFY(runtime.history().undo(commandContext()));
+    QCOMPARE(TestSupport::projectSnapshot(*context->m_appModel), model);
+    QCOMPARE(historyManager->nextUndoEntry(), undo);
 }
 
 void ApplicationGuiTests::rejectedProjectInputAllowsTheNextRequest_data() {

@@ -68,24 +68,14 @@ namespace {
 
 } // namespace
 
-void ClipActions::insertClips(const QList<Clip *> &clips, Track *track) {
+void ClipActions::insertClips(std::vector<std::unique_ptr<Clip>> clips,
+                              const QList<Track *> &tracks) {
     setTranslatableName("ClipActions", QT_TRANSLATE_NOOP("ClipActions", "Insert clip(s)"));
-    for (const auto clip : clips)
-        addAction(InsertClipAction::build(clip, track));
     QList<HistoryFocus> focuses;
-    for (const auto clip : clips)
-        focuses.append(clipFocus(clip, track));
-    const auto focus = insertionOrRemovalFocus(focuses);
-    setFocusTransition({focus, focus});
-}
-
-void ClipActions::insertClips(const QList<Clip *> &clips, const QList<Track *> &tracks) {
-    setTranslatableName("ClipActions", QT_TRANSLATE_NOOP("ClipActions", "Insert clip(s)"));
-    for (int i = 0; i < clips.count(); i++)
-        addAction(InsertClipAction::build(clips[i], tracks[i]));
-    QList<HistoryFocus> focuses;
-    for (int i = 0; i < clips.count(); i++)
-        focuses.append(clipFocus(clips[i], tracks[i]));
+    for (size_t i = 0; i < clips.size(); ++i) {
+        focuses.append(clipFocus(clips[i].get(), tracks[i]));
+        addAction(InsertClipAction::build(std::move(clips[i]), tracks[i]));
+    }
     const auto focus = insertionOrRemovalFocus(focuses);
     setFocusTransition({focus, focus});
 }
@@ -173,8 +163,8 @@ void ClipActions::editAudioClipProperties(const QList<Clip::ClipCommonProperties
 }
 
 void ClipActions::splitClip(const Clip::ClipCommonProperties &oldArgs,
-                            const Clip::ClipCommonProperties &newArgs, Clip *clip, Clip *newClip,
-                            Track *track) {
+                            const Clip::ClipCommonProperties &newArgs, Clip *clip,
+                            std::unique_ptr<Clip> newClip, Track *track) {
     setTranslatableName("ClipActions", QT_TRANSLATE_NOOP("ClipActions", "Split clip"));
     if (clip->clipType() == Clip::Audio) {
         addAction(EditClipCommonPropertiesAction::build(oldArgs, newArgs,
@@ -183,10 +173,10 @@ void ClipActions::splitClip(const Clip::ClipCommonProperties &oldArgs,
         addAction(EditSingingClipPropertiesAction::build(oldArgs, newArgs,
                                                          static_cast<SingingClip *>(clip), track));
     }
-    addAction(InsertClipAction::build(newClip, track));
     const auto before = clipFocus(oldArgs, track);
     const auto after = mergeFocus(QList<HistoryFocus>{
         clipFocus(newArgs, track), clipFocus(Clip::ClipCommonProperties(*newClip), track)});
+    addAction(InsertClipAction::build(std::move(newClip), track));
     setFocusTransition({before, after});
 }
 

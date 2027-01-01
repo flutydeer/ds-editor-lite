@@ -6,6 +6,8 @@
 namespace talcs {
 
     class AudioSourceClipSeries;
+    class DspxProjectContext;
+    class DspxTrackContext;
 
     class DspxSingingClipInferenceContext;
 
@@ -17,9 +19,10 @@ namespace talcs {
         friend class DspxSingingClipInferenceContext;
 
     public:
-        explicit DspxTrackInferenceContext(QObject *parent = nullptr);
+        explicit DspxTrackInferenceContext(DspxTrackContext *track);
         ~DspxTrackInferenceContext() override;
 
+        DspxProjectContext *projectContext() const;
         AudioSourceClipSeries *clipSeries() const;
 
         enum Mode {

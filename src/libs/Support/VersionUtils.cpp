@@ -1,35 +1,32 @@
 #include "VersionUtils.h"
 
 namespace VersionUtils {
-    stdc::VersionNumber qt_to_stdc(const QVersionNumber &version) {
-        const auto count = version.segmentCount();
-        int segments[4] = {0, 0, 0, 0};
-        // 防御段数 > 4 的版本字符串导致栈越界（QVersionNumber 不限段数）
-        const auto n = qMin<qsizetype>(count, 4);
-        for (qsizetype i = 0; i < n; ++i) {
-            segments[i] = version.segmentAt(i);
+    QVersionNumber normalized(const QVersionNumber &version) {
+        if (version.isNull() || version.segmentCount() > 4)
+            return version;
+        const auto compact = version.normalized();
+        return compact.segmentCount() >= 2 ? compact : QVersionNumber(version.majorVersion(), 0);
+    }
+
+    QVersionNumber parse(const QString &text) {
+        qsizetype suffix = 0;
+        const auto version = QVersionNumber::fromString(text, &suffix);
+        return suffix == text.size() ? normalized(version) : QVersionNumber{};
+    }
+
+    std::optional<stdc::VersionNumber> qt_to_stdc(const QVersionNumber &version) {
+        if (version.isNull() || version.segmentCount() > 4)
+            return std::nullopt;
+        for (qsizetype i = 0; i < version.segmentCount(); ++i) {
+            if (version.segmentAt(i) < 0)
+                return std::nullopt;
         }
-        return stdc::VersionNumber(segments[0], segments[1], segments[2], segments[3]);
+        return stdc::VersionNumber(version.majorVersion(), version.minorVersion(),
+                                   version.microVersion(), version.segmentAt(3));
     }
 
     QVersionNumber stdc_to_qt(const stdc::VersionNumber &version) {
-        QList<int> arr;
-        arr.reserve(4);
-        arr.push_back(version.major());
-        arr.push_back(version.minor());
-        const auto patch = version.patch();
-        const auto tweak = version.tweak();
-        if (patch) {
-            arr.push_back(patch);
-        } else {
-            if (tweak) {
-                arr.push_back(0);
-            }
-        }
-        if (tweak) {
-            arr.push_back(tweak);
-        }
-
-        return QVersionNumber(std::move(arr));
+        return normalized(
+            QVersionNumber{version.major(), version.minor(), version.patch(), version.tweak()});
     }
 }

@@ -6,18 +6,23 @@
 
 #include <QList>
 
+#include <memory>
+
 class SingingClip;
 class Note;
 
 class SplitNoteAction final : public IAction {
 public:
-    explicit SplitNoteAction(Note *originalNote, Note *newNote, int newLength, SingingClip *clip);
+    explicit SplitNoteAction(Note *originalNote, std::unique_ptr<Note> newNote, int newLength,
+                             SingingClip *clip);
+    ~SplitNoteAction() override;
     void execute() override;
     void undo() override;
 
 private:
     Note *m_originalNote = nullptr;
     Note *m_newNote = nullptr;
+    std::unique_ptr<Note> m_detached;
     QList<SingingClipPhonemeNormalizer::ResetRecord> m_resetRecords;
     int m_originalLength = 0;
     int m_newLength = 0;

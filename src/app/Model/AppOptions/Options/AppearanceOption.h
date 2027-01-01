@@ -16,6 +16,7 @@ public:
     }
 
     void load(const QJsonObject &object) override;
+    static void migrateLegacyTheme(QJsonObject &object);
 
 #ifdef Q_OS_MAC
     bool useNativeFrame = true;
@@ -75,20 +76,20 @@ protected:
     void save(QJsonObject &object) override;
 
 private:
-    const QString useNativeFrameKey = "useNativeFrame";
-    const QString graphicsBackendKey = "graphicsBackend";
-    const QString animationEnabledKey = "animationEnabled";
-    const QString animationTimeScaleKey = "animationTimeScale";
-    const QString themeIdKey = "themeId";
-    const QString themeModeKey = "themeMode";
-    const QString uiFontFamilyKey = "uiFontFamily";
-    const QString showGhostNotesKey = "showGhostNotes";
-    const QString autoPageTurnAnimationKey = "autoPageTurnAnimation";
-    const QString autoPageTurnRatioPercentKey = "autoPageTurnRatioPercent";
-    const QString showTempoLaneKey = "showTempoLane";
-    const QString showTimeSignatureLaneKey = "showTimeSignatureLane";
-    const QString showTimeLaneKey = "showTimeLane";
-    const QString timecodeFormatKey = "timecodeFormat";
+    inline static const QString useNativeFrameKey = "useNativeFrame";
+    inline static const QString graphicsBackendKey = "graphicsBackend";
+    inline static const QString animationEnabledKey = "animationEnabled";
+    inline static const QString animationTimeScaleKey = "animationTimeScale";
+    inline static const QString themeIdKey = "themeId";
+    inline static const QString themeModeKey = "themeMode";
+    inline static const QString uiFontFamilyKey = "uiFontFamily";
+    inline static const QString showGhostNotesKey = "showGhostNotes";
+    inline static const QString autoPageTurnAnimationKey = "autoPageTurnAnimation";
+    inline static const QString autoPageTurnRatioPercentKey = "autoPageTurnRatioPercent";
+    inline static const QString showTempoLaneKey = "showTempoLane";
+    inline static const QString showTimeSignatureLaneKey = "showTimeSignatureLane";
+    inline static const QString showTimeLaneKey = "showTimeLane";
+    inline static const QString timecodeFormatKey = "timecodeFormat";
 };
 
 #endif // APPEARANCEOPTION_H

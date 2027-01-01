@@ -8,7 +8,7 @@
 
 #include <algorithm>
 #include <cmath>
-#include <numeric>
+#include <limits>
 #include <utility>
 
 namespace {
@@ -31,25 +31,33 @@ namespace {
                    : before + CurveTransform::SampleStep;
     }
 
-    void copyNormalizedCurves(const QList<DrawCurve *> &source, QList<DrawCurve *> &target) {
+    bool copyNormalizedCurves(const QList<DrawCurve *> &source, QList<DrawCurve *> &target,
+                              DrawCurveSampleBudget &budget) {
         AppModelUtils::copyCurves(source, target);
         for (auto *curve : target) {
-            if (!curve || curve->isEmpty() || curve->step <= 0)
+            if (curve->isEmpty())
                 continue;
+            if (!curve->hasValidRange() ||
+                curve->localStart() > std::numeric_limits<int>::max() - CurveTransform::SampleStep)
+                return false;
             const auto startTick = alignedAtOrAfter(curve->localStart());
             if (curve->step == CurveTransform::SampleStep && curve->localStart() == startTick)
                 continue;
             QList<int> values;
             const auto endTick = curve->localEndTick();
-            values.reserve(std::max((endTick - startTick) / CurveTransform::SampleStep, 0));
-            for (auto tick = startTick; tick + CurveTransform::SampleStep <= endTick;
+            const auto count = (qint64(endTick) - startTick) / CurveTransform::SampleStep;
+            if (!budget.reserve(CurveTransform::SampleStep, count))
+                return false;
+            values.reserve(count);
+            for (qint64 tick = startTick; tick + CurveTransform::SampleStep <= endTick;
                  tick += CurveTransform::SampleStep) {
-                values.append(AppModelUtils::curveValueAt(*curve, tick));
+                values.append(AppModelUtils::curveValueAt(*curve, static_cast<int>(tick)));
             }
             curve->step = CurveTransform::SampleStep;
             curve->setLocalStart(startTick);
             curve->setValues(values);
         }
+        return true;
     }
 
     bool curvesEqual(const QList<DrawCurve *> &left, const QList<DrawCurve *> &right) {
@@ -62,22 +70,7 @@ namespace {
         return true;
     }
 
-    DrawCurve *mergeAdjacentCurves(const DrawCurve &left, const DrawCurve &right) {
-        if (left.localEndTick() != right.localStart())
-            return nullptr;
-        auto *result = new DrawCurve(left);
-        result->step = std::gcd(left.step, right.step);
-        QList<int> values;
-        values.reserve((right.localEndTick() - left.localStart()) / result->step);
-        for (auto tick = left.localStart(); tick < right.localEndTick(); tick += result->step) {
-            const auto &source = tick < right.localStart() ? left : right;
-            values.append(AppModelUtils::curveValueAt(source, tick));
-        }
-        result->setValues(values);
-        return result;
-    }
-
-    void coalesceIncompleteCurves(QList<DrawCurve *> &curves) {
+    bool coalesceIncompleteCurves(QList<DrawCurve *> &curves, DrawCurveSampleBudget &budget) {
         for (int i = curves.size() - 1; i >= 0; --i) {
             if (curves.at(i)->isEmpty())
                 delete curves.takeAt(i);
@@ -99,13 +92,13 @@ namespace {
             }
             auto *left = curves.at(leftIndex);
             auto *right = curves.at(leftIndex + 1);
-            auto *merged = mergeAdjacentCurves(*left, *right);
-            curves[leftIndex] = merged;
+            if (!left->mergeWithCurrentPriority(*right, &budget))
+                return false;
             curves.removeAt(leftIndex + 1);
-            delete left;
             delete right;
             i = leftIndex;
         }
+        return true;
     }
 }
 
@@ -158,8 +151,13 @@ namespace CurveTransform {
 
         QList<DrawCurve *> originalSnapshot;
         QList<DrawCurve *> editedSourceSnapshot;
-        copyNormalizedCurves(original, originalSnapshot);
-        copyNormalizedCurves(edited, editedSourceSnapshot);
+        DrawCurveSampleBudget budget;
+        if (!copyNormalizedCurves(original, originalSnapshot, budget) ||
+            !copyNormalizedCurves(edited, editedSourceSnapshot, budget)) {
+            qDeleteAll(originalSnapshot);
+            qDeleteAll(editedSourceSnapshot);
+            return;
+        }
         const auto merged = AppModelUtils::mergeCurves(originalSnapshot, editedSourceSnapshot);
         qDeleteAll(originalSnapshot);
         qDeleteAll(editedSourceSnapshot);
@@ -336,30 +334,45 @@ namespace CurveTransform {
     }
 
     QList<DrawCurve *> Session::buildEditedPreview() const {
-        if (m_phase == Phase::Idle || !m_bounds.isValid()) {
-            QList<DrawCurve *> result;
-            AppModelUtils::copyCurves(m_editedSnapshot, result);
-            return result;
-        }
-        auto transformed = transformedCurve();
+        auto preview = tryBuildEditedPreview({});
+        if (preview)
+            return std::move(*preview);
+        QList<DrawCurve *> unchanged;
+        AppModelUtils::copyCurves(m_editedSnapshot, unchanged);
+        return unchanged;
+    }
+
+    std::optional<QList<DrawCurve *>>
+        Session::tryBuildEditedPreview(DrawCurveSampleBudget budget) const {
         QList<DrawCurve *> result;
         AppModelUtils::copyCurves(m_editedSnapshot, result);
-        AppModelUtils::eraseDrawCurveRange(result, transformed.localStart(),
-                                           transformed.localEndTick());
+        if (m_phase == Phase::Idle || !m_bounds.isValid())
+            return result;
+        const auto transformed = transformedCurve();
+        if (!AppModelUtils::tryEraseDrawCurveRange(result, transformed.localStart(),
+                                                   transformed.localEndTick(), budget)) {
+            qDeleteAll(result);
+            return std::nullopt;
+        }
         result.append(new DrawCurve(transformed));
         std::sort(result.begin(), result.end(), [](const auto *left, const auto *right) {
             return left->localStart() < right->localStart();
         });
-        coalesceIncompleteCurves(result);
+        if (!coalesceIncompleteCurves(result, budget)) {
+            qDeleteAll(result);
+            return std::nullopt;
+        }
         return result;
     }
 
     bool Session::hasEffectiveChange() const {
         if (m_phase != Phase::Transforming || !m_bounds.isValid() || m_selectedComponent < 0)
             return false;
-        auto preview = buildEditedPreview();
-        const auto changed = !curvesEqual(m_editedSnapshot, preview);
-        qDeleteAll(preview);
+        const auto preview = tryBuildEditedPreview({.requiredStep = DrawCurve::DefaultStep});
+        if (!preview)
+            return false;
+        const auto changed = !curvesEqual(m_editedSnapshot, *preview);
+        qDeleteAll(*preview);
         return changed;
     }
 

@@ -2,20 +2,29 @@
 #include "AppContext.h"
 #include "CoreRuntime.h"
 
+#include "Controller/AudioDecodingController.h"
 #include "Modules/Audio/AudioContext.h"
 #include "Modules/Audio/AudioExporter.h"
-#include "Modules/Audio/AudioExporter_p.h"
+#include "Modules/Audio/AudioGraph.h"
 #include "Modules/Inference/InferController.h"
+#include "Modules/Inference/InferPipeline.h"
 
 #include <lite/ProjectModel/AppModel/AppModel.h>
+#include <lite/ProjectModel/AppModel/SingingClip.h>
 #include <lite/ProjectModel/AppModel/Track.h>
+#include <lite/ProjectModel/InferenceData/InferPiece.h>
 
 #include <QDir>
-#include <QEventLoop>
+#include <QHash>
 #include <QPointer>
+#include <QScopeGuard>
+#include <QThread>
 #include <QTimer>
 
+#include <algorithm>
 #include <atomic>
+#include <chrono>
+#include <utility>
 
 namespace Automation {
 
@@ -59,7 +68,7 @@ namespace Automation {
         return result;
     }
 
-    class AudioExportJobAdapter final : public IAudioExportJob {
+    class AudioExportJobAdapter final : public QObject, public IAudioExportJob {
     public:
         AudioExportJobAdapter(AppModel *model, QString projectPath, AudioExportConfigDto config)
             : m_model(model), m_audioContext(AudioContext::instance()),
@@ -75,8 +84,7 @@ namespace Automation {
             m_sourceTracks.reserve(m_config.sources.size());
             for (const auto source : m_config.sources)
                 m_sourceTracks.append(tracks.at(source));
-            m_exporter->configureAutomationBackend(model, std::move(projectPath),
-                                                   m_audioContext.data());
+            m_exporter->configureAutomationBackend(model, std::move(projectPath));
             m_exporter->setConfigInternal(fromAutomationDto(m_config));
         }
 
@@ -89,96 +97,43 @@ namespace Automation {
             };
         }
 
-        AudioExportBackendResult waitUntilReady(const AudioExportObserver &observer) override {
-            if (!m_audioContext) {
-                return {.state = AudioExportBackendState::Failed,
-                        .errorMessage = QStringLiteral("Audio context is unavailable")};
-            }
-            QList<Track *> sourceTracks;
-            if (!resolveSourceTracks(sourceTracks)) {
-                return {.state = AudioExportBackendState::Failed,
-                        .errorMessage = QStringLiteral("Audio export sources changed")};
-            }
-
-            // Trigger pending inference before and throughout the wait. Pieces reach the
-            // lazy-acoustic state at different times (duration/pitch/variance chains run
-            // serially), so a one-shot trigger here can miss pieces that dock later and
-            // stall the loop forever. notifyPlaybackStarted() is a no-op for pipelines
-            // not awaiting acoustic inference, so repeated triggers are safe.
-            auto triggerPendingInference = [&sourceTracks]() {
-                if (auto *ctrl = InferController::instance())
-                    ctrl->startPendingAcousticInference(sourceTracks);
-            };
-            triggerPendingInference();
-
-            auto inferenceStatus = m_audioContext->exportInferenceStatus(sourceTracks);
-            while (inferenceStatus == AudioContext::ExportInferenceStatus::Pending &&
-                   !m_cancellationRequested.load(std::memory_order_acquire)) {
-                if (observer.inferenceProgress)
-                    observer.inferenceProgress(
-                        m_audioContext->exportInferenceProgress(sourceTracks));
-                triggerPendingInference();
-                QEventLoop loop;
-                QTimer::singleShot(25, &loop, &QEventLoop::quit);
-                loop.exec();
-                if (!m_audioContext) {
-                    return {.state = AudioExportBackendState::Failed,
-                            .errorMessage = QStringLiteral("Audio context is unavailable")};
-                }
-                if (!resolveSourceTracks(sourceTracks)) {
-                    return {.state = AudioExportBackendState::Failed,
-                            .errorMessage = QStringLiteral("Audio export sources changed")};
-                }
-                inferenceStatus = m_audioContext->exportInferenceStatus(sourceTracks);
-            }
-            if (observer.inferenceProgress)
-                observer.inferenceProgress(1.0);
-            if (m_cancellationRequested.load(std::memory_order_acquire)) {
-                // Mirror playback-stop semantics: the running acoustic task finishes
-                // naturally, the rest return to the lazy probe-wait state.
-                if (auto *ctrl = InferController::instance())
-                    ctrl->suspendPendingAcousticInference(sourceTracks);
-                return {.state = AudioExportBackendState::Canceled};
-            }
-            if (!m_audioContext) {
-                return {.state = AudioExportBackendState::Failed,
-                        .errorMessage = QStringLiteral("Audio context is unavailable")};
-            }
-            if (inferenceStatus == AudioContext::ExportInferenceStatus::Failed) {
-                // The export is gone as a consumer; stop queueing the remaining pieces.
-                if (auto *ctrl = InferController::instance())
-                    ctrl->suspendPendingAcousticInference(sourceTracks);
-                return {.state = AudioExportBackendState::Failed,
-                        .errorMessage = QStringLiteral("Inference failed")};
-            }
-            return {.state = AudioExportBackendState::Succeeded};
+        void prepare(std::function<void(double)> progress, PreparationFinished finished) override {
+            m_progress = std::move(progress);
+            m_finished = std::move(finished);
+            m_deadline.setSingleShot(true);
+            m_deadline.setInterval(std::chrono::minutes(5));
+            connect(&m_deadline, &QTimer::timeout, this, [this] {
+                m_timedOut = true;
+                scheduleCheck();
+            });
+            m_deadline.start();
+            scheduleCheck();
         }
 
         AudioExportBackendResult execute(const AudioExportObserver &observer,
                                          const bool deferPublish) override {
             if (m_cancellationRequested.load(std::memory_order_acquire))
                 return {.state = AudioExportBackendState::Canceled};
-            if (!m_audioContext) {
-                return {.state = AudioExportBackendState::Failed,
-                        .errorMessage = QStringLiteral("Audio context is unavailable")};
-            }
-            if (m_audioContext->isExporting())
-                return {.state = AudioExportBackendState::Failed,
-                        .errorMessage = QStringLiteral("Audio export is already running for this project")};
-            QList<Track *> sourceTracks;
-            if (!resolveSourceTracks(sourceTracks)) {
+            // A progress callback can commit an edit or replace the document. Resolve again
+            // before opening streams, then render exclusively from the frozen graph.
+            const auto inputs = inspectInputs();
+            if (!inputs.failure.isEmpty())
+                return {.state = AudioExportBackendState::Failed, .errorMessage = inputs.failure};
+            if (inputs.pending > 0)
                 return {.state = AudioExportBackendState::Failed,
                         .errorMessage = QStringLiteral("Audio export sources changed")};
-            }
-            const auto inferenceStatus = m_audioContext->exportInferenceStatus(sourceTracks);
-            if (inferenceStatus != AudioContext::ExportInferenceStatus::Ready) {
-                return {
-                    .state = AudioExportBackendState::Failed,
-                    .errorMessage = inferenceStatus == AudioContext::ExportInferenceStatus::Failed
-                                        ? QStringLiteral("Inference failed")
-                                        : QStringLiteral("Inference is not ready"),
-                };
-            }
+            const auto release = qScopeGuard([context = m_audioContext] {
+                if (context)
+                    context->setExporting(false);
+            });
+            Audio::Graph::OfflineProject project;
+            QString error;
+            if (!project.load(*m_model, inputs.audible, inputs.pieceIds, m_config.sampleRate,
+                              error))
+                return {.state = AudioExportBackendState::Failed, .errorMessage = error};
+            m_audioContext->setExporting(true);
+            if (m_cancellationRequested.load(std::memory_order_acquire))
+                return {.state = AudioExportBackendState::Canceled};
             const auto progressConnection = QObject::connect(
                 m_exporter.get(), &Audio::AudioExporter::progressChanged,
                 [callback = observer.progress](const double progress, const int sourceIndex) {
@@ -197,7 +152,7 @@ namespace Automation {
                     if (callback)
                         callback(message, sourceIndex);
                 });
-            const auto result = m_exporter->execInternal(deferPublish);
+            const auto result = m_exporter->execInternal(project, deferPublish);
             QObject::disconnect(progressConnection);
             QObject::disconnect(clippingConnection);
             QObject::disconnect(warningConnection);
@@ -234,7 +189,16 @@ namespace Automation {
 
         void cancel() override {
             m_cancellationRequested.store(true, std::memory_order_release);
-            m_exporter->cancelInternal(false, {});
+            const auto interrupt = [this] {
+                if (m_finished)
+                    scheduleCheck();
+                else
+                    m_exporter->cancelInternal(false, {});
+            };
+            if (thread() == QThread::currentThread())
+                interrupt();
+            else
+                QMetaObject::invokeMethod(this, interrupt, Qt::QueuedConnection);
         }
 
         void cleanup() override {
@@ -242,6 +206,238 @@ namespace Automation {
         }
 
     private:
+        struct Inputs {
+            QList<Track *> audible;
+            QSet<int> pieceIds;
+            QList<QPointer<InferPiece>> waitingForAudio;
+            QSet<int> loadingClips;
+            QString failure;
+            bool waitingForWords = false;
+            int total = 0;
+            int pending = 0;
+        };
+
+        [[nodiscard]] Inputs inspectInputs() const {
+            Inputs inputs;
+            if (!m_audioContext || !m_model) {
+                inputs.failure = QStringLiteral("Audio context is unavailable");
+                return inputs;
+            }
+            if (m_audioContext->isExporting()) {
+                inputs.failure = QStringLiteral("Audio export is already running for this project");
+                return inputs;
+            }
+            if (!resolveSourceTracks(inputs.audible)) {
+                inputs.failure = QStringLiteral("Audio export sources changed");
+                return inputs;
+            }
+            if (m_config.muteSoloEnabled) {
+                const bool throughMaster =
+                    m_config.mixingOption != Audio::AudioExporterConfig::MO_Separated;
+                if (throughMaster && m_model->masterControl().mute()) {
+                    inputs.audible.clear();
+                    return inputs;
+                }
+                const auto &all = m_model->tracks();
+                const bool solo = std::any_of(all.cbegin(), all.cend(), [](const Track *track) {
+                    return track->control().solo();
+                });
+                inputs.audible.removeIf([solo](const Track *track) {
+                    return track->control().mute() || (solo && !track->control().solo());
+                });
+            }
+            const auto *decoder = AudioDecodingController::instance();
+            const auto *inference = InferController::instance();
+            for (auto *track : std::as_const(inputs.audible)) {
+                for (auto *clip : track->clips()) {
+                    if (clip->mute())
+                        continue;
+                    if (auto *audio = qobject_cast<AudioClip *>(clip)) {
+                        ++inputs.total;
+                        if (decoder && decoder->hasPendingLoad(audio->id())) {
+                            inputs.loadingClips.insert(audio->id());
+                            ++inputs.pending;
+                        } else if (audio->pathStatus() != AudioClip::PathStatus::Normal) {
+                            inputs.failure =
+                                Audio::AudioExporter::tr("Cannot load audio for clip \"%1\". "
+                                                         "Relink the file or mute the clip.")
+                                    .arg(audio->name());
+                            return inputs;
+                        }
+                        continue;
+                    }
+                    auto *voice = qobject_cast<SingingClip *>(clip);
+                    if (!voice || voice->notes().count() == 0)
+                        continue;
+                    // During pronunciation and phoneme conversion the old pieces can still
+                    // report success, or the first segmentation may not have happened yet.
+                    if (inference && inference->hasPendingWordConversion(voice->id())) {
+                        inputs.waitingForWords = true;
+                        ++inputs.total;
+                        ++inputs.pending;
+                        continue;
+                    }
+                    const auto pieces = Audio::Graph::audiblePieces(*voice, m_model->timeline(),
+                                                                    m_config.sampleRate);
+                    if (!pieces) {
+                        inputs.failure =
+                            Audio::AudioExporter::tr(
+                                "Check the singer and lyrics in clip \"%1\" or mute the clip.")
+                                .arg(voice->name());
+                        return inputs;
+                    }
+                    for (auto *piece : *pieces) {
+                        ++inputs.total;
+                        if (piece->acousticInferStatus == Failed) {
+                            inputs.failure =
+                                Audio::AudioExporter::tr("Inference failed for clip \"%1\".")
+                                    .arg(voice->name());
+                            return inputs;
+                        }
+                        if (piece->acousticInferStatus == Success) {
+                            inputs.pieceIds.insert(piece->id());
+                        } else {
+                            inputs.waitingForAudio.append(piece);
+                            ++inputs.pending;
+                        }
+                    }
+                }
+            }
+            return inputs;
+        }
+
+        void scheduleCheck() {
+            if (m_checkScheduled || !m_finished)
+                return;
+            m_checkScheduled = true;
+            // A progress observer can pump events while canceling or editing the project.
+            // Let the active check unwind before calling the observer again.
+            if (m_checkRunning)
+                return;
+            QTimer::singleShot(0, this, [this] {
+                const SingletonRegistry::Scope scope(m_context);
+                m_checkScheduled = false;
+                if (!m_finished)
+                    return;
+                const QPointer<AudioExportJobAdapter> self(this);
+                m_checkRunning = true;
+                checkPreparation();
+                if (!self)
+                    return;
+                m_checkRunning = false;
+                if (std::exchange(m_checkScheduled, false))
+                    scheduleCheck();
+            });
+        }
+
+        void checkPreparation() {
+            if (m_cancellationRequested.load(std::memory_order_acquire))
+                return finishPreparation({.state = AudioExportBackendState::Canceled});
+            if (m_timedOut)
+                return finishPreparation(
+                    {.state = AudioExportBackendState::Failed,
+                     .errorMessage = Audio::AudioExporter::tr(
+                         "Audio export timed out waiting for the source clips.")});
+            const auto inputs = inspectInputs();
+            if (!inputs.failure.isEmpty())
+                return finishPreparation(
+                    {.state = AudioExportBackendState::Failed, .errorMessage = inputs.failure});
+            if (inputs.pending == 0) {
+                if (m_progress)
+                    m_progress(1.0);
+                return finishPreparation({.state = AudioExportBackendState::Succeeded});
+            }
+
+            // Rebuild subscriptions after topology changes. Check on the next event-loop
+            // turn so a signal in the middle of a command cannot expose a partial edit.
+            m_watch = std::make_unique<QObject>();
+            auto *watch = m_watch.get();
+            const auto changed = [this] { scheduleCheck(); };
+            const auto advanced = [this] {
+                m_deadline.start();
+                scheduleCheck();
+            };
+            connect(m_model, &AppModel::modelChanged, watch, changed);
+            connect(m_model, &AppModel::timelineChanged, watch, changed);
+            connect(m_model, &AppModel::trackChanged, watch, changed);
+            connect(m_model, &AppModel::trackMoved, watch, changed);
+            connect(m_model, &AppModel::masterControlChanged, watch, changed);
+            for (auto *track : m_model->tracks())
+                connect(track, &Track::propertyChanged, watch, changed);
+            for (auto *track : inputs.audible) {
+                connect(track, &Track::clipChanged, watch, changed);
+                for (auto *clip : track->clips()) {
+                    connect(clip, &Clip::propertyChanged, watch, changed);
+                    if (auto *voice = qobject_cast<SingingClip *>(clip)) {
+                        connect(voice, &SingingClip::piecesChanged, watch, advanced);
+                        connect(voice, &SingingClip::noteChanged, watch, changed);
+                    }
+                }
+            }
+            if (!inputs.loadingClips.isEmpty()) {
+                connect(AudioDecodingController::instance(),
+                        &AudioDecodingController::loadActivityChanged, watch,
+                        [loading = inputs.loadingClips, advanced](int clipId) {
+                            if (loading.contains(clipId))
+                                advanced();
+                        });
+            }
+            auto *inference = InferController::instance();
+            if (inputs.waitingForWords)
+                connect(inference, &InferController::wordConversionChanged, watch, changed);
+            for (const auto &piece : inputs.waitingForAudio) {
+                if (!piece)
+                    return scheduleCheck();
+                connect(piece.data(), &InferPiece::statusChanged, watch, advanced);
+                connect(piece.data(), &InferPiece::stateChanged, watch, advanced);
+                // A progress update on one piece should not scan the entire controller's
+                // pipeline list again for every other pending piece.
+                auto &producer = m_producers[piece->id()];
+                if (!producer || producer->stopped() || &producer->piece() != piece.data())
+                    producer = inference ? inference->currentPipeline(*piece) : nullptr;
+                if (!producer && inference && !m_recovered.contains(piece->id())) {
+                    // Canceling a user inference request can leave a pending piece with no
+                    // producer. Recover at most once for this export, without replacing work.
+                    m_recovered.insert(piece->id());
+                    inference->ensurePieceInference(*piece);
+                    if (!piece)
+                        return scheduleCheck();
+                    producer = inference->currentPipeline(*piece);
+                }
+                if (!producer)
+                    return finishPreparation(
+                        {.state = AudioExportBackendState::Failed,
+                         .errorMessage =
+                             Audio::AudioExporter::tr("Inference could not start for clip \"%1\".")
+                                 .arg(piece->clip->name())});
+                connect(producer.data(), &QObject::destroyed, watch, changed);
+                if (piece->acousticInferStatus == Pending) {
+                    m_requested.insert(piece->id());
+                    producer->notifyPlaybackStarted();
+                }
+            }
+            if (m_progress)
+                m_progress(1.0 - static_cast<double>(inputs.pending) / inputs.total);
+        }
+
+        void finishPreparation(AudioExportBackendResult result) {
+            m_deadline.stop();
+            m_watch.reset();
+            m_producers.clear();
+            auto finished = std::exchange(m_finished, {});
+            m_progress = {};
+            if (m_cancellationRequested.load(std::memory_order_acquire))
+                result.state = AudioExportBackendState::Canceled;
+            if (result.state != AudioExportBackendState::Succeeded && !m_requested.isEmpty() &&
+                playbackController &&
+                playbackController->playbackStatus() != PlaybackGlobal::Playing) {
+                if (auto *inference = InferController::instance())
+                    inference->suspendPendingAcousticInference(m_requested);
+            }
+            // The callback can release the final owner of this adapter.
+            finished(std::move(result));
+        }
+
         [[nodiscard]] bool resolveSourceTracks(QList<Track *> &result) const {
             result.clear();
             if (!m_model)
@@ -269,6 +465,17 @@ namespace Automation {
         AudioExportConfigDto m_config;
         QList<QPointer<Track>> m_sourceTracks;
         std::atomic_bool m_cancellationRequested = false;
+        const SingletonRegistry::Context m_context = SingletonRegistry::current();
+        std::function<void(double)> m_progress;
+        PreparationFinished m_finished;
+        std::unique_ptr<QObject> m_watch;
+        QHash<int, QPointer<InferPipeline>> m_producers;
+        QSet<int> m_requested;
+        QSet<int> m_recovered;
+        QTimer m_deadline;
+        bool m_checkScheduled = false;
+        bool m_checkRunning = false;
+        bool m_timedOut = false;
     };
 
     AudioExportRuntimeServices createAudioExportAutomationServices() {

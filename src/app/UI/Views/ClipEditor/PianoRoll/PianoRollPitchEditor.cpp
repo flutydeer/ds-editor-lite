@@ -368,7 +368,7 @@ void PianoRollPitchEditor::updatePitchEdit(const QPointF &viewportPosition) {
     const auto [startTick, endTick] =
         DrawCurveEditUtils::strokeTickRange(pitchPreviousPos.x(), current.x());
 
-    bool changed = false;
+    std::optional<bool> changed;
     if (pitchEditType == DrawCurveEditUtils::StrokeMode::Erase) {
         changed = AppModelUtils::eraseDrawCurveRange(pitchPreviewCurves, startTick, endTick);
     } else {
@@ -387,7 +387,11 @@ void PianoRollPitchEditor::updatePitchEdit(const QPointF &viewportPosition) {
                                                    pitchPreviousPos, current, valueAtTick);
     }
 
-    pitchMouseMoved = pitchMouseMoved || changed;
+    if (!changed) {
+        cancelPitchEdit(true);
+        return;
+    }
+    pitchMouseMoved = pitchMouseMoved || *changed;
     mergedPitchCurveCache.invalidate();
     pitchPreviousPos = current;
     m_scene.scheduleSnapshot();
@@ -397,6 +401,8 @@ void PianoRollPitchEditor::commitPitchEdit(const QPointF &viewportPosition) {
     if (!pitchEditing())
         return;
     updatePitchEdit(viewportPosition);
+    if (!pitchEditing())
+        return;
     if (pitchMouseMoved)
         PianoRollUtils::editPitch(pitchPreviewCurves);
     clearPitchPreview();

@@ -6,6 +6,7 @@
 #include "ThemeColors.h"
 
 #include <QGuiApplication>
+#include <QPointer>
 #include <QSignalBlocker>
 #include <QStyleHints>
 #include <qqml.h>
@@ -56,6 +57,32 @@ bool ThemeManager::applyThemeSelection(const QString &themeId, const QString &th
     if (!resolveTheme(familyId, requestedScheme, true, &resolved))
         return false;
     return applyDefinition(resolved.definition, followSystem);
+}
+
+std::function<void()> ThemeManager::prepareThemeSelection(const QString &themeId,
+                                                          const QString &themeMode) {
+    const auto familyId = normalizedThemeId(themeId);
+    const auto mode = ThemeIds::normalizedThemeModeId(themeMode);
+    const bool followSystem = mode == ThemeIds::systemModeId();
+    ResolvedTheme primary;
+    if (!resolveTheme(familyId, followSystem ? ThemeIds::darkModeId() : mode, true, &primary))
+        return {};
+
+    // Reading the system scheme clears the application's override. Prepare both
+    // variants so the override stays intact until the settings write commits.
+    std::optional<ResolvedTheme> light;
+    if (followSystem && !resolveTheme(familyId, ThemeIds::lightModeId(), true, &light.emplace()))
+        return {};
+    return [manager = QPointer(this), familyId, mode, primary = std::move(primary),
+            light = std::move(light)] {
+        if (!manager)
+            return;
+        const bool useLight = light && systemColorSchemeId() == ThemeIds::lightModeId();
+        manager->m_observedThemeId = familyId;
+        manager->m_observedThemeMode = mode;
+        const auto &resolved = useLight ? *light : primary;
+        manager->applyDefinition(resolved.definition, light.has_value());
+    };
 }
 
 bool ThemeManager::reloadCurrentTheme() {

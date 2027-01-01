@@ -38,6 +38,10 @@ public:
 
     void setLangNotes() const;
 
+    bool isReady() const {
+        return sceneReady() && m_lyricTab->isReady();
+    }
+
     LyricResult noteResult() const;
     LyricResult exportLangNotes() const;
     int currentTab() const { return m_currentTab; }

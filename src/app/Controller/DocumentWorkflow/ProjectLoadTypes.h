@@ -3,6 +3,7 @@
 
 #include <lite/ProjectModel/AppModel/LoopSettings.h>
 #include <lite/ProjectModel/AppModel/ProjectModelData.h>
+#include <lite/Support/FileTarget.h>
 
 #include <QString>
 
@@ -31,6 +32,7 @@ struct ReplaceProjectPayload {
     ProjectSourceKind sourceKind = ProjectSourceKind::Native;
     QString sourcePath;
     QString displayName;
+    FileSystem::FileVersion sourceVersion;
 };
 
 struct AppendProjectPayload {

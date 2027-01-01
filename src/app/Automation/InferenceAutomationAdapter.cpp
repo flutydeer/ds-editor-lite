@@ -1,5 +1,6 @@
 #include "InferenceAutomationAdapter.h"
 
+#include "Model/Utils/ParamUtils.h"
 #include "Modules/Inference/InferControllerHelper.h"
 #include "Modules/Inference/Models/PhonemeNameResult.h"
 #include "Modules/Inference/Models/PronunciationFetchResult.h"
@@ -12,6 +13,7 @@
 #include <lite/ProjectModel/AppModel/SingingClip.h>
 #include <lite/ProjectModel/InferenceData/InferPiece.h>
 #include <lite/ProjectModel/InferenceData/InferSpeakerMix.h>
+#include <lite/ProjectModel/Voice/LanguageCompatibility.h>
 
 #include <algorithm>
 #include <cmath>
@@ -279,17 +281,17 @@ namespace Automation {
             }
             QList<NoteId> noteIds;
             QList<PhonemeNameResult> values;
-            QHash<int, QString> taskErrors;
             for (const auto &entry : request.phonemeNames) {
                 noteIds.append(entry.noteId);
                 values.append({entry.success, entry.errorMessage, entry.phonemeNames});
-                if (!entry.success && !entry.errorMessage.isEmpty())
-                    taskErrors.insert(entry.noteId.value(), entry.errorMessage);
             }
             auto notesResult = resolveNotes(clipResult.get(), noteIds);
             if (!notesResult)
                 return notesResult.getError();
             const auto notes = notesResult.get();
+            auto *clip = clipResult.get();
+            const auto support = LanguageCompatibility::conversionSupport(clip->singerInfo());
+            QHash<int, QString> taskErrors;
             bool persistedChanged = false;
             for (qsizetype i = 0; i < notes.count(); ++i) {
                 const auto *note = notes.at(i);
@@ -297,14 +299,29 @@ namespace Automation {
                     persistedChanged = persistedChanged || !phonemesEmpty(note->phonemes());
                     continue;
                 }
-                const auto &names = values.at(i).phonemeNames;
-                persistedChanged = persistedChanged || note->phonemeNameSeq().original != names;
-                if (note->phonemeNameSeq().result().count() != names.count())
-                    persistedChanged =
-                        persistedChanged || !note->phonemeOffsetSeq().original.isEmpty();
+                auto &value = values[i];
+                // An empty language may select a backend default even when this singer
+                // has no addressable route. Such tokens have no dictionary language.
+                if (support.isKnown() && support.languageIds.isEmpty() &&
+                    note->language().isEmpty() && note->canEditPhonemes()) {
+                    value.success = false;
+                    value.phonemeNames.clear();
+                }
+                if (!value.success)
+                    taskErrors.insert(note->id(), value.errorMessage);
+                const auto &timings = note->phonemeOffsetSeq();
+                const auto &storedNames = note->phonemeNameSeq();
+                // Keep the last names anchoring manual timing through a failed conversion.
+                // The slicer ignores these original names while the failure is pending.
+                if (!value.success && value.phonemeNames.isEmpty() && timings.isEdited() &&
+                    !storedNames.isEdited() && storedNames.original.size() == timings.edited.size())
+                    value.phonemeNames = storedNames.original;
+                const auto &names = value.phonemeNames;
+                persistedChanged = persistedChanged || storedNames.original != names;
+                if (storedNames.result().count() != names.count())
+                    persistedChanged = persistedChanged || !timings.original.isEmpty();
             }
-            const bool changed = persistedChanged || !clipResult.get()->singerInfo().isEmpty();
-            auto *clip = clipResult.get();
+            const bool changed = persistedChanged || !clip->singerInfo().isEmpty();
             return PreparedInferenceMutation{
                 .changed = changed,
                 .advancesRevision = persistedChanged,
@@ -342,7 +359,7 @@ namespace Automation {
             if (!notesResult)
                 return notesResult.getError();
             const auto notes = notesResult.get();
-            const auto *piece = pieceResult.get();
+            auto *piece = pieceResult.get();
             if (piece->notes.count() != notes.count()) {
                 return AutomationError::invalidArgument(
                     QStringLiteral("note_ids"),
@@ -386,20 +403,16 @@ namespace Automation {
             }
             auto *clip = clipResult.get();
             return PreparedInferenceMutation{
-                .changed = changed,
+                .changed = changed || InferControllerHelper::needsDurationInputs(*piece),
                 .advancesRevision = changed,
                 .affectedObjects = affected(request.clipId, request.pieceId, request.noteIds),
                 .apply =
-                    [model, clip, notes,
+                    [model, clip, piece, notes, changed,
                      result = request.durationResult](InferenceMutationSideEffects &) {
-                        InferControllerHelper::updatePhoneOffset(notes, result, *clip,
-                                                                 model->timeline());
-                        InferControllerHelper::getParamDirtyPiecesAndUpdateInput(
-                            ParamInfo::Expressiveness, *clip, model->timeline());
-                        InferControllerHelper::getParamDirtyPiecesAndUpdateInput(
-                            ParamInfo::Gender, *clip, model->timeline());
-                        InferControllerHelper::getParamDirtyPiecesAndUpdateInput(
-                            ParamInfo::Velocity, *clip, model->timeline());
+                        if (changed)
+                            InferControllerHelper::updatePhoneOffset(notes, result, *clip,
+                                                                     model->timeline());
+                        InferControllerHelper::refreshDurationInputs(*piece, model->timeline());
                     },
             };
         }
@@ -528,7 +541,6 @@ namespace Automation {
             pieces.reserve(targets.size());
             affectedObjects.reserve(targets.size() * 2);
             affectedClipIds.reserve(targets.size());
-            bool changed = false;
             bool advancesRevision = false;
             for (const auto &target : std::as_const(targets)) {
                 auto clipResult = resolveClip(model, target.clipId);
@@ -538,43 +550,50 @@ namespace Automation {
                 if (!pieceResult)
                     return pieceResult.getError();
                 auto *piece = pieceResult.get();
+                if (!stageNeedsReset(*piece, request.stage))
+                    continue;
                 pieces.append(piece);
                 if (!affectedClipIds.contains(target.clipId.value())) {
                     affectedClipIds.insert(target.clipId.value());
                     affectedObjects.append(clipRef(target.clipId));
                 }
                 affectedObjects.append(pieceRef(target.pieceId));
-                const bool pieceChanged = stageNeedsReset(*piece, request.stage);
-                changed |= pieceChanged;
-                advancesRevision |=
-                    pieceChanged && stageResetChangesDocument(*piece, request.stage);
+                advancesRevision |= stageResetChangesDocument(*piece, request.stage);
             }
 
             return PreparedInferenceMutation{
-                .changed = changed,
+                .changed = !pieces.isEmpty(),
                 .advancesRevision = advancesRevision,
                 .affectedObjects = affectedObjects,
                 .apply =
                     [pieces, stage = request.stage](InferenceMutationSideEffects &) {
+                        const auto stages = InferenceAutomationFacade::supportedStages();
                         for (auto *piece : pieces) {
                             switch (stage) {
                                 case InferenceStage::Duration:
                                     InferControllerHelper::resetPhoneOffset(piece->notes, *piece);
-                                    piece->state = QStringLiteral("Duration.Awaiting");
                                     break;
                                 case InferenceStage::Pitch:
                                     InferControllerHelper::resetPitch(*piece);
-                                    piece->state = QStringLiteral("Pitch.Awaiting");
                                     break;
                                 case InferenceStage::Variance:
                                     InferControllerHelper::resetVariance(*piece);
-                                    piece->state = QStringLiteral("Variance.Awaiting");
                                     break;
                                 case InferenceStage::Acoustic:
                                     InferControllerHelper::resetAcoustic(*piece);
-                                    piece->state = QStringLiteral("Acoustic.Awaiting");
                                     break;
                             }
+                            // Clearing a downstream result cannot complete an earlier stage.
+                            const auto missing = firstMissingInferenceResult(*piece);
+                            const auto next = std::min(stage, missing.value_or(stage));
+                            const auto current =
+                                stages.indexOf(piece->state.get().section(u'.', 0, 0).toLower());
+                            if (current >= 0 && current < static_cast<int>(stage) &&
+                                current <= static_cast<int>(next))
+                                continue;
+                            auto name = stages.at(static_cast<int>(next));
+                            name[0] = name.at(0).toUpper();
+                            piece->state = name + QStringLiteral(".Awaiting");
                             piece->acousticInferStatus = Pending;
                         }
                     },
@@ -763,6 +782,44 @@ namespace Automation {
             return AutomationError::invalidArgument(
                 QStringLiteral("kind"), QStringLiteral("Inference mutation is invalid"));
         }
+    }
+
+    std::optional<InferenceStage> firstMissingInferenceResult(const InferPiece &piece) {
+        if (piece.dirty || piece.notes.isEmpty() ||
+            InferControllerHelper::needsDurationInputs(piece))
+            return InferenceStage::Duration;
+        for (const auto *note : piece.notes) {
+            if (!note->canEditPhonemes())
+                continue;
+            const auto count = note->phonemeNameSeq().result().size();
+            if (!count || note->phonemeOffsetSeq().result().size() != count)
+                return InferenceStage::Duration;
+        }
+        if (!piece.phonemeHeadLayout().isWithinBounds())
+            return InferenceStage::Duration;
+        if (piece.inputPitch.isEmpty())
+            return InferenceStage::Pitch;
+
+        // Banks predict different sets of variance controls. When metadata is unavailable,
+        // check the actual predictions without requiring every optional control.
+        const auto singer = piece.clip->singerInfo();
+        const auto &capability = singer.capability();
+        const bool knownControls = capability && capability->acousticParameters;
+        bool hasVariance = false;
+        for (const auto name : {ParamInfo::Breathiness, ParamInfo::Tension, ParamInfo::Voicing,
+                                ParamInfo::Energy, ParamInfo::MouthOpening}) {
+            if (!piece.getInputCurve(name)->isEmpty()) {
+                hasVariance = true;
+            } else if (!piece.getOriginalCurve(name)->isEmpty() ||
+                       (knownControls && paramUtils->isSupportedBySinger(name, singer))) {
+                return InferenceStage::Variance;
+            }
+        }
+        if (!knownControls && !hasVariance)
+            return InferenceStage::Variance;
+        if (piece.audioPath.isEmpty())
+            return InferenceStage::Acoustic;
+        return std::nullopt;
     }
 
     InferenceRuntimeServices createInferenceAutomationServices() {

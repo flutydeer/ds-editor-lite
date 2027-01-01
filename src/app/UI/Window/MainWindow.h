@@ -69,6 +69,7 @@ public:
     [[nodiscard]] MainMenuView *menuView() const { return m_mainMenu; }
     WindowDialogs::Owner documentWorkflowOwner() override;
     SaveDecision askDocumentSaveDecision() override;
+    FileConflictDecision askDocumentFileConflict(const QString &path) override;
     SaveDecision askCloseDecision(const QString &progress, bool applicationModal);
     void dockPanel();
     QByteArray detachedGeometry() const;

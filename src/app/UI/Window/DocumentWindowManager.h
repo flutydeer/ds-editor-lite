@@ -52,7 +52,7 @@ public:
 
     Document *find(const Automation::DocumentId &id) const;
     Document *find(const AppContext *context) const;
-    Document *findPath(const QString &path) const;
+    Document *findPath(const QString &path, const AppContext *except = nullptr) const;
     Document *active() const;
     void activateApplication();
     void activate(Document &document) const;
@@ -62,7 +62,7 @@ public:
     // for on the command line.
     void offerRecoveredDocuments();
     // Stop offers and pending writes before removing backups after an explicit opt-out.
-    [[nodiscard]] static QStringList clearRecoveryBackups();
+    [[nodiscard]] static QStringList clearRecoveryBackups(const QSet<QString> &confirmedIds);
     // True while the window that hosts this document is being closed. Unlike find(), this also
     // reports the document that is already leaving, which is when a recovery snapshot must stop.
     [[nodiscard]] bool documentClosing(const AppContext *context) const;
@@ -84,6 +84,7 @@ protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
 
 private:
+    bool reserveOpeningPath(Document &document, const QString &path);
     bool isLastProject(const Document &document) const;
     bool confirmClose(Document &document, TerminationSavePolicy policy,
                       const QString &progress = {});

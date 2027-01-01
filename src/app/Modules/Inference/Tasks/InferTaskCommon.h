@@ -1,10 +1,9 @@
 #ifndef INFERTASKCOMMON_H
 #define INFERTASKCOMMON_H
 
-#include <cstdint>
+#include <atomic>
 #include <map>
 #include <memory>
-#include <mutex>
 #include <string>
 #include <string_view>
 #include <vector>
@@ -22,12 +21,13 @@ class InferParam;
 struct InferSpeakerMix;
 
 class ActiveInference final {
+    struct Execution;
+
 public:
-    /// Model — the {inference, importOptions} pair a DiffSinger task consumes.
-    /// B1b: previously a nested type of SingerModelSession; now defined locally
-    /// since ActiveInference adapts a ds::session::ModelSetHandle into this
-    /// shape via handle->load(kind) + handle->stages().find(kind)->options.
-    /// Field shape is unchanged so all 4 task call sites compile unchanged.
+    ActiveInference() = default;
+    ActiveInference(const ActiveInference &) = delete;
+    ActiveInference &operator=(const ActiveInference &) = delete;
+
     struct Model {
         srt::core::NO<srt::svs::Inference> inference;
         srt::core::NO<srt::svs::InferenceImportOptions> importOptions;
@@ -35,37 +35,37 @@ public:
 
     class Handle final {
     public:
-        Handle(ActiveInference &owner, Model model, std::uint64_t generation);
-        ~Handle();
-
         Handle(const Handle &) = delete;
         Handle &operator=(const Handle &) = delete;
-        Handle(Handle &&other) noexcept;
+        Handle(Handle &&other) noexcept = default;
         Handle &operator=(Handle &&) = delete;
 
-        Model &model() noexcept;
+        [[nodiscard]] const Model &model() const noexcept;
+        srt::core::Expected<srt::core::NO<srt::core::TaskResult>>
+            start(const srt::core::NO<srt::core::TaskStartInput> &input);
 
     private:
-        ActiveInference *m_owner;
-        Model m_model;
-        std::uint64_t m_generation;
+        friend class ActiveInference;
+        Handle(ActiveInference &owner, std::shared_ptr<Execution> execution);
+        ActiveInference &m_owner;
+        std::shared_ptr<Execution> m_execution;
     };
 
-    // B1b: acquire now takes a ModelSetHandle (from VoicebankSession::ensureModelSet)
-    // instead of a SingerModelSession. Internally load(kind) + model(kind) +
-    // stages().find(kind)->options build the equivalent {inference, importOptions}
-    // pair. Handle's public interface is unchanged, so the 4 DiffSinger task
-    // call sites continue to compile.
+    // The returned handle owns this stage until the caller finishes reading its result.
     srt::core::Expected<Handle> acquire(const std::shared_ptr<ds::session::ModelSetHandle> &handle,
                                         ds::infer::StageKind kind);
+    [[nodiscard]] bool waitingForStage() const;
+
+    [[nodiscard]] bool sessionReplaced() const noexcept {
+        return m_sessionReplaced.load(std::memory_order_acquire);
+    }
     void stop();
 
 private:
-    void clear(std::uint64_t generation);
-
-    std::mutex m_mutex;
-    srt::core::NO<srt::svs::Inference> m_inference;
-    std::uint64_t m_generation = 0;
+    srt::core::Error recordError(srt::core::Error error);
+    std::weak_ptr<Execution> m_running;
+    std::atomic<bool> m_sessionReplaced{false};
+    bool m_waitingForStage = false;
     bool m_stopRequested = false;
 };
 

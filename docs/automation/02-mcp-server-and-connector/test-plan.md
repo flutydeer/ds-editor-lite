@@ -168,7 +168,7 @@ Configure/build 零错误；生成物可复现；受影响回归和二期纯单�
 12. 验证零 speaker 声库可用完整 SingerRef 设置到轨道/剪辑；单 speaker 自动解析，多 speaker 候选可由 `voices.describe` 查询，缺少选择时稳定拒绝；构造 package ID 与 singer ID 相同、package version 不同的两个并存版本，在 L2 明确拒绝 `packages.*` 的前提下验证 list、describe、轨道/剪辑设置、Speaker Mix/预设和回读均按版本精确闭环。
 13. 验证 `documents.get` 的工程长度、轨道/剪辑总数和分类统计；验证 `documents.list_recent` 只读取应用设置且不修改当前文档。
 14. 验证 `parameters.get` 的半开范围、默认/显式点数上限、采样曲线确定性降采样，以及锚点曲线在上限不足时明确失败而不丢失稳定 ID。
-15. 验证 `parameters.create_anchor_curve`、显式 `insert_anchors`、跨曲线移动拒绝和 `merge_anchor_curves` 的相邻/重叠规则及逐步 Undo/Redo；验证局部 `parameters.trace` 在采样前拒绝超限或无法表示的锚点展开，且不推进文档版本；验证音符 duplicate 面对延伸至模型 tick 上界的锚点曲线时只采样所选音符交集，并受公共点数上限约束。
+15. 验证 `parameters.create_anchor_curve`、显式 `insert_anchors`、跨曲线移动拒绝和 `merge_anchor_curves` 的相邻及重叠规则，逐步检查撤销与重做。验证 `parameters.trace` 保留任意整数位置的锚点和区间外的采样，覆盖整段前导、非零采样原点、多段描摹、网格冲突、尾部不足完整采样间隔和重采样超限。拒绝时文档版本和历史不变。验证音符 duplicate 面对延伸至模型 tick 上界的锚点曲线时只采样所选音符交集，并受公共点数上限约束。
 16. 验证 Speaker Mix 预设 list/save/delete 的应用级无文档副作用，apply 的单条 History，以及来源预设 dirty 状态。
 17. 在实际的 Qt Quick 窗口中验证 workspace、track_panel、clip_editor 的布局、焦点、共享或独立视口、选择顺序与 primary。确认 revision/history 不变。Editor 在后台无法取得键盘焦点时，已完成的显示、选择和定位仍应报告成功，且不出现模态窗口。
 18. 验证拍号新增、替换和删除后的完整时间线投影使用宽整数校验；删除中间拍号会使后续
@@ -182,7 +182,7 @@ Configure/build 零错误；生成物可复现；受影响回归和二期纯单�
 23. 分别模拟文档保存、MIDI 与音频完成覆盖预检后由外部创建同名目标，确认同目录暂存文件的
     排他最终发布不会替换外部文件，也不会暴露部分 DSPX/MIDI；音频多输出逐项原子发布，不提供
     跨输出事务回滚，后续目标失败时保留已完成输出和未被覆盖的外部目标。另验证
-    `documents.save` 保留显式拒绝覆盖策略，只有省略策略时才使用当前路径保存的默认覆盖行为；
+    `documents.save` 默认保留外部修改，显式拒绝覆盖时保留已有文件，显式覆盖只接受当前磁盘版本。
     音频渲染期间修改同一工程不会丢弃已完成的暂存结果，文档换代和显式取消仍阻止发布。
 
 ### 证据

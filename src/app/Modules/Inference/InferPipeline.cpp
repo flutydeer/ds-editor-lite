@@ -171,18 +171,22 @@ void InferPipeline::setAcousticResult(const QString &result) {
 }
 
 void InferPipeline::onExpressivenessChanged() {
+    emit inputsInvalidated();
     emit expressivenessChanged();
 }
 
 void InferPipeline::onPitchChanged() {
+    emit inputsInvalidated();
     emit pitchChanged();
 }
 
 void InferPipeline::onVarianceChanged() {
+    emit inputsInvalidated();
     emit varianceChanged();
 }
 
 void InferPipeline::onTimelineChanged() {
+    emit inputsInvalidated();
     emit timelineChanged();
 }
 
@@ -190,6 +194,7 @@ void InferPipeline::onAppOptionsChanged(const AppOptionsGlobal::Option option) {
     if (option != AppOptionsGlobal::All && option != AppOptionsGlobal::Inference)
         return;
 
+    emit inputsInvalidated();
     if (appOptions->inference()->autoStartInfer)
         emit lazyInferAcousticTurnedOff();
     emit inferenceOptionsChanged();
@@ -200,7 +205,9 @@ void InferPipeline::notifyPlaybackStarted() {
 }
 
 void InferPipeline::notifyPlaybackSuspended() {
-    emit playbackSuspended();
+    // A public request remains a consumer after playback or export stops.
+    if (!m_acousticInferenceRequested)
+        emit playbackSuspended();
 }
 
 void InferPipeline::initStates() {

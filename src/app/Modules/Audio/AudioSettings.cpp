@@ -27,7 +27,7 @@ namespace {
 #define AUDIO_AUDIO_SETTINGS_OPTION_IMPLEMENTATION_2(readName, writeName, defaultValue, dtoField)  \
     std::invoke_result<decltype(&AudioSettings::readName)>::type AudioSettings::readName() {       \
         using valueType = std::invoke_result<decltype(&AudioSettings::readName)>::type;            \
-        auto variant = appOptions->audio()->obj[#readName].toVariant();                            \
+        auto variant = appOptions->audio()->obj.value(#readName).toVariant();                      \
         return variant.isNull() ? valueType(defaultValue) : variant.value<valueType>();            \
     }                                                                                              \
     void AudioSettings::writeName(                                                                 \
@@ -46,7 +46,8 @@ namespace {
     std::invoke_result<decltype(&AudioSettings::readName), int>::type AudioSettings::readName(     \
         int index) {                                                                               \
         using valueType = std::invoke_result<decltype(&AudioSettings::readName), int>::type;       \
-        auto variant = appOptions->audio()->obj[QString::number(index) + #readName].toVariant();   \
+        auto variant =                                                                             \
+            appOptions->audio()->obj.value(QString::number(index) + #readName).toVariant();        \
         return variant.isNull() ? valueType(defaultValue) : variant.value<valueType>();            \
     }                                                                                              \
     void AudioSettings::writeName(                                                                 \
@@ -61,7 +62,8 @@ namespace {
     std::invoke_result<decltype(&AudioSettings::readName), int>::type AudioSettings::readName(     \
         int index) {                                                                               \
         using valueType = std::invoke_result<decltype(&AudioSettings::readName), int>::type;       \
-        auto variant = appOptions->audio()->obj[QString::number(index) + #readName].toVariant();   \
+        auto variant =                                                                             \
+            appOptions->audio()->obj.value(QString::number(index) + #readName).toVariant();        \
         return variant.isNull() ? readName##DefaultValue[index] : variant.value<valueType>();      \
     }                                                                                              \
     void AudioSettings::writeName(                                                                 \

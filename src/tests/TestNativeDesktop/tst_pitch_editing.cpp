@@ -576,6 +576,57 @@ void NativeDesktopTests::pitchStrokePreviewsCancelAndCommit() {
     fixture.waitForFrame();
 }
 
+void NativeDesktopTests::incompatiblePitchStrokeDiscardsTheWholePreview() {
+    if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
+        QSKIP("This interaction requires a native window");
+    ExistingNoteFixture fixture;
+    fixture.initialize();
+    if (QTest::currentTestFailed())
+        return;
+    auto &runtime = fixture.runtime();
+    const auto clipId = Automation::ClipId(fixture.clip->id());
+    Automation::CurveDraftDto original;
+    original.values = QList<int>(240, 6000);
+    Automation::CurveDraftDto prefix;
+    prefix.values = QList<int>(136, 6100);
+    Automation::CurveDraftDto shifted;
+    shifted.localStart = 723;
+    shifted.values = QList<int>(80, 6400);
+    shifted.values[0] = 6200;
+    QVERIFY(runtime.parameters().replaceParameter(fixture.command(), clipId, ParamInfo::Pitch,
+                                                  Param::Original, {original}));
+    QVERIFY(runtime.parameters().replaceParameter(fixture.command(), clipId, ParamInfo::Pitch,
+                                                  Param::Edited, {prefix, shifted}));
+    auto &canvas = *fixture.canvas;
+    const auto start = fixture.pointFor(480, 62);
+    const auto middle = fixture.pointFor(600, 62);
+    const auto finish = fixture.pointFor(960, 63);
+    historyManager->reset();
+    const auto before = runtime.documentVersion();
+    for (const auto mode : {EditorViewGlobal::DrawPitch, EditorViewGlobal::TracePitch,
+                            EditorViewGlobal::ErasePitch}) {
+        canvas.setEditMode(mode);
+        QTest::mousePress(canvas.window(), Qt::LeftButton, Qt::NoModifier, start);
+        QTest::mouseMove(canvas.window(), middle);
+        const bool editing = editSessionManager->hasActiveTransaction();
+        if (mode != EditorViewGlobal::DrawPitch)
+            QTest::mouseMove(canvas.window(), finish);
+        QTest::mouseRelease(canvas.window(), Qt::LeftButton, Qt::NoModifier, finish);
+        QVERIFY(editing);
+        QVERIFY(!editSessionManager->hasActiveTransaction());
+        QVERIFY(!historyManager->canUndo());
+        QCOMPARE(runtime.documentVersion(), before);
+        const auto snapshot = runtime.parameters().getParameter(before.documentId, clipId,
+                                                                ParamInfo::Pitch, Param::Edited);
+        QVERIFY(snapshot);
+        const auto &curves = snapshot.get().curves;
+        QCOMPARE(curves.size(), 2);
+        QCOMPARE(curves.first().values, prefix.values);
+        QCOMPARE(curves.last().localStart, shifted.localStart);
+        QCOMPARE(curves.last().values, shifted.values);
+    }
+}
+
 void NativeDesktopTests::pitchModulationUsesTheInferredBaseline() {
     if (QGuiApplication::platformName() == QStringLiteral("offscreen"))
         QSKIP("This interaction requires a native window");

@@ -1,4 +1,5 @@
 #include "AppOptionsAutomationAdapter.h"
+#include <lite/Support/VersionUtils.h>
 
 #include "Global/AppOptionsGlobal.h"
 #include "Model/AppOptions/AppOptions.h"
@@ -6,6 +7,7 @@
 #include "Modules/Audio/AudioSystem.h"
 #include "Modules/Audio/subsystem/OutputSystem.h"
 #include "Modules/FillLyric/Utils/LyricRuleAutomationUtils.h"
+#include "Modules/FillLyric/Utils/LyricRuleSettings.h"
 #include "Modules/FillLyric/Utils/TaggerRuleOrder.h"
 #include "Modules/FillLyric/Utils/TextSplitter.h"
 #include "Modules/FillLyric/Utils/TextTagger.h"
@@ -23,13 +25,14 @@
 
 #include <QCoreApplication>
 #include <QGuiApplication>
+#include <QHash>
 #include <QJsonArray>
 #include <QJsonObject>
 #include <QSet>
 
 #include <algorithm>
 #include <iterator>
-#include <memory>
+#include <functional>
 
 namespace Automation {
     namespace {
@@ -37,6 +40,30 @@ namespace Automation {
 
         bool hasGuiApplication() {
             return qobject_cast<QGuiApplication *>(QCoreApplication::instance()) != nullptr;
+        }
+
+        QJsonObject updateFields(QJsonObject stored, const QJsonObject &values) {
+            for (auto it = values.constBegin(); it != values.constEnd(); ++it)
+                stored.insert(it.key(), it.value());
+            return stored;
+        }
+
+        QHash<QString, QJsonObject> objectsById(const QJsonArray &items) {
+            QHash<QString, QJsonObject> index;
+            for (const auto &item : items) {
+                const auto object = item.toObject();
+                const auto id = object.value(QStringLiteral("id")).toString();
+                if (!id.isEmpty())
+                    index.insert(id, object);
+            }
+            return index;
+        }
+
+        template <typename T>
+        bool applyOption(AppOptions *options, AppOptionsGlobal::Option group, const T &value,
+                         void (*restore)(AppOptions *, const T &),
+                         const std::function<void()> &onCommitted = {}) {
+            return options->updateAndNotify(group, [&] { restore(options, value); }, onCommitted);
         }
 
         GeneralSettingsDto captureGeneral(AppOptions *options) {
@@ -238,8 +265,7 @@ namespace Automation {
             return result;
         }
 
-        void restoreFillLyric(AppOptions *options, const FillLyricSettingsDto &value) {
-            auto *target = options->fillLyric();
+        void restoreFillLyric(FillLyricOption *target, const FillLyricSettingsDto &value) {
             target->baseVisible = value.baseVisible;
             target->extVisible = value.extensionVisible;
             target->splitMode = value.splitMode;
@@ -393,26 +419,28 @@ namespace Automation {
                 value.audioExporterIgnoredWarningFlags;
             object[QStringLiteral("audioExporterLastConfig")] =
                 QJsonObject::fromVariantMap(value.audioExporterLastConfig);
+            const auto existing = object.value(QStringLiteral("audioExporterPresets")).toObject();
             QJsonObject presets;
             for (const auto &preset : value.audioExporterPresets) {
                 const auto &config = preset.config;
+                const auto fields = QJsonObject::fromVariantMap({
+                    {QStringLiteral("fileName"),          config.fileName                    },
+                    {QStringLiteral("fileDirectory"),     config.fileDirectory               },
+                    {QStringLiteral("fileType"),          config.fileType                    },
+                    {QStringLiteral("formatMono"),        config.mono                        },
+                    {QStringLiteral("formatOption"),      config.formatOption                },
+                    {QStringLiteral("formatQuality"),     config.formatQuality               },
+                    {QStringLiteral("formatCompression"), config.formatCompression           },
+                    {QStringLiteral("formatBitrate"),     config.formatBitrate               },
+                    {QStringLiteral("formatSampleRate"),  config.sampleRate                  },
+                    {QStringLiteral("mixingOption"),      config.mixingOption                },
+                    {QStringLiteral("isMuteSoloEnabled"), config.muteSoloEnabled             },
+                    {QStringLiteral("sourceOption"),      config.sourceOption                },
+                    {QStringLiteral("source"),            QVariant::fromValue(config.sources)},
+                    {QStringLiteral("timeRange"),         config.timeRange                   },
+                });
                 presets.insert(preset.name,
-                               QJsonObject::fromVariantMap({
-                                   {QStringLiteral("fileName"),          config.fileName                    },
-                                   {QStringLiteral("fileDirectory"),     config.fileDirectory               },
-                                   {QStringLiteral("fileType"),          config.fileType                    },
-                                   {QStringLiteral("formatMono"),        config.mono                        },
-                                   {QStringLiteral("formatOption"),      config.formatOption                },
-                                   {QStringLiteral("formatQuality"),     config.formatQuality               },
-                                   {QStringLiteral("formatCompression"), config.formatCompression           },
-                                   {QStringLiteral("formatBitrate"),     config.formatBitrate               },
-                                   {QStringLiteral("formatSampleRate"),  config.sampleRate                  },
-                                   {QStringLiteral("mixingOption"),      config.mixingOption                },
-                                   {QStringLiteral("isMuteSoloEnabled"), config.muteSoloEnabled             },
-                                   {QStringLiteral("sourceOption"),      config.sourceOption                },
-                                   {QStringLiteral("source"),            QVariant::fromValue(config.sources)},
-                                   {QStringLiteral("timeRange"),         config.timeRange                   },
-                }));
+                               updateFields(existing.value(preset.name).toObject(), fields));
             }
             object[QStringLiteral("audioExporterPresets")] = presets;
             object[QStringLiteral("audioExporterCurrentPreset")] =
@@ -438,34 +466,14 @@ namespace Automation {
             };
         }
 
-        bool syncFillLyricRuntime(AppOptions *options) {
-            const auto *value = options->fillLyric();
-            if (!FillLyric::TextTagger::validateCustomRules(value->customTaggerRules).isEmpty())
-                return false;
-            FillLyric::TextSplitter::setBuiltinEnabled(value->builtinSplitterEnabled);
-            FillLyric::TextSplitter::setCustomRules(value->customSplitterRules);
-            FillLyric::TextSplitter::setRuleOrder(value->splitterOrder);
-            FillLyric::TextTagger::setBuiltinEnabled(value->builtinTaggerEnabled);
-            if (!FillLyric::TextTagger::setCustomRules(value->customTaggerRules))
-                return false;
-            FillLyric::TextTagger::setRuleOrder(value->taggerOrder);
-            return true;
-        }
-
         bool applyFillLyricAndSave(AppOptions *options, const FillLyricSettingsDto &value) {
-            const auto previous = captureFillLyric(options);
-            restoreFillLyric(options, value);
-            if (!syncFillLyricRuntime(options)) {
-                restoreFillLyric(options, previous);
-                syncFillLyricRuntime(options);
+            auto candidate = *options->fillLyric();
+            restoreFillLyric(&candidate, value);
+            const auto publish = FillLyric::prepareRuleSettings(candidate);
+            if (!publish)
                 return false;
-            }
-            if (options->saveAndNotify(AppOptionsGlobal::FillLyric))
-                return true;
-            restoreFillLyric(options, previous);
-            syncFillLyricRuntime(options);
-            options->notifyOptionsChanged(AppOptionsGlobal::FillLyric);
-            return false;
+            return options->updateAndNotify(
+                AppOptionsGlobal::FillLyric, [&] { *options->fillLyric() = candidate; }, publish);
         }
 
         QList<LyricRuleDto> captureLyricRules(AppOptions *options) {
@@ -579,7 +587,17 @@ namespace Automation {
             return orderedSplitters;
         }
 
-        AutomationResult<LyricRuleTestResultDto> testLyricRulesRuntime(const QString &text) {
+        AutomationResult<LyricRuleTestResultDto> testLyricRulesRuntime(const FillLyricOption &settings,
+                                                                       const QString &text) {
+            QString message;
+            const auto publish = FillLyric::prepareRuleSettings(settings, &message);
+            if (!publish) {
+                AutomationError error;
+                error.code = AutomationErrorCode::ModuleNotReady;
+                error.message = message;
+                return error;
+            }
+            publish();
             const auto split = FillLyric::TextSplitter::split(text.toStdString());
             LyricRuleTestResultDto result;
             result.splitTokens.reserve(static_cast<qsizetype>(split.size()));
@@ -657,10 +675,10 @@ namespace Automation {
             if (!context || !context->controlMixer())
                 return publicAudioValue(fallback);
             auto result = publicAudioValue(fallback);
-            if (context->driver())
-                result.driverName = context->driver()->name();
-            if (context->device())
-                result.deviceName = context->device()->name();
+            result.driverName = context->driver() ? context->driver()->name() : QString{};
+            result.deviceName = context->device() && context->device()->isOpen()
+                                    ? context->device()->name()
+                                    : QString{};
             result.bufferSize = context->adoptedBufferSize();
             result.sampleRate = context->adoptedSampleRate();
             result.hotPlugNotificationMode = static_cast<int>(context->hotPlugNotificationMode());
@@ -724,16 +742,15 @@ namespace Automation {
             return result;
         }
 
-        PublicSettingsSnapshotDto
-            capturePublicSettings(AppOptions *options,
-                                  const SettingsSnapshotDto &effectiveSettings) {
+        PublicSettingsSnapshotDto capturePublicSettings(AppOptions *options) {
             const auto configured = captureAll(options);
+            const auto &active = options->runtimeSettings();
             PublicSettingsSnapshotDto result;
             const auto *languageManager = UiLanguageManager::instance();
             result.uiLanguage = UiLanguagePublicSettingsDto{
                 .configured = configured.general.uiLanguage,
                 .effective = languageManager ? languageManager->effectiveLanguageId()
-                                             : effectiveSettings.general.uiLanguage,
+                                             : configured.general.uiLanguage,
                 .candidates = {settingsCandidate(UiLanguageManager::System),
                                settingsCandidate(UiLanguageManager::English),
                                settingsCandidate(UiLanguageManager::SimplifiedChinese)},
@@ -746,12 +763,12 @@ namespace Automation {
                 languageCandidates.append(settingsCandidate(language));
             result.singing = SingingPublicSettingsDto{
                 .configuredDefaultLanguage = configured.general.defaultSingingLanguage,
-                .effectiveDefaultLanguage = effectiveSettings.general.defaultSingingLanguage,
+                .effectiveDefaultLanguage = configured.general.defaultSingingLanguage,
                 .configuredDefaultLyrics = configured.general.defaultLyrics,
-                .effectiveDefaultLyrics = effectiveSettings.general.defaultLyrics,
+                .effectiveDefaultLyrics = configured.general.defaultLyrics,
                 .languageCandidates = std::move(languageCandidates),
             };
-            auto effectiveTheme = effectiveSettings.appearance.themeId;
+            auto effectiveTheme = configured.appearance.themeId;
             QString effectiveVariant;
             QString effectiveColorType;
             if (hasGuiApplication()) {
@@ -784,7 +801,7 @@ namespace Automation {
             };
             result.audioDevice = AudioDevicePublicSettingsDto{
                 .configured = publicAudioValue(configured.audio),
-                .effective = effectiveAudioValue(effectiveSettings.audio),
+                .effective = effectiveAudioValue(configured.audio),
                 .drivers = audioDriverCandidates(),
                 .unavailableReason = audioRuntimeAvailable()
                                          ? QString{}
@@ -792,7 +809,7 @@ namespace Automation {
             };
             result.playbackBehavior = PlaybackBehaviorPublicSettingsDto{
                 .configured = configured.audio.playheadBehavior,
-                .effective = effectiveSettings.audio.playheadBehavior,
+                .effective = configured.audio.playheadBehavior,
                 .candidates = {0, 1, 2},
             };
             QList<SettingsStringCandidateDto> providerCandidates;
@@ -815,44 +832,43 @@ namespace Automation {
             }
             result.computeDevice = ComputeDevicePublicSettingsDto{
                 .configured = publicComputeValue(configured.inference),
-                .effective = publicComputeValue(effectiveSettings.inference),
+                .effective = {active.executionProvider, active.selectedGpuIndex, active.selectedGpuId},
                 .providerCandidates = std::move(providerCandidates),
                 .gpuCandidates = std::move(gpuCandidates),
             };
-            if (configured.inference.executionProvider !=
-                effectiveSettings.inference.executionProvider) {
+            if (configured.inference.executionProvider != active.executionProvider) {
                 result.computeDevice->restartRequiredFields.append(
                     QStringLiteral("execution_provider"));
             }
-            if (configured.inference.selectedGpuIndex !=
-                effectiveSettings.inference.selectedGpuIndex) {
+            if (configured.inference.selectedGpuIndex != active.selectedGpuIndex) {
                 result.computeDevice->restartRequiredFields.append(QStringLiteral("gpu_index"));
             }
-            if (configured.inference.selectedGpuId != effectiveSettings.inference.selectedGpuId)
+            if (configured.inference.selectedGpuId != active.selectedGpuId)
                 result.computeDevice->restartRequiredFields.append(QStringLiteral("gpu_id"));
+            auto effectiveRender = publicRenderValue(configured.inference);
+            effectiveRender.runVocoderOnCpu = active.runVocoderOnCpu;
             result.render = RenderPublicSettingsDto{
                 .configured = publicRenderValue(configured.inference),
-                .effective = publicRenderValue(effectiveSettings.inference),
+                .effective = effectiveRender,
                 .samplingStepsRange = {1.0, 1000.0, 1.0 },
                 .depthRange = {0.0, 1.0,    0.01},
                 .playbackLookaheadRange = {1.0, 60.0,   1.0 },
                 .pitchSmoothKernelRange = {0.0, 50.0,   1.0 },
             };
-            if (configured.inference.runVocoderOnCpu !=
-                effectiveSettings.inference.runVocoderOnCpu) {
+            if (configured.inference.runVocoderOnCpu != active.runVocoderOnCpu) {
                 result.render->restartRequiredFields.append(QStringLiteral("run_vocoder_on_cpu"));
             }
             result.singerSessionRetention = SingerSessionRetentionPublicSettingsDto{
                 .configured = publicRetentionValue(configured.inference),
-                .effective = publicRetentionValue(effectiveSettings.inference),
+                .effective = publicRetentionValue(configured.inference),
                 .capacityCandidates = {0, 1, 2, 3, 4, 5, 6, 7, 8},
                 .idleTimeoutCandidates = {0, 60, 120, 180, 240, 300},
             };
             result.packageSearchPaths = PackageSearchPathsPublicSettingsDto{
                 .configured = configured.general.packageSearchPaths,
-                .effective = effectiveSettings.general.packageSearchPaths,
+                .effective = active.packageSearchPaths,
                 .restartRequired = configured.general.packageSearchPaths !=
-                                   effectiveSettings.general.packageSearchPaths,
+                                   active.packageSearchPaths,
             };
             return result;
         }
@@ -873,6 +889,9 @@ namespace Automation {
             int hotPlugNotificationMode = 0;
             double gain = 1.0;
             double pan = 0.0;
+            bool mixerOpen = false;
+            bool deviceOpen = false;
+            bool deviceStarted = false;
         };
 
         bool audioRuntimeAvailable() {
@@ -893,6 +912,9 @@ namespace Automation {
                 .hotPlugNotificationMode = static_cast<int>(context->hotPlugNotificationMode()),
                 .gain = context->controlMixer()->gain(),
                 .pan = context->controlMixer()->pan(),
+                .mixerOpen = context->controlMixer()->isOpen(),
+                .deviceOpen = context->device() && context->device()->isOpen(),
+                .deviceStarted = context->device() && context->device()->isStarted(),
             };
         }
 
@@ -914,34 +936,34 @@ namespace Automation {
             context->controlMixer()->setGain(static_cast<float>(state.gain));
             context->controlMixer()->setPan(static_cast<float>(state.pan));
             const auto driverName = context->driver() ? context->driver()->name() : QString{};
-            if (driverName != state.driverName && !context->setDriver(state.driverName)) {
-                return false;
-            }
+            if (driverName != state.driverName)
+                context->setDriver(state.driverName, talcs::OutputContext::DO_DoNotChangeAdoptedSpec);
+            // Clearing a driver releases its device even though setDriver({}) returns false.
+            bool restored = (context->driver() ? context->driver()->name() : QString{}) ==
+                            state.driverName;
             const auto deviceName = context->device() ? context->device()->name() : QString{};
-            const auto targetDeviceName = resolveAudioDeviceName(context, state.deviceName);
-            if (!targetDeviceName.isEmpty() && deviceName != targetDeviceName &&
-                !context->setDevice(targetDeviceName)) {
-                return false;
+            if (restored && deviceName != state.deviceName) {
+                restored = !state.deviceName.isEmpty() &&
+                           context->setDevice(state.deviceName,
+                                              talcs::OutputContext::DO_DoNotChangeAdoptedSpec);
             }
             if (context->adoptedBufferSize() != state.bufferSize &&
                 !context->setAdoptedBufferSize(state.bufferSize)) {
-                return false;
+                restored = false;
             }
             if (context->adoptedSampleRate() != state.sampleRate &&
                 !context->setAdoptedSampleRate(state.sampleRate)) {
-                return false;
+                restored = false;
             }
-            return true;
-        }
-
-        bool persistAudioSettings(AppOptions *options, const AudioSettingsDto &value) {
-            const auto previous = captureAudio(options);
-            restoreAudio(options, value);
-            if (options->saveAndNotify(AppOptionsGlobal::Audio))
-                return true;
-            restoreAudio(options, previous);
-            options->notifyOptionsChanged(AppOptionsGlobal::Audio);
-            return false;
+            if (auto *device = context->device()) {
+                if (!state.deviceStarted && device->isStarted())
+                    device->stop();
+                if (!state.deviceOpen && device->isOpen())
+                    device->close();
+            }
+            if (!state.mixerOpen && context->controlMixer()->isOpen())
+                context->controlMixer()->close();
+            return restored;
         }
 
         AutomationResult<AutomationUnit>
@@ -951,13 +973,26 @@ namespace Automation {
                 return runtimeApplyError(QStringLiteral("audio_device"),
                                          QStringLiteral("Audio output system is unavailable"));
             }
+            const bool probesDevice = patch.driverName || patch.deviceName || patch.bufferSize ||
+                                      patch.sampleRate;
+            if (probesDevice && !options->canUpdateFile()) {
+                return runtimeApplyError(QStringLiteral("audio_device"),
+                                         QStringLiteral("Audio settings could not be saved"));
+            }
             auto *output = AudioSystem::outputSystem();
             const auto previousRuntime = captureAudioRuntimeState(output);
             auto *context = output->outputContext();
+            const auto rollback = [&] {
+                if (!applyAudioRuntimeState(output, previousRuntime))
+                    qWarning("Could not restore the previous audio output device");
+            };
             bool applied = true;
             if (patch.driverName &&
-                (!context->driver() || context->driver()->name() != value.driverName)) {
+                (!context->driver() || context->driver()->name() != value.driverName ||
+                 !context->device() || !context->device()->isOpen())) {
                 applied = context->setDriver(value.driverName);
+                applied = applied && context->driver() &&
+                          context->driver()->name() == value.driverName;
             }
             if (applied && patch.deviceName) {
                 const auto targetDeviceName = resolveAudioDeviceName(context, value.deviceName);
@@ -975,21 +1010,11 @@ namespace Automation {
                 applied = context->setAdoptedSampleRate(value.adoptedSampleRate);
             }
             if (!applied) {
-                applyAudioRuntimeState(output, previousRuntime);
+                rollback();
                 return runtimeApplyError(
                     QStringLiteral("audio_device"),
                     QStringLiteral("Audio device settings could not be applied"));
             }
-            if (patch.hotPlugNotificationMode) {
-                context->setHotPlugNotificationMode(
-                    static_cast<talcs::OutputContext::HotPlugNotificationMode>(
-                        value.hotPlugNotificationMode));
-            }
-            if (patch.gain)
-                context->controlMixer()->setGain(static_cast<float>(value.deviceGain));
-            if (patch.pan)
-                context->controlMixer()->setPan(static_cast<float>(value.devicePan));
-
             auto persistedValue = value;
             const auto effective = captureAudioRuntimeState(output);
             // An empty device name selects the driver's default device at startup, so it is
@@ -1007,14 +1032,26 @@ namespace Automation {
                 if (patch.sampleRate)
                     persistedValue.adoptedSampleRate = effective.sampleRate;
             }
-            if (patch.hotPlugNotificationMode)
-                persistedValue.hotPlugNotificationMode = effective.hotPlugNotificationMode;
+            // The mixer stores floats. Publish the same precision to settings and the device.
             if (patch.gain)
-                persistedValue.deviceGain = effective.gain;
+                persistedValue.deviceGain = static_cast<float>(value.deviceGain);
             if (patch.pan)
-                persistedValue.devicePan = effective.pan;
-            if (!persistAudioSettings(options, persistedValue)) {
-                applyAudioRuntimeState(output, previousRuntime);
+                persistedValue.devicePan = static_cast<float>(value.devicePan);
+            const auto applyControls = [&] {
+                if (patch.hotPlugNotificationMode) {
+                    context->setHotPlugNotificationMode(
+                        static_cast<talcs::OutputContext::HotPlugNotificationMode>(
+                            value.hotPlugNotificationMode));
+                }
+                if (patch.gain)
+                    context->controlMixer()->setGain(static_cast<float>(value.deviceGain));
+                if (patch.pan)
+                    context->controlMixer()->setPan(static_cast<float>(value.devicePan));
+            };
+            if (!applyOption(options, AppOptionsGlobal::Audio, persistedValue, restoreAudio,
+                             applyControls)) {
+                if (probesDevice)
+                    rollback();
                 return runtimeApplyError(QStringLiteral("audio_device"),
                                          QStringLiteral("Audio settings could not be saved"));
             }
@@ -1035,7 +1072,7 @@ namespace Automation {
                     .name = object.value(QStringLiteral("name")).toString(),
                     .packageId = object.value(QStringLiteral("packageId")).toString(),
                     .singerId = object.value(QStringLiteral("singerId")).toString(),
-                    .packageVersion = QVersionNumber::fromString(
+                    .packageVersion = VersionUtils::parse(
                         object.value(QStringLiteral("packageVersion")).toString()),
                     .createdAt = QDateTime::fromString(
                         object.value(QStringLiteral("createdAt")).toString(), Qt::ISODateWithMs),
@@ -1064,19 +1101,35 @@ namespace Automation {
 
         bool applySpeakerMixPresets(AppOptions *options,
                                     const QList<SpeakerMixPresetDto> &presets) {
+            auto root = options->general()->speakerMixPresets.toObject();
+            const auto version = root.value(QStringLiteral("schemaVersion"));
+            if (!version.isUndefined() && version.toInt() != kSpeakerMixPresetSchemaVersion)
+                return false;
+            const auto existing = objectsById(root.value(QStringLiteral("presets")).toArray());
+            QHash<QString, SpeakerMixPresetDto> previous;
+            for (const auto &stored : captureSpeakerMixPresets(options))
+                previous.insert(stored.id, stored);
             QJsonArray presetArray;
             for (const auto &preset : presets) {
+                const auto stored = existing.value(preset.id);
+                const auto original = previous.constFind(preset.id);
+                if (original != previous.constEnd() && original.value() == preset) {
+                    presetArray.append(stored);
+                    continue;
+                }
+                const auto storedSources =
+                    objectsById(stored.value(QStringLiteral("sources")).toArray());
                 QJsonArray sources;
                 for (const auto &source : preset.sources) {
-                    sources.append(QJsonObject{
+                    sources.append(updateFields(storedSources.value(source.speakerId), {
                         {QStringLiteral("id"),   source.speakerId  },
                         {QStringLiteral("name"), source.speakerName},
-                    });
+                    }));
                 }
                 QJsonArray weights;
                 for (const double weight : preset.fixedWeights)
                     weights.append(weight);
-                presetArray.append(QJsonObject{
+                presetArray.append(updateFields(stored, {
                     {QStringLiteral("id"),             preset.id                       },
                     {QStringLiteral("name"),           preset.name                     },
                     {QStringLiteral("packageId"),      preset.packageId                },
@@ -1088,31 +1141,13 @@ namespace Automation {
                      preset.createdAt.toUTC().toString(Qt::ISODateWithMs)              },
                     {QStringLiteral("updatedAt"),
                      preset.updatedAt.toUTC().toString(Qt::ISODateWithMs)              },
-                });
+                }));
             }
-            const auto previous = options->general()->speakerMixPresets;
-            options->general()->speakerMixPresets = QJsonObject{
-                {QStringLiteral("schemaVersion"), kSpeakerMixPresetSchemaVersion},
-                {QStringLiteral("presets"),       presetArray                   },
-            };
-            if (options->saveAndNotify(AppOptionsGlobal::General))
-                return true;
-            options->general()->speakerMixPresets = previous;
-            options->notifyOptionsChanged(AppOptionsGlobal::General);
-            return false;
-        }
-
-        template <typename T, typename Capture, typename Restore>
-        bool applyAndSave(AppOptions *options, const T &value,
-                          const AppOptionsGlobal::Option category, Capture capture,
-                          Restore restore) {
-            const auto previous = capture(options);
-            restore(options, value);
-            if (options->saveAndNotify(category))
-                return true;
-            restore(options, previous);
-            options->notifyOptionsChanged(category);
-            return false;
+            root.insert(QStringLiteral("schemaVersion"), kSpeakerMixPresetSchemaVersion);
+            root.insert(QStringLiteral("presets"), presetArray);
+            return options->updateAndNotify(AppOptionsGlobal::General, [&] {
+                options->general()->speakerMixPresets = root;
+            });
         }
     }
 
@@ -1120,86 +1155,26 @@ namespace Automation {
         SettingsRuntimeServices services;
         if (!options)
             return services;
-        const auto effectiveSettings = std::make_shared<SettingsSnapshotDto>(captureAll(options));
-        QObject::connect(
-            options, &AppOptions::optionsChanged, options,
-            [options, effectiveSettings](const AppOptionsGlobal::Option option) {
-                if (option == AppOptionsGlobal::All || option == AppOptionsGlobal::General) {
-                    const auto effectivePackagePaths =
-                        effectiveSettings->general.packageSearchPaths;
-                    effectiveSettings->general = captureGeneral(options);
-                    effectiveSettings->general.packageSearchPaths = effectivePackagePaths;
-                }
-                if (option == AppOptionsGlobal::All || option == AppOptionsGlobal::Appearance) {
-                    effectiveSettings->appearance = captureAppearance(options);
-                }
-                if (option == AppOptionsGlobal::All || option == AppOptionsGlobal::Audio)
-                    effectiveSettings->audio = captureAudio(options);
-                if (option == AppOptionsGlobal::All || option == AppOptionsGlobal::Inference) {
-                    const auto provider = effectiveSettings->inference.executionProvider;
-                    const auto gpuIndex = effectiveSettings->inference.selectedGpuIndex;
-                    const auto gpuId = effectiveSettings->inference.selectedGpuId;
-                    const auto vocoderOnCpu = effectiveSettings->inference.runVocoderOnCpu;
-                    effectiveSettings->inference = captureInference(options);
-                    effectiveSettings->inference.executionProvider = provider;
-                    effectiveSettings->inference.selectedGpuIndex = gpuIndex;
-                    effectiveSettings->inference.selectedGpuId = gpuId;
-                    effectiveSettings->inference.runVocoderOnCpu = vocoderOnCpu;
-                }
-            });
+        options->runtimeSettings();
         services.snapshot = [options] { return captureAll(options); };
-        services.publicSnapshot = [options, effectiveSettings] {
-            return capturePublicSettings(options, *effectiveSettings);
+        services.publicSnapshot = [options] { return capturePublicSettings(options); };
+        services.applyGeneral = [options](const GeneralSettingsDto &value) {
+            return applyOption(options, AppOptionsGlobal::General, value, restoreGeneral);
         };
-        services.applyGeneral = [options, effectiveSettings](const GeneralSettingsDto &value) {
-            if (!applyAndSave(options, value, AppOptionsGlobal::General, captureGeneral,
-                              restoreGeneral)) {
-                return false;
-            }
-            const auto effectivePackagePaths = effectiveSettings->general.packageSearchPaths;
-            effectiveSettings->general = value;
-            effectiveSettings->general.packageSearchPaths = effectivePackagePaths;
-            return true;
+        services.applyAppearance = [options](const AppearanceSettingsDto &value) {
+            return applyOption(options, AppOptionsGlobal::Appearance, value, restoreAppearance);
         };
-        services.applyAppearance = [options,
-                                    effectiveSettings](const AppearanceSettingsDto &value) {
-            if (!applyAndSave(options, value, AppOptionsGlobal::Appearance, captureAppearance,
-                              restoreAppearance)) {
-                return false;
-            }
-            effectiveSettings->appearance = value;
-            return true;
-        };
-        services.applyInference = [options, effectiveSettings](const InferenceSettingsDto &value) {
-            if (!applyAndSave(options, value, AppOptionsGlobal::Inference, captureInference,
-                              restoreInference)) {
-                return false;
-            }
-            const auto provider = effectiveSettings->inference.executionProvider;
-            const auto gpuIndex = effectiveSettings->inference.selectedGpuIndex;
-            const auto gpuId = effectiveSettings->inference.selectedGpuId;
-            const auto vocoderOnCpu = effectiveSettings->inference.runVocoderOnCpu;
-            effectiveSettings->inference = value;
-            effectiveSettings->inference.executionProvider = provider;
-            effectiveSettings->inference.selectedGpuIndex = gpuIndex;
-            effectiveSettings->inference.selectedGpuId = gpuId;
-            effectiveSettings->inference.runVocoderOnCpu = vocoderOnCpu;
-            return true;
+        services.applyInference = [options](const InferenceSettingsDto &value) {
+            return applyOption(options, AppOptionsGlobal::Inference, value, restoreInference);
         };
         services.applyDeveloper = [options](const DeveloperSettingsDto &value) {
-            return applyAndSave(options, value, AppOptionsGlobal::DeveloperOptions,
-                                captureDeveloper, restoreDeveloper);
+            return applyOption(options, AppOptionsGlobal::DeveloperOptions, value, restoreDeveloper);
         };
         services.applyG2pLanguage = [options](const G2pLanguageSettingsDto &value) {
-            return applyAndSave(options, value, AppOptionsGlobal::G2pLanguage, captureG2pLanguage,
-                                restoreG2pLanguage);
+            return applyOption(options, AppOptionsGlobal::G2pLanguage, value, restoreG2pLanguage);
         };
-        services.applyFillLyric = [options, effectiveSettings](const FillLyricSettingsDto &value) {
-            if (!applyFillLyricAndSave(options, value)) {
-                return false;
-            }
-            effectiveSettings->fillLyric = captureFillLyric(options);
-            return true;
+        services.applyFillLyric = [options](const FillLyricSettingsDto &value) {
+            return applyFillLyricAndSave(options, value);
         };
         services.validateFillLyricRuntime = [](const FillLyricSettingsDto &value) {
             const auto message = FillLyric::TextTagger::validateCustomRules(
@@ -1210,60 +1185,50 @@ namespace Automation {
                 AutomationError::invalidArgument(QStringLiteral("entries.value"), message));
         };
         services.applyWindow = [options](const WindowSettingsDto &value) {
-            return applyAndSave(options, value, AppOptionsGlobal::Window, captureWindow,
-                                restoreWindow);
+            return applyOption(options, AppOptionsGlobal::Window, value, restoreWindow);
         };
-        services.applyAudio = [options, effectiveSettings](const AudioSettingsDto &value) {
-            if (!applyAndSave(options, value, AppOptionsGlobal::Audio, captureAudio, restoreAudio))
-                return false;
-            effectiveSettings->audio = value;
-            return true;
+        services.applyAudio = [options](const AudioSettingsDto &value) {
+            return applyOption(options, AppOptionsGlobal::Audio, value, restoreAudio);
         };
-        services.applyUiLanguage = [options, effectiveSettings](const GeneralSettingsDto &value) {
-            if (!applyAndSave(options, value, AppOptionsGlobal::General, captureGeneral,
-                              restoreGeneral)) {
+        services.applyUiLanguage = [options](const GeneralSettingsDto &value) {
+            if (!applyOption(options, AppOptionsGlobal::General, value, restoreGeneral, [&] {
+                    if (auto *manager = UiLanguageManager::instance())
+                        manager->setPreference(value.uiLanguage);
+                })) {
                 return AutomationResult<AutomationUnit>(
                     runtimeApplyError(QStringLiteral("ui_language"),
                                       QStringLiteral("UI language preference could not be saved")));
             }
-            if (auto *manager = UiLanguageManager::instance())
-                manager->setPreference(value.uiLanguage);
-            const auto effectivePackagePaths = effectiveSettings->general.packageSearchPaths;
-            effectiveSettings->general = value;
-            effectiveSettings->general.packageSearchPaths = effectivePackagePaths;
             return AutomationResult<AutomationUnit>(AutomationUnit{});
         };
-        services.applyTheme = [options, effectiveSettings](const AppearanceSettingsDto &value) {
-            const auto previous = captureAppearance(options);
+        services.applyTheme = [options](const AppearanceSettingsDto &value) {
             auto *manager = hasGuiApplication() ? ThemeManager::instance() : nullptr;
-            const auto selectionChanged = value.themeId != previous.themeId ||
-                                          value.themeMode != previous.themeMode;
-            if (manager && selectionChanged &&
-                !manager->applyThemeSelection(value.themeId, value.themeMode)) {
-                return AutomationResult<AutomationUnit>(runtimeApplyError(
-                    QStringLiteral("theme_id"), QStringLiteral("Theme could not be applied")));
+            std::function<void()> publish;
+            const auto *current = options->appearance();
+            if (manager && (value.themeId != current->themeId ||
+                            value.themeMode != current->themeMode)) {
+                publish = manager->prepareThemeSelection(value.themeId, value.themeMode);
+                if (!publish) {
+                    return AutomationResult<AutomationUnit>(runtimeApplyError(
+                        QStringLiteral("theme_id"), QStringLiteral("Theme could not be applied")));
+                }
             }
-            if (!applyAndSave(options, value, AppOptionsGlobal::Appearance, captureAppearance,
-                              restoreAppearance)) {
-                if (manager && selectionChanged)
-                    manager->applyThemeSelection(previous.themeId, previous.themeMode);
+            if (!applyOption(options, AppOptionsGlobal::Appearance, value, restoreAppearance,
+                             publish)) {
                 return AutomationResult<AutomationUnit>(
                     runtimeApplyError(QStringLiteral("theme_id"),
                                       QStringLiteral("Theme preference could not be saved")));
             }
-            effectiveSettings->appearance = value;
             return AutomationResult<AutomationUnit>(AutomationUnit{});
         };
-        services.applyAudioDevice = [options,
-                                     effectiveSettings](const AudioSettingsDto &value,
-                                                        const AudioDeviceSettingsPatchDto &patch) {
-            auto result = applyAudioDeviceAndSave(options, value, patch);
-            if (result)
-                effectiveSettings->audio = captureAudio(options);
-            return result;
+        services.applyAudioDevice = [options](const AudioSettingsDto &value,
+                                              const AudioDeviceSettingsPatchDto &patch) {
+            return applyAudioDeviceAndSave(options, value, patch);
         };
         services.lyricRules = [options] { return captureLyricRules(options); };
-        services.testLyricRules = testLyricRulesRuntime;
+        services.testLyricRules = [options](const QString &text) {
+            return testLyricRulesRuntime(*options->fillLyric(), text);
+        };
         return services;
     }
 

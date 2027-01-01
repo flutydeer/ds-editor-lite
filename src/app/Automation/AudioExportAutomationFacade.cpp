@@ -132,14 +132,14 @@ namespace Automation {
 
         AutomationResult<AutomationUnit> validatePreview(const AudioExportPreviewDto &preview,
                                                          const AudioExportPolicyDto &policy) {
-            if ((preview.warningFlags & AudioExportNoFile) && !policy.allowNoFiles) {
+            if (preview.filePaths.isEmpty() || (preview.warningFlags & AudioExportNoFile)) {
                 return AutomationError::invalidArgument(
-                    QStringLiteral("policy.allow_no_files"),
+                    QStringLiteral("config.sources"),
                     QStringLiteral("Audio export would not create any files"));
             }
-            if ((preview.warningFlags & AudioExportDuplicatedFile) && !policy.allowDuplicatePaths) {
+            if (preview.warningFlags & AudioExportDuplicatedFile) {
                 return AutomationError::invalidArgument(
-                    QStringLiteral("policy.allow_duplicate_paths"),
+                    QStringLiteral("config.file_name"),
                     QStringLiteral("Audio export contains duplicate target paths"));
             }
             if ((preview.warningFlags & AudioExportWillOverwrite) && !policy.allowOverwrite) {
@@ -173,6 +173,12 @@ namespace Automation {
                 error.message = QStringLiteral("Audio export target directory does not exist");
                 return error;
             }
+            const QDir resolvedDirectory(baseDirectory.canonicalPath());
+            const auto escapesDirectory = [](const QString &relativePath) {
+                return QDir::isAbsolutePath(relativePath) || relativePath == QStringLiteral("..") ||
+                       relativePath.startsWith(QStringLiteral("../")) ||
+                       relativePath.startsWith(QStringLiteral("..\\"));
+            };
             for (const auto &path : preview.filePaths) {
                 const QFileInfo fileInfo(path);
                 if (!fileInfo.isAbsolute()) {
@@ -180,23 +186,23 @@ namespace Automation {
                         QStringLiteral("config.file_directory"),
                         QStringLiteral("Audio export target paths must resolve to absolute paths"));
                 }
-                const auto relativePath =
-                    baseDirectory.relativeFilePath(fileInfo.absoluteFilePath());
-                if (QDir::isAbsolutePath(relativePath) || relativePath == QStringLiteral("..") ||
-                    relativePath.startsWith(QStringLiteral("../")) ||
-                    relativePath.startsWith(QStringLiteral("..\\"))) {
+                const auto parent = fileInfo.dir().canonicalPath();
+                if (escapesDirectory(baseDirectory.relativeFilePath(fileInfo.absoluteFilePath())) ||
+                    (!parent.isEmpty() &&
+                     escapesDirectory(resolvedDirectory.relativeFilePath(parent)))) {
                     return AutomationError::invalidArgument(
                         QStringLiteral("config.file_name"),
                         QStringLiteral("Audio export target escapes the configured directory"));
                 }
-                if (!fileInfo.dir().exists()) {
+                if (parent.isEmpty()) {
                     AutomationError error;
                     error.code = AutomationErrorCode::FileNotFound;
                     error.fieldPath = QStringLiteral("config.file_directory");
                     error.message = QStringLiteral("Audio export target directory does not exist");
                     return error;
                 }
-                if (fileInfo.exists() && !fileInfo.isFile()) {
+                if (fileInfo.isSymLink() || fileInfo.isJunction() ||
+                    (fileInfo.exists() && !fileInfo.isFile())) {
                     return AutomationError::invalidArgument(
                         QStringLiteral("config.file_directory"),
                         QStringLiteral("Audio export target is not a file"));
@@ -439,6 +445,40 @@ namespace Automation {
             removeJobRecord(taskId);
             return;
         }
+        const auto sourceContext = SingletonRegistry::current();
+        auto progress = [this, taskId, sourceContext,
+                         callback = std::move(observer.inferenceProgress)](double ratio) {
+            const SingletonRegistry::Scope scope(sourceContext);
+            m_tasks.updateProgress(taskId,
+                                   {.minimum = 0,
+                                    .maximum = 100,
+                                    .value = std::clamp(static_cast<int>(ratio * 100.0), 0, 100),
+                                    .indeterminate = true});
+            if (callback)
+                callback(ratio);
+        };
+        // The job record owns the preparation callback. It must not retain its own job.
+        job->prepare(std::move(progress),
+                     [this, taskId, baseDocument, sourceContext, observer = std::move(observer),
+                      reauthorize = std::move(reauthorize), allowOverwrite,
+                      weak = std::weak_ptr<PendingJobState>(state)](
+                         AudioExportBackendResult result) mutable {
+                         const SingletonRegistry::Scope scope(sourceContext);
+                         if (const auto current = weak.lock())
+                             renderTask(taskId, baseDocument, std::move(observer),
+                                        std::move(reauthorize), current, allowOverwrite, result);
+                     });
+    }
+
+    void AudioExportAutomationFacade::renderTask(
+        const TaskId &taskId, const DocumentVersion baseDocument, AudioExportObserver observer,
+        AudioExportAccessRevalidator reauthorize, const std::shared_ptr<PendingJobState> &state,
+        const bool allowOverwrite, const AudioExportBackendResult &readiness) {
+        const auto job = state->job;
+        const auto cleanup = [state] {
+            if (const auto current = state->claimCleanup())
+                current->cleanup();
+        };
         QStringList warnings;
         AudioExportObserver taskObserver;
         const auto sourceContext = SingletonRegistry::current();
@@ -453,18 +493,6 @@ namespace Automation {
                                     .indeterminate = false});
             if (callback)
                 callback(progress, sourceIndex);
-        };
-        taskObserver.inferenceProgress = [this, taskId, sourceContext,
-                                          callback = std::move(observer.inferenceProgress)](
-                                             const double progress) {
-            const SingletonRegistry::Scope scope(sourceContext);
-            m_tasks.updateProgress(taskId,
-                                   {.minimum = 0,
-                                    .maximum = 100,
-                                    .value = std::clamp(static_cast<int>(progress * 100.0), 0, 100),
-                                    .indeterminate = true});
-            if (callback)
-                callback(progress);
         };
         taskObserver.clipping = [&warnings, sourceContext, callback = std::move(observer.clipping)](
                                     const int trackIndex, const QString &trackName) {
@@ -484,7 +512,6 @@ namespace Automation {
                 callback(message, sourceIndex);
         };
 
-        const auto readiness = job->waitUntilReady(taskObserver);
         if (readiness.state == AudioExportBackendState::Canceled ||
             m_tasks.isCancellationRequested(taskId)) {
             m_tasks.cancel(taskId);

@@ -112,6 +112,24 @@ FocusScope {
             y: form.pagePadding
             width: Math.max(0, scroller.contentWidth - 2 * form.pagePadding)
             spacing: UiMetrics.sectionSpacing
+            Column {
+                width: parent.width
+                visible: form.panel.settingsWarning.length > 0
+                spacing: UiMetrics.controlSpacing
+                Basic.Label {
+                    objectName: "settingsFileWarning"
+                    text: form.panel.settingsWarning
+                    width: parent.width
+                    wrapMode: Text.Wrap
+                    color: Theme.statusError
+                    font: form.panel.controlFont
+                }
+                Controls.ThemedTextButton {
+                    objectName: "revealSettingsFile"
+                    text: qsTranslate("AppOptionsDialog", "Show settings file")
+                    onClicked: form.panel.revealSettingsFile()
+                }
+            }
             Basic.Label {
                 objectName: "settingsWriteError"
                 visible: form.errorText.length > 0

@@ -4,6 +4,7 @@
 #include "UI/Quick/TaskAppearance.h"
 
 #include <lite/GUI/Theme/ThemeManager.h>
+#include <lite/GUI/Controls/Toast.h>
 #include <lite/GUI/Utils/WindowFrameUtils.h>
 #include <lite/Tasking/Task.h>
 #include <lite/Tasking/TaskManager.h>
@@ -11,6 +12,7 @@
 #include <QAbstractListModel>
 #include <QEvent>
 #include <QGuiApplication>
+#include <QTimer>
 
 namespace {
     class TaskListModel final : public QAbstractListModel {
@@ -148,7 +150,7 @@ TaskWindow::TaskWindow(QWindow *owner) {
                           {"appearance", QVariant::fromValue(appearance)}});
     setSource(QUrl(QStringLiteral("qrc:/ui/TaskList.qml")));
     if (!rootObject())
-        qFatal("The background task list could not be loaded");
+        qWarning() << "The background task list could not be loaded" << errors();
     resize(360, 480);
 }
 
@@ -161,6 +163,14 @@ bool TaskWindow::event(QEvent *event) {
 
 void TaskWindow::showEvent(QShowEvent *event) {
     QQuickView::showEvent(event);
+    if (!rootObject()) {
+        QTimer::singleShot(0, this, [this] {
+            hide();
+            Toast::show(
+                tr("Could not open background tasks. Check the installation and try again."));
+        });
+        return;
+    }
     WindowFrameUtils::applyFrameEffects(*this);
 }
 
