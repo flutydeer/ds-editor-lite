@@ -165,7 +165,11 @@ jobs:
         run: |
           platform_args=()
           if [[ "$RUNNER_OS" == macOS ]]; then
-            platform_args+=(-DCMAKE_OSX_ARCHITECTURES=arm64)
+            clean_deploy=OFF
+            if [[ ! -e "$TEST_BUILD_DIR" ]]; then
+              clean_deploy=ON
+            fi
+            platform_args+=(-DCMAKE_OSX_ARCHITECTURES=arm64 "-DLITE_MACOS_CI_DEPLOY=$clean_deploy")
           fi
           cmake --preset '${{ matrix.preset }}' -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" \
             -DQt6_DIR="$QT_ROOT_DIR/lib/cmake/Qt6" \
@@ -278,6 +282,7 @@ jobs:
           name: ${{ matrix.triplet }}-test-results-${{ github.run_id }}-${{ github.run_attempt }}
           path: |
             build/test-results
+            build/*/.ninja_log
             build/*/Testing/Temporary
             build/*/CMakeFiles/CMakeConfigureLog.yaml
             vcpkg/buildtrees/**/*.log

@@ -92,6 +92,15 @@ def linux_desktop(theme, diagnostics, env):
                     process.wait()
 
 
+def vcpkg_install_dir(build):
+    cache = {}
+    for line in (build / "CMakeCache.txt").read_text(encoding="utf-8").splitlines():
+        if "=" in line and not line.startswith(("//", "#")):
+            key, value = line.split("=", 1)
+            cache[key.split(":", 1)[0]] = value
+    return Path(cache["VCPKG_INSTALLED_DIR"]) / cache["VCPKG_TARGET_TRIPLET"]
+
+
 def runtime_environment(build, qt):
     env = os.environ.copy()
     env.pop("QT_QPA_PLATFORM_PLUGIN_PATH", None)
@@ -104,15 +113,42 @@ def runtime_environment(build, qt):
     if system == "Darwin":
         env["DYLD_FRAMEWORK_PATH"] = str(qt / "lib")
     elif system == "Windows":
-        cache = {}
-        for line in (build / "CMakeCache.txt").read_text(encoding="utf-8").splitlines():
-            if "=" in line and not line.startswith(("//", "#")):
-                key, value = line.split("=", 1)
-                cache[key.split(":", 1)[0]] = value
-        installed = Path(cache["VCPKG_INSTALLED_DIR"]) / cache["VCPKG_TARGET_TRIPLET"]
+        installed = vcpkg_install_dir(build)
         env["PATH"] = os.pathsep.join(map(str, [qt / "bin", installed / "debug/bin",
                                                installed / "bin"])) + os.pathsep + env["PATH"]
     return env
+
+
+def check_relocated_macos_app(app, build, qt, output):
+    # The gallery needs SDK search paths. The packaged editor must start without them.
+    with tempfile.TemporaryDirectory(prefix="relocated-editor-") as directory:
+        root = Path(directory)
+        bundle = app.parents[2]
+        copy = root / bundle.name
+        subprocess.run(["ditto", bundle, copy], check=True)
+        subprocess.run(["codesign", "--verify", "--deep", "--strict", copy], check=True)
+        (root / "profile").mkdir()
+        env = {k: os.environ[k] for k in ("HOME", "USER", "LANG", "TMPDIR") if k in os.environ}
+        env.update(PATH="/usr/bin:/bin:/usr/sbin:/sbin", DYLD_PRINT_LIBRARIES="1",
+                   DSEL_TEST_DATA_ROOT=str(root / "profile"),
+                   LITE_CHROME_CAPTURE=str(root / "capture"),
+                   LITE_FORCE_NATIVE_FRAME="0", QT_FORCE_STDERR_LOGGING="1")
+        log = output / "relocated-editor.log"
+        run([copy / app.relative_to(bundle)], log, env, root, 180)
+        if not any((root / "capture").rglob("*.png")):
+            raise RuntimeError("Relocated editor did not capture its window")
+        libraries = [line for line in log.read_text(errors="replace").splitlines()
+                     if line.startswith("dyld[")]
+
+        def loaded_from(path):
+            prefixes = {str(path.absolute()) + "/", str(path.resolve()) + "/"}
+            return next((line for line in libraries if any(p in line for p in prefixes)), None)
+
+        if not loaded_from(copy / "Contents/Frameworks"):
+            raise RuntimeError("No bundled frameworks in the relocated editor's dyld trace")
+        for path in (qt, build, vcpkg_install_dir(build)):
+            if line := loaded_from(path):
+                raise RuntimeError(f"Relocated editor loaded a development library: {line}")
 
 
 def capture(build, output, qt, *, profile_editors=False):
@@ -178,6 +214,8 @@ def capture(build, output, qt, *, profile_editors=False):
         if verification_failures:
             report["failedVerification"] = verification_failures
             raise RuntimeError(f"Gallery verification failed for {', '.join(verification_failures)}")
+        if system == "Darwin":
+            check_relocated_macos_app(app, build, qt, root)
         report["complete"] = True
     finally:
         manifest.write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")

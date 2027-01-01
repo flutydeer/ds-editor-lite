@@ -16,7 +16,7 @@ CI 每次从新的构建目录配置项目。ccache 按目标隔离编译结果�
 
 为防止新增同名头文件改变查找顺序后仍命中旧缓存，CI 将 `src/` 文件路径和 Ninja 目标清单的摘要纳入缓存键。项目将 `.qml`、`.qss`、`.json`、`.svg` 用作资源，C++ 不直接包含这些文件，也不通过 `__has_include` 探测它们。[路径摘要](../../../scripts/ci/test-compiler-cache.cmake)排除这些资源的源码路径和对应的 Ninja `phony` 项，保留实际生成目标。资源变化导致生成的 C++ 源文件或头文件内容改变时，受影响的编译单元仍需重编。
 
-构建前，CI 用独立小工程检查添加资源后能否继续命中缓存，并验证修改间接依赖的头文件或在更高优先级目录新增同名头文件时会重新编译。检查失败时停止构建。测试诊断包中的 `ccache-stats.txt` 和 `ninja-deps.txt` 分别记录命中统计和实际构建的依赖关系。本地构建无需安装 ccache。
+构建前，CI 用独立小工程检查添加资源后能否继续命中缓存，并验证修改间接依赖的头文件或在更高优先级目录新增同名头文件时会重新编译。检查失败时停止构建。测试诊断包中的 `ccache-stats.txt`、`ninja-deps.txt` 和 `.ninja_log` 分别记录命中统计、实际构建的依赖关系和各构建步骤的起止时间。本地构建无需安装 ccache。
 
 | 平台 | runner / 架构 | vcpkg triplet | CI 入口 |
 |---|---|---|---|
@@ -60,6 +60,10 @@ cmake --preset tests -DCMAKE_PREFIX_PATH="$QT_ROOT_DIR" \
 cmake --build --preset tests
 ctest --preset local
 ```
+
+macOS CI 仅在新建构建目录时开启 `LITE_MACOS_CI_DEPLOY`。该选项默认关闭，仅对启用测试且关闭安装的 Debug 构建生效。首次部署时，`macdeployqt` 可以复用本轮已复制的框架，并优先从当前 Xcode 的工具目录调用依赖处理工具。检测到已有部署产物时恢复强制覆盖。两种模式都部署完整应用包并执行严格的签名验证。
+
+macOS 截图校验通过后，CI 将应用包复制到临时目录，在不继承 Qt、QML 和动态库搜索路径的环境下启动副本，验证签名、主窗口截图和框架加载路径。若加载了指定 Qt SDK、vcpkg 安装目录或原构建目录中的动态库，检查失败。加载记录见截图包中的 `macos/relocated-editor.log`。
 
 无桌面 Linux 使用 xvfb-run -a 包装 CTest。bootstrap-linux.sh 仅委托跨平台 bootstrap-vcpkg.py，不另行维护依赖流程。
 

@@ -199,6 +199,10 @@ function(lite_deploy_application _target)
         )
         if(_deploy_tool)
             find_package(ffmpeg-builds CONFIG REQUIRED)
+            set(_mac_deploy_mode)
+            if(LITE_MACOS_CI_DEPLOY AND LITE_BUILD_TESTS AND NOT LITE_INSTALL)
+                set(_mac_deploy_mode "$<$<CONFIG:Debug>:--clean-ci>")
+            endif()
             # Resolve versioned private library IDs without modifying prebuilt Mach-O headers.
             set_property(TARGET ${_target} APPEND PROPERTY BUILD_RPATH
                 "@executable_path/../Frameworks/ffmpeg-builds")
@@ -209,6 +213,7 @@ function(lite_deploy_application _target)
                     "$<TARGET_BUNDLE_CONTENT_DIR:${_target}>/Frameworks/ffmpeg-builds"
                 COMMAND bash "${LITE_SOURCE_DIR}/scripts/deploy_macos.sh"
                     "${_deploy_tool}" "$<TARGET_BUNDLE_DIR:${_target}>" "${_qml_dir}"
+                    ${_mac_deploy_mode}
                 COMMENT "Deploy and sign macOS runtime dependencies"
                 VERBATIM
             )
