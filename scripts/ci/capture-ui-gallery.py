@@ -128,8 +128,12 @@ def check_relocated_macos_app(app, build, qt, output):
         subprocess.run(["ditto", bundle, copy], check=True)
         subprocess.run(["codesign", "--verify", "--deep", "--strict", copy], check=True)
         (root / "profile").mkdir()
+        # dyld can write a single path in several chunks interleaved with application logs.
+        trace = output / "relocated-dyld.log"
+        trace.unlink(missing_ok=True)
         env = {k: os.environ[k] for k in ("HOME", "USER", "LANG", "TMPDIR") if k in os.environ}
         env.update(PATH="/usr/bin:/bin:/usr/sbin:/sbin", DYLD_PRINT_LIBRARIES="1",
+                   DYLD_PRINT_TO_FILE=str(trace),
                    DSEL_TEST_DATA_ROOT=str(root / "profile"),
                    LITE_CHROME_CAPTURE=str(root / "capture"),
                    LITE_FORCE_NATIVE_FRAME="0", QT_FORCE_STDERR_LOGGING="1")
@@ -137,8 +141,7 @@ def check_relocated_macos_app(app, build, qt, output):
         run([copy / app.relative_to(bundle)], log, env, root, 180)
         if not any((root / "capture").rglob("*.png")):
             raise RuntimeError("Relocated editor did not capture its window")
-        libraries = [line for line in log.read_text(errors="replace").splitlines()
-                     if line.startswith("dyld[")]
+        libraries = trace.read_text(errors="replace").splitlines()
 
         def loaded_from(path):
             prefixes = {str(path.absolute()) + "/", str(path.resolve()) + "/"}

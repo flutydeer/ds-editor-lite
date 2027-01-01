@@ -63,7 +63,7 @@ ctest --preset local
 
 macOS CI 仅在新建构建目录时开启 `LITE_MACOS_CI_DEPLOY`。该选项默认关闭，仅对启用测试且关闭安装的 Debug 构建生效。首次部署时，`macdeployqt` 可以复用本轮已复制的框架，并优先从当前 Xcode 的工具目录调用依赖处理工具。检测到已有部署产物时恢复强制覆盖。两种模式都部署完整应用包并执行严格的签名验证。
 
-macOS 截图校验通过后，CI 将应用包复制到临时目录，在不继承 Qt、QML 和动态库搜索路径的环境下启动副本，验证签名、主窗口截图和框架加载路径。若加载了指定 Qt SDK、vcpkg 安装目录或原构建目录中的动态库，检查失败。加载记录见截图包中的 `macos/relocated-editor.log`。
+macOS 截图校验通过后，CI 将应用包复制到临时目录，在不继承 Qt、QML 和动态库搜索路径的环境下启动副本，验证签名、主窗口截图和框架加载路径。若加载了指定 Qt SDK、vcpkg 安装目录或原构建目录中的动态库，检查失败。截图包中的 `macos/relocated-editor.log` 记录应用启动过程，`macos/relocated-dyld.log` 单独记录动态库加载路径。
 
 无桌面 Linux 使用 xvfb-run -a 包装 CTest。bootstrap-linux.sh 仅委托跨平台 bootstrap-vcpkg.py，不另行维护依赖流程。
 
