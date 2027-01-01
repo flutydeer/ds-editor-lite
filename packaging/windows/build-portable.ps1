@@ -93,7 +93,7 @@ function Get-ArchiveEntries {
     Add-Type -AssemblyName System.IO.Compression.FileSystem
     $archive = [System.IO.Compression.ZipFile]::OpenRead($Path)
     try {
-        return @($archive.Entries | ForEach-Object { $_.FullName })
+        return @($archive.Entries | ForEach-Object { $_.FullName -replace '\\', '/' })
     } finally {
         $archive.Dispose()
     }
@@ -106,7 +106,7 @@ function New-ZipArchive {
     )
 
     $tempPath = Join-Path (Split-Path -Parent $DestinationPath) (
-        ".$(Split-Path -Leaf $DestinationPath).tmp")
+        ".$(Split-Path -Leaf $DestinationPath).tmp.zip")
     if (Test-Path -LiteralPath $tempPath) {
         Remove-Item -LiteralPath $tempPath -Force
     }
