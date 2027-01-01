@@ -337,7 +337,7 @@ function(lite_deploy_application _target)
     endif()
 
     # RelWithDebInfo/Debug installs carry the ONNX Runtime payload's debug
-    # symbols next to their DLLs (portable PDB-included spec). Symbols are
+    # symbols next to their DLLs for the separate debug symbols archive. Symbols are
     # consumed through the declared interfaces only: flavors from the
     # synthrt onnxdriver payload manifest, symbol dirs from the
     # onnxruntime-builds per-flavor SYMBOLS_DIR variables — no hardcoded
