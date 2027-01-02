@@ -5,6 +5,8 @@
 
 #include "Modules/ProjectFormats/UserInput.h"
 
+#include <lite/ProjectConverters/DspxParamSemantics.h>
+
 #include <memory>
 
 class IProjectFormatHandler;
@@ -45,6 +47,7 @@ protected:
 
     void startConfiguration();
     void materialize(const DspxUserInput &input);
+    virtual DspxParamConversionOptions paramConversionOptions() const;
 
     IProjectFormatHandler *m_formatHandler = nullptr;
     ProjectLoadPurpose m_purpose = ProjectLoadPurpose::Import;

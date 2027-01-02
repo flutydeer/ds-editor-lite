@@ -825,6 +825,10 @@ namespace {
     }
 }
 
+DspxProjectConverter::DspxProjectConverter(DspxParamConversionOptions paramOptions)
+    : m_paramOptions(paramOptions) {
+}
+
 SingerInfo DspxProjectConverter::resolveSinger(const SingerIdentifier &identifier) const {
     return packageManager->findSingerByIdentifier(identifier);
 }
@@ -833,10 +837,12 @@ bool DspxProjectConverter::loadParsedProject(const opendspx::Model &dspxModel, A
                                              LoopSettings &loopSettings, QString &errMsg,
                                              ImportMode mode) {
     Q_UNUSED(mode);
+    const auto paramSemantics = dspxParamLoadSemantics(dspxModel, m_paramOptions);
     const SingerResolver singerResolver = [this](const SingerIdentifier &identifier) {
         return resolveSinger(identifier);
     };
-    auto decodeCurves = [&](const std::vector<opendspx::ParamCurveRef> &dspxCurveRefs) {
+    auto decodeCurves = [&](const std::vector<opendspx::ParamCurveRef> &dspxCurveRefs,
+                            const ParamInfo::Name name) {
         QVector<Curve *> curves;
         for (const opendspx::ParamCurveRef &dspxCurveRef : dspxCurveRefs) {
             if (dspxCurveRef->type == opendspx::ParamCurve::Type::Free) {
@@ -845,19 +851,25 @@ bool DspxProjectConverter::loadParsedProject(const opendspx::Model &dspxModel, A
                 const auto curve = new DrawCurve;
                 curve->setLocalStart(castCurveRef->start);
                 curve->step = castCurveRef->step;
-                curve->setValues(QList(castCurveRef->values.begin(), castCurveRef->values.end()));
+                QList<int> values;
+                values.reserve(static_cast<qsizetype>(castCurveRef->values.size()));
+                for (const int value : castCurveRef->values)
+                    values.append(dspxParamValueFromFile(value, name, paramSemantics));
+                curve->setValues(values);
                 curves.append(curve);
             } else if (dspxCurveRef->type == opendspx::ParamCurve::Type::Anchor) {
                 const auto castCurveRef =
                     std::static_pointer_cast<opendspx::ParamCurveAnchor>(dspxCurveRef);
                 const auto curve = new AnchorCurve;
                 curve->setLocalStart(castCurveRef->start);
-                for (const auto &[interp, x, y] : castCurveRef->nodes) {
-                    const auto node = new AnchorNode(x, y);
+                for (const auto &dspxNode : castCurveRef->nodes) {
+                    const auto node = new AnchorNode(
+                        dspxNode.x,
+                        dspxParamValueFromFile(dspxNode.y, name, paramSemantics));
                     node->setInterpMode(AnchorNode::None);
-                    if (interp == opendspx::AnchorNode::Interpolation::Linear) {
+                    if (dspxNode.interp == opendspx::AnchorNode::Interpolation::Linear) {
                         node->setInterpMode(AnchorNode::Linear);
-                    } else if (interp == opendspx::AnchorNode::Interpolation::Hermite) {
+                    } else if (dspxNode.interp == opendspx::AnchorNode::Interpolation::Hermite) {
                         node->setInterpMode(AnchorNode::Hermite);
                     } /*else if (dspxNode.interp == opendspx::AnchorPoint::Interpolation::Cubic) {
                         node->setInterpMode(DsAnchorNode::Cubic);
@@ -870,27 +882,44 @@ bool DspxProjectConverter::loadParsedProject(const opendspx::Model &dspxModel, A
         return curves;
     };
 
-    auto decodeSingingParam = [&](const opendspx::Param &dspxParam, SingingClip *clip) {
+    auto decodeSingingParam = [&](const opendspx::Param &dspxParam, SingingClip *clip,
+                                  const ParamInfo::Name name) {
         Param param;
-        param.setCurves(Param::Original, decodeCurves(dspxParam.original), clip);
-        param.setCurves(Param::Edited, decodeCurves(dspxParam.edited), clip);
-        param.setCurves(Param::Envelope, decodeCurves(dspxParam.transform), clip);
+        param.setCurves(Param::Original, decodeCurves(dspxParam.original, name), clip);
+        param.setCurves(Param::Edited, decodeCurves(dspxParam.edited, name), clip);
+        param.setCurves(Param::Envelope, decodeCurves(dspxParam.transform, name), clip);
         return param;
     };
 
     auto decodeSingingParams = [&](const opendspx::Params &dspxParams, SingingClip *clip) {
         ParamInfo params(clip);
-        auto dspxParams_ = dspxParams;
-        params.pitch = std::move(decodeSingingParam(dspxParams_["pitch"], clip));
-        params.expressiveness = std::move(decodeSingingParam(dspxParams_["expressiveness"], clip));
-        params.energy = std::move(decodeSingingParam(dspxParams_["energy"], clip));
-        params.breathiness = std::move(decodeSingingParam(dspxParams_["breathiness"], clip));
-        params.voicing = std::move(decodeSingingParam(dspxParams_["voicing"], clip));
-        params.tension = std::move(decodeSingingParam(dspxParams_["tension"], clip));
-        params.mouthOpening = std::move(decodeSingingParam(dspxParams_["mouthOpening"], clip));
-        params.gender = std::move(decodeSingingParam(dspxParams_["gender"], clip));
-        params.velocity = std::move(decodeSingingParam(dspxParams_["velocity"], clip));
-        params.toneShift = std::move(decodeSingingParam(dspxParams_["toneShift"], clip));
+        const bool standardKeys = paramSemantics == DspxParamSemantics::Standard;
+        const opendspx::Param emptyParam;
+        const auto paramAt = [&](const char *key,
+                                 const char *fallback) -> const opendspx::Param & {
+            auto it = dspxParams.find(key);
+            if (it == dspxParams.end() && fallback)
+                it = dspxParams.find(fallback);
+            return it == dspxParams.end() ? emptyParam : it->second;
+        };
+        const auto decode = [&](const char *key, const char *fallback,
+                                const ParamInfo::Name name) {
+            return decodeSingingParam(paramAt(key, fallback), clip, name);
+        };
+        params.pitch = decode("pitch", nullptr, ParamInfo::Pitch);
+        params.expressiveness = decode("expressiveness", nullptr, ParamInfo::Expressiveness);
+        params.energy = decode("energy", nullptr, ParamInfo::Energy);
+        params.breathiness = decode("breathiness", nullptr, ParamInfo::Breathiness);
+        params.voicing = decode("voicing", nullptr, ParamInfo::Voicing);
+        params.tension = decode("tension", nullptr, ParamInfo::Tension);
+        params.mouthOpening = decode(standardKeys ? "mouth_opening" : "mouthOpening",
+                                     standardKeys ? "mouthOpening" : "mouth_opening",
+                                     ParamInfo::MouthOpening);
+        params.gender = decode("gender", nullptr, ParamInfo::Gender);
+        params.velocity = decode("velocity", nullptr, ParamInfo::Velocity);
+        params.toneShift = decode(standardKeys ? "tone_shift" : "toneShift",
+                                  standardKeys ? "toneShift" : "tone_shift",
+                                  ParamInfo::ToneShift);
         return params;
     };
 
@@ -1123,8 +1152,10 @@ bool DspxProjectConverter::load(const QString &path, AppModel *model, QString &e
 opendspx::Model DspxProjectConverter::encodeProject(const QString &path,
                                                     const AppModel *model) const {
 
+    const auto paramSemantics = m_paramOptions.semantics;
     auto encodeCurves = [&](const QList<Curve *> &dsCurves,
-                            std::vector<opendspx::ParamCurveRef> &curves) {
+                            std::vector<opendspx::ParamCurveRef> &curves,
+                            const ParamInfo::Name name) {
         for (const auto &dsCurve : dsCurves) {
             if (dsCurve->type() == Curve::CurveType::Draw) {
                 const auto castCurve = dynamic_cast<DrawCurve *>(dsCurve);
@@ -1132,7 +1163,7 @@ opendspx::Model DspxProjectConverter::encodeProject(const QString &path,
                 curve->start = castCurve->localStart();
                 curve->step = castCurve->step;
                 for (const auto v : castCurve->values()) {
-                    curve->values.push_back(v);
+                    curve->values.push_back(dspxParamValueToFile(v, name, paramSemantics));
                 }
                 curves.push_back(curve);
             } else if (dsCurve->type() == Curve::CurveType::Anchor) {
@@ -1142,7 +1173,8 @@ opendspx::Model DspxProjectConverter::encodeProject(const QString &path,
                 for (const auto dsNode : castCurve->nodes()) {
                     opendspx::AnchorNode node;
                     node.x = dsNode->pos();
-                    node.y = dsNode->value();
+                    node.y =
+                        dspxParamValueToFile(dsNode->value(), name, paramSemantics);
                     if (dsNode->interpMode() == AnchorNode::None) {
                         node.interp = opendspx::AnchorNode::Interpolation::None;
                     } else if (dsNode->interpMode() == AnchorNode::Linear) {
@@ -1159,23 +1191,31 @@ opendspx::Model DspxProjectConverter::encodeProject(const QString &path,
         }
     };
 
-    auto encodeSingingParam = [&](const Param &dsParam, opendspx::Param &param) {
-        encodeCurves(dsParam.curves(Param::Original), param.original);
-        encodeCurves(dsParam.curves(Param::Edited), param.edited);
-        encodeCurves(dsParam.curves(Param::Envelope), param.transform);
+    auto encodeSingingParam = [&](const Param &dsParam, opendspx::Param &param,
+                                  const ParamInfo::Name name) {
+        encodeCurves(dsParam.curves(Param::Original), param.original, name);
+        encodeCurves(dsParam.curves(Param::Edited), param.edited, name);
+        encodeCurves(dsParam.curves(Param::Envelope), param.transform, name);
     };
 
     auto encodeSingingParams = [&](const ParamInfo &dsParams, opendspx::Params &params) {
-        encodeSingingParam(dsParams.pitch, params["pitch"]);
-        encodeSingingParam(dsParams.expressiveness, params["expressiveness"]);
-        encodeSingingParam(dsParams.energy, params["energy"]);
-        encodeSingingParam(dsParams.breathiness, params["breathiness"]);
-        encodeSingingParam(dsParams.voicing, params["voicing"]);
-        encodeSingingParam(dsParams.tension, params["tension"]);
-        encodeSingingParam(dsParams.mouthOpening, params["mouthOpening"]);
-        encodeSingingParam(dsParams.gender, params["gender"]);
-        encodeSingingParam(dsParams.velocity, params["velocity"]);
-        encodeSingingParam(dsParams.toneShift, params["toneShift"]);
+        const bool standardKeys = paramSemantics != DspxParamSemantics::Compatible;
+        encodeSingingParam(dsParams.pitch, params["pitch"], ParamInfo::Pitch);
+        encodeSingingParam(dsParams.expressiveness, params["expressiveness"],
+                           ParamInfo::Expressiveness);
+        encodeSingingParam(dsParams.energy, params["energy"], ParamInfo::Energy);
+        encodeSingingParam(dsParams.breathiness, params["breathiness"],
+                           ParamInfo::Breathiness);
+        encodeSingingParam(dsParams.voicing, params["voicing"], ParamInfo::Voicing);
+        encodeSingingParam(dsParams.tension, params["tension"], ParamInfo::Tension);
+        encodeSingingParam(dsParams.mouthOpening,
+                           params[standardKeys ? "mouth_opening" : "mouthOpening"],
+                           ParamInfo::MouthOpening);
+        encodeSingingParam(dsParams.gender, params["gender"], ParamInfo::Gender);
+        encodeSingingParam(dsParams.velocity, params["velocity"], ParamInfo::Velocity);
+        encodeSingingParam(dsParams.toneShift,
+                           params[standardKeys ? "tone_shift" : "toneShift"],
+                           ParamInfo::ToneShift);
     };
 
 

@@ -10,6 +10,10 @@ namespace {
         {QStringLiteral("currentWindow"), ProjectWindowMode::CurrentWindow},
         {QStringLiteral("newWindow"), ProjectWindowMode::NewWindow},
     };
+    const QMap<QString, DspxParamSemantics> dspxParamSemanticsNames{
+        {QStringLiteral("compatible"), DspxParamSemantics::Compatible},
+        {QStringLiteral("standard"), DspxParamSemantics::Standard},
+    };
 
     bool recentProjectPathsEqual(const QString &lhs, const QString &rhs) {
 #ifdef Q_OS_WIN
@@ -23,6 +27,9 @@ namespace {
 void GeneralOption::load(const QJsonObject &object) {
     projectWindowMode = projectWindowModes.value(
         object.value(QStringLiteral("projectWindowMode")).toString(), ProjectWindowMode::Ask);
+    dspxParamSemantics = dspxParamSemanticsNames.value(
+        object.value(QStringLiteral("dspxParamSemantics")).toString(),
+        DspxParamSemantics::Standard);
     if (object.contains(uiLanguageKey)) {
         const auto value = object.value(uiLanguageKey).toString();
         if (value == "en_US" || value == "zh_CN")
@@ -87,6 +94,7 @@ void GeneralOption::load(const QJsonObject &object) {
     load_previewNotesWhileEditing(object);
     load_drawParamWithFinger(object);
     load_autoRecoveryEnabled(object);
+    load_dspxParamAutoDetect(object);
 
     if (object.contains(gameDirKey))
         gameDir = object[gameDirKey].toString();
@@ -114,7 +122,10 @@ void GeneralOption::save(QJsonObject &object) {
         serialize_autoRecoveryEnabled(),
         serialize_gameDir(),
         serialize_rmvpePath(),
-        serialize_libreSVIPPath()
+        serialize_libreSVIPPath(),
+        {QStringLiteral("dspxParamSemantics"),
+         dspxParamSemanticsNames.key(dspxParamSemantics, QStringLiteral("standard"))},
+        serialize_dspxParamAutoDetect()
     };
 }
 

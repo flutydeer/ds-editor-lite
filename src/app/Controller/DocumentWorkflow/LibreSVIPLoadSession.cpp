@@ -18,6 +18,13 @@ Task *LibreSVIPLoadSession::createParseTask() {
     return new LibreSVIPConvertTask(LibreSVIPFormatHandler::executablePath(), m_filePath);
 }
 
+DspxParamConversionOptions LibreSVIPLoadSession::paramConversionOptions() const {
+    return {
+        .semantics = DspxParamSemantics::Standard,
+        .autoDetectOnLoad = false,
+    };
+}
+
 OpendspxImportLoadSession::ParseOutcome LibreSVIPLoadSession::takeParsedModel(Task *task) {
     auto *convertTask = static_cast<LibreSVIPConvertTask *>(task);
     auto result = convertTask->takeResult();

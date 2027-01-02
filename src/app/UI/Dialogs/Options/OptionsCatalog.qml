@@ -52,6 +52,17 @@ QtObject {
                         {name: "appearanceAnimationTimeScale", label: qsTranslate("AppearancePage", "Duration scale"),
                          aliases: ["动画", "时长", "速度", "倍率", "动效", "duration", "speed"]}
                     ]
+                },
+                {
+                    title: qsTranslate("GeneralPage", "DSPX Parameter Values"),
+                    rows: [
+                        {name: "dspxParamSemantics", label: qsTranslate("GeneralPage", "Parameter value semantics"),
+                         help: qsTranslate("GeneralPage", "Choose how DSPX parameter values are loaded and saved. Compatible uses the application's original integer scales. Standard uses DiffScope's normalized scale. Values in the project model are not changed."),
+                         aliases: ["dspx", "参数", "语义", "兼容", "标准", "parameter", "semantics", "compatible", "standard"]},
+                        {name: "dspxParamAutoDetect", label: qsTranslate("GeneralPage", "Auto-detect when loading"),
+                         help: qsTranslate("GeneralPage", "When a loaded file contains any parameter value outside the range of the original semantics, treat the file as using Standard semantics."),
+                         aliases: ["dspx", "参数", "自动检测", "加载", "detect", "load", "parameter"]}
+                    ]
                 }
             ]
         },

@@ -20,6 +20,7 @@ public:
 private:
     Task *createParseTask() override;
     ParseOutcome takeParsedModel(Task *task) override;
+    DspxParamConversionOptions paramConversionOptions() const override;
 };
 
 #endif // DS_EDITOR_LITE_LIBRESVIPLOADSESSION_H

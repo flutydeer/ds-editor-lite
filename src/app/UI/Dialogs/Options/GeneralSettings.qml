@@ -29,6 +29,10 @@ OptionsForm {
         {rows: {
             appearanceAnimationEnabled: {key: Setting.Animation, kind: OptionsForm.Toggle},
             appearanceAnimationTimeScale: {key: Setting.Duration, kind: OptionsForm.Number}
+        }},
+        {rows: {
+            dspxParamSemantics: {key: Setting.DspxParamSemantics, kind: OptionsForm.Choice},
+            dspxParamAutoDetect: {key: Setting.DspxParamAutoDetect, kind: OptionsForm.Toggle}
         }}
     ])
     Component {
