@@ -86,7 +86,7 @@ void DspxLoadSession::handleParseResult(Task *task) {
     AppModel resultModel;
     LoopSettings loopSettings;
     QString errorMessage;
-    DspxProjectConverterUi converter;
+    DspxProjectConverterUi converter({}, dspxParamConversionOptionsFromSettings());
     if (!converter.loadParsedProject(*parseResult.model, &resultModel, loopSettings, errorMessage,
                                      IProjectConverter::ImportMode::NewProject)) {
         fail({tr("Failed to open project"), errorMessage});

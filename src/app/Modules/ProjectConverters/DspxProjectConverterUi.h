@@ -3,10 +3,14 @@
 
 #include <lite/ProjectConverters/DspxProjectConverter.h>
 
+[[nodiscard]] DspxParamConversionOptions dspxParamConversionOptionsFromSettings();
+
 // App-side converter carrying the GUI loop snapshot used by DSPX save/load.
 class DspxProjectConverterUi final : public DspxProjectConverter {
 public:
-    explicit DspxProjectConverterUi(LoopSettings loopSettings = {});
+    explicit DspxProjectConverterUi(
+        LoopSettings loopSettings = {},
+        DspxParamConversionOptions paramOptions = {});
 
 protected:
     void applyLoadedLoopSettings(const LoopSettings &loopSettings) override;

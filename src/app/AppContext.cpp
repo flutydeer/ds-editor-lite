@@ -160,7 +160,8 @@ AppContext::AppContext(std::unique_ptr<AppOptions> options, AppHostMode hostMode
         return false;
     };
     documentServices.saveProject = [this](const QString &path, AppModel *model, QString &error) {
-        DspxProjectConverterUi converter(m_appStatus->loopSettings);
+        DspxProjectConverterUi converter(m_appStatus->loopSettings,
+                                         dspxParamConversionOptionsFromSettings());
         return converter.save(path, model, error);
     };
     documentServices.resetDocumentScopedState = [this] { resetDocumentScopedState(); };

@@ -4,6 +4,8 @@
 #include "AutomationDispatcher.h"
 #include "Global/AppOptionsGlobal.h"
 
+#include <lite/ProjectConverters/DspxParamSemantics.h>
+
 #include <QByteArray>
 #include <QJsonValue>
 #include <QList>
@@ -29,6 +31,8 @@ namespace Automation {
         // Appended last so existing designated initializers keep compiling.
         bool autoRecoveryEnabled = true;
         bool previewNotesWhileEditing = true;
+        DspxParamSemantics dspxParamSemantics = DspxParamSemantics::Standard;
+        bool dspxParamAutoDetect = true;
 
         friend bool operator==(const GeneralSettingsDto &, const GeneralSettingsDto &) = default;
     };

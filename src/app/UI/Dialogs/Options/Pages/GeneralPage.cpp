@@ -47,7 +47,9 @@ OptionValues GeneralPage::values() const {
         {Key::GraphicsBackendHelp,
          help.arg(QCoreApplication::translate("AppearancePage", active.label))},
         {Key::Animation, appearance->animationEnabled},
-        {Key::Duration, QLocale().toString(appearance->animationTimeScale)}
+        {Key::Duration, QLocale().toString(appearance->animationTimeScale)},
+        {Key::DspxParamSemantics, int(general->dspxParamSemantics)},
+        {Key::DspxParamAutoDetect, general->dspxParamAutoDetect}
     };
 }
 
@@ -121,13 +123,17 @@ OptionChoices GeneralPage::choices() const {
     for (const auto &backend : GraphicsBackends::choices)
         backends.append(choice(QCoreApplication::translate("AppearancePage", backend.label),
                                backend.id.toString()));
+    const OptionChoiceList dspxParamSemantics{
+        choice(tr("Compatible"), int(DspxParamSemantics::Compatible)),
+        choice(tr("Standard"), int(DspxParamSemantics::Standard))};
     return {
         {Key::UiLanguage,      uiLanguages },
         {Key::ProjectWindow,   projectModes},
         {Key::Theme,           themes      },
         {Key::ThemeMode,       themeModes  },
         {Key::Font,            fonts       },
-        {Key::GraphicsBackend, backends    }
+        {Key::GraphicsBackend, backends    },
+        {Key::DspxParamSemantics, dspxParamSemantics}
     };
 }
 
@@ -152,7 +158,8 @@ bool GeneralPage::commit(Setting::Key key, const QVariant &value) {
         emit valuesChanged();
         return true;
     }
-    if (key == Key::UiLanguage || key == Key::ProjectWindow)
+    if (key == Key::UiLanguage || key == Key::ProjectWindow ||
+        key == Key::DspxParamSemantics || key == Key::DspxParamAutoDetect)
         return applyGeneral(key, value);
     return applyAppearance(key, value);
 }
@@ -166,6 +173,14 @@ bool GeneralPage::applyGeneral(Setting::Key key, const QVariant &value) {
         general.uiLanguage = value.toString();
     else if (key == Key::ProjectWindow)
         general.projectWindowMode = static_cast<ProjectWindowMode>(value.toInt());
+    else if (key == Key::DspxParamSemantics) {
+        const auto semantics = static_cast<DspxParamSemantics>(value.toInt());
+        if (semantics != DspxParamSemantics::Compatible &&
+            semantics != DspxParamSemantics::Standard)
+            return fail(tr("Unsupported DSPX parameter value semantics."));
+        general.dspxParamSemantics = semantics;
+    } else if (key == Key::DspxParamAutoDetect)
+        general.dspxParamAutoDetect = value.toBool();
     else
         return false;
     const auto result = edit->facade.updateGeneral({}, general);

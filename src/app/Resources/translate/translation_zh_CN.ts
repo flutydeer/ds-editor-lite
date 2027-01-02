@@ -3300,6 +3300,46 @@ Regex values are merged with | for FullMatch. Array values are exact match.</sou
         <source>Unsaved changes are backed up periodically and can be restored after the application closes unexpectedly.</source>
         <translation>未保存的改动会定期备份，程序意外退出后可以恢复。</translation>
     </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml"/>
+        <source>DSPX Parameter Values</source>
+        <translation>DSPX 参数值</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml"/>
+        <source>Parameter value semantics</source>
+        <translation>参数值语义</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml"/>
+        <source>Choose how DSPX parameter values are loaded and saved. Compatible uses the application&apos;s original integer scales. Standard uses DiffScope&apos;s normalized scale. Values in the project model are not changed.</source>
+        <translation>选择加载和保存 DSPX 参数值的方式。“兼容”使用程序原有的整数刻度，“标准”使用 DiffScope 的归一化刻度。工程模型中的数值不会被改变。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml"/>
+        <source>Auto-detect when loading</source>
+        <translation>加载时自动检测</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/OptionsCatalog.qml"/>
+        <source>When a loaded file contains any parameter value outside the range of the original semantics, treat the file as using Standard semantics.</source>
+        <translation>加载文件时，只要发现任意参数值超出原有语义的范围，就按“标准”语义读取该文件。</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp"/>
+        <source>Compatible</source>
+        <translation>兼容</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp"/>
+        <source>Standard</source>
+        <translation>标准</translation>
+    </message>
+    <message>
+        <location filename="../../UI/Dialogs/Options/Pages/GeneralPage.cpp"/>
+        <source>Unsupported DSPX parameter value semantics.</source>
+        <translation>不支持此 DSPX 参数值语义。</translation>
+    </message>
 </context>
 <context>
     <name>GetInstalledPackagesTask</name>

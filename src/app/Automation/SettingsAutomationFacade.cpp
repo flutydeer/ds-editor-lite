@@ -60,6 +60,11 @@ namespace Automation {
 
         AutomationResult<AutomationUnit> validateGeneral(const GeneralSettingsDto &settings) {
             using AppOptionsGlobal::ProjectWindowMode;
+            if (settings.dspxParamSemantics != DspxParamSemantics::Compatible &&
+                settings.dspxParamSemantics != DspxParamSemantics::Standard)
+                return AutomationError::invalidArgument(QStringLiteral("dspx_param_semantics"),
+                                                        QStringLiteral(
+                                                            "Invalid DSPX parameter semantics"));
             if (settings.projectWindowMode != ProjectWindowMode::Ask &&
                 settings.projectWindowMode != ProjectWindowMode::CurrentWindow &&
                 settings.projectWindowMode != ProjectWindowMode::NewWindow)

@@ -54,6 +54,8 @@ namespace Automation {
                 .projectWindowMode = value->projectWindowMode,
                 .autoRecoveryEnabled = value->autoRecoveryEnabled,
                 .previewNotesWhileEditing = value->previewNotesWhileEditing,
+                .dspxParamSemantics = value->dspxParamSemantics,
+                .dspxParamAutoDetect = value->dspxParamAutoDetect,
             };
         }
 
@@ -71,6 +73,8 @@ namespace Automation {
             target->projectWindowMode = value.projectWindowMode;
             target->autoRecoveryEnabled = value.autoRecoveryEnabled;
             target->previewNotesWhileEditing = value.previewNotesWhileEditing;
+            target->dspxParamSemantics = value.dspxParamSemantics;
+            target->dspxParamAutoDetect = value.dspxParamAutoDetect;
         }
 
         AppearanceSettingsDto captureAppearance(AppOptions *options) {

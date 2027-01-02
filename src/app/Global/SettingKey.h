@@ -8,6 +8,7 @@ namespace Setting {
     enum class Key {
         UiLanguage, ProjectWindow, SingingLanguage, Lyric, NotePreview, FingerDraw, AutoRecovery,
         PackagePaths, GameDirectory, PitchModelPath, LibreSvipPath,
+        DspxParamSemantics, DspxParamAutoDetect,
 
         Theme, ThemeMode, Font, NativeFrame, GraphicsBackend, GraphicsBackendEditable, GraphicsBackendHelp,
         Animation, Duration, Ghost, Time, Tempo, Meter, PageTurnAnimation, PageTurnRatio,

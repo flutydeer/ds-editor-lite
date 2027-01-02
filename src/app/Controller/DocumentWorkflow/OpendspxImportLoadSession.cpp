@@ -60,6 +60,10 @@ namespace {
     }
 } // namespace
 
+DspxParamConversionOptions OpendspxImportLoadSession::paramConversionOptions() const {
+    return dspxParamConversionOptionsFromSettings();
+}
+
 OpendspxImportLoadSession::OpendspxImportLoadSession(
     IProjectFormatHandler *formatHandler, QString filePath, const ProjectLoadPurpose purpose,
     const quint64 requestId, const bool interactive, const bool importTempo,
@@ -153,9 +157,12 @@ void OpendspxImportLoadSession::materialize(const DspxUserInput &input) {
     AppModel resultModel;
     LoopSettings loopSettings;
     QString errorMessage;
+    auto paramOptions = paramConversionOptions();
+    paramOptions.semantics = dspxParamLoadSemantics(*m_model, paramOptions);
+    paramOptions.autoDetectOnLoad = false;
     // Base converter on purpose: the imported loop region must not reach
     // AppStatus (Import never touches loop).
-    DspxProjectConverter converter;
+    DspxProjectConverter converter(paramOptions);
     if (!converter.loadParsedProject(*filteredModel, &resultModel, loopSettings, errorMessage,
                                      IProjectConverter::ImportMode::AppendToProject)) {
         fail({tr("Failed to import project"), errorMessage});
@@ -170,7 +177,7 @@ void OpendspxImportLoadSession::materialize(const DspxUserInput &input) {
         AppModel openModel;
         LoopSettings openLoopSettings;
         QString openErrorMessage;
-        DspxProjectConverterUi openConverter;
+        DspxProjectConverterUi openConverter({}, paramOptions);
         if (!openConverter.loadParsedProject(*filteredModel, &openModel, openLoopSettings,
                                              openErrorMessage,
                                              IProjectConverter::ImportMode::NewProject)) {

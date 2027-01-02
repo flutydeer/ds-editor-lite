@@ -8,6 +8,7 @@
 
 #include "Global/AppGlobal.h"
 #include "Global/AppOptionsGlobal.h"
+#include <lite/ProjectConverters/DspxParamSemantics.h>
 #include <lite/ProjectModel/AppModel/Params.h>
 #include "Model/AppOptions/IOption.h"
 #include <lite/ADT/Property.h>
@@ -33,6 +34,7 @@ public:
     QStringList packageSearchPaths;
     QStringList recentProjectFiles;
     QJsonValue speakerMixPresets;
+    DspxParamSemantics dspxParamSemantics = DspxParamSemantics::Standard;
     LITE_OPTION_ITEM(bool, previewNotesWhileEditing, true)
     // Whether a finger may draw parameter curves in the clip editor. Off by
     // default: a finger on the parameter panel (or with a pitch tool armed in
@@ -45,6 +47,7 @@ public:
     LITE_OPTION_ITEM(QString, gameDir, QString())
     LITE_OPTION_ITEM(QString, rmvpePath, QString())
     LITE_OPTION_ITEM(QString, libreSVIPPath, QString())
+    LITE_OPTION_ITEM(bool, dspxParamAutoDetect, true)
 
 
 public:

@@ -200,7 +200,8 @@ void AutoRecoverScheduler::takeSnapshot() {
 
     QElapsedTimer timer;
     timer.start();
-    DspxProjectConverterUi converter(m_context->m_appStatus->loopSettings);
+    DspxProjectConverterUi converter(m_context->m_appStatus->loopSettings,
+                                     dspxParamConversionOptionsFromSettings());
     const auto project = converter.encodeProject(path, m_context->m_appModel);
     opendspx::SerializationErrorList errors;
     std::stringstream stream(std::ios::out);
